@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 960 720" width="960" height="720" role="img" aria-labelledby="t d">
+  <title id="t">Spirecrown logo, concept C in purple, gold, and white</title>
+  <desc id="d">The spire on the board: a diamond board tile with a tall spire standing on it and a small crown above the spire's tip. Shown three ways: all gold on royal purple with white lettering; a white spire and tile with a gold crown on royal purple with gold lettering; and a purple tile, royal purple spire, and gold crown on white. Below are app icons at 128, 64, 32, and 16 pixels, and the four colors with their hex codes.</desc>
+  <defs>
+    <mask id="maskC" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128">
+      <rect width="128" height="128" fill="white"/>
+      <path d="M57 100 L57 48 L64 24 L71 48 L71 100 Z" fill="black" stroke="black" stroke-width="6" stroke-linejoin="round"/>
+    </mask>
+    <symbol id="tile" viewBox="0 0 128 128">
+      <path fill="currentColor" fill-rule="evenodd" mask="url(#maskC)" d="M14 100 L64 75 L114 100 L64 125 Z M28 100 L64 82 L100 100 L64 118 Z"/>
+    </symbol>
+    <symbol id="spire" viewBox="0 0 128 128">
+      <path fill="currentColor" fill-rule="evenodd" d="M57 100 L57 48 L64 24 L71 48 L71 100 Z M62 60 L62 52 L64 48 L66 52 L66 60 Z"/>
+    </symbol>
+    <symbol id="crown" viewBox="0 0 128 128">
+      <path fill="currentColor" d="M51 18 L51 7 L57.5 12 L64 3 L70.5 12 L77 7 L77 18 Z"/>
+    </symbol>
+  </defs>
+
+  <rect width="960" height="720" fill="#FAF7F0"/>
+  <text x="24" y="27" font-family="Georgia, serif" font-size="15" fill="#2A1452">Spirecrown: concept C in royal purple, gold, and white (2026-10-09, draft 2)</text>
+
+  <rect x="0" y="40" width="318" height="320" fill="#2A1452"/>
+  <use href="#tile" xlink:href="#tile" x="74" y="58" width="170" height="170" color="#D4AF37"/>
+  <use href="#spire" xlink:href="#spire" x="74" y="58" width="170" height="170" color="#D4AF37"/>
+  <use href="#crown" xlink:href="#crown" x="74" y="58" width="170" height="170" color="#D4AF37"/>
+  <text x="159" y="272" text-anchor="middle" font-family="Cinzel, 'Trajan Pro', Georgia, serif" font-size="26" letter-spacing="4" fill="#FFFFFF">SPIRECROWN</text>
+  <text x="159" y="312" text-anchor="middle" font-family="Georgia, serif" font-size="14" fill="#E4D8F7">1 · Gold on royal purple</text>
+
+  <rect x="321" y="40" width="318" height="320" fill="#2A1452"/>
+  <use href="#tile" xlink:href="#tile" x="395" y="58" width="170" height="170" color="#FFFFFF"/>
+  <use href="#spire" xlink:href="#spire" x="395" y="58" width="170" height="170" color="#FFFFFF"/>
+  <use href="#crown" xlink:href="#crown" x="395" y="58" width="170" height="170" color="#D4AF37"/>
+  <text x="480" y="272" text-anchor="middle" font-family="Cinzel, 'Trajan Pro', Georgia, serif" font-size="26" letter-spacing="4" fill="#D4AF37">SPIRECROWN</text>
+  <text x="480" y="312" text-anchor="middle" font-family="Georgia, serif" font-size="14" fill="#E4D8F7">2 · White and gold on royal purple</text>
+
+  <rect x="642" y="40" width="318" height="320" fill="#FFFFFF" stroke="#E2DAF0"/>
+  <use href="#tile" xlink:href="#tile" x="716" y="58" width="170" height="170" color="#A855F7"/>
+  <use href="#spire" xlink:href="#spire" x="716" y="58" width="170" height="170" color="#2A1452"/>
+  <g stroke="#2A1452" stroke-width="2" stroke-linejoin="round" paint-order="stroke">
+    <use href="#crown" xlink:href="#crown" x="716" y="58" width="170" height="170" color="#D4AF37"/>
+  </g>
+  <text x="801" y="272" text-anchor="middle" font-family="Cinzel, 'Trajan Pro', Georgia, serif" font-size="26" letter-spacing="4" fill="#2A1452">SPIRECROWN</text>
+  <text x="801" y="312" text-anchor="middle" font-family="Georgia, serif" font-size="14" fill="#4A3A66">3 · Purple and gold on white</text>
+
+  <text x="24" y="398" font-family="Georgia, serif" font-size="15" fill="#2A1452">App icons at 128, 64, 32, and 16 pixels</text>
+  <g>
+    <rect x="24" y="414" width="128" height="128" rx="28" fill="#2A1452"/>
+    <use href="#tile" xlink:href="#tile" x="34" y="422" width="108" height="108" color="#D4AF37"/>
+    <use href="#spire" xlink:href="#spire" x="34" y="422" width="108" height="108" color="#D4AF37"/>
+    <use href="#crown" xlink:href="#crown" x="34" y="422" width="108" height="108" color="#D4AF37"/>
+    <rect x="176" y="414" width="64" height="64" rx="14" fill="#2A1452"/>
+    <use href="#tile" xlink:href="#tile" x="181" y="418" width="54" height="54" color="#D4AF37"/>
+    <use href="#spire" xlink:href="#spire" x="181" y="418" width="54" height="54" color="#D4AF37"/>
+    <use href="#crown" xlink:href="#crown" x="181" y="418" width="54" height="54" color="#D4AF37"/>
+    <rect x="264" y="414" width="32" height="32" rx="7" fill="#2A1452"/>
+    <use href="#tile" xlink:href="#tile" x="266" y="416" width="28" height="28" color="#D4AF37"/>
+    <use href="#spire" xlink:href="#spire" x="266" y="416" width="28" height="28" color="#D4AF37"/>
+    <use href="#crown" xlink:href="#crown" x="266" y="416" width="28" height="28" color="#D4AF37"/>
+    <rect x="320" y="414" width="16" height="16" rx="3.5" fill="#2A1452"/>
+    <use href="#tile" xlink:href="#tile" x="321" y="415" width="14" height="14" color="#D4AF37"/>
+    <use href="#spire" xlink:href="#spire" x="321" y="415" width="14" height="14" color="#D4AF37"/>
+    <use href="#crown" xlink:href="#crown" x="321" y="415" width="14" height="14" color="#D4AF37"/>
+  </g>
+  <g>
+    <rect x="504" y="414" width="128" height="128" rx="28" fill="#FFFFFF" stroke="#E2DAF0"/>
+    <use href="#tile" xlink:href="#tile" x="514" y="422" width="108" height="108" color="#A855F7"/>
+    <use href="#spire" xlink:href="#spire" x="514" y="422" width="108" height="108" color="#2A1452"/>
+    <use href="#crown" xlink:href="#crown" x="514" y="422" width="108" height="108" color="#2A1452"/>
+    <rect x="656" y="414" width="64" height="64" rx="14" fill="#FFFFFF" stroke="#E2DAF0"/>
+    <use href="#tile" xlink:href="#tile" x="661" y="418" width="54" height="54" color="#A855F7"/>
+    <use href="#spire" xlink:href="#spire" x="661" y="418" width="54" height="54" color="#2A1452"/>
+    <use href="#crown" xlink:href="#crown" x="661" y="418" width="54" height="54" color="#2A1452"/>
+    <rect x="744" y="414" width="32" height="32" rx="7" fill="#FFFFFF" stroke="#E2DAF0"/>
+    <use href="#tile" xlink:href="#tile" x="746" y="416" width="28" height="28" color="#A855F7"/>
+    <use href="#spire" xlink:href="#spire" x="746" y="416" width="28" height="28" color="#2A1452"/>
+    <use href="#crown" xlink:href="#crown" x="746" y="416" width="28" height="28" color="#2A1452"/>
+    <rect x="800" y="414" width="16" height="16" rx="3.5" fill="#FFFFFF" stroke="#E2DAF0"/>
+    <use href="#tile" xlink:href="#tile" x="801" y="415" width="14" height="14" color="#A855F7"/>
+    <use href="#spire" xlink:href="#spire" x="801" y="415" width="14" height="14" color="#2A1452"/>
+    <use href="#crown" xlink:href="#crown" x="801" y="415" width="14" height="14" color="#2A1452"/>
+  </g>
+
+  <g font-family="Georgia, serif" font-size="13" fill="#2A1452">
+    <rect x="24" y="580" width="36" height="36" fill="#2A1452"/>
+    <text x="70" y="594">Royal purple</text><text x="70" y="611">#2A1452</text>
+    <rect x="254" y="580" width="36" height="36" fill="#A855F7"/>
+    <text x="300" y="594">Purple</text><text x="300" y="611">#A855F7</text>
+    <rect x="484" y="580" width="36" height="36" fill="#D4AF37"/>
+    <text x="530" y="594">Gold</text><text x="530" y="611">#D4AF37</text>
+    <rect x="714" y="580" width="36" height="36" fill="#FFFFFF" stroke="#C9BFDB"/>
+    <text x="760" y="594">White</text><text x="760" y="611">#FFFFFF</text>
+    <text x="24" y="655">Contrast on royal purple: white 15.9 to 1, gold 7.6 to 1, purple 4.0 to 1. On white: royal purple 15.9 to 1, purple 4.0 to 1, gold only 2.1 to 1,</text>
+    <text x="24" y="674">so gold never stands alone on white: on a white icon the crown turns royal purple, and in the large logo it gets a royal purple outline.</text>
+    <text x="24" y="700">The lettering is a stand-in (Cinzel, a free typeface for commercial use, is the likely pick).</text>
+  </g>
+</svg>
