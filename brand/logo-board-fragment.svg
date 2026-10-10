@@ -1,19 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 960 720" width="960" height="720" role="img" aria-labelledby="t d">
   <title id="t">Spirecrown logo, draft 3: the spire on a broken piece of board</title>
-  <desc id="d">a floating piece of an isometric game board, three tiles by three with the back corner tile missing, with a jagged broken underside; a tall spire with a pointed top and one small window stands on the middle tile, and a small crown floats above its tip. Shown three ways: all gold on royal purple with white lettering; a white board and spire with a gold crown on royal purple; and a purple board, royal purple spire, and gold crown on white. Below are app icons at 128, 64, 32, and 16 pixels, and the four colors.</desc>
+  <desc id="d">a floating piece of an isometric game board, three tiles by three, with a jagged broken underside; a tall spire with a pointed top and one small window stands on the middle tile, and a small crown floats above its tip. Shown three ways: all gold on royal purple with white lettering; a white board and spire with a gold crown on royal purple; and a purple board, royal purple spire, and gold crown on white. Below are app icons at 128, 64, 32, and 16 pixels, and the four colors.</desc>
   <defs>
     <mask id="maskC" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128">
       <rect width="128" height="128" fill="white"/>
-      <path d="M57 90 L57 46 L64 24 L71 46 L71 90 L64 93.5 Z" fill="black" stroke="black" stroke-width="6" stroke-linejoin="round"/>
+      <path d="M52.4 88 L64 93.8 L75.6 88 Q69.6 76 68.6 46 L64 24 L59.4 46 Q58.4 76 52.4 88 Z" fill="black" stroke="black" stroke-width="4" stroke-linejoin="round"/>
     </mask>
     <symbol id="tile" viewBox="0 0 128 128">
       <g mask="url(#maskC)" fill="currentColor">
-        <path d="M49.3 74.9 L60.9 80.7 L49.3 86.5 L37.7 80.7 Z M34.7 82.2 L46.3 88.0 L34.7 93.8 L23.1 88.0 Z M78.7 74.9 L90.3 80.7 L78.7 86.5 L67.1 80.7 Z M64.0 82.2 L75.6 88.0 L64.0 93.8 L52.4 88.0 Z M49.3 89.5 L60.9 95.3 L49.3 101.1 L37.7 95.3 Z M93.3 82.2 L104.9 88.0 L93.3 93.8 L81.7 88.0 Z M78.7 89.5 L90.3 95.3 L78.7 101.1 L67.1 95.3 Z M64.0 96.9 L75.6 102.7 L64.0 108.5 L52.4 102.7 Z"/>
+        <path d="M64.0 67.5 L75.6 73.3 L64.0 79.1 L52.4 73.3 Z M49.3 74.9 L60.9 80.7 L49.3 86.5 L37.7 80.7 Z M34.7 82.2 L46.3 88.0 L34.7 93.8 L23.1 88.0 Z M78.7 74.9 L90.3 80.7 L78.7 86.5 L67.1 80.7 Z M49.3 89.5 L60.9 95.3 L49.3 101.1 L37.7 95.3 Z M93.3 82.2 L104.9 88.0 L93.3 93.8 L81.7 88.0 Z M78.7 89.5 L90.3 95.3 L78.7 101.1 L67.1 95.3 Z M64.0 96.9 L75.6 102.7 L64.0 108.5 L52.4 102.7 Z"/>
         <path d="M20 91.5 L64 113.5 L108 91.5 L104 98 L95 102 L89 112 L79 107 L67 124 L57 109 L45 111 L39 101 L25 98 Z"/>
       </g>
     </symbol>
     <symbol id="spire" viewBox="0 0 128 128">
-      <path fill="currentColor" fill-rule="evenodd" d="M57 90 L57 46 L64 24 L71 46 L71 90 L64 93.5 Z M62 60 L62 52 L64 48 L66 52 L66 60 Z"/>
+      <path fill="currentColor" fill-rule="evenodd" d="M52.4 88 L64 93.8 L75.6 88 Q69.6 76 68.6 46 L64 24 L59.4 46 Q58.4 76 52.4 88 Z M62.6 63 L62.6 56 L64 53.2 L65.4 56 L65.4 63 Z"/>
     </symbol>
     <symbol id="crown" viewBox="0 0 128 128">
       <path fill="currentColor" d="M51 16 L51 6 L57.5 11 L64 3 L70.5 11 L77 6 L77 16 Z"/>

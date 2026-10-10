@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 960 754" width="960" height="754" role="img" aria-labelledby="t d">
+<title id="t">Spirecrown logo, color schemes</title>
+<desc id="d">The final Spirecrown mark in eight color schemes, each with its hex codes and contrast: royal purple and gold; white with a gold crown on royal purple; old gold on near-black purple; violet on near-black; violet with a gold crown on near-black; silver on royal purple; lavender with a gold crown on royal purple; and royal purple with a violet crown on ivory.</desc>
+<defs><mask id="t-m" maskUnits="userSpaceOnUse" x="-10" y="-30" width="148" height="170"><rect x="-10" y="-30" width="148" height="170" fill="white"/><path d="M51.4 82 L64 88.3 L76.6 82 Q66.4 75 66.8 44 L64 -1 L61.2 44 Q61.6 75 51.4 82 Z" fill="black" stroke="black" stroke-width="4" stroke-linejoin="round"/></mask><mask id="c-m" maskUnits="userSpaceOnUse" x="-10" y="-30" width="148" height="170"><rect x="-10" y="-30" width="148" height="170" fill="white"/><path d="M51.4 82 L64 88.3 L76.6 82 Q66.4 75 66.8 44 L64 -1 L61.2 44 Q61.6 75 51.4 82 Z" fill="black" stroke="black" stroke-width="2.4" stroke-linejoin="round"/><rect x="-10" y="22" width="148" height="140" fill="white"/></mask><mask id="s-m" maskUnits="userSpaceOnUse" x="-10" y="-30" width="148" height="170"><rect x="-10" y="-30" width="148" height="170" fill="white"/><path transform="translate(64 22) scale(1.0 1.0) translate(-64 -22) translate(0 15)" d="M51 7 L49.5 -4 L55 2.5 L58 -8 L61.5 2 L64 1.5 L66.5 2 L70 -8 L73 2.5 L78.5 -4 L77 7 L77 10 A13 6.5 0 0 1 51 10 Z M54 7 A10 4.3 0 1 0 74 7 A10 4.3 0 1 0 54 7 Z" fill="black" fill-rule="evenodd" stroke="black" stroke-width="2.4" stroke-linejoin="round"/><rect x="-10" y="-30" width="148" height="52" fill="white"/></mask><symbol id="m" viewBox="0 -14 128 128"><path mask="url(#t-m)" d="M64.0 61.0 L76.6 67.3 L64.0 73.6 L51.4 67.3 Z M49.3 68.4 L61.9 74.7 L49.3 81.0 L36.7 74.7 Z M34.7 75.7 L47.3 82.0 L34.7 88.3 L22.1 82.0 Z M78.7 68.4 L91.3 74.7 L78.7 81.0 L66.1 74.7 Z M49.3 83.0 L61.9 89.3 L49.3 95.6 L36.7 89.3 Z M93.3 75.7 L105.9 82.0 L93.3 88.3 L80.7 82.0 Z M78.7 83.0 L91.3 89.3 L78.7 95.6 L66.1 89.3 Z M64.0 90.4 L76.6 96.7 L64.0 103.0 L51.4 96.7 Z"/><g mask="url(#c-m)"><path fill="currentColor" fill-rule="evenodd" transform="translate(64 22) scale(1.0 1.0) translate(-64 -22) translate(0 15)" d="M51 7 L49.5 -4 L55 2.5 L58 -8 L61.5 2 L64 1.5 L66.5 2 L70 -8 L73 2.5 L78.5 -4 L77 7 L77 10 A13 6.5 0 0 1 51 10 Z M54 7 A10 4.3 0 1 0 74 7 A10 4.3 0 1 0 54 7 Z"/></g><path fill-rule="evenodd" mask="url(#s-m)" d="M51.4 82 L64 88.3 L76.6 82 Q66.4 75 66.8 44 L64 -1 L61.2 44 Q61.6 75 51.4 82 Z M63 58 L63 51 L64 48.6 L65 51 L65 58 Z"/></symbol></defs>
+<rect width="960" height="754" fill="#FAF7F0"/>
+<text x="12" y="27" font-family="Georgia, serif" font-size="15" fill="#2A1452">Spirecrown: the final mark in eight color schemes (2026-10-10)</text>
+<rect x="3" y="40" width="238" height="330" fill="#2A1452"/>
+<use href="#m" xlink:href="#m" x="37" y="46" width="170" height="170" fill="#D4AF37" color="#D4AF37"/>
+<text x="122.0" y="240" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="19" letter-spacing="3" fill="#FFFFFF">SPIRECROWN</text>
+<text x="122.0" y="270" text-anchor="middle" font-family="Georgia, serif" font-size="15" fill="#F2EAFB">1 · Royal purple and gold</text>
+<text x="122.0" y="290" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#D9CCEE">#2A1452 / #D4AF37</text>
+<text x="122.0" y="307" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#D9CCEE">contrast: mark 7.6:1</text>
+<rect x="102.0" y="320" width="40" height="40" rx="9" fill="#FFFFFF14"/>
+<use href="#m" xlink:href="#m" x="106.0" y="324" width="32" height="32" fill="#D4AF37" color="#D4AF37"/>
+<rect x="243" y="40" width="238" height="330" fill="#2A1452"/>
+<use href="#m" xlink:href="#m" x="277" y="46" width="170" height="170" fill="#FFFFFF" color="#D4AF37"/>
+<text x="362.0" y="240" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="19" letter-spacing="3" fill="#D4AF37">SPIRECROWN</text>
+<text x="362.0" y="270" text-anchor="middle" font-family="Georgia, serif" font-size="15" fill="#F2EAFB">2 · White, with a gold crown</text>
+<text x="362.0" y="290" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#D9CCEE">#2A1452 / #FFFFFF / #D4AF37</text>
+<text x="362.0" y="307" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#D9CCEE">contrast: mark 15.9:1, crown 7.6:1</text>
+<rect x="342.0" y="320" width="40" height="40" rx="9" fill="#FFFFFF14"/>
+<use href="#m" xlink:href="#m" x="346.0" y="324" width="32" height="32" fill="#FFFFFF" color="#D4AF37"/>
+<rect x="483" y="40" width="238" height="330" fill="#140A24"/>
+<use href="#m" xlink:href="#m" x="517" y="46" width="170" height="170" fill="#C9A24A" color="#C9A24A"/>
+<text x="602.0" y="240" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="19" letter-spacing="3" fill="#E8DCC0">SPIRECROWN</text>
+<text x="602.0" y="270" text-anchor="middle" font-family="Georgia, serif" font-size="15" fill="#F2EAFB">3 · Night and old gold</text>
+<text x="602.0" y="290" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#D9CCEE">#140A24 / #C9A24A</text>
+<text x="602.0" y="307" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#D9CCEE">contrast: mark 8.0:1</text>
+<rect x="582.0" y="320" width="40" height="40" rx="9" fill="#FFFFFF14"/>
+<use href="#m" xlink:href="#m" x="586.0" y="324" width="32" height="32" fill="#C9A24A" color="#C9A24A"/>
+<rect x="723" y="40" width="238" height="330" fill="#12081F"/>
+<use href="#m" xlink:href="#m" x="757" y="46" width="170" height="170" fill="#A855F7" color="#A855F7"/>
+<text x="842.0" y="240" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="19" letter-spacing="3" fill="#E9D5FF">SPIRECROWN</text>
+<text x="842.0" y="270" text-anchor="middle" font-family="Georgia, serif" font-size="15" fill="#F2EAFB">4 · Violet glow</text>
+<text x="842.0" y="290" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#D9CCEE">#12081F / #A855F7</text>
+<text x="842.0" y="307" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#D9CCEE">contrast: mark 4.9:1</text>
+<rect x="822.0" y="320" width="40" height="40" rx="9" fill="#FFFFFF14"/>
+<use href="#m" xlink:href="#m" x="826.0" y="324" width="32" height="32" fill="#A855F7" color="#A855F7"/>
+<rect x="3" y="372" width="238" height="330" fill="#12081F"/>
+<use href="#m" xlink:href="#m" x="37" y="378" width="170" height="170" fill="#A855F7" color="#D4AF37"/>
+<text x="122.0" y="572" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="19" letter-spacing="3" fill="#D4AF37">SPIRECROWN</text>
+<text x="122.0" y="602" text-anchor="middle" font-family="Georgia, serif" font-size="15" fill="#F2EAFB">5 · Violet, with a gold crown</text>
+<text x="122.0" y="622" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#D9CCEE">#12081F / #A855F7 / #D4AF37</text>
+<text x="122.0" y="639" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#D9CCEE">contrast: mark 4.9:1, crown 9.2:1</text>
+<rect x="102.0" y="652" width="40" height="40" rx="9" fill="#FFFFFF14"/>
+<use href="#m" xlink:href="#m" x="106.0" y="656" width="32" height="32" fill="#A855F7" color="#D4AF37"/>
+<rect x="243" y="372" width="238" height="330" fill="#2A1452"/>
+<use href="#m" xlink:href="#m" x="277" y="378" width="170" height="170" fill="#D9DEE7" color="#D9DEE7"/>
+<text x="362.0" y="572" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="19" letter-spacing="3" fill="#D9DEE7">SPIRECROWN</text>
+<text x="362.0" y="602" text-anchor="middle" font-family="Georgia, serif" font-size="15" fill="#F2EAFB">6 · Moonlit silver</text>
+<text x="362.0" y="622" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#D9CCEE">#2A1452 / #D9DEE7</text>
+<text x="362.0" y="639" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#D9CCEE">contrast: mark 11.8:1</text>
+<rect x="342.0" y="652" width="40" height="40" rx="9" fill="#FFFFFF14"/>
+<use href="#m" xlink:href="#m" x="346.0" y="656" width="32" height="32" fill="#D9DEE7" color="#D9DEE7"/>
+<rect x="483" y="372" width="238" height="330" fill="#2A1452"/>
+<use href="#m" xlink:href="#m" x="517" y="378" width="170" height="170" fill="#E9D5FF" color="#D4AF37"/>
+<text x="602.0" y="572" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="19" letter-spacing="3" fill="#E9D5FF">SPIRECROWN</text>
+<text x="602.0" y="602" text-anchor="middle" font-family="Georgia, serif" font-size="15" fill="#F2EAFB">7 · Lavender and gold</text>
+<text x="602.0" y="622" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#D9CCEE">#2A1452 / #E9D5FF / #D4AF37</text>
+<text x="602.0" y="639" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#D9CCEE">contrast: mark 11.7:1, crown 7.6:1</text>
+<rect x="582.0" y="652" width="40" height="40" rx="9" fill="#FFFFFF14"/>
+<use href="#m" xlink:href="#m" x="586.0" y="656" width="32" height="32" fill="#E9D5FF" color="#D4AF37"/>
+<rect x="723" y="372" width="238" height="330" fill="#F6F1E7"/>
+<use href="#m" xlink:href="#m" x="757" y="378" width="170" height="170" fill="#2A1452" color="#7E22CE"/>
+<text x="842.0" y="572" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="19" letter-spacing="3" fill="#2A1452">SPIRECROWN</text>
+<text x="842.0" y="602" text-anchor="middle" font-family="Georgia, serif" font-size="15" fill="#2A1452">8 · Light: ivory and violet</text>
+<text x="842.0" y="622" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#4A3A66">#F6F1E7 / #2A1452 / #7E22CE</text>
+<text x="842.0" y="639" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#4A3A66">contrast: mark 14.1:1, crown 6.2:1</text>
+<rect x="822.0" y="652" width="40" height="40" rx="9" fill="#00000010"/>
+<use href="#m" xlink:href="#m" x="826.0" y="656" width="32" height="32" fill="#2A1452" color="#7E22CE"/>
+<text x="12" y="736" font-family="Georgia, serif" font-size="13" fill="#2A1452">Contrast is against the background; 3:1 is the floor for a graphic, and every scheme here clears it. The small mark under each is the 32-pixel icon.</text>
+</svg>

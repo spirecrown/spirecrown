@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 960 520" width="960" height="520" role="img" aria-labelledby="t d">
+<title id="t">Spirecrown logo in light and dark mode</title>
+<desc id="d">The violet-and-gold mark two ways. A: two versions that swap with the mode, violet with a gold crown on near-black, and royal purple with a deep gold crown on white. B: one set of colors for both, a deeper violet with a darker gold, shown on near-black and on white. Below, the app icon, which carries its own background, on a dark page and a light page.</desc>
+<defs><mask id="t-m" maskUnits="userSpaceOnUse" x="-10" y="-30" width="148" height="170"><rect x="-10" y="-30" width="148" height="170" fill="white"/><path d="M51.4 82 L64 88.3 L76.6 82 Q66.4 75 66.8 44 L64 -1 L61.2 44 Q61.6 75 51.4 82 Z" fill="black" stroke="black" stroke-width="4" stroke-linejoin="round"/></mask><mask id="c-m" maskUnits="userSpaceOnUse" x="-10" y="-30" width="148" height="170"><rect x="-10" y="-30" width="148" height="170" fill="white"/><path d="M51.4 82 L64 88.3 L76.6 82 Q66.4 75 66.8 44 L64 -1 L61.2 44 Q61.6 75 51.4 82 Z" fill="black" stroke="black" stroke-width="2.4" stroke-linejoin="round"/><rect x="-10" y="22" width="148" height="140" fill="white"/></mask><mask id="s-m" maskUnits="userSpaceOnUse" x="-10" y="-30" width="148" height="170"><rect x="-10" y="-30" width="148" height="170" fill="white"/><path transform="translate(64 22) scale(1.0 1.0) translate(-64 -22) translate(0 15)" d="M51 7 L49.5 -4 L55 2.5 L58 -8 L61.5 2 L64 1.5 L66.5 2 L70 -8 L73 2.5 L78.5 -4 L77 7 L77 10 A13 6.5 0 0 1 51 10 Z M54 7 A10 4.3 0 1 0 74 7 A10 4.3 0 1 0 54 7 Z" fill="black" fill-rule="evenodd" stroke="black" stroke-width="2.4" stroke-linejoin="round"/><rect x="-10" y="-30" width="148" height="52" fill="white"/></mask><symbol id="m" viewBox="0 -14 128 128"><path mask="url(#t-m)" d="M64.0 61.0 L76.6 67.3 L64.0 73.6 L51.4 67.3 Z M49.3 68.4 L61.9 74.7 L49.3 81.0 L36.7 74.7 Z M34.7 75.7 L47.3 82.0 L34.7 88.3 L22.1 82.0 Z M78.7 68.4 L91.3 74.7 L78.7 81.0 L66.1 74.7 Z M49.3 83.0 L61.9 89.3 L49.3 95.6 L36.7 89.3 Z M93.3 75.7 L105.9 82.0 L93.3 88.3 L80.7 82.0 Z M78.7 83.0 L91.3 89.3 L78.7 95.6 L66.1 89.3 Z M64.0 90.4 L76.6 96.7 L64.0 103.0 L51.4 96.7 Z"/><g mask="url(#c-m)"><path fill="currentColor" fill-rule="evenodd" transform="translate(64 22) scale(1.0 1.0) translate(-64 -22) translate(0 15)" d="M51 7 L49.5 -4 L55 2.5 L58 -8 L61.5 2 L64 1.5 L66.5 2 L70 -8 L73 2.5 L78.5 -4 L77 7 L77 10 A13 6.5 0 0 1 51 10 Z M54 7 A10 4.3 0 1 0 74 7 A10 4.3 0 1 0 54 7 Z"/></g><path fill-rule="evenodd" mask="url(#s-m)" d="M51.4 82 L64 88.3 L76.6 82 Q66.4 75 66.8 44 L64 -1 L61.2 44 Q61.6 75 51.4 82 Z M63 58 L63 51 L64 48.6 L65 51 L65 58 Z"/></symbol></defs>
+<rect width="960" height="520" fill="#FAF7F0"/>
+<text x="12" y="27" font-family="Georgia, serif" font-size="15" fill="#2A1452">Spirecrown: light and dark mode, scheme 5 (2026-10-10)</text>
+<rect x="3" y="40" width="238" height="330" fill="#12081F" stroke="#E2DAF0"/>
+<use href="#m" xlink:href="#m" x="37" y="46" width="170" height="170" fill="#A855F7" color="#D4AF37"/>
+<text x="122.0" y="240" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="19" letter-spacing="3" fill="#D4AF37">SPIRECROWN</text>
+<text x="122.0" y="270" text-anchor="middle" font-family="Georgia, serif" font-size="14" fill="#F2EAFB">A · Two versions, dark mode</text>
+<text x="122.0" y="290" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#D9CCEE">#12081F / #A855F7 / #D4AF37</text>
+<text x="122.0" y="307" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#D9CCEE">contrast: mark 4.9:1, crown 9.2:1</text>
+<use href="#m" xlink:href="#m" x="106.0" y="324" width="32" height="32" fill="#A855F7" color="#D4AF37"/>
+<rect x="243" y="40" width="238" height="330" fill="#FFFFFF" stroke="#E2DAF0"/>
+<use href="#m" xlink:href="#m" x="277" y="46" width="170" height="170" fill="#2A1452" color="#A97C10"/>
+<text x="362.0" y="240" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="19" letter-spacing="3" fill="#2A1452">SPIRECROWN</text>
+<text x="362.0" y="270" text-anchor="middle" font-family="Georgia, serif" font-size="14" fill="#2A1452">A · Two versions, light mode</text>
+<text x="362.0" y="290" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#4A3A66">#FFFFFF / #2A1452 / #A97C10</text>
+<text x="362.0" y="307" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#4A3A66">contrast: mark 15.9:1, crown 3.8:1</text>
+<use href="#m" xlink:href="#m" x="346.0" y="324" width="32" height="32" fill="#2A1452" color="#A97C10"/>
+<rect x="483" y="40" width="238" height="330" fill="#12081F" stroke="#E2DAF0"/>
+<use href="#m" xlink:href="#m" x="517" y="46" width="170" height="170" fill="#9333EA" color="#B8860B"/>
+<text x="602.0" y="240" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="19" letter-spacing="3" fill="#B8860B">SPIRECROWN</text>
+<text x="602.0" y="270" text-anchor="middle" font-family="Georgia, serif" font-size="14" fill="#F2EAFB">B · One set of colors, on dark</text>
+<text x="602.0" y="290" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#D9CCEE">#12081F / #9333EA / #B8860B</text>
+<text x="602.0" y="307" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#D9CCEE">contrast: mark 3.6:1, crown 6.0:1</text>
+<use href="#m" xlink:href="#m" x="586.0" y="324" width="32" height="32" fill="#9333EA" color="#B8860B"/>
+<rect x="723" y="40" width="238" height="330" fill="#FFFFFF" stroke="#E2DAF0"/>
+<use href="#m" xlink:href="#m" x="757" y="46" width="170" height="170" fill="#9333EA" color="#B8860B"/>
+<text x="842.0" y="240" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="19" letter-spacing="3" fill="#2A1452">SPIRECROWN</text>
+<text x="842.0" y="270" text-anchor="middle" font-family="Georgia, serif" font-size="14" fill="#2A1452">B · One set of colors, on light</text>
+<text x="842.0" y="290" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#4A3A66">#FFFFFF / #9333EA / #B8860B</text>
+<text x="842.0" y="307" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="#4A3A66">contrast: mark 5.4:1, crown 3.3:1</text>
+<use href="#m" xlink:href="#m" x="826.0" y="324" width="32" height="32" fill="#9333EA" color="#B8860B"/>
+<text x="12" y="398" font-family="Georgia, serif" font-size="14" fill="#2A1452">The app icon carries its own background, so one version works on any page:</text>
+<rect x="12" y="410" width="230" height="96" fill="#12081F" stroke="#E2DAF0"/>
+<rect x="42" y="426.0" width="64" height="64" rx="14.1" fill="#2A1452"/>
+<use href="#m" xlink:href="#m" x="48.4" y="431.1" width="51.2" height="51.2" fill="#A855F7" color="#D4AF37"/>
+<rect x="142" y="442.0" width="32" height="32" rx="7.0" fill="#2A1452"/>
+<use href="#m" xlink:href="#m" x="145.2" y="444.6" width="25.6" height="25.6" fill="#A855F7" color="#D4AF37"/>
+<rect x="262" y="410" width="230" height="96" fill="#FFFFFF" stroke="#E2DAF0"/>
+<rect x="292" y="426.0" width="64" height="64" rx="14.1" fill="#2A1452"/>
+<use href="#m" xlink:href="#m" x="298.4" y="431.1" width="51.2" height="51.2" fill="#A855F7" color="#D4AF37"/>
+<rect x="392" y="442.0" width="32" height="32" rx="7.0" fill="#2A1452"/>
+<use href="#m" xlink:href="#m" x="395.2" y="444.6" width="25.6" height="25.6" fill="#A855F7" color="#D4AF37"/>
+<text x="530" y="438" font-family="Georgia, serif" font-size="12" fill="#2A1452">On a page, A swaps by itself: one SVG file holds both,</text>
+<text x="530" y="456" font-family="Georgia, serif" font-size="12" fill="#2A1452">and the browser picks by the viewer's light or dark setting.</text>
+<text x="530" y="480" font-family="Georgia, serif" font-size="12" fill="#2A1452">Contrast is against the background; 3:1 is the floor for a graphic.</text>
+</svg>
