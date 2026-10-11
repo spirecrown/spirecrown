@@ -135,6 +135,13 @@ describe("public files", () => {
     const license = readFileSync(new URL("../public/fonts/OFL.txt", import.meta.url), "utf8");
     expect(license).toMatch(/Open Font License/i);
   });
+
+  it("13: the marks and the favicon draw without masks, which Safari can skip", () => {
+    for (const file of ["spirecrown-mark.svg", "spirecrown-mark-light.svg", "favicon.svg"]) {
+      const svg = readFileSync(new URL(`../public/${file}`, import.meta.url), "utf8");
+      expect(svg, file).not.toMatch(/<mask|mask=/);
+    }
+  });
 });
 
 describe("style.css", () => {

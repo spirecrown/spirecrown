@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- In Safari the logo's spire ran over the front of the crown and into the board: the gaps between the crown, the spire, and the tiles were drawn with SVG masks, which Safari skipped. The gaps are now cut into the shapes themselves, in both marks and the favicon, so every browser draws the same logo.
+
 ### Changed
 
 - The page's description is now one plain line, "Turn-based tactics for the browser, one on one, ten units a side.", and the search description matches it: the old "bring ten units to the board, outmaneuver your opponent, and climb the Spire to its crown" read as generated.
