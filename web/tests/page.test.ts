@@ -69,8 +69,8 @@ describe("index.html", () => {
     expect(headings[0]?.textContent?.trim()).toBe("Spirecrown");
   });
 
-  it("5: the tagline is exactly Aspire. Conspire. Expire.", () => {
-    expect(bodyText()).toContain("Aspire. Conspire. Expire.");
+  it("5: the tagline is exactly Ruse. Rise. Reign.", () => {
+    expect(bodyText()).toContain("Ruse. Rise. Reign.");
   });
 
   it("6: two sentences on the game mention tactics and ten units", () => {
