@@ -10,7 +10,6 @@
   --bg: #2a1452;
   --bg-deep: #1c0d3a;
   --text: #ffffff;
-  --muted: #d9ccee;
   --wordmark: #d4af37;
   --accent: #d4af37;
   --display: "Cormorant SC", "Trajan Pro", Georgia, serif;
@@ -21,9 +20,8 @@
   :root {
     --bg: #f6f1e7;
     --bg-deep: #ece4d4;
-    --text: #2a1452;
-    --muted: #4a3a66;
-    --wordmark: #2a1452;
+    --text: #3b0f6b;
+    --wordmark: #6b21a8;
     --accent: #a97c10;
   }
 }
@@ -77,7 +75,6 @@ body {
   margin: 0;
   font-size: 1.15rem;
   letter-spacing: 0.08em;
-  color: var(--muted);
 }
 
 .pitch {
@@ -100,7 +97,6 @@ body {
 footer {
   padding: 1.5rem 1rem;
   font-size: 0.85rem;
-  color: var(--muted);
 }
 
 footer p {
