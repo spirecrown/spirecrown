@@ -73,7 +73,7 @@ describe("index.html", () => {
     expect(bodyText()).toContain("Ruse. Rise. Reign.");
   });
 
-  it("6: two sentences on the game mention tactics and ten units", () => {
+  it("6: one sentence on the game mentions tactics and ten units", () => {
     const paragraphs = [...page().querySelectorAll("p")]
       .map((p) => p.textContent?.replace(/\s+/g, " ").trim() ?? "")
       .filter((text) => /tactics|ten units/i.test(text));
@@ -81,7 +81,7 @@ describe("index.html", () => {
     expect(text).toMatch(/tactics/i);
     expect(text).toMatch(/ten units/i);
     const sentences = text.split(/[.!?](?:\s|$)/).filter((s) => s.trim() !== "");
-    expect(sentences.length).toBe(2);
+    expect(sentences.length).toBe(1);
   });
 
   it("7: the status is In development", () => {

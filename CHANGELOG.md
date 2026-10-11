@@ -4,6 +4,7 @@
 
 ### Changed
 
+- The page's description is now one plain line, "Turn-based tactics for the browser, one on one, ten units a side.", and the search description matches it: the old "bring ten units to the board, outmaneuver your opponent, and climb the Spire to its crown" read as generated.
 - In light mode, the name and the logo are now a brighter purple (`#6B21A8`) and every line of text below them one darker purple (`#3B0F6B`): the old purple read as near-black, and the tagline and footer were a grayer purple than the rest. In dark mode, the tagline and footer are white like the rest of the text instead of lavender.
 - The tagline is now "Ruse. Rise. Reign.": the old one ended on "Expire", which read as something running out.
 
