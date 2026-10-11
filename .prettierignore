@@ -1,0 +1,7 @@
+brand/
+docs/
+*.md
+pnpm-lock.yaml
+**/dist/
+**/coverage/
+web/public/

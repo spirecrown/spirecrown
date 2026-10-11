@@ -1,0 +1,149 @@
+import { existsSync, readFileSync } from "node:fs";
+import { JSDOM } from "jsdom";
+import { describe, expect, it } from "vitest";
+
+let cached: Document | undefined;
+
+function page(): Document {
+  if (!cached) {
+    const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+    cached = new JSDOM(html).window.document;
+  }
+  return cached;
+}
+
+function bodyText(): string {
+  return page().body.textContent?.replace(/\s+/g, " ").trim() ?? "";
+}
+
+function attr(selector: string, name: string): string | null | undefined {
+  return page().querySelector(selector)?.getAttribute(name);
+}
+
+describe("index.html", () => {
+  it("1: the document has lang, title, viewport, description, color-scheme, and theme-colors", () => {
+    const doc = page();
+    expect(doc.documentElement.getAttribute("lang")).toBe("en");
+    expect(doc.title).toBe("Spirecrown");
+    expect(attr('meta[name="viewport"]', "content")).toBeTruthy();
+
+    const description = attr('meta[name="description"]', "content") ?? "";
+    expect(description).toMatch(/Spirecrown/);
+    expect(description).toMatch(/turn-based tactics/i);
+    expect(description).toMatch(/browser/i);
+
+    expect(attr('meta[name="color-scheme"]', "content")).toBe("dark light");
+
+    const themeColors = [...doc.querySelectorAll('meta[name="theme-color"]')];
+    expect(themeColors.length).toBeGreaterThanOrEqual(2);
+    const media = themeColors.map((meta) => meta.getAttribute("media") ?? "");
+    expect(media.some((m) => /prefers-color-scheme:\s*dark/.test(m))).toBe(true);
+    expect(media.some((m) => /prefers-color-scheme:\s*light/.test(m))).toBe(true);
+    for (const meta of themeColors) expect(meta.getAttribute("content")).toBeTruthy();
+  });
+
+  it("2: the tab icon is the SVG favicon, with an apple-touch-icon", () => {
+    expect(attr('link[rel="icon"]', "href")).toBe("/favicon.svg");
+    expect(attr('link[rel="icon"]', "type")).toBe("image/svg+xml");
+    expect(attr('link[rel="apple-touch-icon"]', "href")).toBe("/apple-touch-icon.png");
+  });
+
+  it("3: the logo is a picture with a light source and an img with a descriptive alt", () => {
+    const picture = page().querySelector("picture");
+    expect(picture).not.toBeNull();
+    const source = picture?.querySelector("source");
+    expect(source?.getAttribute("srcset")).toBe("/spirecrown-mark-light.svg");
+    expect(source?.getAttribute("media")).toBe("(prefers-color-scheme: light)");
+    const img = picture?.querySelector("img");
+    expect(img?.getAttribute("src")).toBe("/spirecrown-mark.svg");
+    const alt = img?.getAttribute("alt") ?? "";
+    expect(alt.trim()).not.toBe("");
+    expect(alt).toMatch(/spire/i);
+    expect(alt).toMatch(/board/i);
+    expect(alt).toMatch(/crown/i);
+  });
+
+  it("4: exactly one h1, whose text is Spirecrown", () => {
+    const headings = page().querySelectorAll("h1");
+    expect(headings.length).toBe(1);
+    expect(headings[0]?.textContent?.trim()).toBe("Spirecrown");
+  });
+
+  it("5: the tagline is exactly Aspire. Conspire. Expire.", () => {
+    expect(bodyText()).toContain("Aspire. Conspire. Expire.");
+  });
+
+  it("6: two sentences on the game mention tactics and ten units", () => {
+    const paragraphs = [...page().querySelectorAll("p")]
+      .map((p) => p.textContent?.replace(/\s+/g, " ").trim() ?? "")
+      .filter((text) => /tactics|ten units/i.test(text));
+    const text = paragraphs.join(" ");
+    expect(text).toMatch(/tactics/i);
+    expect(text).toMatch(/ten units/i);
+    const sentences = text.split(/[.!?](?:\s|$)/).filter((s) => s.trim() !== "");
+    expect(sentences.length).toBe(2);
+  });
+
+  it("7: the status is In development", () => {
+    expect(bodyText()).toContain("In development");
+  });
+
+  it("8: the footer has ©, a data-year element, and Spirecrown", () => {
+    const footer = page().querySelector("footer");
+    expect(footer).not.toBeNull();
+    const text = footer?.textContent ?? "";
+    expect(text).toContain("©");
+    expect(text).toContain("Spirecrown");
+    expect(footer?.querySelector("[data-year]")).not.toBeNull();
+  });
+
+  it("9: the page never mentions Tactics Arena", () => {
+    const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+    expect(html.toLowerCase()).not.toContain("tactics arena");
+  });
+
+  it("12: the page loads main.ts, which writes the UTC year into [data-year]", async () => {
+    const doc = page();
+    const scripts = [...doc.querySelectorAll('script[type="module"]')];
+    expect(scripts.some((s) => /src\/main\.ts$/.test(s.getAttribute("src") ?? ""))).toBe(true);
+
+    const dom = new JSDOM(doc.documentElement.outerHTML);
+    globalThis.window = dom.window as unknown as Window & typeof globalThis;
+    globalThis.document = dom.window.document;
+    await import("../src/main");
+    dom.window.document.dispatchEvent(new dom.window.Event("DOMContentLoaded"));
+    dom.window.dispatchEvent(new dom.window.Event("load"));
+
+    const year = dom.window.document.querySelector("[data-year]")?.textContent?.trim();
+    expect(year).toBe(String(new Date().getUTCFullYear()));
+  });
+});
+
+describe("public files", () => {
+  it("10: the marks, icons, font, and font license are in web/public", () => {
+    const files = [
+      "spirecrown-mark.svg",
+      "spirecrown-mark-light.svg",
+      "favicon.svg",
+      "apple-touch-icon.png",
+      "fonts/cormorant-sc-600-latin.woff2",
+      "fonts/OFL.txt",
+    ];
+    for (const file of files) {
+      expect(existsSync(new URL(`../public/${file}`, import.meta.url)), file).toBe(true);
+    }
+    const license = readFileSync(new URL("../public/fonts/OFL.txt", import.meta.url), "utf8");
+    expect(license).toMatch(/Open Font License/i);
+  });
+});
+
+describe("style.css", () => {
+  it("11: declares the Cormorant SC @font-face and a light color-scheme media block", () => {
+    const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
+    const faces = css.match(/@font-face\s*\{[^}]*\}/g) ?? [];
+    const cormorant = faces.find((face) => /font-family:\s*["']?Cormorant SC["']?/.test(face));
+    expect(cormorant).toBeDefined();
+    expect(cormorant).toMatch(/url\(\s*["']?\/fonts\/cormorant-sc-600-latin\.woff2["']?\s*\)/);
+    expect(css).toMatch(/@media\s*\(\s*prefers-color-scheme:\s*light\s*\)/);
+  });
+});

@@ -6,19 +6,32 @@ The rules follow Tactics Arena Online (Digital Seed Entertainment, 2003), which 
 
 ## Status
 
-Setting up. The rules spec comes first (`docs/rules.md`), then the engine.
+The coming-soon page is built (`web/`). The rules spec comes next (`docs/rules.md`), then the engine.
 
 ## Layout
 
 | Folder | What |
 |---|---|
 | `engine/` | The rules: pure TypeScript, no I/O, used by everything else |
-| `web/` | The website: Phaser 3 and Vite |
+| `web/` | The website and, later, the game: Vite now, Phaser 3 for the board |
 | `server/` | Accounts, matchmaking, ratings, and tournaments: Node, WebSockets, Postgres |
 | `docs/` | The rules spec and design notes |
 | `brand/` | The logo and brand files |
 
-Only `docs/` and `brand/` exist so far.
+`web/`, `docs/`, and `brand/` exist so far.
+
+## Working on it
+
+Node 24 or later and pnpm (`brew install pnpm`).
+
+```sh
+pnpm install
+pnpm dev          # the site at http://localhost:5173
+pnpm test         # every package's tests
+pnpm typecheck && pnpm lint && pnpm format:check && pnpm build
+```
+
+`pnpm build` writes the site to `web/dist/`, which Cloudflare Pages publishes.
 
 ## License
 

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Spirecrown</title>
+    <meta
+      name="description"
+      content="Spirecrown is a turn-based tactics game for the browser: bring ten units to the board, outmaneuver your opponent, and climb the Spire. In development."
+    />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#2a1452" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f1e7" />
+    <meta property="og:title" content="Spirecrown" />
+    <meta
+      property="og:description"
+      content="A turn-based tactics game for the browser. Aspire. Conspire. Expire."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="/fonts/cormorant-sc-600-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <main class="hero">
+      <picture>
+        <source srcset="/spirecrown-mark-light.svg" media="(prefers-color-scheme: light)" />
+        <img
+          class="mark"
+          src="/spirecrown-mark.svg"
+          width="512"
+          height="512"
+          alt="The Spirecrown mark: a tall spire rising from the middle of a floating game board, its needle running up through a crown."
+        />
+      </picture>
+      <h1 class="wordmark">Spirecrown</h1>
+      <p class="tagline">Aspire. Conspire. Expire.</p>
+      <p class="pitch">
+        A turn-based tactics game for the browser. Bring ten units to the board, outmaneuver your
+        opponent, and climb the Spire to its crown.
+      </p>
+      <p class="status">In development</p>
+    </main>
+    <footer>
+      <p>© <span data-year>2026</span> Spirecrown</p>
+    </footer>
+  </body>
+</html>
