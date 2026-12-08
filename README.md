@@ -10,13 +10,15 @@ The coming-soon page is built (`web/`). The rules spec comes next (`docs/rules.m
 
 ## Layout
 
-| Folder | What |
-|---|---|
-| `engine/` | The rules: pure TypeScript, no I/O, used by everything else |
-| `web/` | The website and, later, the game: Vite now, Phaser 3 for the board |
-| `server/` | Accounts, matchmaking, ratings, and tournaments: Node, WebSockets, Postgres |
-| `docs/` | The rules spec and design notes |
-| `brand/` | The logo and brand files |
+This repo holds the whole working game and runs the site. The same pieces are being written again, one repo each, in the [spirecrown](https://github.com/spirecrown) org: `engine`, `protocol`, `server`, and `web`. Each replaces its folder here once it passes the same fixtures, and this repo is retired when the last one has.
+
+| Folder | What | Replaced by |
+|---|---|---|
+| `engine/` | The rules: pure TypeScript, no I/O, used by everything else | `spirecrown/engine` |
+| `web/` | The website and, later, the game: Vite now, Phaser 3 for the board | `spirecrown/web` |
+| `server/` | Accounts, matchmaking, ratings, and tournaments: Node, WebSockets, Postgres | `spirecrown/server`, with its messages in `spirecrown/protocol` |
+| `docs/` | The rules spec and design notes | `spirecrown/engine`, which takes the spec and the fixtures |
+| `brand/` | The logo and brand files | |
 
 `web/`, `docs/`, and `brand/` exist so far.
 
