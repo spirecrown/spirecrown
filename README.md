@@ -6,7 +6,7 @@ The rules follow Tactics Arena Online (Digital Seed Entertainment, 2003), which 
 
 ## Status
 
-The coming-soon page is built (`web/`). The rules spec comes next (`docs/rules.md`), then the engine.
+The coming-soon page is built (`web/`) and the rules spec is written (`docs/rules.md`). The fixtures and the engine come next.
 
 ## Layout
 

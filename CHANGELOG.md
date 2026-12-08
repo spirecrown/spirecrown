@@ -14,4 +14,5 @@
 
 ### Added
 
+- The rules spec, `docs/rules.md`: the board, team building, the turn, movement, attacks and blocking, recovery, status effects, how a game ends, and all nineteen units, as Tactics Arena Online's Legends edition played them. Each rule is numbered and names its source, and the rules that rest on the fan remake alone or on this spec's own choice are listed at the end.
 - The coming-soon page at spirecrown.com, the first page of `web/`: the mark, the name, the tagline, two sentences on the game, and "In development", in dark or light to match the viewer's setting.
