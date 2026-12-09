@@ -1,0 +1,1829 @@
+[
+  {
+    "name": "a player wins when the opponent's last mobile unit is destroyed, and the loser's ward leaves the board",
+    "rules": ["8.1", "8.2"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "lightning-ward",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "S",
+          "hp": 1
+        },
+        "s2": {
+          "x": 2,
+          "y": 8
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": null,
+        "s2": null,
+        "n1": {
+          "hp": 50
+        }
+      },
+      "result": {
+        "kind": "win",
+        "winner": "north",
+        "by": "units"
+      }
+    }
+  },
+  {
+    "name": "no command is taken once the game has ended",
+    "rules": ["8.1"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "lightning-ward",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "S",
+          "hp": 1
+        },
+        "s2": {
+          "x": 2,
+          "y": 8
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "error": "8.1"
+    }
+  },
+  {
+    "name": "the game is a draw when the last mobile units of both teams fall together",
+    "rules": ["8.3", "9.2"],
+    "setup": {
+      "north": [
+        {
+          "type": "assassin",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4,
+          "hp": 4
+        },
+        "s1": {
+          "x": 5,
+          "y": 5
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "special",
+          "unit": "n1"
+        }
+      }
+    ],
+    "expect": {
+      "result": {
+        "kind": "draw",
+        "by": "units"
+      }
+    }
+  },
+  {
+    "name": "the game is a draw when both players pass 3 times each in a row",
+    "rules": ["8.4"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 1
+        },
+        "s1": {
+          "x": 5,
+          "y": 9
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "result": {
+        "kind": "draw",
+        "by": "passes"
+      }
+    }
+  },
+  {
+    "name": "the game is a draw after 30 turns in a row with no contact",
+    "rules": ["8.5"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 1
+        },
+        "s1": {
+          "x": 5,
+          "y": 9
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 5,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 5,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 5,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 5,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 5,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 5,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 5,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "result": {
+        "kind": "draw",
+        "by": "no-contact"
+      }
+    }
+  },
+  {
+    "name": "contact starts the count of 30 turns again: 29 turns after it the game goes on",
+    "rules": ["8.5", "8.6"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 1
+        },
+        "n2": {
+          "x": 5,
+          "y": 4
+        },
+        "s1": {
+          "x": 5,
+          "y": 9
+        },
+        "s2": {
+          "x": 5,
+          "y": 5,
+          "facing": "S"
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n2",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 5,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 5,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 5,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 5,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 5,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 5,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 5,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "result": null,
+      "units": {
+        "s2": {
+          "hp": 33
+        }
+      }
+    }
+  },
+  {
+    "name": "contact starts the count of 30 turns again: 30 turns after it the game is a draw",
+    "rules": ["8.5", "8.6"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 1
+        },
+        "n2": {
+          "x": 5,
+          "y": 4
+        },
+        "s1": {
+          "x": 5,
+          "y": 9
+        },
+        "s2": {
+          "x": 5,
+          "y": 5,
+          "facing": "S"
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n2",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 5,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 5,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 5,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 5,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 5,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 5,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 5,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 6,
+            "y": 9
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "result": {
+        "kind": "draw",
+        "by": "no-contact"
+      }
+    }
+  },
+  {
+    "name": "a player who surrenders loses, and every unit of that player is destroyed",
+    "rules": ["8.7"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 1
+        },
+        "s1": {
+          "x": 5,
+          "y": 9
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "surrender",
+          "side": "north"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": null,
+        "s1": {
+          "hp": 50
+        }
+      },
+      "result": {
+        "kind": "win",
+        "winner": "south",
+        "by": "surrender"
+      }
+    }
+  }
+]

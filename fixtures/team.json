@@ -1,0 +1,227 @@
+[
+  {
+    "name": "the default team takes the field on both sides",
+    "rules": ["2.7", "2.1", "1.5"],
+    "setup": {
+      "north": [
+        {
+          "type": "cleric",
+          "x": 5,
+          "y": 0
+        },
+        {
+          "type": "dark-magic-witch",
+          "x": 2,
+          "y": 1
+        },
+        {
+          "type": "pyromancer",
+          "x": 3,
+          "y": 1
+        },
+        {
+          "type": "pyromancer",
+          "x": 7,
+          "y": 1
+        },
+        {
+          "type": "enchantress",
+          "x": 8,
+          "y": 1
+        },
+        {
+          "type": "assassin",
+          "x": 1,
+          "y": 2
+        },
+        {
+          "type": "knight",
+          "x": 4,
+          "y": 2
+        },
+        {
+          "type": "knight",
+          "x": 5,
+          "y": 2
+        },
+        {
+          "type": "knight",
+          "x": 6,
+          "y": 2
+        },
+        {
+          "type": "scout",
+          "x": 9,
+          "y": 2
+        }
+      ],
+      "south": [
+        {
+          "type": "cleric",
+          "x": 5,
+          "y": 0
+        },
+        {
+          "type": "dark-magic-witch",
+          "x": 2,
+          "y": 1
+        },
+        {
+          "type": "pyromancer",
+          "x": 3,
+          "y": 1
+        },
+        {
+          "type": "pyromancer",
+          "x": 7,
+          "y": 1
+        },
+        {
+          "type": "enchantress",
+          "x": 8,
+          "y": 1
+        },
+        {
+          "type": "assassin",
+          "x": 1,
+          "y": 2
+        },
+        {
+          "type": "knight",
+          "x": 4,
+          "y": 2
+        },
+        {
+          "type": "knight",
+          "x": 5,
+          "y": 2
+        },
+        {
+          "type": "knight",
+          "x": 6,
+          "y": 2
+        },
+        {
+          "type": "scout",
+          "x": 9,
+          "y": 2
+        }
+      ],
+      "first": "north"
+    },
+    "steps": [],
+    "expect": {
+      "units": {
+        "n1": {
+          "type": "cleric",
+          "x": 5,
+          "y": 0,
+          "hp": 24
+        },
+        "n6": {
+          "type": "assassin",
+          "x": 1,
+          "y": 2,
+          "hp": 35
+        },
+        "n10": {
+          "type": "scout",
+          "x": 9,
+          "y": 2,
+          "hp": 40
+        },
+        "s1": {
+          "type": "cleric",
+          "x": 5,
+          "y": 10
+        },
+        "s6": {
+          "type": "assassin",
+          "x": 9,
+          "y": 8
+        },
+        "s10": {
+          "type": "scout",
+          "x": 1,
+          "y": 8
+        }
+      },
+      "toMove": "north",
+      "result": null
+    }
+  },
+  {
+    "name": "a Dragon Tyrant and eight more units fill the 10 places",
+    "rules": ["2.1", "2.2"],
+    "setup": {
+      "north": [
+        {
+          "type": "dragon-tyrant",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 4,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 5,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 6,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 7,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 8,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 2,
+          "y": 1
+        },
+        {
+          "type": "cleric",
+          "x": 3,
+          "y": 1
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "south"
+    },
+    "steps": [],
+    "expect": {
+      "units": {
+        "n1": {
+          "type": "dragon-tyrant",
+          "hp": 68
+        },
+        "n9": {
+          "type": "cleric"
+        },
+        "n10": null
+      }
+    }
+  }
+]

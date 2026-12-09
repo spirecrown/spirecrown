@@ -1,0 +1,680 @@
+[
+  {
+    "name": "a knight that moved and attacked waits its Recovery of 1",
+    "rules": ["6.2"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 4
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "wait": 1
+        }
+      },
+      "toMove": "south"
+    }
+  },
+  {
+    "name": "a knight that only moved waits half its Recovery, rounded down",
+    "rules": ["6.2"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "wait": 0
+        }
+      }
+    }
+  },
+  {
+    "name": "a knight that only attacked waits half its Recovery, rounded up",
+    "rules": ["6.2"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 3
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "wait": 1
+        }
+      }
+    }
+  },
+  {
+    "name": "a cleric that moved and attacked waits its Recovery of 5",
+    "rules": ["6.2"],
+    "setup": {
+      "north": [
+        {
+          "type": "cleric",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "wait": 5
+        }
+      },
+      "toMove": "south"
+    }
+  },
+  {
+    "name": "a cleric that only moved waits half its Recovery, rounded down",
+    "rules": ["6.2"],
+    "setup": {
+      "north": [
+        {
+          "type": "cleric",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "wait": 2
+        }
+      }
+    }
+  },
+  {
+    "name": "a cleric that only attacked waits half its Recovery, rounded up",
+    "rules": ["6.2"],
+    "setup": {
+      "north": [
+        {
+          "type": "cleric",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 4
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "wait": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "a Barrier Ward waits its full Recovery after attacking",
+    "rules": ["6.3"],
+    "setup": {
+      "north": [
+        {
+          "type": "barrier-ward",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 4
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "wait": 2
+        }
+      },
+      "toMove": "south"
+    }
+  },
+  {
+    "name": "a wait does not count down on the other player's turn",
+    "rules": ["6.4"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4,
+          "wait": 2
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "wait": 1
+        }
+      },
+      "toMove": "north"
+    }
+  },
+  {
+    "name": "a stun adds 1 turn to the target's wait",
+    "rules": ["6.5", "9.11"],
+    "setup": {
+      "north": [
+        {
+          "type": "berserker",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "S",
+          "wait": 2
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 33,
+          "wait": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "a blocked attack does not stun",
+    "rules": ["6.5", "9.11", "5.16"],
+    "setup": {
+      "north": [
+        {
+          "type": "berserker",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        },
+        "rolls": [0]
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 50,
+          "wait": 0
+        }
+      }
+    }
+  }
+]

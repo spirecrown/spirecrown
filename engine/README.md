@@ -1,0 +1,31 @@
+# @spirecrown/engine
+
+The rules of Spirecrown, as `docs/rules.md` numbers them, in plain TypeScript with no I/O. Everything else in the repo plays through it.
+
+## Use
+
+```ts
+import { apply, createGame } from "@spirecrown/engine";
+
+let state = createGame({ north, south, first: "north" });
+({ state } = apply(state, { type: "move", unit: "n1", to: { x: 5, y: 5 } }));
+```
+
+- `createGame({ north, south, first })` starts a game from two formations, both written as the north side places them. It throws a `RuleError` for an illegal formation.
+- `apply(state, command, roll?)` applies one command and returns the new state and the events it caused. It never changes the state it is given.
+- `validateTeam(formation)` lists the numbers of the rules a formation breaks.
+- `movableTiles(state, unit)` and `attackableTiles(state, unit)` list where a unit can move and aim.
+- `hitChance(state, attacker, target)` and `damage(state, attacker, target)` give what the game shows before an attack (rule 5.21).
+- `canSpecial(state, unit)` says whether the unit can make its special attack now.
+- `effects(state, unit)` gives a unit's status effects, worked out from every focus on the board.
+- `turnTimeLimit(state)` gives the turn's limit in seconds.
+- `isTile(x, y)`, `distance(a, b)`, and `UNITS`, the stats table, describe the board and the units.
+- `RuleError` is what a refused command throws; its `rule` is the number of the rule broken.
+
+## State and draws
+
+A `GameState` is plain data: it survives `JSON.stringify` and `JSON.parse` unchanged, so it can be saved, sent, and compared. The engine draws no random numbers of its own. When an attack needs a block draw (rule 5.15), `apply` calls the `roll` it is given, once per draw, and never otherwise. Recording each command with the numbers its `roll` returned is enough to replay a game exactly.
+
+## Fixtures
+
+`../fixtures` holds the cases any engine for these rules must pass, in JSON, with `../fixtures/README.md` describing the format so that an engine in another language can run them too. `tests/fixtures.test.ts` runs them here, beside the tests in `tests/`, with `pnpm test`.

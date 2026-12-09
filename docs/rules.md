@@ -107,13 +107,13 @@ y = 10  . . # # # # # # # . .
 
 **3.9** A special attack (the Assassin's, the Mud Golem's, the Furgon's) is the unit's one attack for the turn. (R `GameState.js` 167–169.)
 
-**3.10** The turn ends by itself after an attack when the unit cannot do anything more: it has died, it has begun to focus, or it has already moved (or cannot move) and cannot turn. (R `GameState.js` 693–724.)
+**3.10** The turn ends by itself after an attack when the unit cannot do anything more: it has died, it has begun to focus, it is a Furgon that has used its Enraged Attack (rule 9.16), or it has already moved (or cannot move) and cannot turn. (R `GameState.js` 693–724.)
 
-**3.11** When a turn starts for a player with no unit that can be commanded, the turn passes by itself. (R `GameState.js` 800–817.)
+**3.11** When a turn starts for a player with no unit that can be commanded, the turn passes by itself. This includes the game's first turn. A turn that passes by itself is still a turn: it counts for the timer (rule 3.16) and for the draws of rules 8.4 and 8.5. (R `GameState.js` 800–817.)
 
 ### The start of a game
 
-**3.12** Every unit that can deal damage, poison included, starts the game with the wait it would have after moving without attacking (rule 6.2). That is 1 turn for the Scout, Pyromancer, Dragonspeaker Mage, Dark Magic Witch, Mud Golem, Golem Ambusher, Dragon Tyrant, and Poison Wisp, and none for the rest. (L 1.3 a; N news 12, 2006-01-26; R `tactics/unitData.js`, the same eight units flagged `waitFirstTurn`.)
+**3.12** Every unit that can deal damage, poison included, starts the game with the wait it would have after moving without attacking (rule 6.2). That is 1 turn for the Scout, Pyromancer, Dragonspeaker Mage, Dark Magic Witch, Mud Golem, Golem Ambusher, Dragon Tyrant, and Poison Wisp, and none for the rest. The Lightning Ward deals damage but cannot move, and an immobile unit has no wait for moving (rule 6.3), so it opens with none. (L 1.3 a; N news 12, 2006-01-26; R `tactics/unitData.js`, the same eight units flagged `waitFirstTurn`.)
 
 **3.13** The player who goes second has 1 turn of wait cleared from every unit, as if that player had passed first. So the first player opens without those eight units, and the second player has every unit. (L 1.3 b.)
 
@@ -121,9 +121,9 @@ y = 10  . . # # # # # # # . .
 
 **3.14** Each turn is timed. The limit runs from 2 minutes down to 1 minute as units are lost. (L 1.5; N entries 5 and 12.)
 
-**3.15** The limit in seconds is `120 × (c + i − 2) / (2i − 2)`, where `i` is the product of the two teams' starting unit counts and `c` the product of their current counts, each count at least 1 and Shrubs not counted. Ten against ten gives 120; one against one gives 60. (R `config/timeLimit.js` 65–76, which its help text says matches the original. The official text gives only the two ends.)
+**3.15** The limit in seconds is `120 × (c + i − 2) / (2i − 2)`, where `i` is the product of the two teams' starting unit counts and `c` the product of their current counts, each count at least 1 and Shrubs not counted. Ten against ten gives 120; one against one gives 60. The limit is rounded down to a whole second. When both teams start with one unit, `i` is 1 and the formula has no value; the limit is then 60. (R `config/timeLimit.js` 65–76, which its help text says matches the original. The official text gives only the two ends.) **guess**: no source gives the rounding or the limit when both teams start with one unit.
 
-**3.16** Each player's first turn has a limit of 300 seconds. (R `config/timeLimit.js` 10–14 only.)
+**3.16** Turns 1 and 2 of the game, each player's first, have a limit of 300 seconds. A first turn that passes by itself (rule 3.11) is still turn 1. (R `config/timeLimit.js` 10–14 only.) **guess**: the turns are counted by the game's turn number, so a player whose first turn passes by itself has no turn of 300 seconds.
 
 **3.17** When time runs out: if the player gave at least one command this turn, the turn ends; if none, the player surrenders. (L 1.6.)
 
@@ -141,15 +141,15 @@ y = 10  . . # # # # # # # . .
 
 **4.6** The Mud Golem, Dragon Tyrant, and Poison Wisp teleport: they may land on any empty tile within their Movement, whatever stands between. (L 4.1.)
 
-**4.7** After a move the unit faces the direction of its last step. A teleporting unit faces toward its destination; when the destination is exactly diagonal it keeps its facing if that is one of the two candidates. (R `Unit.js` 1894–1909.)
+**4.7** After a move the unit faces the direction of its last step. A teleporting unit faces toward its destination, judged by the larger of the column gap and the row gap; when the destination is exactly diagonal it keeps its facing if that is one of the two candidates, and otherwise faces the north or south candidate. (R `Unit.js` 1894–1909.) **guess**: the north or south candidate, where no source says which.
 
-**4.8** When several shortest paths lead to the same tile, the path taken prefers tiles with no friendly unit, and then avoids steps in the direction it would end facing. Rule 4.7 makes this matter, since the last step sets the facing. (R `Board.js` 568–641.)
+**4.8** When several shortest paths lead to the same tile, the path taken prefers the fewest tiles with a friendly unit. Among those, it takes one with the fewest steps in the direction of its last step, so the unit ends facing along the shorter leg of its move. If that still leaves two facings, it ends facing north or south. Rule 4.7 makes this matter, since the last step sets the facing. (R `Board.js` 568–641.) **guess**: the second and third preferences, after the remake's step costs.
 
 ## 5. Attacks
 
 ### Targeting
 
-**5.1** Each unit's attack reaches the tiles its row in section 9 gives. An attack may be aimed at an empty tile. (R `Unit.js` 93–133, 1929–1956.)
+**5.1** Each unit's attack reaches the tiles its row in section 9 gives. An attack may be aimed at an empty tile. A line attack (the Dark Magic Witch's, the Dragon Tyrant's, and the Beast Rider's) is aimed at the tile next to the unit on its line. (R `Unit.js` 93–133, 1929–1956.)
 
 **5.2** Attacks do not tell friend from enemy: every unit in the area is affected, the attacker's own included. The one exception is the Cleric's heal, which reaches only its own team. (U Cleric; P; R `Unit.js` 173–189. The official pages say "all units" without saying whose.)
 
@@ -179,17 +179,17 @@ y = 10  . . # # # # # # # . .
 
 **5.13** **Back**: the attack travels the way the target faces. It cannot be blocked. (L 4.5 c.) **Front**: it travels against the target's facing. **Side**: otherwise. On an exact diagonal there is no side: the attack is from the back if either of its two directions is the target's facing, and otherwise from the front. (R `Unit.js` 350–356.)
 
-**5.14** The chance to block is `Blocking + modifier` from the front and half of that, rounded down, from the side, held between 0 and 100. The modifier is rule 5.17's. (L 4.5 b; U, whose side values are the front values halved and rounded down: 33 gives 16, 45 gives 22, 25 gives 12; R `Unit.js` 357.) **guess**: the remake does not round the half; this spec rounds down so that the chance always equals the number the original's unit pages print.
+**5.14** The chance to block from the front is `Blocking + modifier`, rounded down to a whole number. From the side it is half of that, rounded down. Either is then held between 0 and 100. The modifier is rule 5.17's. (L 4.5 b; U, whose side values are the front values halved and rounded down: 33 gives 16, 45 gives 22, 25 gives 12; R `Unit.js` 357.) **guess**: the remake does not round the half; this spec rounds down so that the chance always equals the number the original's unit pages print. The sum is rounded down first because rule 5.19 leaves the modifier fractional.
 
-**5.15** One number is drawn, uniform from 0 up to but not including 100. The attack is blocked if the number is below the chance to block. No number is drawn when the chance is 0 or 100. Each target of one attack gets its own draw. (R `Unit.js` 463–473.)
+**5.15** One number is drawn, uniform from 0 up to but not including 100. The attack is blocked if the number is below the chance to block. No number is drawn when the chance is 0 or 100. Each target of one attack gets its own draw, nearest the attacker first, and among targets at the same distance from north to south, then from west to east (**guess**: no source gives the order, and two engines must draw alike). No number is drawn for a target under a Barrier: the attack does nothing to it (rule 7.8). (R `Unit.js` 463–473.)
 
-**5.16** A blocked attack does no damage and has no other effect. (L 4.5 a, 4.7.) A unit that blocks turns to face its attacker; on an exact diagonal it keeps its facing if that is one of the two candidates, and otherwise turns to the candidate a quarter turn clockwise from its facing, or failing that the other. (R `Unit.js` 489–496.)
+**5.16** A blocked attack does no damage and has no other effect. (L 4.5 a, 4.7.) A unit that blocks turns to face its attacker, judged by the larger of the column gap and the row gap. On an exact diagonal it keeps its facing, which already points at the attacker, since a block on a diagonal is always from the front (rule 5.13). (R `Unit.js` 489–496.)
 
 **5.17** Each unit carries a blocking modifier, 0 at the start. The game shows it beside the unit's name. (L 4.5 d, e; N news 7, 2006-03-29; S nBZJkeG51JU 16:38, "Blocking -28".)
 
-**5.18** When a blockable attack from the front or side hits, the target's modifier rises by its Blocking. When it is blocked, the modifier falls by `100 − Blocking` from the front, or `200 − Blocking` from the side. A hit from behind changes nothing. (R `Unit.js` 371–372, 481–499. The official rule says only that the chance rises after a hit and falls after a block.)
+**5.18** When a blockable attack from the front or side hits, the target's modifier rises by its Blocking. When it is blocked, the modifier falls by `100 − Blocking` from the front, or `200 − Blocking` from the side. A hit from behind, or a hit on a unit that cannot block (rule 5.11), changes nothing. (R `Unit.js` 332, 371–372, 481–499. The official rule says only that the chance rises after a hit and falls after a block.)
 
-**5.19** At the end of every turn, either player's, each modifier is multiplied by 0.9, and a modifier nearer to 0 than 2 becomes 0. (R `GameState.js` 1422–1424, 1473–1479 only.)
+**5.19** At the end of every turn, either player's, each modifier is multiplied by 0.9, and then a modifier nearer to 0 than 2 becomes 0. (R `GameState.js` 1422–1424, 1473–1479 only.) **guess**: the order of the two steps.
 
 **5.20** The wards block equally from every direction: the chance to block is `Blocking + modifier`, held between 0 and 100. For them a hit adds nothing and a block lowers the modifier by `100 − Blocking`, which is 0. (L 2.2 b; R `Unit.js` 334–345.) So a ward that is not focusing cannot be hurt by a blockable attack.
 
@@ -236,7 +236,7 @@ y = 10  . . # # # # # # # . .
 
 **7.3** A focusing unit cannot block and cannot step aside. (L 5.3.) Its turn ends when it begins to focus. (R `Unit.js` 2008–2009.)
 
-**7.4** Focus ends when the caster is damaged or paralyzed, when the caster is given any command (a change of direction included), or when its targets are gone. (L 4.4 b–d.)
+**7.4** Focus ends when the caster is damaged or paralyzed, when the caster is given any command (a change of direction included), or when its targets are gone, destroyed or freed by moving (rules 7.9 and 7.12). A focus spell that catches no unit starts no focus, though it is still the unit's attack for the turn. (L 4.4 b–d.) **guess**: a focus spell that catches no unit.
 
 **7.5** Being poisoned also ends a caster's focus. (R `Unit.js` 573–585 only.)
 
@@ -256,7 +256,7 @@ y = 10  . . # # # # # # # . .
 
 **7.10** A poisoned unit cannot attack and cannot step aside. It can move and can block. (L 5.7 a, b; U Poison Wisp, 2005.)
 
-**7.11** Poison does 4 damage when it lands and 4 more at the end of every turn, either player's. Armor does not reduce it. It cannot take a unit below 1 Hit Point. (L 5.7 c; U Poison Wisp, 2005; R `GameState.js` 1464–1471 for "every turn".)
+**7.11** Poison does 4 damage when it lands and 4 more at the end of every turn, either player's. A unit held by two Poison Wisps loses 8 at the end of a turn (rule 7.1). Armor does not reduce it. It cannot take a unit below 1 Hit Point. (L 5.7 c; U Poison Wisp, 2005; R `GameState.js` 1464–1471 for "every turn" and for each Wisp's share.)
 
 **7.12** A poisoned unit that moves leaves the poison, and the Wisp's focus on it ends. It still cannot attack on that turn. (U Poison Wisp, 2005; R `Unit.js` 1837–1863.)
 
@@ -272,11 +272,11 @@ y = 10  . . # # # # # # # . .
 
 **8.3** The game is a draw when every mobile unit on both teams is destroyed or paralyzed. (L 1.2 a.)
 
-**8.4** The game is a draw when both players pass 3 times each in a row without moving or attacking. (L 1.2 b.)
+**8.4** The game is a draw when both players pass 3 times each in a row without moving or attacking. A pass here is a turn in which the player commanded no unit, a turn that passed by itself (rule 3.11) included. A turn in which a unit only changed direction is not a pass. (L 1.2 b.) **guess**: what counts as a pass.
 
 **8.5** The game is a draw when 30 turns in a row, 15 by each player, pass with no contact between opposing units. (L 1.2 c; N entry 50; R `GameState.js` 826–831, whose 15 rounds are the same 30 turns.)
 
-**8.6** Contact is an attack that reaches an opposing unit. These do not count: an attack on a Shrub, an attack the target is immune to, an attack on one's own units, and a caster that has not moved renewing the same focus on the same units. (R `GameState.js` 852–901 only.)
+**8.6** Contact is an attack that reaches an opposing unit. These do not count: an attack on a Shrub, an attack the target is immune to (a Barrier, rule 7.8, or a ward's sure block, rule 5.20), an attack on one's own units, and a caster that has not moved renewing the same focus on the same units. (R `GameState.js` 852–901 only.)
 
 **8.7** A player may surrender at any time by holding the surrender button for one full second. Every unit of that player is destroyed. (G; N entry 13; R `GameState.js` 610–624.)
 
@@ -328,7 +328,7 @@ Sources: U for every cell; the Legends stat sheet, `commoncrawl/pages/digisonlin
 | Enchantress | Paralyze | Focus | Every other unit within distance 2 |
 | Dragonspeaker Mage | Fire | Unblockable | As the Pyromancer |
 | Dark Magic Witch | Dark energy | Unblockable | One of the 4 straight lines; all 4 tiles of it |
-| Lightning Ward | Lightning | Unblockable | One tile within distance 3 |
+| Lightning Ward | Lightning | Unblockable | One tile within distance 3, its own included |
 | Barrier Ward | Barrier | Focus | One unit within distance 6, or itself |
 | Mud Golem | Punch | Blockable | One adjacent tile |
 | Golem Ambusher | Boulder | Blockable | One tile at distance 4 or 5 |
@@ -340,7 +340,7 @@ Sources: U for every cell; the Legends stat sheet, `commoncrawl/pages/digisonlin
 | Poison Wisp | Poison | Focus | All 4 straight lines at once, 2 tiles each (8 tiles) |
 | Furgon | Summon | Summon | A tile within distance 2, its own included; that tile and its 4 neighbors |
 
-Sources: U for each unit's wording and its range diagram; R `unitData.js` and `Unit.js` 93–189 for the exact tiles.
+Sources: U for each unit's wording and its range diagram; R `unitData.js` and `Unit.js` 93–189 for the exact tiles. **guess**: the Lightning Ward's own tile, which it may aim at like the Pyromancer.
 
 ### Notes per unit
 
@@ -358,23 +358,23 @@ Sources: U for each unit's wording and its range diagram; R `unitData.js` and `U
 
 **9.7 Barrier Ward.** While it holds a Barrier it is focusing, so it cannot block and can be hit, which ends the Barrier. (L 5.3 b.)
 
-**9.8 Mud Golem, quake.** Usable when its team has exactly one Mud Golem. Every unit within distance 3, friend or enemy, takes an unblockable hit of Power 15 at distance 1, 10 at 2, and 5 at 3, reduced by armor. Poison Wisps are immune. (U Mud Golem; U Poison Wisp; P.)
+**9.8 Mud Golem, quake.** Usable when its team has exactly one Mud Golem. Every unit within distance 3, friend or enemy, takes an unblockable hit of Power 15 at distance 1, 10 at 2, and 5 at 3, reduced by armor. Poison Wisps are immune. Shrubs in its reach are destroyed. (U Mud Golem; U Poison Wisp; P, and the players' forum for the Shrubs: the Mud Golem "moves in and destroys" them.)
 
 **9.9 Stone Golem.** Each unit in the area has +30 Armor for as long as the Golem focuses, and keeps it after moving away. The Golem may be in its own area. (U Stone Golem; S nBZJkeG51JU 16:38, "Armor : 8 +30".)
 
-**9.10 Dragonspeaker Mage, Dragonspeak.** Passive. While a team has a Dragonspeaker Mage and a Dragon Tyrant, the Dragon gives 12 Power to each Pyromancer and Dragonspeaker Mage on the team. If that would take more than the Dragon's 28, the Dragon's Power falls to 0 and the 28 is shared evenly, rounded to the nearest whole number. With one caster the Dragon has 16 and the caster 27; with two, 4 and 27 each; with three, 0 and 24 each. (U Dragonspeaker Mage; P, a player's chart; R `Unit/DragonspeakerMage.js` 36–93.) The bonus is worked out again whenever one of these units is destroyed.
+**9.10 Dragonspeaker Mage, Dragonspeak.** Passive. While a team has a Dragonspeaker Mage and a Dragon Tyrant, the Dragon gives 12 Power to each Pyromancer and Dragonspeaker Mage on the team. If that would take more than the Dragon's 28, the Dragon's Power falls to 0 and the 28 is shared evenly, rounded to the nearest whole number. With one caster the Dragon has 16 and the caster 27; with two, 4 and 27 each; with three, 0 and 24 each. (U Dragonspeaker Mage; P, a player's chart; R `Unit/DragonspeakerMage.js` 36–93.) The bonus is worked out again whenever one of these units is destroyed. With two Dragonspeaker Mages and no Pyromancer the remake gives each Mage 14 and the Dragon 0; this spec follows the official wording, 12 to each caster, so the Mages have 27 each and the Dragon 4.
 
 **9.11 Berserker.** A hit adds 1 turn to the target's wait. A blocked attack does not. (U Berserker; L 4.7.)
 
 **9.12 Poison Wisp.** Immune to the Mud Golem's quake. (U.)
 
-**9.13 Furgon, Summon.** A Shrub grows on every empty tile of the area; the area must have at least one. Summoning needs no focus. (U Furgon; R `Unit/Furgon.js` 75–90.)
+**9.13 Furgon, Summon.** A Shrub grows on every empty tile of the area; the area must have at least one. Summoning needs no focus. It is the Furgon's attack, for its wait as for the rest of its turn (rules 3.3 and 6.2). (U Furgon; R `Unit/Furgon.js` 75–90.) **guess**: Summon as the attack for the wait.
 
 **9.14 Shrubs.** A Shrub belongs to the Furgon's team, has no Hit Points, cannot act, does not step aside, blocks movement and line of sight, and is destroyed by any blockable or unblockable attack that reaches it. Healing and focus spells ignore it. Shrubs do not wilt. (L 2.6; N entry 44; U Furgon, 2005; R `unitData.js` 390–395, `evergreen: true`.)
 
 **9.15 Furgon, enraged.** When an enemy attack destroys a mobile unit of the Furgon's team, the Furgon's wait is cleared and it is enraged until the end of its owner's next turn. (U Furgon; R `Unit/Furgon.js` 21–66.)
 
-**9.16 Furgon, Enraged Attack.** Usable when the Furgon is enraged, its team has exactly one Furgon, and Shrubs stand on all 4 tiles next to it. A Shrub grows on every empty tile next to every enemy unit that is able to move. The Furgon is then exhausted for 6 turns: it waits 6, cannot block, and cannot step aside. (U Furgon, which gives the conditions and the 6 turns; R `Unit/Furgon.js` 91–107, 209–243 for what the attack does, which the official page gives only as "encage all enemies in wild growth".)
+**9.16 Furgon, Enraged Attack.** Usable when the Furgon is enraged, its team has exactly one Furgon, and Shrubs stand on every tile next to it: all 4, or fewer at the board's edge. A Shrub grows on every empty tile next to every enemy unit that is able to move, which is every enemy mobile unit, whatever its wait or paralysis. The Furgon is then exhausted for 6 turns: it waits 6 of its owner's turns, and until that wait is over it cannot block and cannot step aside. (U Furgon, which gives the conditions and the 6 turns; R `Unit/Furgon.js` 91–107, 209–243 for what the attack does, which the official page gives only as "encage all enemies in wild growth".) **guess**: "able to move" as every mobile unit, the 6 turns as a wait, and the Furgon at the board's edge.
 
 ## 10. Outside a game
 
@@ -437,6 +437,6 @@ This spec follows the Legends column.
 
 Rules that rest on the fan remake alone, to be replaced if an original source turns up: the board's size as a stated number (1.1, supported by measurement); automatic facing after a move, an attack, or a block (4.7, 5.3, 5.16); the path preference (4.8); the geometry of front, side, and back (5.12, 5.13); the blocking modifier's amounts and decay (5.18, 5.19); the timer's curve and the 300-second first turn (3.15, 3.16); that waits count down on the owner's turns only (6.4); that poison ends a caster's focus (7.5); what counts as contact (8.6); and what the Furgon's Enraged Attack does (9.16).
 
-This spec's own choices, marked **guess** above: opposite seating only (1.7); line of sight on the grid (5.6); the side block rounded down (5.14).
+This spec's own choices, marked **guess** above: opposite seating only (1.7); the order of block draws within one attack (5.15); the timer's rounding and its limit when both teams start with one unit (3.15); the 300 seconds counted by turn number (3.16); a teleport's facing on a diagonal it does not already point along (4.7); the path's second and third preferences (4.8); line of sight on the grid (5.6); the side block rounded down, and the sum rounded down before it is halved (5.14); the order of the modifier's two steps (5.19); a focus spell that catches no unit (7.4); what counts as a pass (8.4); the Lightning Ward's own tile in its reach (section 9's attacks table); Summon as the Furgon's attack for its wait (9.13); and the readings of "able to move", the 6 exhausted turns, and the Furgon at the board's edge (9.16).
 
 The best lead for the blocking numbers is the developer's own post, "TAO Blocking System" (flashgamer.blogspot.com, March 2006), which the Legends news links and the archive does not yet hold.

@@ -1,0 +1,1512 @@
+[
+  {
+    "name": "the Assassin strikes all 4 adjacent tiles at once, friend and enemy",
+    "rules": ["9", "5.2", "5.22"],
+    "setup": {
+      "north": [
+        {
+          "type": "assassin",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "cleric",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 4,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 5
+        },
+        "n2": {
+          "x": 5,
+          "y": 4
+        },
+        "s1": {
+          "x": 5,
+          "y": 6
+        },
+        "s2": {
+          "x": 4,
+          "y": 5,
+          "facing": "W"
+        },
+        "s3": {
+          "x": 6,
+          "y": 6
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n2": {
+          "hp": 6
+        },
+        "s1": {
+          "hp": 6
+        },
+        "s2": {
+          "hp": 36
+        },
+        "s3": {
+          "hp": 24
+        }
+      }
+    }
+  },
+  {
+    "name": "the Desperation Attack destroys the Assassin and does 99 to every unit on the 4 adjacent tiles",
+    "rules": ["9.2", "5.8"],
+    "setup": {
+      "north": [
+        {
+          "type": "assassin",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 4,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "lightning-ward",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "dragon-tyrant",
+          "x": 4,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 5,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 6,
+          "y": 0
+        }
+      ],
+      "first": "south",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 5,
+          "hp": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "n3": {
+          "x": 5,
+          "y": 4
+        },
+        "s1": {
+          "x": 5,
+          "y": 6
+        },
+        "s2": {
+          "x": 4,
+          "y": 5
+        },
+        "s3": {
+          "x": 6,
+          "y": 5
+        },
+        "s4": {
+          "x": 6,
+          "y": 6
+        },
+        "s5": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "special",
+          "unit": "n1"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": null,
+        "n3": null,
+        "s1": null,
+        "s2": null,
+        "s3": null,
+        "s4": {
+          "hp": 24
+        }
+      },
+      "toMove": "south",
+      "result": null
+    }
+  },
+  {
+    "name": "the Desperation Attack cannot be used with 5 Hit Points",
+    "rules": ["9.2"],
+    "setup": {
+      "north": [
+        {
+          "type": "assassin",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "south",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 5,
+          "hp": 5
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "special",
+          "unit": "n1"
+        }
+      }
+    ],
+    "expect": {
+      "error": "9.2"
+    }
+  },
+  {
+    "name": "the polearm reaches the second unit even when the first blocks",
+    "rules": ["9.4", "5.15"],
+    "setup": {
+      "north": [
+        {
+          "type": "beast-rider",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 4,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 3
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 4
+        },
+        "s2": {
+          "x": 5,
+          "y": 5,
+          "facing": "S"
+        },
+        "s3": {
+          "x": 5,
+          "y": 6
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 4
+          }
+        },
+        "rolls": [0]
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 50,
+          "blockModifier": -20
+        },
+        "s2": {
+          "hp": 36
+        },
+        "s3": {
+          "hp": 24
+        }
+      }
+    }
+  },
+  {
+    "name": "the quake does Power 15, 10, or 5 by distance, less Armor, and spares Poison Wisps",
+    "rules": ["9.8", "9.12", "5.22"],
+    "setup": {
+      "north": [
+        {
+          "type": "mud-golem",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "cleric",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 4,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 5,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 6,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 7,
+          "y": 0
+        },
+        {
+          "type": "poison-wisp",
+          "x": 8,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 2,
+          "y": 1
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 5
+        },
+        "n2": {
+          "x": 5,
+          "y": 4
+        },
+        "s1": {
+          "x": 5,
+          "y": 7
+        },
+        "s2": {
+          "x": 5,
+          "y": 8
+        },
+        "s3": {
+          "x": 5,
+          "y": 9
+        },
+        "s4": {
+          "x": 4,
+          "y": 5
+        },
+        "s5": {
+          "x": 3,
+          "y": 5
+        },
+        "s6": {
+          "x": 2,
+          "y": 5
+        },
+        "s7": {
+          "x": 6,
+          "y": 5
+        },
+        "s8": {
+          "x": 6,
+          "y": 6
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "special",
+          "unit": "n1"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "hp": 60
+        },
+        "n2": {
+          "hp": 9
+        },
+        "s1": {
+          "hp": 14
+        },
+        "s2": {
+          "hp": 19
+        },
+        "s3": {
+          "hp": 24
+        },
+        "s4": {
+          "hp": 39,
+          "blockModifier": 0
+        },
+        "s5": {
+          "hp": 42
+        },
+        "s6": {
+          "hp": 46
+        },
+        "s7": {
+          "hp": 30
+        },
+        "s8": {
+          "hp": 14
+        }
+      },
+      "toMove": "north"
+    }
+  },
+  {
+    "name": "the quake cannot be used by a team with two Mud Golems",
+    "rules": ["9.8"],
+    "setup": {
+      "north": [
+        {
+          "type": "mud-golem",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "mud-golem",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 4,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 5
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "special",
+          "unit": "n1"
+        }
+      }
+    ],
+    "expect": {
+      "error": "9.8"
+    }
+  },
+  {
+    "name": "a unit keeps the Stone Golem's +30 Armor after moving away",
+    "rules": ["9.9"],
+    "setup": {
+      "north": [
+        {
+          "type": "stone-golem",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 4,
+          "y": 4
+        },
+        "s1": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 4
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n2",
+          "to": {
+            "x": 4,
+            "y": 1
+          }
+        }
+      }
+    ],
+    "expect": {
+      "effects": {
+        "n1": {
+          "armorBonus": 30,
+          "focusing": true
+        },
+        "n2": {
+          "armorBonus": 30
+        }
+      }
+    }
+  },
+  {
+    "name": "Dragonspeak with one caster: the caster attacks with 27 Power",
+    "rules": ["9.10"],
+    "setup": {
+      "north": [
+        {
+          "type": "dragonspeaker-mage",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "dragon-tyrant",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 8,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "mud-golem",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 4,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 2,
+          "y": 2
+        },
+        "n2": {
+          "x": 8,
+          "y": 3
+        },
+        "s1": {
+          "x": 2,
+          "y": 5
+        },
+        "s2": {
+          "x": 8,
+          "y": 5
+        },
+        "s3": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 2,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 33
+        }
+      },
+      "effects": {
+        "n1": {
+          "powerBonus": 12
+        },
+        "n2": {
+          "powerBonus": -12
+        }
+      }
+    }
+  },
+  {
+    "name": "Dragonspeak with one caster: the Dragon attacks with 16 Power",
+    "rules": ["9.10"],
+    "setup": {
+      "north": [
+        {
+          "type": "dragonspeaker-mage",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "dragon-tyrant",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 8,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "mud-golem",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 4,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 2,
+          "y": 2
+        },
+        "n2": {
+          "x": 8,
+          "y": 3
+        },
+        "s1": {
+          "x": 2,
+          "y": 5
+        },
+        "s2": {
+          "x": 8,
+          "y": 5
+        },
+        "s3": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n2",
+          "target": {
+            "x": 8,
+            "y": 4
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s2": {
+          "hp": 8
+        }
+      }
+    }
+  },
+  {
+    "name": "Dragonspeak with two casters: the Dragon attacks with 4 Power",
+    "rules": ["9.10"],
+    "setup": {
+      "north": [
+        {
+          "type": "dragonspeaker-mage",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "pyromancer",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "dragon-tyrant",
+          "x": 4,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 8,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "mud-golem",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 4,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 2,
+          "y": 2
+        },
+        "n2": {
+          "x": 4,
+          "y": 2
+        },
+        "n3": {
+          "x": 8,
+          "y": 3
+        },
+        "s1": {
+          "x": 2,
+          "y": 5
+        },
+        "s2": {
+          "x": 8,
+          "y": 5
+        },
+        "s3": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n3",
+          "target": {
+            "x": 8,
+            "y": 4
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s2": {
+          "hp": 20
+        }
+      },
+      "effects": {
+        "n1": {
+          "powerBonus": 12
+        },
+        "n2": {
+          "powerBonus": 12
+        },
+        "n3": {
+          "powerBonus": -24
+        }
+      }
+    }
+  },
+  {
+    "name": "Dragonspeak with three casters: each caster attacks with 24 Power",
+    "rules": ["9.10"],
+    "setup": {
+      "north": [
+        {
+          "type": "dragonspeaker-mage",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "pyromancer",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "pyromancer",
+          "x": 4,
+          "y": 0
+        },
+        {
+          "type": "dragon-tyrant",
+          "x": 5,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 8,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "mud-golem",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 4,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 2,
+          "y": 2
+        },
+        "n2": {
+          "x": 4,
+          "y": 2
+        },
+        "n3": {
+          "x": 6,
+          "y": 2
+        },
+        "n4": {
+          "x": 8,
+          "y": 3
+        },
+        "s1": {
+          "x": 2,
+          "y": 5
+        },
+        "s2": {
+          "x": 8,
+          "y": 5
+        },
+        "s3": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 2,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 36
+        }
+      },
+      "effects": {
+        "n1": {
+          "powerBonus": 9
+        },
+        "n3": {
+          "powerBonus": 9
+        },
+        "n4": {
+          "powerBonus": -28
+        }
+      }
+    }
+  },
+  {
+    "name": "Dragonspeak with three casters: the Dragon attacks with no Power",
+    "rules": ["9.10", "5.22"],
+    "setup": {
+      "north": [
+        {
+          "type": "dragonspeaker-mage",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "pyromancer",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "pyromancer",
+          "x": 4,
+          "y": 0
+        },
+        {
+          "type": "dragon-tyrant",
+          "x": 5,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 8,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "mud-golem",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 4,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 2,
+          "y": 2
+        },
+        "n2": {
+          "x": 4,
+          "y": 2
+        },
+        "n3": {
+          "x": 6,
+          "y": 2
+        },
+        "n4": {
+          "x": 8,
+          "y": 3
+        },
+        "s1": {
+          "x": 2,
+          "y": 5
+        },
+        "s2": {
+          "x": 8,
+          "y": 5
+        },
+        "s3": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n4",
+          "target": {
+            "x": 8,
+            "y": 4
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s2": {
+          "hp": 24
+        }
+      }
+    }
+  },
+  {
+    "name": "a Shrub grows on every empty tile of the Furgon's area, and summoning does not end the turn",
+    "rules": ["9.13", "9.14"],
+    "setup": {
+      "north": [
+        {
+          "type": "furgon",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 7
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 6
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n3": {
+          "type": "shrub",
+          "side": "north",
+          "hp": 0,
+          "facing": null
+        },
+        "n4": {
+          "type": "shrub",
+          "side": "north",
+          "hp": 0,
+          "facing": null
+        },
+        "n5": {
+          "type": "shrub",
+          "side": "north",
+          "hp": 0,
+          "facing": null
+        },
+        "n6": {
+          "type": "shrub",
+          "side": "north",
+          "hp": 0,
+          "facing": null
+        },
+        "n7": null,
+        "s1": {
+          "x": 5,
+          "y": 7,
+          "hp": 50
+        },
+        "n1": {
+          "focus": null
+        }
+      },
+      "toMove": "north"
+    }
+  },
+  {
+    "name": "an enemy attack that destroys a mobile unit enrages the Furgon and clears its wait",
+    "rules": ["9.15"],
+    "setup": {
+      "north": [
+        {
+          "type": "furgon",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 4,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "south",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 2,
+          "wait": 3
+        },
+        "n2": {
+          "x": 2,
+          "y": 2,
+          "hp": 1
+        },
+        "n3": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 2,
+          "y": 1
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "s1",
+          "target": {
+            "x": 2,
+            "y": 2
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n2": null,
+        "n1": {
+          "enraged": true,
+          "wait": 0
+        }
+      },
+      "toMove": "north"
+    }
+  },
+  {
+    "name": "the Enraged Attack needs Shrubs on all 4 tiles next to the Furgon",
+    "rules": ["9.16"],
+    "setup": {
+      "north": [
+        {
+          "type": "furgon",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 4,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "south",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 2,
+          "wait": 3
+        },
+        "n2": {
+          "x": 2,
+          "y": 2,
+          "hp": 1
+        },
+        "n3": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 2,
+          "y": 1
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "s1",
+          "target": {
+            "x": 2,
+            "y": 2
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "special",
+          "unit": "n1"
+        }
+      }
+    ],
+    "expect": {
+      "error": "9.16"
+    }
+  },
+  {
+    "name": "after the Enraged Attack the Furgon is exhausted and waits 6",
+    "rules": ["9.16", "9.15", "3.10"],
+    "setup": {
+      "north": [
+        {
+          "type": "furgon",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "lightning-ward",
+          "x": 4,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 2
+        },
+        "n2": {
+          "x": 2,
+          "y": 2,
+          "hp": 1
+        },
+        "s1": {
+          "x": 2,
+          "y": 1
+        },
+        "s2": {
+          "x": 8,
+          "y": 7
+        },
+        "s3": {
+          "x": 2,
+          "y": 8
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 2
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "attack",
+          "unit": "s1",
+          "target": {
+            "x": 2,
+            "y": 2
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "special",
+          "unit": "n1"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "exhausted": true,
+          "wait": 6,
+          "enraged": false
+        },
+        "n2": null,
+        "s2": {
+          "x": 8,
+          "y": 7,
+          "hp": 50
+        }
+      },
+      "result": null
+    }
+  }
+]

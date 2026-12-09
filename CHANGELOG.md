@@ -14,5 +14,7 @@
 
 ### Added
 
+- The rules engine, `engine/`: the whole game of `docs/rules.md` as one pure function from a game and a command to the next game and what happened, with the state as plain data and every block draw supplied by the caller, so any game can be replayed exactly. 507 tests name the rule each one checks.
+- The fixtures, `fixtures/`: 100 cases in JSON, each a setup, the commands with their draws, and the expected result, so a second engine in another language can be held to the same rules.
 - The rules spec, `docs/rules.md`: the board, team building, the turn, movement, attacks and blocking, recovery, status effects, how a game ends, and all nineteen units, as Tactics Arena Online's Legends edition played them. Each rule is numbered and names its source, and the rules that rest on the fan remake alone or on this spec's own choice are listed at the end.
 - The coming-soon page at spirecrown.com, the first page of `web/`: the mark, the name, the tagline, two sentences on the game, and "In development", in dark or light to match the viewer's setting.

@@ -6,7 +6,7 @@ The rules follow Tactics Arena Online (Digital Seed Entertainment, 2003), which 
 
 ## Status
 
-The coming-soon page is built (`web/`) and the rules spec is written (`docs/rules.md`). The fixtures and the engine come next.
+The coming-soon page is built (`web/`), the rules spec is written (`docs/rules.md`), and the engine plays it (`engine/`, checked against `fixtures/`). The playable board comes next.
 
 ## Layout
 
@@ -20,7 +20,7 @@ This repo holds the whole working game and runs the site. The same pieces are be
 | `docs/` | The rules spec and design notes | `spirecrown/engine`, which takes the spec and the fixtures |
 | `brand/` | The logo and brand files | |
 
-`web/`, `docs/`, and `brand/` exist so far.
+`engine/`, `web/`, `docs/`, and `brand/` exist so far. `fixtures/` holds the rules' test cases in JSON, for this engine and for `spirecrown/engine`.
 
 ## Working on it
 

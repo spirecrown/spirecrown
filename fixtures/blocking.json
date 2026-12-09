@@ -1,0 +1,1130 @@
+[
+  {
+    "name": "a draw below the chance to block blocks the attack",
+    "rules": ["5.15", "5.14", "5.18", "5.16"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        },
+        "rolls": [79]
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 50,
+          "blockModifier": -20,
+          "facing": "N"
+        }
+      }
+    }
+  },
+  {
+    "name": "a draw equal to the chance to block does not block",
+    "rules": ["5.15", "5.14", "5.18", "5.22"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        },
+        "rolls": [80]
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 33,
+          "blockModifier": 80,
+          "facing": "N"
+        }
+      }
+    }
+  },
+  {
+    "name": "an attack that travels the way the target faces cannot be blocked",
+    "rules": ["5.13", "5.15", "5.18"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "S"
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 33,
+          "blockModifier": 0,
+          "facing": "S"
+        }
+      }
+    }
+  },
+  {
+    "name": "a knight blocks 40 in 100 from the side, and turns to face the attacker when it does",
+    "rules": ["5.14", "5.16", "5.18"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "E"
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        },
+        "rolls": [39]
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 50,
+          "blockModifier": -120,
+          "facing": "N"
+        }
+      }
+    }
+  },
+  {
+    "name": "a pyromancer blocks 16 in 100 from the side: a draw of 15 blocks",
+    "rules": ["5.14", "5.18"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "pyromancer",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "W"
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        },
+        "rolls": [15]
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "blockModifier": -167,
+          "facing": "N"
+        }
+      }
+    }
+  },
+  {
+    "name": "a pyromancer blocks 16 in 100 from the side: a draw of 16 hits",
+    "rules": ["5.14", "5.18", "5.22"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "pyromancer",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "W"
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        },
+        "rolls": [16]
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 8,
+          "blockModifier": 33,
+          "facing": "W"
+        }
+      }
+    }
+  },
+  {
+    "name": "a beast-rider blocks 22 in 100 from the side: a draw of 21 blocks",
+    "rules": ["5.14", "5.18"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "beast-rider",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "W"
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        },
+        "rolls": [21]
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "blockModifier": -155,
+          "facing": "N"
+        }
+      }
+    }
+  },
+  {
+    "name": "a beast-rider blocks 22 in 100 from the side: a draw of 22 hits",
+    "rules": ["5.14", "5.18", "5.22"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "beast-rider",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "W"
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        },
+        "rolls": [22]
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 19,
+          "blockModifier": 45,
+          "facing": "W"
+        }
+      }
+    }
+  },
+  {
+    "name": "a berserker blocks 12 in 100 from the side: a draw of 11 blocks",
+    "rules": ["5.14", "5.18"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "berserker",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "W"
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        },
+        "rolls": [11]
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "blockModifier": -175,
+          "facing": "N"
+        }
+      }
+    }
+  },
+  {
+    "name": "a berserker blocks 12 in 100 from the side: a draw of 12 hits",
+    "rules": ["5.14", "5.18", "5.22"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "berserker",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "W"
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        },
+        "rolls": [12]
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 20,
+          "blockModifier": 25,
+          "facing": "W"
+        }
+      }
+    }
+  },
+  {
+    "name": "the modifier is added before the side's half is taken, rounded down",
+    "rules": ["5.14", "5.18"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "E",
+          "blockModifier": -15
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        },
+        "rolls": [32]
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 33,
+          "blockModifier": 65
+        }
+      }
+    }
+  },
+  {
+    "name": "no number is drawn when the chance to block is 100",
+    "rules": ["5.15", "5.14", "5.18"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "blockModifier": 20
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 50,
+          "blockModifier": 0
+        }
+      }
+    }
+  },
+  {
+    "name": "the larger of the column gap and the row gap decides where an attack comes from",
+    "rules": ["5.12", "5.13", "5.16", "9.1"],
+    "setup": {
+      "north": [
+        {
+          "type": "scout",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 8,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 1
+        },
+        "s1": {
+          "x": 6,
+          "y": 5,
+          "facing": "W"
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 6,
+            "y": 5
+          }
+        },
+        "rolls": [39]
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 50,
+          "blockModifier": -120,
+          "facing": "N"
+        }
+      }
+    }
+  },
+  {
+    "name": "at the end of a turn each modifier is multiplied by 0.9",
+    "rules": ["5.19"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4,
+          "blockModifier": 10
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 6,
+          "blockModifier": -20
+        },
+        "s2": {
+          "x": 2,
+          "y": 10,
+          "blockModifier": 80
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "blockModifier": 9
+        },
+        "s1": {
+          "blockModifier": -18
+        },
+        "s2": {
+          "blockModifier": 72
+        }
+      }
+    }
+  },
+  {
+    "name": "a modifier nearer to 0 than 2 becomes 0",
+    "rules": ["5.19"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4,
+          "blockModifier": 1
+        },
+        "s1": {
+          "x": 5,
+          "y": 6
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "blockModifier": 0
+        }
+      }
+    }
+  },
+  {
+    "name": "a ward that is not focusing blocks every blockable attack, and no number is drawn",
+    "rules": ["5.20"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "lightning-ward",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 56,
+          "blockModifier": 0,
+          "facing": null
+        }
+      }
+    }
+  }
+]

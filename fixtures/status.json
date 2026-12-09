@@ -1,0 +1,1123 @@
+[
+  {
+    "name": "the Enchantress paralyzes every other unit within distance 2, friend and enemy",
+    "rules": ["7.2", "7.3", "5.2"],
+    "setup": {
+      "north": [
+        {
+          "type": "enchantress",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 4,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 5,
+          "y": 3
+        },
+        "s1": {
+          "x": 5,
+          "y": 6
+        },
+        "s2": {
+          "x": 6,
+          "y": 5
+        },
+        "s3": {
+          "x": 5,
+          "y": 7
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 4
+          }
+        }
+      }
+    ],
+    "expect": {
+      "effects": {
+        "n1": {
+          "paralyzed": false,
+          "focusing": true
+        },
+        "n2": {
+          "paralyzed": true
+        },
+        "s1": {
+          "paralyzed": true
+        },
+        "s2": {
+          "paralyzed": true
+        },
+        "s3": {
+          "paralyzed": false
+        }
+      },
+      "toMove": "south",
+      "result": null
+    }
+  },
+  {
+    "name": "focus ends when the caster is damaged",
+    "rules": ["7.4", "7.6"],
+    "setup": {
+      "north": [
+        {
+          "type": "enchantress",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "pyromancer",
+          "x": 4,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 6
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        },
+        "s3": {
+          "x": 8,
+          "y": 4
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 4
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "attack",
+          "unit": "s3",
+          "target": {
+            "x": 5,
+            "y": 4
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "hp": 20,
+          "focus": null
+        }
+      },
+      "effects": {
+        "n1": {
+          "focusing": false
+        },
+        "s1": {
+          "paralyzed": false
+        }
+      }
+    }
+  },
+  {
+    "name": "focus ends when the caster changes direction",
+    "rules": ["7.4"],
+    "setup": {
+      "north": [
+        {
+          "type": "frost-golem",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 6
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 6
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "face",
+          "unit": "n1",
+          "direction": "E"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "focus": null,
+          "facing": "E"
+        }
+      },
+      "effects": {
+        "s1": {
+          "paralyzed": false
+        }
+      },
+      "toMove": "south"
+    }
+  },
+  {
+    "name": "being poisoned ends a caster's focus",
+    "rules": ["7.5"],
+    "setup": {
+      "north": [
+        {
+          "type": "enchantress",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "poison-wisp",
+          "x": 4,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 6
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        },
+        "s3": {
+          "x": 5,
+          "y": 8
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 4
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s3",
+          "to": {
+            "x": 5,
+            "y": 2
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "attack",
+          "unit": "s3",
+          "target": {
+            "x": 5,
+            "y": 2
+          }
+        }
+      }
+    ],
+    "expect": {
+      "effects": {
+        "n1": {
+          "poisoned": true,
+          "focusing": false
+        },
+        "s1": {
+          "paralyzed": false
+        },
+        "s3": {
+          "focusing": true
+        }
+      }
+    }
+  },
+  {
+    "name": "a unit under a Barrier is untouched by an unblockable attack",
+    "rules": ["7.8", "5.8"],
+    "setup": {
+      "north": [
+        {
+          "type": "barrier-ward",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "pyromancer",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 2
+        },
+        "n2": {
+          "x": 5,
+          "y": 4
+        },
+        "s1": {
+          "x": 5,
+          "y": 7
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 4
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "attack",
+          "unit": "s1",
+          "target": {
+            "x": 5,
+            "y": 4
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n2": {
+          "hp": 50
+        }
+      },
+      "effects": {
+        "n2": {
+          "barriered": true
+        }
+      }
+    }
+  },
+  {
+    "name": "changing direction keeps a Barrier",
+    "rules": ["7.9"],
+    "setup": {
+      "north": [
+        {
+          "type": "barrier-ward",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 2
+        },
+        "n2": {
+          "x": 5,
+          "y": 4
+        },
+        "s1": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 4
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "face",
+          "unit": "n2",
+          "direction": "E"
+        }
+      }
+    ],
+    "expect": {
+      "effects": {
+        "n2": {
+          "barriered": true
+        }
+      }
+    }
+  },
+  {
+    "name": "a unit that moves loses its Barrier",
+    "rules": ["7.9"],
+    "setup": {
+      "north": [
+        {
+          "type": "barrier-ward",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 2
+        },
+        "n2": {
+          "x": 5,
+          "y": 4
+        },
+        "s1": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 4
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n2",
+          "to": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "effects": {
+        "n2": {
+          "barriered": false
+        }
+      }
+    }
+  },
+  {
+    "name": "a poisoned unit cannot attack",
+    "rules": ["7.10"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "poison-wisp",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "south",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 3
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 3,
+          "y": 3
+        },
+        "s2": {
+          "x": 5,
+          "y": 4
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "s1",
+          "target": {
+            "x": 3,
+            "y": 3
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 4,
+            "y": 3
+          }
+        }
+      }
+    ],
+    "expect": {
+      "error": "7.10"
+    }
+  },
+  {
+    "name": "poison does 4 damage when it lands and 4 more at the end of that turn, whatever the Armor",
+    "rules": ["7.11", "5.24"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "poison-wisp",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "south",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 3
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 3,
+          "y": 3
+        },
+        "s2": {
+          "x": 5,
+          "y": 4
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "s1",
+          "target": {
+            "x": 3,
+            "y": 3
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "hp": 42
+        }
+      },
+      "effects": {
+        "n1": {
+          "poisoned": true
+        },
+        "s1": {
+          "focusing": true
+        }
+      },
+      "toMove": "north"
+    }
+  },
+  {
+    "name": "poison does 4 damage at the end of every turn, either player's",
+    "rules": ["7.11"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "poison-wisp",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "south",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 3
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 3,
+          "y": 3
+        },
+        "s2": {
+          "x": 5,
+          "y": 4
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "s1",
+          "target": {
+            "x": 3,
+            "y": 3
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "hp": 34
+        }
+      },
+      "toMove": "north"
+    }
+  },
+  {
+    "name": "poison cannot take a unit below 1 Hit Point",
+    "rules": ["7.11"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "poison-wisp",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "south",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 3,
+          "hp": 5
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 3,
+          "y": 3
+        },
+        "s2": {
+          "x": 5,
+          "y": 4
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "s1",
+          "target": {
+            "x": 3,
+            "y": 3
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "hp": 1
+        }
+      },
+      "result": null
+    }
+  },
+  {
+    "name": "a poisoned unit that moves leaves the poison",
+    "rules": ["7.12", "7.10"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "poison-wisp",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "south",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 3
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 3,
+          "y": 3
+        },
+        "s2": {
+          "x": 5,
+          "y": 4
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "s1",
+          "target": {
+            "x": 3,
+            "y": 3
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 3
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "hp": 42,
+          "x": 6,
+          "y": 3
+        }
+      },
+      "effects": {
+        "n1": {
+          "poisoned": false
+        }
+      }
+    }
+  },
+  {
+    "name": "two Poison Wisps holding a unit do 4 each at the end of every turn",
+    "rules": ["7.1", "7.11"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 8,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "poison-wisp",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "poison-wisp",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 8,
+          "y": 0
+        }
+      ],
+      "first": "south",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 5
+        },
+        "s1": {
+          "x": 5,
+          "y": 3
+        },
+        "s2": {
+          "x": 5,
+          "y": 7
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "s1",
+          "target": {
+            "x": 5,
+            "y": 3
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "attack",
+          "unit": "s2",
+          "target": {
+            "x": 5,
+            "y": 7
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "hp": 26
+        }
+      },
+      "toMove": "north",
+      "result": null
+    }
+  }
+]

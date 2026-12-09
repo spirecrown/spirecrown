@@ -1,0 +1,368 @@
+[
+  {
+    "name": "a unit cannot move farther than its Movement",
+    "rules": ["4.1"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 5
+        },
+        "s1": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 9
+          }
+        }
+      }
+    ],
+    "expect": {
+      "error": "4.1"
+    }
+  },
+  {
+    "name": "a unit cannot enter a tile that holds an enemy",
+    "rules": ["4.2"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 2,
+          "y": 0
+        },
+        "s1": {
+          "x": 3,
+          "y": 0
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 3,
+            "y": 0
+          }
+        }
+      }
+    ],
+    "expect": {
+      "error": "4.2"
+    }
+  },
+  {
+    "name": "a unit passes through a friendly unit, which steps aside",
+    "rules": ["4.3", "4.7"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 2,
+          "y": 0
+        },
+        "n2": {
+          "x": 3,
+          "y": 0
+        },
+        "s1": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 0
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "x": 5,
+          "y": 0,
+          "facing": "E"
+        },
+        "n2": {
+          "x": 3,
+          "y": 0
+        }
+      },
+      "toMove": "north"
+    }
+  },
+  {
+    "name": "a teleporting unit lands beyond the enemies around it",
+    "rules": ["4.6", "4.7"],
+    "setup": {
+      "north": [
+        {
+          "type": "mud-golem",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 8,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 4,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 2,
+          "y": 0
+        },
+        "s1": {
+          "x": 3,
+          "y": 0
+        },
+        "s2": {
+          "x": 2,
+          "y": 1
+        },
+        "s3": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 4,
+            "y": 0
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "x": 4,
+          "y": 0,
+          "facing": "E"
+        }
+      }
+    }
+  },
+  {
+    "name": "a unit that teleports along an exact diagonal keeps a facing that points that way",
+    "rules": ["4.7"],
+    "setup": {
+      "north": [
+        {
+          "type": "mud-golem",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 8,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 5
+        },
+        "s1": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 7,
+            "y": 7
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "x": 7,
+          "y": 7,
+          "facing": "S"
+        }
+      }
+    }
+  },
+  {
+    "name": "of two shortest paths, the one with no friendly unit on it is taken",
+    "rules": ["4.8", "4.7"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 5
+        },
+        "n2": {
+          "x": 6,
+          "y": 5
+        },
+        "s1": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 6,
+            "y": 6
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "x": 6,
+          "y": 6,
+          "facing": "E"
+        }
+      }
+    }
+  }
+]

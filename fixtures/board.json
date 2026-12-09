@@ -1,0 +1,129 @@
+[
+  {
+    "name": "the south formation is turned half a circle",
+    "rules": ["1.5"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 9,
+          "y": 4
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 9,
+          "y": 4
+        }
+      ],
+      "first": "north"
+    },
+    "steps": [],
+    "expect": {
+      "units": {
+        "n1": {
+          "type": "knight",
+          "side": "north",
+          "x": 2,
+          "y": 0
+        },
+        "n2": {
+          "type": "cleric",
+          "side": "north",
+          "x": 9,
+          "y": 4
+        },
+        "s1": {
+          "type": "knight",
+          "side": "south",
+          "x": 8,
+          "y": 10
+        },
+        "s2": {
+          "type": "cleric",
+          "side": "south",
+          "x": 1,
+          "y": 6
+        }
+      },
+      "toMove": "north",
+      "result": null
+    }
+  },
+  {
+    "name": "units start facing the other side, and the wards face no direction",
+    "rules": ["1.3", "1.6"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "lightning-ward",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "barrier-ward",
+          "x": 4,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "lightning-ward",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "barrier-ward",
+          "x": 4,
+          "y": 0
+        }
+      ],
+      "first": "south"
+    },
+    "steps": [],
+    "expect": {
+      "units": {
+        "n1": {
+          "facing": "S"
+        },
+        "n2": {
+          "facing": null
+        },
+        "n3": {
+          "facing": null
+        },
+        "s1": {
+          "facing": "N"
+        },
+        "s2": {
+          "facing": null
+        },
+        "s3": {
+          "facing": null
+        }
+      },
+      "toMove": "south"
+    }
+  }
+]

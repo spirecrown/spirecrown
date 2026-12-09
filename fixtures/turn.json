@@ -1,0 +1,625 @@
+[
+  {
+    "name": "a second unit cannot be commanded in the same turn",
+    "rules": ["3.2"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 6
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n2",
+          "to": {
+            "x": 8,
+            "y": 1
+          }
+        }
+      }
+    ],
+    "expect": {
+      "error": "3.2"
+    }
+  },
+  {
+    "name": "a unit cannot move twice in a turn",
+    "rules": ["3.3"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 6
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 4
+          }
+        }
+      }
+    ],
+    "expect": {
+      "error": "3.3"
+    }
+  },
+  {
+    "name": "a unit may move and then attack, and the turn goes on because it can still turn",
+    "rules": ["3.3", "3.10"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 6
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 4,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "x": 5,
+          "y": 5,
+          "facing": "W"
+        }
+      },
+      "toMove": "north",
+      "result": null
+    }
+  },
+  {
+    "name": "a unit that opens the game waiting cannot be commanded",
+    "rules": ["3.7", "3.12"],
+    "setup": {
+      "north": [
+        {
+          "type": "scout",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north"
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 2,
+            "y": 1
+          }
+        }
+      }
+    ],
+    "expect": {
+      "error": "3.7"
+    }
+  },
+  {
+    "name": "a paralyzed unit cannot be commanded",
+    "rules": ["3.7"],
+    "setup": {
+      "north": [
+        {
+          "type": "enchantress",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 6
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 4
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "s1",
+          "to": {
+            "x": 5,
+            "y": 7
+          }
+        }
+      }
+    ],
+    "expect": {
+      "error": "3.7"
+    }
+  },
+  {
+    "name": "a turn passes by itself when its player has no unit to command",
+    "rules": ["3.11", "6.4"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "s1": {
+          "x": 5,
+          "y": 6,
+          "wait": 2
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "wait": 1
+        }
+      },
+      "toMove": "north",
+      "result": null
+    }
+  },
+  {
+    "name": "eight types open with a wait of 1 on the side that moves first, and with none on the other",
+    "rules": ["3.12", "3.13"],
+    "setup": {
+      "north": [
+        {
+          "type": "scout",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "pyromancer",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "dragonspeaker-mage",
+          "x": 4,
+          "y": 0
+        },
+        {
+          "type": "dark-magic-witch",
+          "x": 5,
+          "y": 0
+        },
+        {
+          "type": "mud-golem",
+          "x": 6,
+          "y": 0
+        },
+        {
+          "type": "golem-ambusher",
+          "x": 7,
+          "y": 0
+        },
+        {
+          "type": "dragon-tyrant",
+          "x": 8,
+          "y": 0
+        },
+        {
+          "type": "poison-wisp",
+          "x": 2,
+          "y": 1
+        },
+        {
+          "type": "furgon",
+          "x": 3,
+          "y": 1
+        }
+      ],
+      "south": [
+        {
+          "type": "scout",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "pyromancer",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "dragonspeaker-mage",
+          "x": 4,
+          "y": 0
+        },
+        {
+          "type": "dark-magic-witch",
+          "x": 5,
+          "y": 0
+        },
+        {
+          "type": "mud-golem",
+          "x": 6,
+          "y": 0
+        },
+        {
+          "type": "golem-ambusher",
+          "x": 7,
+          "y": 0
+        },
+        {
+          "type": "dragon-tyrant",
+          "x": 8,
+          "y": 0
+        },
+        {
+          "type": "poison-wisp",
+          "x": 2,
+          "y": 1
+        },
+        {
+          "type": "furgon",
+          "x": 3,
+          "y": 1
+        }
+      ],
+      "first": "north"
+    },
+    "steps": [],
+    "expect": {
+      "units": {
+        "n1": {
+          "wait": 1
+        },
+        "n2": {
+          "wait": 1
+        },
+        "n3": {
+          "wait": 1
+        },
+        "n4": {
+          "wait": 1
+        },
+        "n5": {
+          "wait": 1
+        },
+        "n6": {
+          "wait": 1
+        },
+        "n7": {
+          "wait": 1
+        },
+        "n8": {
+          "wait": 1
+        },
+        "n9": {
+          "wait": 0
+        },
+        "s1": {
+          "wait": 0
+        },
+        "s2": {
+          "wait": 0
+        },
+        "s3": {
+          "wait": 0
+        },
+        "s4": {
+          "wait": 0
+        },
+        "s5": {
+          "wait": 0
+        },
+        "s6": {
+          "wait": 0
+        },
+        "s7": {
+          "wait": 0
+        },
+        "s8": {
+          "wait": 0
+        },
+        "s9": {
+          "wait": 0
+        }
+      },
+      "toMove": "north"
+    }
+  },
+  {
+    "name": "when time runs out with no command given, the player surrenders",
+    "rules": ["3.17"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 6
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "timeout"
+        }
+      }
+    ],
+    "expect": {
+      "result": {
+        "kind": "win",
+        "winner": "south",
+        "by": "surrender"
+      }
+    }
+  }
+]

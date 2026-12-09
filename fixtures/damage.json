@@ -1,0 +1,848 @@
+[
+  {
+    "name": "a knight against a knight: 16.5 rounds up to 17",
+    "rules": ["5.22"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "S"
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 33
+        }
+      }
+    }
+  },
+  {
+    "name": "a knight against a dragon-tyrant: 18.48 rounds to 18",
+    "rules": ["5.22"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "dragon-tyrant",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "S"
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 50
+        }
+      }
+    }
+  },
+  {
+    "name": "a knight against a beast-rider: 18.7 rounds to 19",
+    "rules": ["5.22"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "beast-rider",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "S"
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 19
+        }
+      }
+    }
+  },
+  {
+    "name": "a scout against a knight: 13.5 rounds up to 14",
+    "rules": ["5.22"],
+    "setup": {
+      "north": [
+        {
+          "type": "scout",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "S"
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 36
+        }
+      }
+    }
+  },
+  {
+    "name": "a pyromancer against a lightning-ward: 12.3 rounds to 12",
+    "rules": ["5.22"],
+    "setup": {
+      "north": [
+        {
+          "type": "pyromancer",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "lightning-ward",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 3
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 44
+        }
+      }
+    }
+  },
+  {
+    "name": "a lightning-ward against a knight: 22.5 rounds up to 23",
+    "rules": ["5.22"],
+    "setup": {
+      "north": [
+        {
+          "type": "lightning-ward",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "S"
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 27
+        }
+      }
+    }
+  },
+  {
+    "name": "a lightning-ward against a beast-rider: 25.5 rounds up to 26",
+    "rules": ["5.22"],
+    "setup": {
+      "north": [
+        {
+          "type": "lightning-ward",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "beast-rider",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "S"
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 12
+        }
+      }
+    }
+  },
+  {
+    "name": "two Armor bonuses stack: a knight with 85 Armor takes 3.3, which rounds to 3",
+    "rules": ["5.22", "7.1", "9.9"],
+    "setup": {
+      "north": [
+        {
+          "type": "stone-golem",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "stone-golem",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 5,
+          "y": 5
+        },
+        "s1": {
+          "x": 5,
+          "y": 6
+        },
+        "s2": {
+          "x": 4,
+          "y": 5
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "attack",
+          "unit": "s1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "attack",
+          "unit": "s2",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        },
+        "rolls": [99]
+      }
+    ],
+    "expect": {
+      "units": {
+        "n2": {
+          "hp": 47
+        }
+      },
+      "effects": {
+        "n2": {
+          "armorBonus": 60
+        },
+        "n1": {
+          "armorBonus": 60
+        },
+        "s1": {
+          "armorBonus": 60
+        }
+      }
+    }
+  },
+  {
+    "name": "a unit whose Hit Points reach 0 is destroyed",
+    "rules": ["5.23"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "S",
+          "hp": 17
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": null,
+        "s2": {
+          "hp": 50
+        }
+      },
+      "result": null
+    }
+  },
+  {
+    "name": "healing is not reduced by Armor and stops at the starting Hit Points",
+    "rules": ["5.24", "5.25", "9.3"],
+    "setup": {
+      "north": [
+        {
+          "type": "cleric",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "stone-golem",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 4,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 5,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 2,
+          "hp": 5
+        },
+        "n2": {
+          "x": 5,
+          "y": 3,
+          "hp": 40
+        },
+        "n3": {
+          "x": 5,
+          "y": 4,
+          "hp": 45
+        },
+        "n4": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 2,
+          "y": 10,
+          "hp": 30
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 2
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "hp": 17
+        },
+        "n2": {
+          "hp": 52
+        },
+        "n3": {
+          "hp": 50
+        },
+        "n4": {
+          "hp": 50
+        },
+        "s1": {
+          "hp": 30
+        }
+      }
+    }
+  },
+  {
+    "name": "when a unit is destroyed, every focus it held ends",
+    "rules": ["5.26"],
+    "setup": {
+      "north": [
+        {
+          "type": "enchantress",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "pyromancer",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 4,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4,
+          "hp": 1
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 6
+        },
+        "s2": {
+          "x": 8,
+          "y": 4
+        },
+        "s3": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 4
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "attack",
+          "unit": "s2",
+          "target": {
+            "x": 5,
+            "y": 4
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": null
+      },
+      "effects": {
+        "s1": {
+          "paralyzed": false
+        }
+      },
+      "result": null
+    }
+  }
+]
