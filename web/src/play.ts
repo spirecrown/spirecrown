@@ -1,9 +1,12 @@
-import type { GameState, Placement } from "@spirecrown/engine";
+import type { GameState, Level, Placement, Side } from "@spirecrown/engine";
 import { createBoard } from "./board-view";
+import { playTurn } from "./computer";
 import { html } from "./dom";
 import { Match } from "./match";
-import { SIDE_NAMES } from "./names";
-import { choose, createPanel } from "./panel";
+import { choose, createPanel, turnText } from "./panel";
+import { createSetup, resolveSetup, siteStorage } from "./setup";
+import type { Setup } from "./setup";
+import { createThinker } from "./thinker";
 
 /** Rule 2.7, as the north side places it. */
 const DEFAULT_TEAM: Placement[] = [
@@ -27,39 +30,83 @@ function clock(): () => number {
   return () => start + (Date.now() - start) * speed;
 }
 
-function newMatch(): Match {
+/** The pause before each of the computer's commands, so that the player can follow them. */
+const PACE_MS = 700;
+
+function newMatch(humans: Side[]): Match {
   return new Match({
     north: DEFAULT_TEAM,
     south: DEFAULT_TEAM,
     first: Math.random() < 0.5 ? "north" : "south",
     now: clock(),
+    humans,
   });
 }
 
-function mount(selector: string): Element {
-  const found = document.querySelector(selector);
+function mount<E extends Element>(selector: string): E {
+  const found = document.querySelector<E>(selector);
   if (!found) throw new Error(`play.html has no ${selector}`);
   return found;
 }
 
 const log = mount("#log");
 const announcer = mount("#announcer");
+const setupDialog = mount<HTMLDialogElement>("#setup");
 
-let match = newMatch();
+// Two players until the setup dialog starts the game it describes.
+let match = newMatch(["north", "south"]);
+let computer: Side | null = null;
+let level: Level = "normal";
 let shown = 0;
 let seen: GameState | null = null;
 
-const board = createBoard(document, (tile) => act((current) => current.activate(tile)));
-const panel = createPanel(document, act, () => {
-  match = newMatch();
+const thinker = createThinker(
+  () => new Worker(new URL("./opponent-worker.ts", import.meta.url), { type: "module" }),
+);
+
+function start(setup: Setup): void {
+  const game = resolveSetup(setup, Math.random);
+  thinker.stop();
+  computer = game.computer;
+  level = game.level;
+  match = newMatch(game.humans);
   shown = 0;
   seen = null;
   log.replaceChildren();
   render();
-});
+}
+
+const setup = createSetup(setupDialog, siteStorage(), start);
+const board = createBoard(document, (tile) => act((current) => current.activate(tile)));
+const panel = createPanel(document, act, () => setup.open(false));
 mount("#board").prepend(board.element);
 mount("#panel").append(panel.element);
 document.body.append(panel.dialog);
+
+/** Shows the last command, then waits before the next. */
+function pace(): Promise<void> {
+  render();
+  return new Promise((resolve) => setTimeout(resolve, PACE_MS));
+}
+
+/** The game whose computer turn is under way, so that a render during it starts no other. */
+let playing: Match | null = null;
+
+async function computerTurn(): Promise<void> {
+  const game = match;
+  if (!computer || !game.locked || playing === game) return;
+  playing = game;
+  const think = (state: GameState) => {
+    const seed = Math.floor(Math.random() * 2 ** 32);
+    return thinker.think({ state, level, seed });
+  };
+  try {
+    await playTurn(game, computer, think, pace, () => game !== match);
+  } finally {
+    if (playing === game) playing = null;
+    render();
+  }
+}
 
 function act(command: (current: Match) => void): void {
   command(match);
@@ -77,14 +124,19 @@ function render(): void {
   log.scrollTop = log.scrollHeight;
 
   const turned = !seen || seen.turn !== state.turn;
-  const said = turned && !state.result ? [...fresh, `${SIDE_NAMES[state.toMove]} to move.`] : fresh;
+  const said = turned && !state.result ? [...fresh, `${turnText(match)}.`] : fresh;
   if (said.length > 0) announcer.textContent = said.join(" ");
+  // A button disabled under the focus drops it to the page; the player's turn picks it up again.
+  const lost = !document.activeElement || document.activeElement === document.body;
+  if (turned && lost && !match.locked && !state.result) board.focus();
   seen = state;
+  void computerTurn();
 }
 
 document.addEventListener("keydown", (event) => {
+  const dialogOpen = panel.dialog.open || setupDialog.open;
   // A held key repeats, and a repeated A would commit the attack its first press aimed.
-  if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || panel.dialog.open) return;
+  if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || dialogOpen) return;
   const key = event.key.toLowerCase();
   if (key === "escape") act((current) => current.cancel());
   else if (key === "m") act((current) => choose(current, "move"));
@@ -92,6 +144,8 @@ document.addEventListener("keydown", (event) => {
 });
 
 setInterval(() => {
+  // The game behind the setup dialog waits for it.
+  if (setupDialog.open) return;
   const before = match.state;
   match.tick();
   if (match.state === before) panel.clock(match);
@@ -99,3 +153,4 @@ setInterval(() => {
 }, 250);
 
 render();
+setup.open(true);

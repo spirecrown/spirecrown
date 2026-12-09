@@ -21,15 +21,26 @@ export const HITS = () => 99;
 /** A block draw of 0 is below every chance above 0, so a blockable attack that can be blocked is. */
 export const BLOCKS = () => 0;
 
-/** A match on a clock the test winds by hand, in milliseconds as `Date.now` counts them. */
+/**
+ * A match on a clock the test winds by hand, in milliseconds as `Date.now` counts them. The sides
+ * in `humans` are played at the screen; with none given, both are.
+ */
 export function newMatch(
   north: Placement[],
   south: Placement[],
   first: Side = "north",
   roll = HITS,
+  humans?: Side[],
 ) {
   const clock = { ms: 1_000_000 };
-  const match = new Match({ north, south, first, roll, now: () => clock.ms });
+  const match = new Match({
+    north,
+    south,
+    first,
+    roll,
+    now: () => clock.ms,
+    ...(humans ? { humans } : {}),
+  });
   return { match, clock, wind: (seconds: number) => (clock.ms += seconds * 1000) };
 }
 

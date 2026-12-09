@@ -6,7 +6,7 @@
     <title>Play Spirecrown</title>
     <meta
       name="description"
-      content="Play Spirecrown at one screen: two players, the default teams, and the full rules."
+      content="Play Spirecrown against the computer or a second player at one screen, with the default teams and the full rules."
     />
     <meta name="robots" content="noindex" />
     <meta name="color-scheme" content="dark light" />
@@ -45,5 +45,28 @@
       </section>
       <p id="announcer" class="visually-hidden" aria-live="polite"></p>
     </main>
+    <dialog id="setup" class="setup" aria-labelledby="setup-heading">
+      <form method="dialog">
+        <h2 id="setup-heading">New game</h2>
+        <fieldset>
+          <legend>Opponent</legend>
+          <label><input type="radio" name="opponent" value="computer" /> The computer</label>
+          <label><input type="radio" name="opponent" value="human" /> Another player here</label>
+        </fieldset>
+        <fieldset class="for-computer">
+          <legend>Level</legend>
+          <label><input type="radio" name="level" value="easy" /> Easy</label>
+          <label><input type="radio" name="level" value="normal" /> Normal</label>
+          <label><input type="radio" name="level" value="hard" /> Hard</label>
+        </fieldset>
+        <fieldset class="for-computer">
+          <legend>Your side</legend>
+          <label><input type="radio" name="side" value="north" /> North</label>
+          <label><input type="radio" name="side" value="south" /> South</label>
+          <label><input type="radio" name="side" value="random" /> Either, at random</label>
+        </fieldset>
+        <button type="submit" class="primary">Start</button>
+      </form>
+    </dialog>
   </body>
 </html>

@@ -12,6 +12,12 @@ const HOLD_MS = 1000;
 
 type Act = (command: (match: Match) => void) => void;
 
+/** "North to move", or "South (computer) is thinking" on the computer's turn. */
+export function turnText(match: Match): string {
+  const side = SIDE_NAMES[match.state.toMove];
+  return match.locked ? `${side} (computer) is thinking` : `${side} to move`;
+}
+
 /** The Move and Attack buttons and their keys: Attack commits an aimed attack, or aims. */
 export function choose(match: Match, mode: Mode): void {
   if (mode === "attack" && match.view().aimed) match.attack();
@@ -187,7 +193,7 @@ export function createPanel(doc: Document, act: Act, playAgain: () => void) {
     const view = match.view();
     const { state } = match;
     const over = state.result !== null;
-    turn.replaceChildren(swatch(doc, state.toMove), `${SIDE_NAMES[state.toMove]} to move`);
+    turn.replaceChildren(swatch(doc, state.toMove), turnText(match));
     showClock(match);
     clock.hidden = over;
 
@@ -203,6 +209,8 @@ export function createPanel(doc: Document, act: Act, playAgain: () => void) {
     special.disabled = !view.canSpecial;
     for (const face of faces) face.disabled = !view.canFace;
     pass.disabled = over;
+    // Disabling the button would drop the keyboard focus on it; a locked match ignores it anyway.
+    pass.setAttribute("aria-disabled", String(match.locked));
     surrender.disabled = over;
     message.textContent = view.message ?? "";
     showDetails(state, view);

@@ -6,7 +6,7 @@ The rules follow Tactics Arena Online (Digital Seed Entertainment, 2003), which 
 
 ## Status
 
-The coming-soon page is built (`web/`), the rules spec is written (`docs/rules.md`), the engine plays it (`engine/`, checked against `fixtures/`), and two players can play a full game at one screen on the board at `/play.html`, which isn't linked from the home page yet. A computer opponent, a team builder, and online play come next.
+The coming-soon page is built (`web/`), the rules spec is written (`docs/rules.md`), the engine plays it (`engine/`, checked against `fixtures/`), and a full game can be played on the board at `/play.html`, against the computer at one of three levels or against a second player at the same screen. The board isn't linked from the home page yet. A team builder and online play come next.
 
 ## Layout
 

@@ -38,6 +38,24 @@ describe("play.html", () => {
     expect(styles.some((s) => /src\/play\.css$/.test(s.getAttribute("href") ?? ""))).toBe(true);
   });
 
+  // Plan: a new-game dialog asks for the opponent, the level, and the side.
+  it("play.html: the new-game dialog asks for the opponent, the level, and the side by radio groups", () => {
+    const groups = [...doc.querySelectorAll("dialog#setup form fieldset")].map((fieldset) => ({
+      legend: fieldset.querySelector("legend")?.textContent,
+      values: [...fieldset.querySelectorAll('input[type="radio"]')].map((input) =>
+        input.getAttribute("value"),
+      ),
+    }));
+    expect(groups).toEqual([
+      { legend: "Opponent", values: ["computer", "human"] },
+      { legend: "Level", values: ["easy", "normal", "hard"] },
+      { legend: "Your side", values: ["north", "south", "random"] },
+    ]);
+    expect(
+      doc.querySelector('dialog#setup form[method="dialog"] button[type="submit"]'),
+    ).not.toBeNull();
+  });
+
   it("play.html: the page never mentions Tactics Arena", () => {
     expect(html.toLowerCase()).not.toContain("tactics arena");
   });

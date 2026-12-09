@@ -198,3 +198,24 @@ describe("board-view: review fixes", () => {
     expect(activated).toHaveLength(1);
   });
 });
+
+describe("board-view: a computer opponent", () => {
+  // Review: the grid is not marked busy, which could hide it from screen readers; a class frames it.
+  it("board-view: the board is framed on the computer's turn, and never marked busy", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT, "south", undefined, ["north"]);
+    const { board } = drawn(match);
+    expect(board.element.classList.contains("is-waiting")).toBe(true);
+    match.play({ type: "pass" });
+    board.update(match);
+    expect(board.element.classList.contains("is-waiting")).toBe(false);
+    expect(board.element.hasAttribute("aria-busy")).toBe(false);
+  });
+
+  // Review: focus that fell to the page when the turn passed goes back to the board.
+  it("board-view: focus() puts the focus on the one tabbable cell", () => {
+    const { doc, board } = drawn(newMatch(KNIGHT, KNIGHT).match);
+    board.focus();
+    expect(doc.activeElement?.getAttribute("tabindex")).toBe("0");
+    expect(doc.activeElement?.getAttribute("role")).toBe("gridcell");
+  });
+});

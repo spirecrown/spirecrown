@@ -115,6 +115,8 @@ export class Match {
   private deadline: number;
   private readonly roll: Roll;
   private readonly now: () => number;
+  /** The sides played at this screen; the rest are played by the computer through `play`. */
+  private readonly humans: Side[];
 
   constructor(options: {
     north: Placement[];
@@ -122,11 +124,13 @@ export class Match {
     first: Side;
     roll?: Roll;
     now?: () => number;
+    humans?: Side[];
   }) {
     const { north, south, first } = options;
     this.current = createGame({ north, south, first });
     this.roll = options.roll ?? (() => Math.random() * 100);
     this.now = options.now ?? Date.now;
+    this.humans = options.humans ?? ["north", "south"];
     this.deadline = this.turnDeadline();
   }
 
@@ -138,6 +142,11 @@ export class Match {
     return [...this.lines];
   }
 
+  /** While the computer's side is to move, the screen's input is ignored. */
+  get locked(): boolean {
+    return !this.current.result && !this.humans.includes(this.current.toMove);
+  }
+
   /** The sentence that ends the game, or null while it goes on. */
   get ending(): string | null {
     return this.finale;
@@ -146,7 +155,7 @@ export class Match {
   view(): MatchView {
     const state = this.current;
     const unit = this.unit();
-    const can = unit ? this.abilities(unit) : NONE;
+    const can = unit && !this.locked ? this.abilities(unit) : NONE;
     const commandable = can.move || can.attack || can.special || can.face;
     const mode = commandable ? this.mode : null;
     const aimed = unit && mode === "attack" ? this.aimed : null;
@@ -172,7 +181,7 @@ export class Match {
    * rather than aimed at; any other unit in reach, the attacker included, can be aimed at.
    */
   activate(tile: Tile): void {
-    if (this.current.result) return;
+    if (this.current.result || this.locked) return;
     const view = this.view();
     const unit = this.current.units.find((each) => sameTile(each, tile));
     if (view.mode === "attack" && view.aimed && sameTile(tile, view.aimed)) {
@@ -182,7 +191,7 @@ export class Match {
     } else if (view.mode === "attack" && includes(view.attackable, tile)) {
       this.aimed = { x: tile.x, y: tile.y };
     } else if (view.mode === "move" && view.selected && includes(view.movable, tile)) {
-      this.run({ type: "move", unit: view.selected, to: { x: tile.x, y: tile.y } });
+      this.order({ type: "move", unit: view.selected, to: { x: tile.x, y: tile.y } });
     } else if (unit) {
       this.select(unit);
     } else {
@@ -191,38 +200,50 @@ export class Match {
   }
 
   setMode(mode: Mode): void {
-    const unit = this.current.result ? undefined : this.unit();
+    const unit = this.current.result || this.locked ? undefined : this.unit();
     if (unit && this.abilities(unit)[mode]) this.enter(unit, mode);
   }
 
   /** Commits the aimed tile. */
   attack(): void {
     const unit = this.unit();
-    if (unit && this.aimed) this.run({ type: "attack", unit: unit.id, target: this.aimed });
+    if (unit && this.aimed) this.order({ type: "attack", unit: unit.id, target: this.aimed });
   }
 
   special(): void {
     const unit = this.unit();
-    if (unit) this.run({ type: "special", unit: unit.id });
+    if (unit) this.order({ type: "special", unit: unit.id });
   }
 
   face(direction: Direction): void {
     const unit = this.unit();
-    if (unit) this.run({ type: "face", unit: unit.id, direction });
+    if (unit) this.order({ type: "face", unit: unit.id, direction });
   }
 
   /** Passes. */
   endTurn(): void {
-    this.run({ type: "pass" });
+    this.order({ type: "pass" });
   }
 
-  /** The side to move surrenders. */
+  /** The player at the screen surrenders: the side to move, unless only one side is human. */
   surrender(): void {
-    this.run({ type: "surrender", side: this.current.toMove });
+    const [human] = this.humans;
+    const side = this.humans.length === 1 && human ? human : this.current.toMove;
+    const command: Command = { type: "surrender", side };
+    this.show(command, this.run(command));
+  }
+
+  /**
+   * Applies a command from the computer or the clock, logging a reason given before what it does.
+   * Returns false when the rules refuse it, which the player is not shown.
+   */
+  play(command: Command, reason?: string): boolean {
+    return this.run(command, reason) === null;
   }
 
   /** Escape: clears the aim, then the selection. */
   cancel(): void {
+    if (this.locked) return;
     if (this.aimed) this.aimed = null;
     else this.clear();
   }
@@ -236,7 +257,9 @@ export class Match {
 
   /** Sends timeout once the turn's time is up (rule 3.17). */
   tick(): void {
-    if (!this.current.result && this.timeLeft() === 0) this.run({ type: "timeout" });
+    if (!this.current.result && this.timeLeft() === 0) {
+      this.run({ type: "timeout" }, describeTimeout(this.current.toMove));
+    }
   }
 
   private turnDeadline(): number {
@@ -293,28 +316,36 @@ export class Match {
     this.aimed = null;
   }
 
-  private run(command: Command): void {
+  /** A command from the screen, which the computer's turn ignores. */
+  private order(command: Command): void {
+    if (!this.locked) this.show(command, this.run(command));
+  }
+
+  /** Shows the player why the rules refused their command. */
+  private show(command: Command, refused: RuleError | null): void {
+    if (refused) this.message = refusal(command.type, refused);
+  }
+
+  /** Applies a command and returns null, or the refusal, leaving the game as it was. */
+  private run(command: Command, reason?: string): RuleError | null {
     const before = this.current;
-    if (before.result) return;
+    if (before.result) return null;
     const outcome = attempt(before, command, this.roll);
-    if (outcome instanceof RuleError) {
-      this.message = refusal(command.type, outcome);
-      return;
-    }
+    if (outcome instanceof RuleError) return outcome;
     const { state: after, events } = outcome;
     const lines = describeEvents(events, before, after);
-    if (command.type === "timeout") lines.unshift(describeTimeout(before.toMove));
+    if (reason) lines.unshift(reason);
     this.lines.push(...lines);
     this.current = after;
     this.message = null;
 
     if (after.result) {
-      const timedOut = command.type === "timeout" ? `${lines[0]} ` : "";
-      this.finale = `${timedOut}${lines.at(-1) ?? ""}`;
+      this.finale = `${reason ? `${reason} ` : ""}${lines.at(-1) ?? ""}`;
     }
     if (after.turn !== before.turn) this.deadline = this.turnDeadline();
     const unit = this.unit();
     if (after.result || after.turn !== before.turn || !unit) this.clear();
     else this.select(unit);
+    return null;
   }
 }

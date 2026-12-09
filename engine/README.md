@@ -18,6 +18,7 @@ let state = createGame({ north, south, first: "north" });
 - `hitChance(state, attacker, target)` and `damage(state, attacker, target)` give what the game shows before an attack (rule 5.21).
 - `attackArea(state, unit, aimed)` gives the tiles an aimed attack covers, `aimsAtSelf(state, unit)` whether the unit's attack has no choice of target, and `forecast(state, unit, aimed)` the chance, damage, and heal for every unit the attack would touch.
 - `canSpecial(state, unit)` says whether the unit can make its special attack now.
+- `chooseCommand(state, { level, random })` gives the computer opponent's next command for the side to move, at level `"easy"`, `"normal"`, or `"hard"`. It looks one turn ahead and draws only from the `random` it is given, so a seed replays its choices; `mulberry32(seed)` makes such a `random`, and `worth(type)` is the value it puts on each unit type.
 - `effects(state, unit)` gives a unit's status effects, worked out from every focus on the board.
 - `turnTimeLimit(state)` gives the turn's limit in seconds.
 - `isTile(x, y)`, `distance(a, b)`, and `UNITS`, the stats table, describe the board and the units.

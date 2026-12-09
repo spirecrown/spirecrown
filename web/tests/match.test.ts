@@ -469,3 +469,86 @@ describe("match: review fixes", () => {
     expect(match.state.toMove).toBe("north");
   });
 });
+
+describe("match: a computer opponent", () => {
+  /** South, the computer, moves first, so the match starts locked; its knight s1 is on (5, 6). */
+  const computerFirst = () => newMatch(KNIGHT, KNIGHT, "south", HITS, ["north"]);
+
+  // Plan: locked is true while a side not in humans is to move.
+  it("match: locked is true only while a side that is not human is to move", () => {
+    expect(newMatch(KNIGHT, KNIGHT).match.locked).toBe(false);
+    const { match } = computerFirst();
+    expect(match.locked).toBe(true);
+    match.play({ type: "pass" });
+    expect(match.locked).toBe(false);
+    match.endTurn();
+    expect(match.locked).toBe(true);
+  });
+
+  // Plan: activate, setMode, and the buttons do nothing while locked.
+  it("match: a locked match ignores tile activation, mode changes, and the buttons", () => {
+    const { match } = computerFirst();
+    const before = structuredClone(match.state);
+    const attempts = [
+      () => match.activate(SOUTH_KNIGHT),
+      () => match.activate(NORTH_KNIGHT),
+      () => match.setMode("attack"),
+      () => match.attack(),
+      () => match.special(),
+      () => match.face("E"),
+      () => match.endTurn(),
+    ];
+    for (const attempt of attempts) {
+      expect(attempt).not.toThrow();
+      expect(match.state).toEqual(before);
+      expect(match.view().selected).toBeNull();
+      expect(match.view().message).toBeNull();
+    }
+  });
+
+  // Plan: play(command) is public for the computer.
+  it("match: play applies a command even while locked, and logs it", () => {
+    const { match } = computerFirst();
+    const before = match.state;
+    const command = { type: "move", unit: "s1", to: { x: 5, y: 7 } } as const;
+    match.play(command);
+    expect(match.state).toEqual(apply(before, command, HITS).state);
+    expect(match.log.length).toBeGreaterThan(0);
+  });
+
+  // Plan: surrender() surrenders the human side when there is exactly one.
+  it("match: Surrender against the computer surrenders the human side on the computer's turn", () => {
+    const { match } = computerFirst();
+    expect(match.state.toMove).toBe("south");
+    match.surrender();
+    expect(match.state.result).toEqual({ kind: "win", winner: "south", by: "surrender" });
+  });
+
+  it("match: with two humans, Surrender still surrenders the side to move", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT, "south");
+    match.surrender();
+    expect(match.state.result).toEqual({ kind: "win", winner: "north", by: "surrender" });
+  });
+
+  // Review: the computer's commands never show the player a refusal.
+  it("match: play returns false for a refused command and shows no message", () => {
+    const { match } = computerFirst();
+    const before = match.state;
+    expect(match.play({ type: "move", unit: "s1", to: { x: 0, y: 0 } })).toBe(false);
+    expect(match.state).toBe(before);
+    expect(match.view().message).toBeNull();
+  });
+
+  // Review: on the computer's turn the view offers no command and Escape changes nothing.
+  it("match: while locked, the view offers no command and cancel does nothing", () => {
+    const { match } = computerFirst();
+    match.cancel();
+    const view = match.view();
+    expect([view.canMove, view.canAttack, view.canSpecial, view.canFace]).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+});

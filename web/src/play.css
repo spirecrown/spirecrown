@@ -111,6 +111,17 @@ body.play {
   outline: none;
 }
 
+/* The computer's turn: a dashed frame, at full contrast, shows the board takes no input. */
+.board.is-waiting {
+  outline: 2px dashed var(--accent);
+  outline-offset: 4px;
+  border-radius: 0.5rem;
+}
+
+.board.is-waiting .cell {
+  cursor: progress;
+}
+
 .cell .tile {
   stroke: var(--tile-line);
   stroke-width: 1;
@@ -343,7 +354,8 @@ body.play {
 }
 
 .panel button,
-.result button {
+.result button,
+.setup button {
   min-height: 2.5rem;
   padding: 0.35rem 0.9rem;
   border: 1px solid var(--accent);
@@ -355,12 +367,14 @@ body.play {
 }
 
 .panel button[aria-pressed="true"],
-.result .primary {
+.result .primary,
+.setup .primary {
   background: var(--accent);
   color: var(--bg-deep);
 }
 
-.panel button:disabled {
+.panel button:disabled,
+.panel button[aria-disabled="true"] {
   border-color: var(--line);
   opacity: 0.5;
   cursor: not-allowed;
@@ -368,20 +382,24 @@ body.play {
 
 .panel button:focus-visible,
 .result button:focus-visible,
+.setup button:focus-visible,
+.setup input:focus-visible,
 .log:focus-visible,
 .home:focus-visible {
   outline: 3px solid var(--ring);
   outline-offset: 2px;
 }
 
-.facing {
+.facing,
+.setup fieldset {
   margin: 0.5rem 0;
   padding: 0.25rem 0.75rem 0.75rem;
   border: 1px solid var(--line);
   border-radius: 0.5rem;
 }
 
-.facing legend {
+.facing legend,
+.setup legend {
   padding: 0 0.25rem;
   font-size: 0.9rem;
 }
@@ -461,7 +479,8 @@ body.play {
   line-height: 1.45;
 }
 
-.result {
+.result,
+.setup {
   max-width: 24rem;
   padding: 1.5rem;
   border: 1px solid var(--accent);
@@ -471,15 +490,55 @@ body.play {
   text-align: center;
 }
 
-.result::backdrop {
+.result::backdrop,
+.setup::backdrop {
   background: rgb(0 0 0 / 0.55);
 }
 
-.result h2 {
+.result h2,
+.setup h2 {
   margin: 0 0 0.5rem;
   font-family: var(--display);
   font-size: 2rem;
   color: var(--wordmark);
+}
+
+/* The new-game dialog */
+
+.setup {
+  text-align: left;
+}
+
+.setup h2 {
+  text-align: center;
+}
+
+.setup label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+  cursor: pointer;
+}
+
+.setup input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.setup fieldset:disabled {
+  opacity: 0.5;
+}
+
+.setup fieldset:disabled label {
+  cursor: not-allowed;
+}
+
+.setup .primary {
+  display: block;
+  margin: 1rem auto 0;
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -226,7 +226,7 @@ interface Cell {
 export function createBoard(
   doc: Document,
   onActivate: (tile: Tile) => void,
-): { element: SVGSVGElement; update(match: Match): void } {
+): { element: SVGSVGElement; update(match: Match): void; focus(): void } {
   const element = svg(doc, "svg", {
     class: "board",
     viewBox: "-300 -36 600 348",
@@ -328,6 +328,7 @@ export function createBoard(
     // A new game reuses the unit ids, so nothing carries over from the last one.
     if (match !== shown) before = new Map();
     shown = match;
+    element.classList.toggle("is-waiting", match.locked);
     const { state } = match;
     const view = match.view();
     const units = new Map(state.units.map((unit) => [tileName(unit), unit]));
@@ -373,5 +374,10 @@ export function createBoard(
     );
   }
 
-  return { element, update };
+  /** Puts the keyboard focus on the board's one tabbable cell. */
+  function focus(): void {
+    roving?.focus();
+  }
+
+  return { element, update, focus };
 }
