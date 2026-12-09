@@ -1,0 +1,21 @@
+{
+  "name": "@spirecrown/server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter @spirecrown/web build && wrangler dev",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@spirecrown/engine": "workspace:*",
+    "@spirecrown/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.4",
+    "@cloudflare/workers-types": "^5.20261207.1",
+    "typescript": "~6.0.3",
+    "vitest": "^5.0.3",
+    "wrangler": "^4.171.1"
+  }
+}

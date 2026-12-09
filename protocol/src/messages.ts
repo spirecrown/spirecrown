@@ -1,0 +1,133 @@
+import { isTile, UNITS } from "@spirecrown/engine";
+import type { Command, GameState, Placement, Side, UnitType } from "@spirecrown/engine";
+import * as z from "zod";
+
+/** Lowercase Crockford base32: no i, l, o, or u, so that an id reads aloud without confusion. */
+const ROOM_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
+const ROOM_LENGTH = 10;
+const ROOM_ID = new RegExp(`^[${ROOM_ALPHABET}]{${ROOM_LENGTH}}$`);
+
+/** Whether the text is a room id: 10 characters of lowercase Crockford base32, 50 bits. */
+export function isRoomId(text: string): boolean {
+  return ROOM_ID.test(text);
+}
+
+/** A new room id, one character from each random byte (32 divides 256, so each is uniform). */
+export function newRoomId(random: (bytes: number) => Uint8Array): string {
+  return Array.from(random(ROOM_LENGTH), (byte) => ROOM_ALPHABET.charAt(byte % 32)).join("");
+}
+
+const turnTime = z.enum(["standard", "long"]);
+export type TurnTime = z.infer<typeof turnTime>;
+
+const roomOptions = z.strictObject({ turnTime });
+export type RoomOptions = z.infer<typeof roomOptions>;
+
+const onBoard = ({ x, y }: { x: number; y: number }) => isTile(x, y);
+
+const tile = z.strictObject({ x: z.int(), y: z.int() }).refine(onBoard);
+
+const placement = z
+  .strictObject({ type: z.enum(Object.keys(UNITS) as UnitType[]), x: z.int(), y: z.int() })
+  .refine(onBoard);
+
+const unit = z.string().regex(/^[ns]\d{1,2}$/);
+
+/** What a player may send as a command: no `timeout`, and `surrender` names no side. */
+const playerCommand = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("move"), unit, to: tile }),
+  z.strictObject({ type: z.literal("attack"), unit, target: tile }),
+  z.strictObject({ type: z.literal("special"), unit }),
+  z.strictObject({ type: z.literal("face"), unit, direction: z.enum(["N", "E", "S", "W"]) }),
+  z.strictObject({ type: z.literal("pass") }),
+  z.strictObject({ type: z.literal("surrender") }),
+]);
+export type PlayerCommand = z.infer<typeof playerCommand>;
+
+const clientMessage = z.discriminatedUnion("type", [
+  // The first message on every socket.
+  z.strictObject({ type: z.literal("hello"), token: z.string().nullable() }),
+  // Takes the free seat. Rule 2.1 allows at most ten units; validateTeam checks the rest.
+  z.strictObject({ type: z.literal("join"), team: z.array(placement).max(10) }),
+  // `at` is the length of the record the player saw.
+  z.strictObject({ type: z.literal("command"), command: playerCommand, at: z.int().nonnegative() }),
+  z.strictObject({ type: z.literal("rematch") }),
+]);
+export type ClientMessage = z.infer<typeof clientMessage>;
+
+/** The JSON in this text if the schema accepts it exactly, else null. */
+function parseWith<T>(schema: z.ZodType<T>, text: string): T | null {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const parsed = schema.safeParse(data);
+  return parsed.success ? parsed.data : null;
+}
+
+/** The message in this text, or null for anything that is not exactly one of ClientMessage. */
+export function parseClientMessage(text: string): ClientMessage | null {
+  return parseWith(clientMessage, text);
+}
+
+/** The body of `POST /api/rooms`, or null for anything that is not exactly RoomOptions. */
+export function parseRoomOptions(text: string): RoomOptions | null {
+  return parseWith(roomOptions, text);
+}
+
+export interface Setup {
+  north: Placement[];
+  south: Placement[];
+  first: Side;
+}
+
+/** One applied command: who sent it ("clock" for a timeout), and the draws it used, in order. */
+export interface Played {
+  by: Side | "clock";
+  command: Command;
+  rolls: number[];
+}
+
+export type Phase = "waiting" | "playing" | "over";
+
+export type Refusal =
+  | "malformed"
+  | "rate"
+  | "no-room"
+  | "full"
+  | "not-seated"
+  | "not-your-turn"
+  | "stale"
+  | "rule"
+  | "team"
+  | "over";
+
+export interface SeatView {
+  taken: boolean;
+  connected: boolean;
+  rematch: boolean;
+}
+
+export type ServerMessage =
+  | {
+      type: "room";
+      phase: Phase;
+      options: RoomOptions;
+      you: Side | null;
+      seats: Record<Side, SeatView>;
+    }
+  | { type: "seated"; side: Side; token: string }
+  | {
+      type: "sync";
+      setup: Setup;
+      commitment: string;
+      record: Played[];
+      state: GameState;
+      timeLeftMs: number;
+    }
+  | { type: "played"; entry: Played; state: GameState; timeLeftMs: number }
+  /** `rules`: the engine's rule for `rule`, or validateTeam's list for `team`. */
+  | { type: "refused"; reason: Refusal; rules?: string[] }
+  | { type: "reveal"; seed: string };

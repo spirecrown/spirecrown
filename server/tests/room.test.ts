@@ -1,0 +1,373 @@
+import { describe, expect, it } from "vitest";
+import { turnTimeLimit, validateTeam } from "@spirecrown/engine";
+import { commitTo, replay, rollAt } from "@spirecrown/protocol";
+import { DUEL, duelRound, lcg, opening, TEAM } from "../../protocol/tests/helpers";
+import { Room } from "../src/room";
+import {
+  command,
+  constant,
+  drive,
+  gameOf,
+  HOUR,
+  join,
+  heard,
+  heardBy,
+  one,
+  ofType,
+  openRoom,
+  OTHER_TEAM,
+  other,
+  refusal,
+  SECOND,
+  start,
+  START,
+  toCaller,
+} from "./helpers";
+
+const SIDES = ["north", "south"] as const;
+
+describe("seating", () => {
+  it("two joins seat North then South and start the game, with the same sync for both", () => {
+    const { room } = openRoom();
+    const first = join(room, TEAM);
+    expect(first.player.side).toBe("north");
+    expect(room.record.game).toBeNull();
+
+    const second = join(room, OTHER_TEAM);
+    expect(second.player.side).toBe("south");
+    expect(second.player.token).not.toBe(first.player.token);
+
+    const game = gameOf(room);
+    const north = one(heard(second.reply, "north"), "sync");
+    const south = one(heard(second.reply, "south"), "sync");
+    expect(north).toEqual(south);
+    expect(north.setup).toEqual(game.setup);
+    expect(game.setup).toMatchObject({ north: TEAM, south: OTHER_TEAM });
+    expect(north).toMatchObject({ commitment: commitTo(game.seed), record: [], state: game.state });
+  });
+
+  it("3.1: the first player comes from the injected random", () => {
+    const firsts = [0, 255].map(
+      (byte) => gameOf(start({ random: constant(byte) }).room).setup.first,
+    );
+    expect(new Set(firsts).size).toBe(2);
+  });
+
+  it("a third join is refused full", () => {
+    const { room } = start();
+    const before = structuredClone(room.record);
+    const reply = room.receive(null, { type: "join", team: TEAM });
+    expect(refusal(reply)).toMatchObject({ reason: "full" });
+    expect(room.record).toEqual(before);
+  });
+
+  it("a team that breaks a rule is refused team, with validateTeam's rules", () => {
+    const { room } = openRoom();
+    const scouts = [
+      { type: "scout", x: 1, y: 0 },
+      { type: "scout", x: 2, y: 0 },
+      { type: "knight", x: 3, y: 0 },
+    ] as const;
+    const rules = validateTeam([...scouts]);
+    expect(rules).not.toEqual([]);
+    const reply = room.receive(null, { type: "join", team: [...scouts] });
+    expect(refusal(reply)).toEqual({ type: "refused", reason: "team", rules });
+    expect(room.record.seats).toEqual({});
+  });
+
+  it("connect with a seat's token reseats it and sends the whole record", () => {
+    const { room, players, online } = start();
+    const { side, token } = players.north;
+    const first = gameOf(room).state.toMove;
+    command(room, first, opening(first));
+    online.delete(side);
+    room.disconnect(side);
+
+    const reply = room.connect(token);
+    expect(reply.seat).toBe(side);
+    expect(one(toCaller(reply), "room")).toMatchObject({ you: side });
+    expect(one(toCaller(reply), "room").seats[side].connected).toBe(true);
+    expect(one(toCaller(reply), "sync")).toMatchObject({
+      record: gameOf(room).record,
+      state: gameOf(room).state,
+    });
+    expect(one(heard(reply, other(side)), "room").seats[side].connected).toBe(true);
+  });
+
+  it("a seated socket's hello with no token leaves the seat, and the other seat hears it", () => {
+    const { room, online } = start();
+    online.delete("north");
+    const reply = room.receive("north", { type: "hello", token: null });
+    expect(reply.seat).toBeNull();
+    expect(one(heard(reply, "south"), "room").seats.north.connected).toBe(false);
+  });
+
+  it("3.17: connect after the deadline and the grace meets the timeout first", () => {
+    const { room, clock, players } = start();
+    const first = gameOf(room).state.toMove;
+    clock.now = room.nextWake() + 1;
+    const reply = room.connect(players[first].token);
+    const timeout = { by: "clock", command: { type: "timeout" }, rolls: [] };
+    expect(one(heard(reply, other(first)), "played").entry).toEqual(timeout);
+    expect(one(toCaller(reply), "sync").record).toEqual([timeout]);
+  });
+
+  it("connect to a finished game sends the seed after the record", () => {
+    const { room, players } = start();
+    command(room, gameOf(room).state.toMove, { type: "surrender" });
+    const messages = toCaller(room.connect(players.south.token));
+    expect(messages.map((message) => message.type)).toEqual(["room", "sync", "reveal"]);
+    expect(one(messages, "reveal")).toEqual({ type: "reveal", seed: gameOf(room).seed });
+  });
+
+  it.each([null, "not-a-token"])(
+    "connect with the token %j leaves the caller unseated",
+    (token) => {
+      const { room } = start();
+      const reply = room.connect(token);
+      expect(reply.seat).toBeNull();
+      expect(one(toCaller(reply), "room")).toMatchObject({ you: null });
+      expect(ofType(toCaller(reply), "sync")).toEqual([]);
+    },
+  );
+});
+
+describe("commands", () => {
+  it("3.1: a legal command is recorded with its draws, and both seats get played with the same state", () => {
+    const { room } = start({ teams: [DUEL, DUEL] });
+    const { seed, setup } = gameOf(room);
+    const [step, strike] = duelRound(setup.first);
+    if (!step || !strike) throw new Error("no duel round");
+    command(room, setup.first, step);
+    const reply = command(room, setup.first, strike);
+
+    const game = gameOf(room);
+    const entry = game.record[1];
+    if (!entry) throw new Error("the attack was not recorded");
+    expect(entry.rolls.length).toBeGreaterThan(0);
+    expect(entry).toEqual({
+      by: setup.first,
+      command: strike,
+      rolls: entry.rolls.map((_v, index) => rollAt(seed, index)),
+    });
+    for (const side of SIDES) {
+      expect(one(heard(reply, side), "played")).toMatchObject({ entry, state: game.state });
+    }
+  });
+
+  it.each(["move", "pass"] as const)(
+    "a %s from the side not to move is refused not-your-turn and changes nothing",
+    (kind) => {
+      const { room } = start();
+      const waiting = other(gameOf(room).state.toMove);
+      const before = structuredClone(room.record);
+      const reply = command(room, waiting, kind === "pass" ? { type: "pass" } : opening(waiting));
+      expect(refusal(reply)).toMatchObject({ reason: "not-your-turn" });
+      expect(room.record).toEqual(before);
+    },
+  );
+
+  it("a command with a stale `at` is refused stale and changes nothing", () => {
+    const { room } = start();
+    const first = gameOf(room).state.toMove;
+    command(room, first, opening(first));
+    const before = structuredClone(room.record);
+    const reply = command(room, first, { type: "pass" }, 0);
+    expect(refusal(reply)).toMatchObject({ reason: "stale" });
+    expect(room.record).toEqual(before);
+  });
+
+  // The second unit in one turn breaks rule 3.2.
+  it("a command the engine refuses comes back with its rule and changes nothing", () => {
+    const { room } = start();
+    const first = gameOf(room).state.toMove;
+    command(room, first, opening(first));
+    const before = structuredClone(room.record);
+    const unit = `${first === "north" ? "n" : "s"}8`;
+    const reply = command(room, first, { type: "face", unit, direction: "E" });
+    expect(refusal(reply)).toEqual({ type: "refused", reason: "rule", rules: ["3.2"] });
+    expect(room.record).toEqual(before);
+  });
+
+  it("8.7: a surrender on the opponent's turn surrenders the sender", () => {
+    const { room } = start();
+    const first = gameOf(room).state.toMove;
+    const sender = other(first);
+    const reply = command(room, sender, { type: "surrender" });
+    expect(refusal(reply)).toBeUndefined();
+
+    const game = gameOf(room);
+    expect(game.state.result).toEqual({ kind: "win", winner: first, by: "surrender" });
+    expect(game.record).toEqual([
+      { by: sender, command: { type: "surrender", side: sender }, rolls: [] },
+    ]);
+  });
+
+  it("replaying the record with rollAt reaches the room's state, and no message before the result carries the seed", () => {
+    const { room, joins } = start({ teams: [DUEL, DUEL] });
+    const replies = drive(room, 150, lcg(7));
+    const last = gameOf(room);
+    if (!last.state.result) replies.push(command(room, last.state.toMove, { type: "surrender" }));
+
+    const { seed, setup, record, state } = gameOf(room);
+    let drawn = 0;
+    const redrawn = record.map((entry) => ({
+      ...entry,
+      rolls: entry.rolls.map(() => rollAt(seed, drawn++)),
+    }));
+    expect(drawn).toBeGreaterThan(0);
+    expect(replay(setup, redrawn)).toEqual(state);
+
+    const final = replies.at(-1);
+    if (!final) throw new Error("no replies");
+    const before = [...joins, ...replies.slice(0, -1)].flatMap((reply) => reply.out);
+    expect(JSON.stringify(before)).not.toContain(seed);
+    expect(
+      JSON.stringify(final.out.filter((each) => each.message.type !== "reveal")),
+    ).not.toContain(seed);
+    for (const side of SIDES)
+      expect(one(heard(final, side), "reveal")).toEqual({ type: "reveal", seed });
+  });
+});
+
+describe("the turn timer", () => {
+  // The game's first turn has 300 seconds (rule 3.16), and the grace is 1 second.
+  it("3.17: wake past the deadline plus grace times out a side that gave no command, and it surrenders", () => {
+    const { room, clock } = start();
+    const { deadline, state } = gameOf(room);
+    const due = room.nextWake();
+    expect(due).toBe(deadline + SECOND);
+
+    clock.now = due - 1;
+    expect(room.wake()).toEqual({ out: [], expired: false });
+    expect(gameOf(room).record).toEqual([]);
+
+    clock.now = due + 1;
+    const { out, expired } = room.wake();
+    expect(expired).toBe(false);
+    const timeout = { by: "clock", command: { type: "timeout" }, rolls: [] };
+    expect(one(heardBy(out, "north"), "played").entry).toEqual(timeout);
+    expect(one(heardBy(out, "south"), "played").entry).toEqual(timeout);
+    expect(gameOf(room).state.result).toEqual({
+      kind: "win",
+      winner: other(state.toMove),
+      by: "surrender",
+    });
+  });
+
+  it("3.17: wake past the deadline plus grace passes the turn of a side that gave a command", () => {
+    const { room, clock } = start();
+    const first = gameOf(room).state.toMove;
+    command(room, first, opening(first));
+    clock.now = room.nextWake() + 1;
+    room.wake();
+
+    const { state, deadline, record } = gameOf(room);
+    expect(record.at(-1)).toEqual({ by: "clock", command: { type: "timeout" }, rolls: [] });
+    expect(state).toMatchObject({ toMove: other(first), result: null });
+    expect(deadline).toBe(clock.now + turnTimeLimit(state) * SECOND);
+  });
+
+  it.each([
+    ["standard", 1],
+    ["long", 3],
+  ] as const)("3.14: %s turns make the deadline %i times the rules' limit", (turnTime, factor) => {
+    const { room } = start({ options: { turnTime } });
+    const { state, deadline } = gameOf(room);
+    expect(deadline).toBe(START + factor * turnTimeLimit(state) * SECOND);
+    expect(one(toCaller(room.connect(null)), "room").options).toEqual({ turnTime });
+  });
+
+  it("a command after the grace but before the alarm meets the timeout first and is refused stale", () => {
+    const { room, clock } = start();
+    const first = gameOf(room).state.toMove;
+    command(room, first, opening(first));
+    clock.now = room.nextWake() + 1;
+
+    const reply = command(room, first, { type: "pass" }, 1);
+    expect(refusal(reply)).toMatchObject({ reason: "stale" });
+    expect(gameOf(room).record.at(-1)).toMatchObject({ by: "clock", command: { type: "timeout" } });
+    expect(gameOf(room).state.toMove).toBe(other(first));
+  });
+
+  it("8.8: disconnecting a seat tells the other seat, and the deadline does not change", () => {
+    const { room, online } = start();
+    const { deadline } = gameOf(room);
+    const wake = room.nextWake();
+
+    // Another socket still holds the seat, so nothing has changed.
+    expect(room.disconnect("north")).toEqual([]);
+    online.delete("north");
+    const out = room.disconnect("north");
+    expect(one(heardBy(out, "south"), "room").seats.north.connected).toBe(false);
+    expect(gameOf(room).deadline).toBe(deadline);
+    expect(room.nextWake()).toBe(wake);
+  });
+});
+
+describe("expiry", () => {
+  it("a waiting room expires 24 hours after creation", () => {
+    const { room, clock } = openRoom();
+    expect(room.nextWake()).toBe(START + 24 * HOUR);
+    clock.now = START + 24 * HOUR - 1;
+    expect(room.wake().expired).toBe(false);
+    clock.now = START + 24 * HOUR + 1;
+    expect(room.wake().expired).toBe(true);
+  });
+
+  it("a finished game's room expires 1 hour after the end", () => {
+    const { room, clock } = start();
+    clock.now = START + 5 * SECOND;
+    command(room, gameOf(room).state.toMove, { type: "surrender" });
+    const ended = clock.now;
+    expect(gameOf(room).endedAt).toBe(ended);
+    expect(room.nextWake()).toBe(ended + HOUR);
+
+    clock.now = ended + HOUR - 1;
+    expect(room.wake().expired).toBe(false);
+    clock.now = ended + HOUR + 1;
+    expect(room.wake().expired).toBe(true);
+  });
+});
+
+describe("rematch", () => {
+  it("when both seats ask, a new game starts with sides swapped and a new seed", () => {
+    const { room, players } = start({ teams: [TEAM, OTHER_TEAM] });
+    const old = structuredClone(gameOf(room));
+    command(room, old.setup.first, { type: "surrender" });
+
+    const asked = room.receive("north", { type: "rematch" });
+    expect(one(heard(asked, "south"), "room").seats.north.rematch).toBe(true);
+    expect(gameOf(room).record).toHaveLength(1);
+
+    const reply = room.receive("south", { type: "rematch" });
+    const game = gameOf(room);
+    expect(game.seed).not.toBe(old.seed);
+    expect(game.commitment).toBe(commitTo(game.seed));
+    expect(game.record).toEqual([]);
+    expect(game.endedAt).toBeNull();
+    expect(game.setup).toMatchObject({ north: OTHER_TEAM, south: TEAM });
+    expect(room.record.seats.north).toMatchObject({ token: players.south.token, team: OTHER_TEAM });
+    expect(room.record.seats.south).toMatchObject({ token: players.north.token, team: TEAM });
+    for (const side of SIDES) {
+      expect(one(heard(reply, side), "sync")).toMatchObject({
+        commitment: game.commitment,
+        setup: game.setup,
+        record: [],
+      });
+    }
+  });
+});
+
+describe("storage", () => {
+  it("the record survives a JSON round trip mid-game, and play continues the same", () => {
+    const { room, context } = start({ teams: [DUEL, DUEL] });
+    drive(room, 12, lcg(3));
+    expect(gameOf(room).state.result).toBeNull();
+
+    const copy = new Room(JSON.parse(JSON.stringify(room.record)), context);
+    expect(copy.record).toEqual(room.record);
+    expect(drive(copy, 30, lcg(4))).toEqual(drive(room, 30, lcg(4)));
+    expect(copy.record).toEqual(room.record);
+  });
+});

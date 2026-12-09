@@ -1,3 +1,8 @@
 packages:
   - web
   - engine
+  - protocol
+  - server
+allowBuilds:
+  esbuild: true
+  workerd: true

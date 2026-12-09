@@ -1,0 +1,163 @@
+import type { Placement, Side } from "@spirecrown/engine";
+import type { PlayerCommand, RoomOptions, ServerMessage } from "@spirecrown/protocol";
+import { candidate, other, TEAM } from "../../protocol/tests/helpers";
+import { Room } from "../src/room";
+import type { Game, Outgoing, Reply, RoomContext } from "../src/room";
+
+export const ID = "k7m2q9xr4t";
+export const START = 1_700_000_000_000;
+export const SECOND = 1000;
+export const HOUR = 60 * 60 * SECOND;
+
+/** A second legal team, so that a test can tell the two sides' teams apart. */
+export const OTHER_TEAM: Placement[] = [
+  { type: "cleric", x: 5, y: 0 },
+  { type: "knight", x: 4, y: 2 },
+  { type: "knight", x: 5, y: 2 },
+  { type: "scout", x: 9, y: 2 },
+];
+
+/** Bytes that differ on every call, so that tokens and seeds never repeat. */
+export function counting(): (bytes: number) => Uint8Array {
+  let calls = 0;
+  return (bytes) => {
+    calls += 1;
+    return Uint8Array.from({ length: bytes }, (_v, index) => (calls * 37 + index * 11) % 256);
+  };
+}
+
+export function constant(byte: number): (bytes: number) => Uint8Array {
+  return (bytes) => new Uint8Array(bytes).fill(byte);
+}
+
+export interface Player {
+  side: Side;
+  token: string;
+}
+
+export interface Table {
+  room: Room;
+  context: RoomContext;
+  clock: { now: number };
+  /** The seats with a socket open, other than the caller's; the Durable Object reads its sockets. */
+  online: Set<Side>;
+  /** The replies to the joins, first to last. */
+  joins: Reply[];
+  players: Record<Side, Player>;
+}
+
+interface TableOptions {
+  options?: RoomOptions;
+  random?: (bytes: number) => Uint8Array;
+  teams?: [Placement[], Placement[]];
+}
+
+/** A room with an injected clock, random source, and set of connected seats, and nobody in it. */
+export function openRoom({ options, random }: TableOptions = {}) {
+  const clock = { now: START };
+  const online = new Set<Side>();
+  const context: RoomContext = {
+    now: () => clock.now,
+    random: random ?? counting(),
+    connected: (side) => online.has(side),
+    timeScale: 1,
+  };
+  const room = new Room(Room.create(ID, options ?? { turnTime: "standard" }, START), context);
+  return { room, context, clock, online };
+}
+
+export function ofType<T extends ServerMessage["type"]>(
+  messages: ServerMessage[],
+  type: T,
+): Extract<ServerMessage, { type: T }>[] {
+  return messages.filter(
+    (message): message is Extract<ServerMessage, { type: T }> => message.type === type,
+  );
+}
+
+/** The one message of this type, or an error. */
+export function one<T extends ServerMessage["type"]>(
+  messages: ServerMessage[],
+  type: T,
+): Extract<ServerMessage, { type: T }> {
+  const found = ofType(messages, type);
+  const [first] = found;
+  if (!first || found.length > 1) throw new Error(`expected exactly one ${type} message`);
+  return first;
+}
+
+/** What this seat receives from these messages, the caller's own included when it is the caller. */
+export function heardBy(out: Outgoing[], side: Side, caller: Side | null = null): ServerMessage[] {
+  return out
+    .filter(
+      (each) => each.to === "both" || each.to === side || (each.to === "caller" && caller === side),
+    )
+    .map((each) => each.message);
+}
+
+export function heard(reply: Reply, side: Side): ServerMessage[] {
+  return heardBy(reply.out, side, reply.seat);
+}
+
+/** What only the caller receives. */
+export function toCaller(reply: Reply): ServerMessage[] {
+  return reply.out.filter((each) => each.to === "caller").map((each) => each.message);
+}
+
+export function refusal(reply: Reply) {
+  return ofType(toCaller(reply), "refused")[0];
+}
+
+export function join(room: Room, team: Placement[] = TEAM): { reply: Reply; player: Player } {
+  const reply = room.receive(null, { type: "join", team });
+  if (!reply.seat) throw new Error("the join was refused");
+  const { token } = one(heard(reply, reply.seat), "seated");
+  return { reply, player: { side: reply.seat, token } };
+}
+
+/** A room with both seats taken and the game begun. */
+export function start({ options, random, teams = [TEAM, TEAM] }: TableOptions = {}): Table {
+  const { room, context, clock, online } = openRoom({
+    ...(options && { options }),
+    ...(random && { random }),
+  });
+  const north = join(room, teams[0]);
+  online.add("north");
+  const south = join(room, teams[1]);
+  online.add("south");
+  return {
+    room,
+    context,
+    clock,
+    online,
+    joins: [north.reply, south.reply],
+    players: { north: north.player, south: south.player },
+  };
+}
+
+export function gameOf(room: Room): Game {
+  const { game } = room.record;
+  if (!game) throw new Error("the game has not begun");
+  return game;
+}
+
+/** Sends a command, by default from a player who has seen the whole record. */
+export function command(room: Room, side: Side, sent: PlayerCommand, at?: number): Reply {
+  return room.receive(side, {
+    type: "command",
+    command: sent,
+    at: at ?? gameOf(room).record.length,
+  });
+}
+
+/** Plays seeded random commands through the room until the game ends or the steps run out. */
+export function drive(room: Room, steps: number, random: () => number): Reply[] {
+  const replies: Reply[] = [];
+  for (let step = 0; step < steps && !gameOf(room).state.result; step++) {
+    const { state } = gameOf(room);
+    replies.push(command(room, state.toMove, candidate(state, random)));
+  }
+  return replies;
+}
+
+export { other };

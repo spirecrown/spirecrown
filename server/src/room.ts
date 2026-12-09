@@ -1,0 +1,341 @@
+import { apply, createGame, RuleError, turnTimeLimit, validateTeam } from "@spirecrown/engine";
+import type { Command, GameState, Placement, Side } from "@spirecrown/engine";
+import { commitTo, newSeed, rollAt } from "@spirecrown/protocol";
+import type {
+  ClientMessage,
+  Phase,
+  Played,
+  PlayerCommand,
+  Refusal,
+  RoomOptions,
+  SeatView,
+  ServerMessage,
+  Setup,
+} from "@spirecrown/protocol";
+
+const SECOND = 1000;
+const HOUR = 60 * 60 * SECOND;
+
+/** How late a command may arrive and still count, to forgive network lag (a guess). */
+const GRACE = SECOND;
+
+/** Long turns are this many times the rules' limit (a guess). */
+const LONG_TURNS = 3;
+
+/** A room whose game never began is deleted this long after it was created (a guess). */
+const WAITING_LIFE = 24 * HOUR;
+
+/** A finished game's room is kept this long, to read the end or rematch (a guess). */
+const FINISHED_LIFE = HOUR;
+
+const SIDES: Side[] = ["north", "south"];
+
+export interface Seat {
+  token: string;
+  team: Placement[];
+  rematch: boolean;
+}
+
+export interface Game {
+  setup: Setup;
+  seed: string;
+  commitment: string;
+  record: Played[];
+  state: GameState;
+  deadline: number;
+  endedAt: number | null;
+}
+
+/** Everything a room keeps. Plain data: it is what the Durable Object stores. */
+export interface RoomRecord {
+  id: string;
+  options: RoomOptions;
+  createdAt: number;
+  seats: Partial<Record<Side, Seat>>;
+  game: Game | null;
+}
+
+export interface RoomContext {
+  now(): number;
+  random(bytes: number): Uint8Array;
+  /** Whether a socket other than the caller's holds this seat now. */
+  connected(side: Side): boolean;
+  /** The turn timer runs this many times as fast, to try a timeout in development. */
+  timeScale: number;
+}
+
+/** A message for the sockets in one seat, in both seats, or for the sender's. */
+export interface Outgoing {
+  to: Side | "both" | "caller";
+  message: ServerMessage;
+}
+
+/** The caller's seat after the message, and what to send. */
+export interface Reply {
+  seat: Side | null;
+  out: Outgoing[];
+}
+
+function other(side: Side): Side {
+  return side === "north" ? "south" : "north";
+}
+
+/** A seat token: 16 random bytes in base64url. */
+function newToken(random: RoomContext["random"]): string {
+  const text = btoa(String.fromCharCode(...random(16)));
+  return text.replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
+/** One game room: two seats and the game between them, with no Cloudflare API. */
+export class Room {
+  readonly #record: RoomRecord;
+  readonly #context: RoomContext;
+
+  static create(id: string, options: RoomOptions, now: number): RoomRecord {
+    return { id, options, createdAt: now, seats: {}, game: null };
+  }
+
+  constructor(record: RoomRecord, context: RoomContext) {
+    this.#record = record;
+    this.#context = context;
+  }
+
+  get record(): RoomRecord {
+    return this.#record;
+  }
+
+  /** The seat this token holds, if any. */
+  seatOf(token: string | null): Side | null {
+    return (
+      SIDES.find((side) => token !== null && this.#record.seats[side]?.token === token) ?? null
+    );
+  }
+
+  /**
+   * Answers hello from a socket in seat `from`: a token that matches a seat takes it back, and
+   * a seated socket that names no seat of its own leaves the one it held.
+   */
+  connect(token: string | null, from: Side | null = null): Reply {
+    // A player coming back during the grace meets the timeout first, as a command would.
+    const out = this.#timeoutIfDue();
+    const seat = this.seatOf(token);
+    out.push({ to: "caller", message: this.#room(seat, seat) });
+    // The seats hear that this one is back, or that the caller left the one it held.
+    if (seat || from) {
+      for (const side of SIDES) if (side !== seat) out.push(...this.#tell(side, seat));
+    }
+    const { game } = this.#record;
+    if (seat && game) {
+      out.push({ to: "caller", message: this.#sync(game) });
+      if (game.state.result) out.push({ to: "caller", message: this.#reveal(game) });
+    }
+    return { seat, out };
+  }
+
+  receive(seat: Side | null, message: ClientMessage): Reply {
+    switch (message.type) {
+      case "hello":
+        return this.connect(message.token, seat);
+      case "join":
+        return this.#join(seat, message.team);
+      case "command":
+        return this.#command(seat, message.command, message.at);
+      case "rematch":
+        return this.#rematch(seat);
+    }
+  }
+
+  /**
+   * A socket in this seat closed. Rule 8.8 is applied by the turn timer, so a seat left with no
+   * socket only tells the other seat.
+   */
+  disconnect(seat: Side): Outgoing[] {
+    if (this.#context.connected(seat)) return [];
+    return this.#tell(other(seat), null);
+  }
+
+  /** The alarm: a timeout once the deadline and the grace have passed, or the room's end. */
+  wake(): { out: Outgoing[]; expired: boolean } {
+    const out = this.#timeoutIfDue();
+    const expired = this.#phase() !== "playing" && this.#context.now() >= this.nextWake();
+    return { out, expired };
+  }
+
+  nextWake(): number {
+    const { game, createdAt } = this.#record;
+    if (!game) return createdAt + WAITING_LIFE;
+    if (game.endedAt !== null) return game.endedAt + FINISHED_LIFE;
+    return game.deadline + GRACE;
+  }
+
+  #join(seat: Side | null, team: Placement[]): Reply {
+    if (seat || this.#record.game) return this.#refuse(seat, [], "full");
+    const rules = validateTeam(team);
+    if (rules.length > 0) return this.#refuse(seat, [], "team", rules);
+    const side: Side = this.#record.seats.north ? "south" : "north";
+    const token = newToken(this.#context.random);
+    this.#record.seats[side] = { token, team, rematch: false };
+    const sync = side === "south" ? this.#begin() : [];
+    const seated: Outgoing = { to: "caller", message: { type: "seated", side, token } };
+    return { seat: side, out: [seated, ...this.#announce(side), ...sync] };
+  }
+
+  #command(seat: Side | null, sent: PlayerCommand, at: number): Reply {
+    // A command that arrives after the timer has run out meets the next turn.
+    const out = this.#timeoutIfDue();
+    const { game } = this.#record;
+    if (!seat) return this.#refuse(seat, out, "not-seated");
+    if (game?.state.result) return this.#refuse(seat, out, "over");
+    if (!game || at !== game.record.length) return this.#refuse(seat, out, "stale");
+    // Rule 8.7: a player may surrender on either turn, and only their own side.
+    if (sent.type !== "surrender" && seat !== game.state.toMove) {
+      return this.#refuse(seat, out, "not-your-turn");
+    }
+    const command: Command = sent.type === "surrender" ? { type: "surrender", side: seat } : sent;
+    try {
+      out.push(...this.#play(game, seat, command));
+    } catch (error) {
+      if (!(error instanceof RuleError)) throw error;
+      return this.#refuse(seat, out, "rule", [error.rule]);
+    }
+    return { seat, out };
+  }
+
+  /** Both players asked: a new game with the same teams, sides swapped, and a new seed. */
+  #rematch(seat: Side | null): Reply {
+    if (!seat) return this.#refuse(seat, [], "not-seated");
+    if (!this.#record.game?.state.result) return this.#refuse(seat, [], "stale");
+    this.#seat(seat).rematch = true;
+    const { north, south } = this.#record.seats;
+    if (!north?.rematch || !south?.rematch) return { seat, out: this.#announce(seat) };
+    this.#record.seats = {
+      north: { ...south, rematch: false },
+      south: { ...north, rematch: false },
+    };
+    const sync = this.#begin();
+    return { seat: other(seat), out: [...this.#announce(other(seat)), ...sync] };
+  }
+
+  /** Rule 3.1: the first player is drawn, and the dice get a new secret seed. */
+  #begin(): Outgoing[] {
+    const { random } = this.#context;
+    const first: Side = (random(1)[0] ?? 0) < 128 ? "north" : "south";
+    const seed = newSeed(random);
+    const setup = { north: this.#seat("north").team, south: this.#seat("south").team, first };
+    const state = createGame(setup);
+    const game: Game = {
+      setup,
+      seed,
+      commitment: commitTo(seed),
+      record: [],
+      state,
+      deadline: this.#deadline(state),
+      endedAt: null,
+    };
+    this.#record.game = game;
+    return [{ to: "both", message: this.#sync(game) }];
+  }
+
+  /** Applies a command with the seed's next draws and records it; the end reveals the seed. */
+  #play(game: Game, by: Played["by"], command: Command): Outgoing[] {
+    const drawn = game.record.reduce((sum, entry) => sum + entry.rolls.length, 0);
+    const rolls: number[] = [];
+    const { state } = apply(game.state, command, () => {
+      const roll = rollAt(game.seed, drawn + rolls.length);
+      rolls.push(roll);
+      return roll;
+    });
+    const entry: Played = { by, command, rolls };
+    const turned = state.turn !== game.state.turn;
+    game.record.push(entry);
+    game.state = state;
+    if (state.result) game.endedAt = this.#context.now();
+    else if (turned) game.deadline = this.#deadline(state);
+
+    const out: Outgoing[] = [
+      { to: "both", message: { type: "played", entry, state, timeLeftMs: this.#timeLeft(game) } },
+    ];
+    if (state.result) out.push({ to: "both", message: this.#reveal(game) });
+    return out;
+  }
+
+  /** Rule 3.17: once the deadline and the grace have passed, the clock times the turn out. */
+  #timeoutIfDue(): Outgoing[] {
+    const { game } = this.#record;
+    if (!game || game.state.result || this.#context.now() < game.deadline + GRACE) return [];
+    return this.#play(game, "clock", { type: "timeout" });
+  }
+
+  /** Rules 3.14 to 3.16, times three on Long turns. */
+  #deadline(state: GameState): number {
+    const factor = this.#record.options.turnTime === "long" ? LONG_TURNS : 1;
+    const limit = (turnTimeLimit(state) * SECOND * factor) / this.#context.timeScale;
+    return this.#context.now() + limit;
+  }
+
+  #timeLeft(game: Game): number {
+    return game.state.result ? 0 : Math.max(0, game.deadline - this.#context.now());
+  }
+
+  #phase(): Phase {
+    const { game } = this.#record;
+    if (!game) return "waiting";
+    return game.state.result ? "over" : "playing";
+  }
+
+  #seat(side: Side): Seat {
+    const seat = this.#record.seats[side];
+    if (!seat) throw new Error(`The ${side} seat is empty.`);
+    return seat;
+  }
+
+  /** The room as `you` sees it, with the caller in seat `here`, which counts as connected. */
+  #room(you: Side | null, here: Side | null): ServerMessage {
+    const { options, seats } = this.#record;
+    const view = (side: Side): SeatView => ({
+      taken: seats[side] !== undefined,
+      connected: seats[side] !== undefined && (side === here || this.#context.connected(side)),
+      rematch: seats[side]?.rematch ?? false,
+    });
+    return {
+      type: "room",
+      phase: this.#phase(),
+      options,
+      you,
+      seats: { north: view("north"), south: view("south") },
+    };
+  }
+
+  #reveal(game: Game): ServerMessage {
+    return { type: "reveal", seed: game.seed };
+  }
+
+  #sync(game: Game): ServerMessage {
+    const { setup, commitment, record, state } = game;
+    return {
+      type: "sync",
+      setup,
+      commitment,
+      record: [...record],
+      state,
+      timeLeftMs: this.#timeLeft(game),
+    };
+  }
+
+  /** The room as the caller now sees it, and as the other seat does. */
+  #announce(caller: Side): Outgoing[] {
+    return [
+      { to: "caller", message: this.#room(caller, caller) },
+      ...this.#tell(other(caller), caller),
+    ];
+  }
+
+  #tell(side: Side, here: Side | null): Outgoing[] {
+    return this.#record.seats[side] ? [{ to: side, message: this.#room(side, here) }] : [];
+  }
+
+  #refuse(seat: Side | null, out: Outgoing[], reason: Refusal, rules?: string[]): Reply {
+    const message: ServerMessage = { type: "refused", reason, ...(rules && { rules }) };
+    return { seat, out: [...out, { to: "caller", message }] };
+  }
+}

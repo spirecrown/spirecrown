@@ -16,11 +16,12 @@ This repo holds the whole working game and runs the site. The same pieces are be
 |---|---|---|
 | `engine/` | The rules: pure TypeScript, no I/O, used by everything else | `spirecrown/engine` |
 | `web/` | The website and the game: Vite, with the board drawn in SVG | `spirecrown/web` |
-| `server/` | Accounts, matchmaking, ratings, and tournaments: Node, WebSockets, Postgres | `spirecrown/server`, with its messages in `spirecrown/protocol` |
+| `protocol/` | The messages between browser and server, and the dice they both check | `spirecrown/protocol` |
+| `server/` | Online play: a Cloudflare Worker with one Durable Object per game | `spirecrown/server` |
 | `docs/` | The rules spec and design notes | `spirecrown/engine`, which takes the spec and the fixtures |
 | `brand/` | The logo and brand files | |
 
-`engine/`, `web/`, `docs/`, and `brand/` exist so far. `fixtures/` holds the rules' test cases in JSON, for this engine and for `spirecrown/engine`.
+`engine/`, `web/`, `protocol/`, `server/`, `docs/`, and `brand/` exist so far. `fixtures/` holds the rules' test cases in JSON, for this engine and for `spirecrown/engine`.
 
 ## Working on it
 
@@ -29,13 +30,14 @@ Node 24 or later and pnpm (`brew install pnpm`).
 ```sh
 pnpm install
 pnpm dev          # the site at http://localhost:5173, the board at http://localhost:5173/play.html
+pnpm --filter @spirecrown/server dev   # the site and the game server at http://localhost:8787
 pnpm test         # every package's tests
 pnpm typecheck && pnpm lint && pnpm format:check && pnpm build
 ```
 
 In development, `/play.html?speed=30` runs the turn timer 30 times as fast, to try a timeout.
 
-`pnpm build` writes the site to `web/dist/`, which Cloudflare Pages publishes.
+`pnpm build` writes the site to `web/dist/`. The game server's Worker (`server/`) serves those files and the online-play API from one place; `server/README.md` says how to run it locally.
 
 ## License
 
