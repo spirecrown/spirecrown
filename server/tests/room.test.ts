@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { turnTimeLimit, validateTeam } from "@spirecrown/engine";
 import { commitTo, replay, rollAt } from "@spirecrown/protocol";
+import type { PlayerCommand } from "@spirecrown/protocol";
 import { DUEL, duelRound, lcg, opening, TEAM } from "../../protocol/tests/helpers";
 import { Room } from "../src/room";
 import {
@@ -187,6 +188,29 @@ describe("commands", () => {
     const reply = command(room, first, { type: "face", unit, direction: "E" });
     expect(refusal(reply)).toEqual({ type: "refused", reason: "rule", rules: ["3.2"] });
     expect(room.record).toEqual(before);
+  });
+
+  // Review: the engine threw an ordinary Error on a tile past 32 bits, and the room threw it on,
+  // so the socket's handler ended with no answer. The protocol now refuses such a tile, but
+  // anything the engine throws on is answered as malformed, and logged.
+  it("a command or a join the engine throws on is refused malformed, logged, and changes nothing", () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { room } = start();
+    const first = gameOf(room).state.toMove;
+    const good = opening(first) as Extract<PlayerCommand, { type: "move" }>;
+    const before = structuredClone(room.record);
+    const far = command(room, first, { ...good, to: { x: good.to.x + 2 ** 32, y: good.to.y } });
+    expect(refusal(far)).toEqual({ type: "refused", reason: "malformed" });
+    expect(room.record).toEqual(before);
+
+    const { room: waiting } = openRoom();
+    const team = TEAM.map((unit, index) => (index === 0 ? { ...unit, x: unit.x + 2 ** 32 } : unit));
+    const joined = waiting.receive(null, { type: "join", team });
+    expect(refusal(joined)).toEqual({ type: "refused", reason: "malformed" });
+    expect(joined.seat).toBeNull();
+    expect(waiting.record.seats).toEqual({});
+    expect(logged).toHaveBeenCalledTimes(2);
+    logged.mockRestore();
   });
 
   it("8.7: a surrender on the opponent's turn surrenders the sender", () => {

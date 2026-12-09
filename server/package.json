@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm --filter @spirecrown/web build && wrangler dev",
+    "dev": "pnpm --filter \"@spirecrown/web...\" build && wrangler dev",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

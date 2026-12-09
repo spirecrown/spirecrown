@@ -1,4 +1,6 @@
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "typescript")]
+use tsify::Tsify;
 
 use crate::attacks::{aims_at_self, attack, attack_refusal, attackable_tiles, bury};
 use crate::board::{find_index, find_unit};
@@ -189,6 +191,7 @@ pub fn can_special(state: &GameState, id: UnitId) -> Result<bool, RuleError> {
 
 /// What a unit can be commanded to do now, each true when the rules accept at least one such
 /// command.
+#[cfg_attr(feature = "typescript", derive(Tsify))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Abilities {
     /// A move to one of its movable tiles.

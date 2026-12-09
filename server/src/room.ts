@@ -132,7 +132,22 @@ export class Room {
     return { seat, out };
   }
 
+  /**
+   * Answers a message from a socket in `seat`. The protocol has checked its shape, but should the
+   * engine still throw on it, the sender is told it was malformed and the error is logged, so no
+   * message leaves the socket's handler without an answer. A command the rules refuse is answered
+   * where it is played.
+   */
   receive(seat: Side | null, message: ClientMessage): Reply {
+    try {
+      return this.#receive(seat, message);
+    } catch (error) {
+      console.error(error);
+      return this.#refuse(seat, [], "malformed");
+    }
+  }
+
+  #receive(seat: Side | null, message: ClientMessage): Reply {
     switch (message.type) {
       case "hello":
         return this.connect(message.token, seat);

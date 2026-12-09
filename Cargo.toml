@@ -15,10 +15,26 @@ serde = { version = "1", features = ["derive"] }
 # FreeBSD's msun exp, the routine V8 uses for Math.exp, so the opponent's weights match bit for bit.
 libm = "0.2"
 serde_json = { version = "1", features = ["float_roundtrip"] }
+# The binding's CLI must be this exact version; build-wasm.ts reads it from Cargo.lock.
+wasm-bindgen = "=0.2.130"
+js-sys = "0.3"
+serde-wasm-bindgen = "0.6"
+# TypeScript types from the Rust ones; `js` carries values through serde-wasm-bindgen, not JSON.
+tsify = { version = "0.5.8", default-features = false, features = ["js"] }
 
 [profile.release]
 lto = "fat"
 codegen-units = 1
+
+# The WebAssembly build. Measured after wasm-opt -Oz, "z" gives 86 KB gzipped against 98 KB for
+# "s", and Hard's choices take 8 percent longer, still well under a millisecond at the median.
+# It panics by aborting, which is all wasm32-unknown-unknown can do anyway. Nothing is stripped
+# here: wasm-bindgen reads the module's target features from a custom section, and wasm-opt
+# strips afterwards.
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+panic = "abort"
 
 # The rule tests replay 24 whole games of the opponent; unoptimized, they take ten times as long.
 [profile.test]

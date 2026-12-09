@@ -1,4 +1,6 @@
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "typescript")]
+use tsify::Tsify;
 
 use crate::attacks::{aims_at_self, attack_barred, attackable_tiles, damage, forecast, hit_chance};
 use crate::board::{DIRECTIONS, distance, find_index, find_unit};
@@ -11,6 +13,7 @@ use crate::types::{
 };
 use crate::units::{Aim, Area};
 
+#[cfg_attr(feature = "typescript", derive(Tsify))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Level {

@@ -1,0 +1,124 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+// start.ts is the script play.html and team.html load. It runs as it is imported, against the
+// page it is in, so each test puts a page in the document and then imports it.
+
+const LOADING = "Loading the game…";
+const FAILED =
+  "The game couldn't start. Reload to try again; if it keeps happening, check your connection.";
+
+type Page = "play" | "team";
+
+/** Makes the page's HTML the document. jsdom runs no module script, so start.ts has not run. */
+function show(page: Page): void {
+  // From the folder: under jsdom, Vite rewrites `new URL(…, import.meta.url)` into a page address.
+  const html = readFileSync(`${import.meta.dirname}/../${page}.html`, "utf8");
+  const parsed = new DOMParser().parseFromString(html, "text/html");
+  document.replaceChild(document.adoptNode(parsed.documentElement), document.documentElement);
+}
+
+/**
+ * Opens the page and runs start.ts on it. Both page modules are stood in for: `load` is how the
+ * one start.ts asks for loads, and `asked` names it. Resolves once start.ts has asked.
+ */
+async function open(page: Page, load: () => Promise<void>): Promise<{ asked: Page[] }> {
+  show(page);
+  const asked: Page[] = [];
+  const standIn = (name: Page) => async () => {
+    asked.push(name);
+    await load();
+    return {};
+  };
+  vi.doMock("../src/play", standIn("play"));
+  vi.doMock("../src/team", standIn("team"));
+  // However start.ts ends when the load fails, the page is what the tests look at; but if it
+  // stops before it asks for a module, that is the failure to report.
+  let stopped: unknown;
+  void import("../src/start").catch((error: unknown) => (stopped = error));
+  await vi.waitFor(() => {
+    if (asked.length === 0) throw stopped ?? new Error("start.ts has asked for no page module");
+  });
+  return { asked };
+}
+
+function line(): Element | null {
+  return document.querySelector('[role="status"]');
+}
+
+afterEach(() => {
+  vi.doUnmock("../src/play");
+  vi.doUnmock("../src/team");
+  vi.resetModules();
+  vi.unstubAllGlobals();
+});
+
+describe("start: loading the page", () => {
+  // Plan: start reads data-page and imports ./play or ./team.
+  it.each(["play", "team"] as const)(
+    "start: on %s.html it loads that page's module and no other",
+    async (page) => {
+      const { asked } = await open(page, async () => undefined);
+      expect(asked).toEqual([page]);
+    },
+  );
+
+  // Plan: the loading line shows until the page module resolves and is then removed.
+  it.each(["play", "team"] as const)(
+    'start: %s.html says "Loading the game…" until its module has run, and then the line is removed',
+    async (page) => {
+      let finish = (): void => undefined;
+      const loading = new Promise<void>((resolve) => (finish = resolve));
+      await open(page, () => loading);
+
+      const shown = line();
+      expect(shown?.textContent?.trim()).toBe(LOADING);
+      expect(shown?.closest("[hidden]")).toBeNull();
+      expect(document.querySelector('[role="alert"]')).toBeNull();
+
+      finish();
+      await vi.waitFor(() => expect(shown?.isConnected).toBe(false));
+      expect(document.body.textContent).not.toContain(LOADING);
+      expect(document.querySelector('[role="alert"]')).toBeNull();
+    },
+  );
+
+  // Plan: a rejected load shows the alert and a Reload button that reloads. Review: the alert
+  // is worded to be true for a bug in the page's module as well as a failed download, and the
+  // error is logged to the console either way.
+  it.each([
+    ["play", "can't load", new TypeError("Failed to fetch dynamically imported module")],
+    ["team", "can't load", new TypeError("Failed to fetch dynamically imported module")],
+    ["play", "throws as it runs", new RangeError("a bug in the page")],
+    ["team", "throws as it runs", new RangeError("a bug in the page")],
+  ] as const)(
+    "start: when %s.html's module %s, an alert says so, with a Reload button that reloads, and the error is logged",
+    async (page, _how, error) => {
+      const reload = vi.fn();
+      vi.stubGlobal("location", { reload });
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await open(page, () => Promise.reject(error));
+
+      const alert = await vi.waitFor(() => {
+        const found = document.querySelector('[role="alert"]');
+        if (!found) throw new Error("no alert yet");
+        return found;
+      });
+      expect(alert.textContent).toContain(FAILED);
+      expect(document.body.textContent).not.toContain(LOADING);
+      // Vitest wraps an error thrown by a stood-in module, with the error as its cause.
+      expect(logged).toHaveBeenCalledOnce();
+      const [shown] = logged.mock.calls[0] ?? [];
+      expect(shown === error || (shown as Error).cause === error).toBe(true);
+      logged.mockRestore();
+
+      const button = [...document.querySelectorAll("button")].find(
+        (each) => each.textContent?.trim() === "Reload",
+      );
+      expect(reload).not.toHaveBeenCalled();
+      button?.click();
+      expect(reload).toHaveBeenCalledOnce();
+    },
+  );
+});

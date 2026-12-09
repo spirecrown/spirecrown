@@ -1,4 +1,6 @@
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "typescript")]
+use tsify::Tsify;
 
 use crate::board::{
     DIRECTIONS, facing_toward, find_unit, headings, neighbors, occupants, on_board, ray,
@@ -135,6 +137,7 @@ pub fn attack_area(state: &GameState, id: UnitId, aimed: Tile) -> Result<Vec<Til
 }
 
 /// What an attack would do to one unit it reaches, if it takes effect (rule 5.21).
+#[cfg_attr(feature = "typescript", derive(Tsify))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Forecast {
     pub unit: UnitId,

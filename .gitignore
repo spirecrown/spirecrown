@@ -12,3 +12,4 @@ coverage/
 .wrangler/
 .DS_Store
 target/
+engine/wasm/

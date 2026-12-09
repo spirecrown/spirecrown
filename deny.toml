@@ -30,6 +30,10 @@ multiple-versions = "deny"
 wildcards = "deny"
 # A path dependency between the workspace's own crates is not a wildcard on a published crate.
 allow-wildcard-paths = true
+# tsify's macros read serde's attributes through serde_derive_internals 0.29, which is built on
+# syn 2, while serde and wasm-bindgen are on syn 3. Both run only at compile time, so neither
+# reaches the WebAssembly.
+skip = [{ crate = "syn@2", reason = "serde_derive_internals 0.29, through tsify-macros" }]
 
 [sources]
 unknown-registry = "deny"

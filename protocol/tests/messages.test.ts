@@ -44,12 +44,25 @@ describe("the messages a client may send", () => {
     ["a tile off the board", commandWith({ ...move, to: { x: 11, y: 3 } })],
     ["a tile with a negative coordinate", commandWith({ ...move, to: { x: 4, y: -1 } })],
     ["a tile that is not an integer", commandWith({ ...move, to: { x: 4.5, y: 3 } })],
+    // Review: the engine's isTile once read 2^32 + 4 as 4, and the server then threw on it.
+    ["a tile 2^32 past one on the board", commandWith({ ...move, to: { x: 2 ** 32 + 4, y: 3 } })],
+    ["a tile at -0.5", commandWith({ ...move, to: { x: -0.5, y: 3 } })],
+    ["a tile at 10.5", commandWith({ ...move, to: { x: 4, y: 10.5 } })],
+    [
+      "a tile at infinity",
+      commandWith({ ...move, to: { x: 4, y: 3 } }).replace('"x":4', '"x":1e999'),
+    ],
+    ["a tile at NaN, which JSON sends as null", commandWith({ ...move, to: { x: NaN, y: 3 } })],
     ["a unit id with a bad side", commandWith({ ...move, unit: "x7" })],
     ["a unit id in capitals", commandWith({ ...move, unit: "N7" })],
     ["a unit id with no number", commandWith({ ...move, unit: "n" })],
     ["a unit id with three digits", commandWith({ ...move, unit: "n123" })],
     ["an unknown unit type", sent({ type: "join", team: [{ type: "dragon", x: 5, y: 0 }] })],
     ["a team tile off the board", sent({ type: "join", team: [{ type: "knight", x: 11, y: 0 }] })],
+    [
+      "a team tile 2^32 past one on the board",
+      sent({ type: "join", team: [{ type: "knight", x: 2 ** 32 + 5, y: 0 }] }),
+    ],
     [
       "a team of 11",
       sent({

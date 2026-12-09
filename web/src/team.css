@@ -30,7 +30,8 @@
   color: var(--wordmark);
 }
 
-.team-main noscript {
+.team-main noscript,
+.team-main .loading {
   grid-area: noscript;
 }
 

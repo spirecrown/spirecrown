@@ -208,6 +208,23 @@ describe("a room's sockets", () => {
     expect(mine.entry).toEqual({ by: first, command: opening(first), rolls: [] });
   });
 
+  // Review: a tile 2^32 past one on the board passed the protocol, the engine threw on it, and the
+  // socket heard nothing. Both a command and a join with one are refused malformed.
+  it("a command or a join with a tile 2^32 past one on the board is refused malformed", async () => {
+    const { players, syncs } = await startedGame();
+    const first = syncs[0]?.state.toMove;
+    if (!first) throw new Error("no sync");
+    const good = opening(first) as { type: "move"; unit: string; to: { x: number; y: number } };
+    const to = { x: good.to.x + 2 ** 32, y: good.to.y };
+    players[first].send({ type: "command", command: { ...good, to }, at: 0 });
+    expect(await players[first].nextText()).toBe('{"type":"refused","reason":"malformed"}');
+
+    const client = await visitor(await createRoom());
+    const team = TEAM.map((unit, index) => (index === 0 ? { ...unit, x: unit.x + 2 ** 32 } : unit));
+    client.send({ type: "join", team });
+    expect(await client.nextText()).toBe('{"type":"refused","reason":"malformed"}');
+  });
+
   it("a message over 4 KiB closes the socket with 1009", async () => {
     const client = await open(await createRoom());
     client.send("x".repeat(4 * 1024 + 1));

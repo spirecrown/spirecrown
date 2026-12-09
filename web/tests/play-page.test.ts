@@ -31,11 +31,23 @@ describe("play.html", () => {
     expect(doc.querySelector('header a[href="/"]')).not.toBeNull();
   });
 
-  it("play.html: the page loads play.ts and play.css", () => {
+  // Plan: play.html loads /src/start.ts, with data-page; start.ts imports the page's own module.
+  it("play.html: the page loads start.ts alone, names itself play in data-page, and loads play.css", () => {
     const scripts = [...doc.querySelectorAll('script[type="module"]')];
-    expect(scripts.some((s) => /src\/play\.ts$/.test(s.getAttribute("src") ?? ""))).toBe(true);
+    expect(scripts.map((s) => s.getAttribute("src"))).toEqual(["/src/start.ts"]);
+    expect(doc.querySelectorAll("[data-page]")).toHaveLength(1);
+    expect(attr("[data-page]", "data-page")).toBe("play");
     const styles = [...doc.querySelectorAll('link[rel="stylesheet"]')];
     expect(styles.some((s) => /src\/play\.css$/.test(s.getAttribute("href") ?? ""))).toBe(true);
+  });
+
+  // Plan: the loading line beside the <noscript>; start.ts shows "Loading the game…" in it
+  // (role="status"), so without JavaScript only the noscript line shows, as today.
+  it("play.html: a status line for start.ts sits beside the noscript line, empty until start.ts fills it", () => {
+    const line = doc.querySelector('[role="status"]');
+    expect(line).not.toBeNull();
+    expect(line?.parentElement).toBe(doc.querySelector("noscript")?.parentElement);
+    expect(line?.textContent?.trim()).toBe("");
   });
 
   // Plan: a new-game dialog asks for the opponent, the level, and the side.

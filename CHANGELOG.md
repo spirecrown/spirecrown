@@ -8,6 +8,7 @@
 
 ### Changed
 
+- The game now runs its rules from the Rust engine, `crates/spirecrown-engine`, compiled to WebAssembly, on the board, in the team builder, in the computer opponent's background worker, and on the game server, and the TypeScript rules are gone, so the rules are written once. The board and team pages say "Loading the game…" until the rules have loaded, which takes a moment on a slow connection (the WebAssembly is about 86 KB compressed), and if the page can't start, it says "The game couldn't start. Reload to try again; if it keeps happening, check your connection." with a Reload button. The computer chooses its moves several times faster; its moves still appear a moment apart. The engine's `chooseCommand` now takes a seed rather than a random function, and the engine's tests of the rules now run in Rust, beside them.
 - The page's description is now one plain line, "Turn-based tactics for the browser, one on one, ten units a side.", and the search description matches it: the old "bring ten units to the board, outmaneuver your opponent, and climb the Spire to its crown" read as generated.
 - In light mode, the name and the logo are now a brighter purple (`#6B21A8`) and every line of text below them one darker purple (`#3B0F6B`): the old purple read as near-black, and the tagline and footer were a grayer purple than the rest. In dark mode, the tagline and footer are white like the rest of the text instead of lavender.
 - The tagline is now "Ruse. Rise. Reign.": the old one ended on "Expire", which read as something running out.

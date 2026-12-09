@@ -32,8 +32,20 @@ describe("team.html", () => {
     expect(doc.querySelector('header a[href="/play.html"]')).not.toBeNull();
   });
 
-  it("team.html: the page loads team.ts", () => {
+  // Plan: team.html loads /src/start.ts, with data-page; start.ts imports the page's own module.
+  it("team.html: the page loads start.ts alone, and names itself team in data-page", () => {
     const scripts = [...doc.querySelectorAll('script[type="module"]')];
-    expect(scripts.some((s) => /src\/team\.ts$/.test(s.getAttribute("src") ?? ""))).toBe(true);
+    expect(scripts.map((s) => s.getAttribute("src"))).toEqual(["/src/start.ts"]);
+    expect(doc.querySelectorAll("[data-page]")).toHaveLength(1);
+    expect(attr("[data-page]", "data-page")).toBe("team");
+  });
+
+  // Plan: the loading line beside the <noscript>; start.ts shows "Loading the game…" in it
+  // (role="status"), so without JavaScript only the noscript line shows, as today.
+  it("team.html: a status line for start.ts sits beside the noscript line, empty until start.ts fills it", () => {
+    const line = doc.querySelector('[role="status"]');
+    expect(line).not.toBeNull();
+    expect(line?.parentElement).toBe(doc.querySelector("noscript")?.parentElement);
+    expect(line?.textContent?.trim()).toBe("");
   });
 });

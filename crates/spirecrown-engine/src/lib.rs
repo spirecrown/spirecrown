@@ -38,8 +38,10 @@
 //!
 //! # State and draws
 //!
-//! A [`GameState`] is plain data. Its JSON form, through serde, is the TypeScript engine's, field
-//! for field, so fixtures, stored games, and messages read the same in both. The engine draws no
+//! A [`GameState`] is plain data. Its JSON form, through serde, is the contract that fixtures,
+//! stored games, and messages are written in, and the TypeScript package `@spirecrown/engine`
+//! takes its types from these, through `crates/spirecrown-wasm` and the off-by-default
+//! `typescript` feature, which derives them with tsify. The engine draws no
 //! random numbers of its own. When an attack needs a block draw (rule 5.15), [`apply`] calls the
 //! `roll` it is given, once per draw, and never otherwise; a roll that gives no number ends the
 //! command with [`Refused::NoDraw`], leaving the state as it was. Recording each command with the
@@ -47,11 +49,12 @@
 //!
 //! # Matching the TypeScript engine
 //!
-//! The crate is kept to the TypeScript engine's algorithm, its order of work, and its
-//! floating-point arithmetic, so that both choose the same commands from the same positions: the
-//! opponent's weights use `libm`'s `exp`, the routine V8 uses for `Math.exp`; damage rounds as
-//! `Math.round` does ([`js_round`]); and sums are added in the same order. The fixtures in
-//! `fixtures/` and the recorded games in `tests/data/` check this.
+//! The crate was ported from the TypeScript engine it replaced, and keeps that engine's algorithm,
+//! its order of work, and its floating-point arithmetic, so that it chooses the same commands from
+//! the same positions: the opponent's weights use `libm`'s `exp`, the routine V8 uses for
+//! `Math.exp`; damage rounds as `Math.round` does ([`js_round`]); and sums are added in the same
+//! order. The fixtures in `fixtures/` and the games the TypeScript engine recorded in
+//! `tests/data/` check this.
 
 mod attacks;
 mod board;
@@ -79,8 +82,8 @@ pub use team::{
 };
 pub use turn::{Abilities, abilities, apply, can_special, turn_time_limit};
 pub use types::{
-    Acted, Applied, AttackKind, Command, Direction, DrawBy, Effects, Focus, FocusKind, GameEvent,
-    GameResult, GameState, PerSide, Placement, Refused, RuleError, Side, Tile, TurnNotes, UnitId,
-    UnitState, UnitStats, UnitType, WinBy, js_round,
+    Acted, Applied, AttackKind, BadUnitId, Command, Direction, DrawBy, Effects, Focus, FocusKind,
+    GameEvent, GameResult, GameState, PerSide, Placement, Refused, RuleError, Side, Tile,
+    TurnNotes, UnitId, UnitState, UnitStats, UnitType, WinBy, js_round,
 };
 pub use units::{Aim, Area, Attack};

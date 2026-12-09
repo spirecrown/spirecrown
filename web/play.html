@@ -23,9 +23,9 @@
     />
     <link rel="stylesheet" href="/src/style.css" />
     <link rel="stylesheet" href="/src/play.css" />
-    <script type="module" src="/src/play.ts"></script>
+    <script type="module" src="/src/start.ts"></script>
   </head>
-  <body class="play">
+  <body class="play" data-page="play">
     <header class="play-header">
       <a class="home" href="/">Spirecrown</a>
       <nav aria-label="Pages"><a href="/team.html">Teams</a></nav>
@@ -33,6 +33,7 @@
     <main class="play-main">
       <h1 class="visually-hidden">Play Spirecrown</h1>
       <noscript><p class="noscript">Spirecrown needs JavaScript to play.</p></noscript>
+      <p class="loading" role="status"></p>
       <div id="board" class="board-wrap">
         <button type="button" id="zoom-board" class="zoom" aria-pressed="false">
           Larger board

@@ -3,12 +3,21 @@
   "private": true,
   "type": "module",
   "exports": "./src/index.ts",
+  "imports": {
+    "#wasm": {
+      "workerd": "./src/load/workerd.ts",
+      "node": "./src/load/node.ts",
+      "default": "./src/load/browser.ts"
+    }
+  },
   "scripts": {
+    "build": "node scripts/build-wasm.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",
+    "binaryen": "^132.0.0",
     "typescript": "~6.0.3",
     "vitest": "^5.0.3"
   }

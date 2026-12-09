@@ -1,9 +1,13 @@
 use std::fmt;
 use std::ops::{Index, IndexMut};
+use std::str::FromStr;
 
 use serde::de::{self, Deserializer, Visitor};
 use serde::{Deserialize, Serialize, Serializer};
+#[cfg(feature = "typescript")]
+use tsify::Tsify;
 
+#[cfg_attr(feature = "typescript", derive(Tsify))]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Side {
@@ -22,6 +26,7 @@ impl Side {
 
 pub const SIDES: [Side; 2] = [Side::North, Side::South];
 
+#[cfg_attr(feature = "typescript", derive(Tsify))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Direction {
     N,
@@ -30,12 +35,14 @@ pub enum Direction {
     W,
 }
 
+#[cfg_attr(feature = "typescript", derive(Tsify))]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 pub struct Tile {
     pub x: i32,
     pub y: i32,
 }
 
+#[cfg_attr(feature = "typescript", derive(Tsify))]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum UnitType {
@@ -61,7 +68,9 @@ pub enum UnitType {
     Shrub,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(feature = "typescript", derive(Tsify))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum AttackKind {
     Blockable,
     Unblockable,
@@ -72,7 +81,8 @@ pub enum AttackKind {
 }
 
 /// A unit type's numbers, from the stats table in docs/rules.md section 9.
-#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "typescript", derive(Tsify))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct UnitStats {
     pub hp: i32,
     pub power: i32,
@@ -85,6 +95,7 @@ pub struct UnitStats {
 }
 
 /// One unit of a formation. Both sides give theirs as the north side would (rule 1.5).
+#[cfg_attr(feature = "typescript", derive(Tsify))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Placement {
     #[serde(rename = "type")]
@@ -93,6 +104,7 @@ pub struct Placement {
     pub y: i32,
 }
 
+#[cfg_attr(feature = "typescript", derive(Tsify))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FocusKind {
@@ -103,6 +115,7 @@ pub enum FocusKind {
 }
 
 /// A unit's id, written "n1", "s2", ...: its side's letter and its number.
+#[cfg_attr(feature = "typescript", derive(Tsify), tsify(type = "string"))]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct UnitId {
     pub side: Side,
@@ -116,6 +129,40 @@ impl fmt::Display for UnitId {
             Side::South => 's',
         };
         write!(f, "{letter}{}", self.number)
+    }
+}
+
+/// An id that is not a unit id's own spelling.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct BadUnitId;
+
+impl fmt::Display for BadUnitId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("not a unit id such as \"n1\"")
+    }
+}
+
+impl std::error::Error for BadUnitId {}
+
+impl FromStr for UnitId {
+    type Err = BadUnitId;
+
+    /// Reads only an id's own spelling: "n01" or "n+1" names no unit, as in TypeScript.
+    fn from_str(text: &str) -> Result<Self, BadUnitId> {
+        let side = match text.as_bytes().first() {
+            Some(b'n') => Side::North,
+            Some(b's') => Side::South,
+            _ => return Err(BadUnitId),
+        };
+        let id = text[1..]
+            .parse()
+            .map(|number| UnitId { side, number })
+            .map_err(|_| BadUnitId)?;
+        if id.to_string() == text {
+            Ok(id)
+        } else {
+            Err(BadUnitId)
+        }
     }
 }
 
@@ -134,26 +181,15 @@ impl<'de> Deserialize<'de> for UnitId {
                 f.write_str("a unit id such as \"n1\"")
             }
             fn visit_str<E: de::Error>(self, text: &str) -> Result<UnitId, E> {
-                let side = match text.as_bytes().first() {
-                    Some(b'n') => Side::North,
-                    Some(b's') => Side::South,
-                    _ => return Err(E::custom(format!("bad unit id {text}"))),
-                };
-                let id = text[1..]
-                    .parse()
-                    .map(|number| UnitId { side, number })
-                    .map_err(|_| E::custom(format!("bad unit id {text}")))?;
-                // Only the id's own spelling: "n01" or "n+1" names no unit, as in TypeScript.
-                if id.to_string() != text {
-                    return Err(E::custom(format!("bad unit id {text}")));
-                }
-                Ok(id)
+                text.parse()
+                    .map_err(|_| E::custom(format!("bad unit id {text}")))
             }
         }
         deserializer.deserialize_str(IdVisitor)
     }
 }
 
+#[cfg_attr(feature = "typescript", derive(Tsify))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Focus {
     pub kind: FocusKind,
@@ -161,6 +197,7 @@ pub struct Focus {
     pub targets: Vec<UnitId>,
 }
 
+#[cfg_attr(feature = "typescript", derive(Tsify), tsify(missing_as_null))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UnitState {
@@ -192,6 +229,7 @@ impl UnitState {
     }
 }
 
+#[cfg_attr(feature = "typescript", derive(Tsify))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum WinBy {
@@ -199,6 +237,7 @@ pub enum WinBy {
     Surrender,
 }
 
+#[cfg_attr(feature = "typescript", derive(Tsify))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum DrawBy {
@@ -207,6 +246,8 @@ pub enum DrawBy {
     NoContact,
 }
 
+/// How a game ended. TypeScript names it `Result`, which Rust's own `Result` takes here.
+#[cfg_attr(feature = "typescript", derive(Tsify), tsify(rename = "Result"))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum GameResult {
@@ -215,6 +256,7 @@ pub enum GameResult {
 }
 
 /// What the unit commanded this turn has done so far (rule 3.3).
+#[cfg_attr(feature = "typescript", derive(Tsify))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Acted {
     pub unit: UnitId,
@@ -223,6 +265,7 @@ pub struct Acted {
 }
 
 /// What the turn in progress has done that a later command or the turn's end looks back on.
+#[cfg_attr(feature = "typescript", derive(Tsify))]
 #[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TurnNotes {
@@ -235,6 +278,7 @@ pub struct TurnNotes {
 }
 
 /// One number for each side, as TypeScript's `Record<Side, number>`.
+#[cfg_attr(feature = "typescript", derive(Tsify))]
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub struct PerSide<T> {
     pub north: T,
@@ -260,7 +304,8 @@ impl<T> IndexMut<Side> for PerSide<T> {
     }
 }
 
-/// The whole game, in the same JSON shape as the TypeScript engine's.
+/// The whole game. Its JSON shape is the one fixtures, stored games, and messages use.
+#[cfg_attr(feature = "typescript", derive(Tsify), tsify(missing_as_null))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameState {
@@ -269,6 +314,7 @@ pub struct GameState {
     /// 1 for the game's first turn, rising by 1 with every turn of either player.
     pub turn: i32,
     pub acted: Option<Acted>,
+    #[cfg_attr(feature = "typescript", tsify(type = "Result | null"))]
     pub result: Option<GameResult>,
     /// Each side's unit count when the game began (rule 3.15).
     pub starting_units: PerSide<i32>,
@@ -281,6 +327,7 @@ pub struct GameState {
     pub notes: TurnNotes,
 }
 
+#[cfg_attr(feature = "typescript", derive(Tsify))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Command {
@@ -309,6 +356,7 @@ pub enum Command {
     Timeout,
 }
 
+#[cfg_attr(feature = "typescript", derive(Tsify), tsify(missing_as_null))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum GameEvent {
@@ -351,11 +399,13 @@ pub enum GameEvent {
         side: Side,
     },
     Result {
+        #[cfg_attr(feature = "typescript", tsify(type = "Result"))]
         result: GameResult,
     },
 }
 
 /// Status effects on a unit, worked out from every unit's focus.
+#[cfg_attr(feature = "typescript", derive(Tsify))]
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Effects {
@@ -367,6 +417,7 @@ pub struct Effects {
     pub power_bonus: i32,
 }
 
+#[cfg_attr(feature = "typescript", derive(Tsify))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Applied {
     pub state: GameState,

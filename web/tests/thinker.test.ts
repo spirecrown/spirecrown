@@ -1,16 +1,17 @@
-import type { Command, GameState } from "@spirecrown/engine";
+import type { GameState } from "@spirecrown/engine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Reply } from "../src/opponent-worker";
 import { createThinker } from "../src/thinker";
 import { KNIGHT, newMatch } from "./helpers";
 
-const PASS: Command = { type: "pass" };
+const PASS: Reply = { type: "pass" };
 
 /** A stand-in worker that records what it is sent and answers only when told to. */
 function fakeWorker() {
   const worker = {
     sent: [] as unknown[],
     terminated: false,
-    onmessage: null as ((event: { data: Command }) => void) | null,
+    onmessage: null as ((event: { data: Reply }) => void) | null,
     onerror: null as (() => void) | null,
     postMessage(request: unknown) {
       worker.sent.push(request);
@@ -18,8 +19,8 @@ function fakeWorker() {
     terminate() {
       worker.terminated = true;
     },
-    answer(command: Command) {
-      worker.onmessage?.({ data: command });
+    answer(reply: Reply) {
+      worker.onmessage?.({ data: reply });
     },
   };
   return worker;
@@ -37,6 +38,7 @@ describe("thinker: asking the worker", () => {
     const worker = fakeWorker();
     const thinker = createThinker(() => worker as unknown as Worker);
     const answer = thinker.think(request());
+    worker.answer("ready");
     worker.answer(PASS);
     await expect(answer).resolves.toEqual(PASS);
     expect(worker.sent).toHaveLength(1);
@@ -55,7 +57,40 @@ describe("thinker: asking the worker", () => {
     const worker = fakeWorker();
     const thinker = createThinker(() => worker as unknown as Worker, 10_000);
     const answer = thinker.think(request());
+    worker.answer("ready");
     vi.advanceTimersByTime(10_000);
+    await expect(answer).rejects.toThrow();
+    expect(worker.terminated).toBe(true);
+  });
+
+  // Review: the deadline ran from the first request, so a new worker's download of the engine
+  // counted against the computer's turn. It runs from "ready" for a new worker, and from the
+  // request once the worker is ready.
+  it("thinker: the deadline starts when a new worker is ready, and at once after that", async () => {
+    const worker = fakeWorker();
+    const thinker = createThinker(() => worker as unknown as Worker, 10_000);
+    let settled = false;
+    const first = thinker.think(request()).finally(() => (settled = true));
+    vi.advanceTimersByTime(60_000);
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(worker.terminated).toBe(false);
+    worker.answer("ready");
+    vi.advanceTimersByTime(9_999);
+    worker.answer(PASS);
+    await expect(first).resolves.toEqual(PASS);
+
+    const second = thinker.think(request());
+    vi.advanceTimersByTime(10_000);
+    await expect(second).rejects.toThrow();
+    expect(worker.terminated).toBe(true);
+  });
+
+  it("thinker: a worker that fails while loading is ended, and the question rejects", async () => {
+    const worker = fakeWorker();
+    const thinker = createThinker(() => worker as unknown as Worker);
+    const answer = thinker.think(request());
+    worker.onerror?.();
     await expect(answer).rejects.toThrow();
     expect(worker.terminated).toBe(true);
   });

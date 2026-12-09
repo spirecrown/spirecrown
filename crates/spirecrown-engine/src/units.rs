@@ -27,6 +27,30 @@ const fn stats(
 }
 
 impl UnitType {
+    /// Every unit type, in the order of section 9's stats table.
+    pub const ALL: [UnitType; 20] = [
+        UnitType::Knight,
+        UnitType::Scout,
+        UnitType::Assassin,
+        UnitType::Cleric,
+        UnitType::Pyromancer,
+        UnitType::Enchantress,
+        UnitType::DragonspeakerMage,
+        UnitType::DarkMagicWitch,
+        UnitType::LightningWard,
+        UnitType::BarrierWard,
+        UnitType::MudGolem,
+        UnitType::GolemAmbusher,
+        UnitType::FrostGolem,
+        UnitType::StoneGolem,
+        UnitType::DragonTyrant,
+        UnitType::Berserker,
+        UnitType::BeastRider,
+        UnitType::PoisonWisp,
+        UnitType::Furgon,
+        UnitType::Shrub,
+    ];
+
     /// Section 9's stats table, column by column.
     pub const fn stats(self) -> UnitStats {
         use AttackKind::*;

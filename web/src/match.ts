@@ -1,9 +1,9 @@
 import {
+  abilities,
   aimsAtSelf,
   apply,
   attackableTiles,
   attackArea,
-  canSpecial,
   createGame,
   forecast,
   movableTiles,
@@ -11,6 +11,7 @@ import {
   turnTimeLimit,
 } from "@spirecrown/engine";
 import type {
+  Abilities,
   Applied,
   Forecast,
   Command,
@@ -52,13 +53,6 @@ export interface MatchView {
   message: string | null;
 }
 
-interface Abilities {
-  move: boolean;
-  attack: boolean;
-  special: boolean;
-  face: boolean;
-}
-
 const NONE: Abilities = { move: false, attack: false, special: false, face: false };
 
 const REFUSED: Record<Command["type"] | "select", string> = {
@@ -92,11 +86,6 @@ function attempt(state: GameState, command: Command, roll: Roll): Applied | Rule
 
 function refusal(what: keyof typeof REFUSED, error: RuleError): string {
   return `${REFUSED[what]} (rule ${error.rule}).`;
-}
-
-/** Whether the engine would accept the command. The probe's block draws never matter. */
-function allowed(state: GameState, command: Command): boolean {
-  return !(attempt(state, command, () => 0) instanceof RuleError);
 }
 
 /**
@@ -155,7 +144,7 @@ export class Match {
   view(): MatchView {
     const state = this.current;
     const unit = this.unit();
-    const can = unit && !this.locked ? this.abilities(unit) : NONE;
+    const can = unit && !this.locked ? abilities(this.current, unit.id) : NONE;
     const commandable = can.move || can.attack || can.special || can.face;
     const mode = commandable ? this.mode : null;
     const aimed = unit && mode === "attack" ? this.aimed : null;
@@ -201,7 +190,7 @@ export class Match {
 
   setMode(mode: Mode): void {
     const unit = this.current.result || this.locked ? undefined : this.unit();
-    if (unit && this.abilities(unit)[mode]) this.enter(unit, mode);
+    if (unit && abilities(this.current, unit.id)[mode]) this.enter(unit, mode);
   }
 
   /** Commits the aimed tile. */
@@ -270,23 +259,11 @@ export class Match {
     return this.current.units.find((unit) => unit.id === this.selected);
   }
 
-  private abilities(unit: UnitState): Abilities {
-    const state = this.current;
-    const id = unit.id;
-    const aims = aimsAtSelf(state, id) ? [unit] : attackableTiles(state, id);
-    return {
-      move: movableTiles(state, id).some((to) => allowed(state, { type: "move", unit: id, to })),
-      attack: aims.some((target) => allowed(state, { type: "attack", unit: id, target })),
-      special: !state.result && canSpecial(state, id),
-      face: allowed(state, { type: "face", unit: id, direction: unit.facing ?? "N" }),
-    };
-  }
-
   /** Whether the unit could be given a command now. */
   private commandable(unit: UnitState): boolean {
     const { acted, toMove } = this.current;
     if (unit.side !== toMove || (acted && acted.unit !== unit.id)) return false;
-    return Object.values(this.abilities(unit)).some(Boolean);
+    return Object.values(abilities(this.current, unit.id)).some(Boolean);
   }
 
   private select(unit: UnitState): void {
@@ -298,7 +275,7 @@ export class Match {
       return;
     }
     this.selected = unit.id;
-    const can = this.abilities(unit);
+    const can = abilities(this.current, unit.id);
     const mode = can.move ? "move" : can.attack ? "attack" : null;
     this.enter(unit, mode);
   }

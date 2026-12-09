@@ -107,9 +107,19 @@ body.play {
   }
 }
 
-.noscript {
+.noscript,
+.loading {
   grid-column: 1 / -1;
   font-size: 1.1rem;
+}
+
+/* start.ts's line while the rules load, and the alert that replaces it if they can't. */
+.loading {
+  margin: 0;
+}
+
+.loading p {
+  margin: 0 0 0.5rem;
 }
 
 .board-wrap {
@@ -435,7 +445,8 @@ body.play {
 
 .panel button,
 .result button,
-.setup button {
+.setup button,
+.loading button {
   min-height: 2.5rem;
   padding: 0.35rem 0.9rem;
   border: 1px solid var(--accent);
@@ -461,6 +472,7 @@ body.play {
 }
 
 .zoom:focus-visible,
+.loading button:focus-visible,
 .panel button:focus-visible,
 .result button:focus-visible,
 .setup button:focus-visible,
