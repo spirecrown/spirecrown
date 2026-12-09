@@ -22,7 +22,8 @@
     --bg-deep: #ece4d4;
     --text: #3b0f6b;
     --wordmark: #6b21a8;
-    --accent: #a97c10;
+    /* Dark enough for --bg-deep text on it (4.6:1) and for it as text or ink on the light tiles. */
+    --accent: #80600c;
   }
 }
 

@@ -29,3 +29,11 @@ export function svg<K extends keyof SVGElementTagNameMap>(
 ): SVGElementTagNameMap[K] {
   return fill(doc.createElementNS(SVG, tag), attributes, children);
 }
+
+/**
+ * Puts words in a live region. Screen readers read a region only when its text changes, so the
+ * same words twice in a row are told apart by a no-break space.
+ */
+export function announce(region: Element, words: string): void {
+  region.textContent = region.textContent === words ? `${words}\u00a0` : words;
+}

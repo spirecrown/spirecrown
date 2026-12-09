@@ -6,7 +6,7 @@ The rules follow Tactics Arena Online (Digital Seed Entertainment, 2003), which 
 
 ## Status
 
-The coming-soon page is built (`web/`), the rules spec is written (`docs/rules.md`), the engine plays it (`engine/`, checked against `fixtures/`), and a full game can be played on the board at `/play.html`, against the computer at one of three levels or against a second player at the same screen. The board isn't linked from the home page yet. A team builder and online play come next.
+The coming-soon page is built (`web/`), the rules spec is written (`docs/rules.md`), the engine plays it (`engine/`, checked against `fixtures/`), a full game can be played on the board at `/play.html`, against the computer at one of three levels or against a second player at the same screen, and teams can be built at `/team.html`, kept on the device, shared by a code or a link, and played with. Neither page is linked from the home page yet. Online play comes next.
 
 ## Layout
 
@@ -29,7 +29,7 @@ Node 24 or later and pnpm (`brew install pnpm`).
 
 ```sh
 pnpm install
-pnpm dev          # the site at http://localhost:5173, the board at http://localhost:5173/play.html
+pnpm dev          # the site at http://localhost:5173, the board at /play.html, the team builder at /team.html
 pnpm --filter @spirecrown/server dev   # the site and the game server at http://localhost:8787
 pnpm test         # every package's tests
 pnpm typecheck && pnpm lint && pnpm format:check && pnpm build

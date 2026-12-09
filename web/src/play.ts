@@ -1,26 +1,15 @@
+import { DEFAULT_TEAM } from "@spirecrown/engine";
 import type { GameState, Level, Placement, Side } from "@spirecrown/engine";
 import { createBoard } from "./board-view";
 import { playTurn } from "./computer";
-import { html } from "./dom";
+import { announce, html } from "./dom";
 import { Match } from "./match";
 import { choose, createPanel, turnText } from "./panel";
-import { createSetup, resolveSetup, siteStorage } from "./setup";
+import { createSetup, linkedTeam, offeredTeams, resolveSetup, siteStorage } from "./setup";
 import type { Setup } from "./setup";
+import { loadTeams } from "./team-store";
 import { createThinker } from "./thinker";
-
-/** Rule 2.7, as the north side places it. */
-const DEFAULT_TEAM: Placement[] = [
-  { type: "cleric", x: 5, y: 0 },
-  { type: "dark-magic-witch", x: 2, y: 1 },
-  { type: "pyromancer", x: 3, y: 1 },
-  { type: "pyromancer", x: 7, y: 1 },
-  { type: "enchantress", x: 8, y: 1 },
-  { type: "assassin", x: 1, y: 2 },
-  { type: "knight", x: 4, y: 2 },
-  { type: "knight", x: 5, y: 2 },
-  { type: "knight", x: 6, y: 2 },
-  { type: "scout", x: 9, y: 2 },
-];
+import { wireZoom } from "./zoom";
 
 /** Wall-clock time, sped up in development by `?speed=N` to try the turn timer. */
 function clock(): () => number {
@@ -33,10 +22,10 @@ function clock(): () => number {
 /** The pause before each of the computer's commands, so that the player can follow them. */
 const PACE_MS = 700;
 
-function newMatch(humans: Side[]): Match {
+function newMatch(north: Placement[], south: Placement[], humans: Side[]): Match {
   return new Match({
-    north: DEFAULT_TEAM,
-    south: DEFAULT_TEAM,
+    north,
+    south,
     first: Math.random() < 0.5 ? "north" : "south",
     now: clock(),
     humans,
@@ -54,7 +43,7 @@ const announcer = mount("#announcer");
 const setupDialog = mount<HTMLDialogElement>("#setup");
 
 // Two players until the setup dialog starts the game it describes.
-let match = newMatch(["north", "south"]);
+let match = newMatch(DEFAULT_TEAM, DEFAULT_TEAM, ["north", "south"]);
 let computer: Side | null = null;
 let level: Level = "normal";
 let shown = 0;
@@ -64,22 +53,31 @@ const thinker = createThinker(
   () => new Worker(new URL("./opponent-worker.ts", import.meta.url), { type: "module" }),
 );
 
+const storage = siteStorage();
+// "Play with this team" on the team page hands the team over in the link, not through storage.
+const linked = linkedTeam(location.hash, loadTeams(storage));
+
 function start(setup: Setup): void {
-  const game = resolveSetup(setup, Math.random);
+  const game = resolveSetup(setup, Math.random, offeredTeams(loadTeams(storage), linked));
   thinker.stop();
   computer = game.computer;
   level = game.level;
-  match = newMatch(game.humans);
+  match = newMatch(game.north, game.south, game.humans);
   shown = 0;
   seen = null;
   log.replaceChildren();
   render();
 }
 
-const setup = createSetup(setupDialog, siteStorage(), start);
+const setup = createSetup(setupDialog, storage, start, linked);
 const board = createBoard(document, (tile) => act((current) => current.activate(tile)));
 const panel = createPanel(document, act, () => setup.open(false));
-mount("#board").prepend(board.element);
+mount("#board .board-scroll").append(board.element);
+wireZoom(
+  mount<HTMLButtonElement>("#zoom-board"),
+  mount<HTMLElement>("#board"),
+  siteStorage(() => sessionStorage),
+);
 mount("#panel").append(panel.element);
 document.body.append(panel.dialog);
 
@@ -125,7 +123,7 @@ function render(): void {
 
   const turned = !seen || seen.turn !== state.turn;
   const said = turned && !state.result ? [...fresh, `${turnText(match)}.`] : fresh;
-  if (said.length > 0) announcer.textContent = said.join(" ");
+  if (said.length > 0) announce(announcer, said.join(" "));
   // A button disabled under the focus drops it to the page; the player's turn picks it up again.
   const lost = !document.activeElement || document.activeElement === document.body;
   if (turned && lost && !match.locked && !state.result) board.focus();

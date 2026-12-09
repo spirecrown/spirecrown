@@ -1,19 +1,8 @@
-import type { GameState, Placement, Side, Tile, UnitState } from "@spirecrown/engine";
+import { formationTiles } from "@spirecrown/engine";
+import type { GameState, Placement, Side, Tile, UnitState, UnitType } from "@spirecrown/engine";
 import { Match } from "../src/match";
 
-/** Rule 2.7, as the north side places it. */
-export const DEFAULT_TEAM: Placement[] = [
-  { type: "cleric", x: 5, y: 0 },
-  { type: "dark-magic-witch", x: 2, y: 1 },
-  { type: "pyromancer", x: 3, y: 1 },
-  { type: "pyromancer", x: 7, y: 1 },
-  { type: "enchantress", x: 8, y: 1 },
-  { type: "assassin", x: 1, y: 2 },
-  { type: "knight", x: 4, y: 2 },
-  { type: "knight", x: 5, y: 2 },
-  { type: "knight", x: 6, y: 2 },
-  { type: "scout", x: 9, y: 2 },
-];
+export { DEFAULT_TEAM } from "@spirecrown/engine";
 
 /** A block draw of 99 is above every chance the tests meet, so every blockable attack hits (rule 5.15). */
 export const HITS = () => 99;
@@ -64,9 +53,24 @@ export function aimedVolley() {
   return made;
 }
 
-/** The tiles in a fixed order, so that two lists can be compared as sets. */
-export function sorted(list: Tile[]): Tile[] {
+/** The tiles (or the placements on them) in a fixed order, so that two lists can be compared as sets. */
+export function sorted<T extends Tile>(list: T[]): T[] {
   return [...list].sort((a, b) => a.y - b.y || a.x - b.x);
+}
+
+/** A formation of these types, one to a tile, taking the formation tiles in order. */
+export function team(types: UnitType[]): Placement[] {
+  const tiles = formationTiles();
+  return types.map((type, index) => ({ type, ...(tiles[index] as Tile) }));
+}
+
+/** A storage that keeps what it is given, under whatever key the module chooses. */
+export function memory() {
+  const items = new Map<string, string>();
+  return {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => void items.set(key, value),
+  };
 }
 
 export function unitOf(state: GameState, id: string): UnitState {

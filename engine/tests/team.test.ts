@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { createGame, RuleError, validateTeam } from "../src/index";
+import {
+  addBlocker,
+  createGame,
+  DEFAULT_TEAM,
+  formationTiles,
+  isTile,
+  placesFor,
+  RuleError,
+  TEAM_PLACES,
+  unitLimit,
+  validateTeam,
+} from "../src/index";
 import type { Placement, UnitType } from "../src/index";
-import { DEFAULT_TEAM, formation } from "./helpers";
+import { formation } from "./helpers";
 
 function many(type: UnitType, count: number): UnitType[] {
   return Array.from({ length: count }, () => type);
@@ -69,9 +80,24 @@ describe("2. building a team", () => {
     expect(validateTeam(formation(["cleric", "cleric", "enchantress", "enchantress"]))).toEqual([]);
   });
 
-  it("2.7: the default team is legal and fills the 10 places", () => {
+  it("2.7: the default team is legal and matches the rule's ten tiles", () => {
     expect(DEFAULT_TEAM).toHaveLength(10);
     expect(validateTeam(DEFAULT_TEAM)).toEqual([]);
+    const tiles = DEFAULT_TEAM.map(({ type, x, y }) => `${type} ${x},${y}`).sort();
+    expect(tiles).toEqual(
+      [
+        "cleric 5,0",
+        "dark-magic-witch 2,1",
+        "pyromancer 3,1",
+        "pyromancer 7,1",
+        "enchantress 8,1",
+        "assassin 1,2",
+        "knight 4,2",
+        "knight 5,2",
+        "knight 6,2",
+        "scout 9,2",
+      ].sort(),
+    );
   });
 
   it("2.5: createGame refuses an illegal formation of either side", () => {
@@ -90,5 +116,52 @@ describe("unknown units", () => {
   it("2.1: a unit type the game does not have breaks rule 2.1", () => {
     const formation = [{ type: "dragon", x: 5, y: 0 } as unknown as Placement];
     expect(validateTeam(formation)).toContain("2.1");
+  });
+});
+
+describe("the team helpers", () => {
+  it("1.5: formationTiles has the 49 tiles of rows 0 to 4, on the board, row by row", () => {
+    const tiles = formationTiles();
+    expect(tiles).toHaveLength(49);
+    expect(new Set(tiles.map(({ x, y }) => `${x},${y}`)).size).toBe(49);
+    for (const { x, y } of tiles) {
+      expect(isTile(x, y), `${x},${y}`).toBe(true);
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y).toBeLessThanOrEqual(4);
+    }
+    const rows = tiles.map(({ y }) => y);
+    expect(rows).toEqual([...rows].sort((a, b) => a - b));
+  });
+
+  it("2.5: addBlocker gives 2.5 for a fourth Knight and null for an eighth Pyromancer", () => {
+    expect(addBlocker(formation(["cleric", ...many("knight", 3)]), "knight")).toBe("2.5");
+    expect(addBlocker(formation(many("pyromancer", 7)), "pyromancer")).toBeNull();
+  });
+
+  it("2.1: addBlocker gives 2.1 for an eleventh unit, a Dragon Tyrant with 9 places used, and a Shrub", () => {
+    expect(addBlocker(formation(many("cleric", 10)), "cleric")).toBe("2.1");
+    expect(addBlocker(formation(many("cleric", 9)), "dragon-tyrant")).toBe("2.1");
+    expect(addBlocker(formation(["knight"]), "shrub")).toBe("2.1");
+  });
+
+  // Interface lines: the places a type takes and the limit it has, from the same tables as validateTeam.
+  it("2.1, 2.2, 2.5: TEAM_PLACES is 10, a Dragon Tyrant takes 2 places, and unitLimit follows the limits", () => {
+    expect(TEAM_PLACES).toBe(10);
+    expect(placesFor("dragon-tyrant")).toBe(2);
+    expect(placesFor("knight")).toBe(1);
+    for (const [type, limit] of LIMITS) expect(unitLimit(type), type).toBe(limit);
+    for (const type of UNLIMITED) expect(unitLimit(type), type).toBeNull();
+  });
+});
+
+describe("team: review fixes", () => {
+  // Review: validateTeam counted every type once per unit; a formation as big as a code allows
+  // is counted once per type and still names each rule.
+  it("2.5: a unit on every formation tile is checked once per type", () => {
+    const full: Placement[] = formationTiles().map((tile, index) => ({
+      type: index % 2 === 0 ? "knight" : "scout",
+      ...tile,
+    }));
+    expect(validateTeam(full)).toEqual(["2.1", "2.5"]);
   });
 });

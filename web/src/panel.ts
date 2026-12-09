@@ -1,6 +1,6 @@
 import { effects, UNITS } from "@spirecrown/engine";
 import type { Direction, GameState, Side } from "@spirecrown/engine";
-import { tokenBody } from "./board-view";
+import { tokenBody } from "./grid";
 import { html, svg } from "./dom";
 import type { Match, MatchView, Mode } from "./match";
 import { DIRECTION_NAMES, SIDE_NAMES, SPECIAL_NAMES, statusMarks, unitName } from "./names";

@@ -1,0 +1,338 @@
+/* The team builder. The field is the board's own grid, drawn by play.css. */
+
+.team-main {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  grid-template-areas:
+    "title title"
+    "noscript noscript"
+    "saved editor"
+    "saved share";
+  grid-template-rows: auto auto auto 1fr;
+  align-items: start;
+  gap: 1rem 1.5rem;
+}
+
+@media (max-width: 56rem) {
+  .team-main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "title" "noscript" "saved" "editor" "share";
+    grid-template-rows: none;
+  }
+}
+
+.team-main h1 {
+  grid-area: title;
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 2rem;
+  color: var(--wordmark);
+}
+
+.team-main noscript {
+  grid-area: noscript;
+}
+
+.team-main h2 {
+  margin: 0.75rem 0 0.25rem;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 1.3rem;
+  letter-spacing: 0.06em;
+}
+
+.saved {
+  grid-area: saved;
+}
+
+.editor {
+  grid-area: editor;
+  min-width: 0;
+}
+
+.share {
+  grid-area: share;
+}
+
+/* Buttons and fields: at least 44 by 44 CSS pixels */
+
+.team-main button {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.team-main button.primary,
+.team-main button[aria-pressed="true"],
+.team-main button[aria-current="true"] {
+  background: var(--accent);
+  color: var(--bg-deep);
+}
+
+.team-main button[aria-disabled="true"] {
+  border-color: var(--line);
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.team-main input[type="text"] {
+  min-height: 2.75rem;
+  min-width: 0;
+  padding: 0 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--bg-deep);
+  color: var(--text);
+  font: inherit;
+}
+
+.team-main button:focus-visible,
+.team-main input:focus-visible,
+.roster-scroll:focus-visible,
+.on-field-wrap h2:focus-visible,
+.dialog-actions button:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* The saved teams */
+
+.saved-list {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.saved-list button {
+  display: grid;
+  width: 100%;
+  text-align: left;
+}
+
+.saved-note {
+  font-size: 0.85rem;
+}
+
+/* The editor */
+
+.name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.5rem;
+}
+
+.name-row input {
+  flex: 1 1 12rem;
+  max-width: 24rem;
+}
+
+.team-status {
+  min-height: 1.5rem;
+  margin: 0.25rem 0 0.5rem;
+  font-weight: 700;
+}
+
+.team-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.field-area {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 14rem;
+  gap: 1rem 1.5rem;
+  align-items: start;
+}
+
+@media (max-width: 40rem) {
+  .field-area {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.in-hand {
+  margin: 0 0 0.25rem;
+  font-weight: 600;
+}
+
+.caption {
+  margin: 0.5rem 0 0;
+}
+
+/*
+ * Browsers read touch-action from the svg, not from its groups, so a finger on the field drags a
+ * unit rather than scrolling the page. Pinching still zooms; the page scrolls beside the field.
+ */
+.board.field {
+  max-width: 40rem;
+  touch-action: pinch-zoom;
+}
+
+.field .cell.has-unit {
+  cursor: grab;
+}
+
+.field .cell.is-drop .tile {
+  stroke: var(--ring);
+  stroke-width: 3;
+  stroke-dasharray: 4 3;
+}
+
+.drag-ghost {
+  position: fixed;
+  top: -2.25rem;
+  left: -1.25rem;
+  width: 2.5rem;
+  height: 2.75rem;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.drag-ghost .body {
+  stroke: var(--token-line);
+  stroke-width: 1.5;
+}
+
+/* The "On the field" list */
+
+.on-field {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.on-field li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+/* The roster */
+
+.roster-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.roster {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.roster th,
+.roster td {
+  padding: 0.2rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.roster thead th {
+  font-size: 0.85rem;
+  font-weight: 600;
+  vertical-align: bottom;
+}
+
+.roster th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding-left: 0.3rem;
+  background: var(--bg);
+  text-align: left;
+}
+
+.roster .pick {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.2rem 0.6rem 0.2rem 0.3rem;
+  text-align: left;
+}
+
+.roster .swatch {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+.roster .swatch .body {
+  stroke: var(--token-line);
+  stroke-width: 1.5;
+}
+
+.roster th:last-child,
+.roster td.placed {
+  text-align: left;
+}
+
+.blocked {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+}
+
+.lock {
+  width: 0.75rem;
+  height: 0.9rem;
+  flex: none;
+}
+
+.lock path {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.5;
+}
+
+.lock rect {
+  fill: currentcolor;
+}
+
+/* Sharing */
+
+.share-row {
+  display: grid;
+  grid-template-columns: minmax(0, 36rem) auto;
+  gap: 0.3rem 0.5rem;
+  margin: 0 0 0.75rem;
+}
+
+.share-row label {
+  grid-column: 1 / -1;
+}
+
+.team-error {
+  min-height: 1.5rem;
+  margin: 0;
+  font-weight: 700;
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.dialog-actions .primary {
+  margin: 0;
+}

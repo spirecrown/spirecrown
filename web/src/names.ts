@@ -39,6 +39,15 @@ export const DIRECTION_NAMES: Record<Direction, string> = {
   W: "west",
 };
 
+/**
+ * "marked Va 1 V": the text a unit's token shows, its glyph and then its badges, in order, for a
+ * tile's label. The text on a tile is then in its name (WCAG 2.5.3), so a speech user can say what
+ * they see. Checkers skip words in parentheses, so the text is not put in them.
+ */
+export function marking(type: UnitType, badges: string[] = []): string {
+  return `marked ${[UNIT_NAMES[type].glyph, ...badges].join(" ")}`;
+}
+
 /** "North Vanguard". */
 export function unitName(unit: Pick<UnitState, "side" | "type">): string {
   return `${SIDE_NAMES[unit.side]} ${UNIT_NAMES[unit.type].name}`;

@@ -16,6 +16,15 @@ export function isTile(x: number, y: number): boolean {
   return inGrid && Math.min(x, 10 - x) + Math.min(y, 10 - y) >= 2;
 }
 
+/** Rule 1.1: every tile of the board, row by row. */
+export function boardTiles(): Tile[] {
+  const tiles: Tile[] = [];
+  for (let y = 0; y <= 10; y++) {
+    for (let x = 0; x <= 10; x++) if (isTile(x, y)) tiles.push({ x, y });
+  }
+  return tiles;
+}
+
 export function distance(a: Tile, b: Tile): number {
   return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 }

@@ -8,7 +8,7 @@
   --tile-odd: #321b63;
   --tile-line: #5b3d99;
   --tile-side: #170a31;
-  --move: #d4af37;
+  --move: var(--accent);
   --target: #c9a7ff;
   --area: #ffffff;
   --ring: #d4af37;
@@ -23,7 +23,6 @@
     --tile-odd: #e3d7bf;
     --tile-line: #c4b18a;
     --tile-side: #a8946b;
-    --move: #a97c10;
     --target: #6b21a8;
     --area: #3b0f6b;
     --ring: #6b21a8;
@@ -47,8 +46,22 @@ body.play {
 }
 
 .play-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
   padding: 0.75rem 1.25rem;
   border-bottom: 1px solid var(--line);
+}
+
+.play-header nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  color: var(--text);
+  font-size: 1.05rem;
 }
 
 .home {
@@ -69,9 +82,22 @@ body.play {
     "board log";
   grid-template-rows: auto 1fr;
   gap: 1rem 1.5rem;
+}
+
+/* The pages' main columns, shared with team.css. */
+.play-main,
+.team-main {
   max-width: 84rem;
   margin: 0 auto;
   padding: 1rem 1.25rem 2rem;
+}
+
+/* On a phone the board and field take the width the padding gave up, for bigger tiles. */
+@media (max-width: 30rem) {
+  .play-main,
+  .team-main {
+    padding-inline: 0.75rem;
+  }
 }
 
 @media (max-width: 56rem) {
@@ -88,6 +114,44 @@ body.play {
 
 .board-wrap {
   grid-area: board;
+  min-width: 0;
+}
+
+.board-scroll {
+  overflow-x: auto;
+}
+
+/*
+ * A phone draws the whole board with tiles under 24 pixels tall, too small to tap, so it offers
+ * a larger board that scrolls sideways.
+ */
+.zoom {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  .zoom {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    margin-bottom: 0.5rem;
+    padding: 0.35rem 0.9rem;
+    border: 1px solid var(--accent);
+    border-radius: 0.5rem;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .zoom[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--bg-deep);
+  }
+
+  .board-wrap.is-zoomed .board {
+    width: 30rem;
+  }
 }
 
 .keys {
@@ -159,6 +223,22 @@ body.play {
 .cell.is-aimed .tile {
   stroke: var(--ring);
   stroke-width: 2.5;
+}
+
+/* The ring is drawn around the token too, so a unit on the tile doesn't hide it. */
+.token .halo {
+  fill: none;
+  stroke: none;
+}
+
+.cell.is-selected .halo,
+.cell.is-aimed .halo {
+  stroke: var(--ring);
+  stroke-width: 3;
+}
+
+.cell.is-aimed .halo {
+  stroke-dasharray: 5 3;
 }
 
 .highlight {
@@ -380,10 +460,14 @@ body.play {
   cursor: not-allowed;
 }
 
+.zoom:focus-visible,
 .panel button:focus-visible,
 .result button:focus-visible,
 .setup button:focus-visible,
 .setup input:focus-visible,
+.setup select:focus-visible,
+.setup a:focus-visible,
+.play-header nav a:focus-visible,
 .log:focus-visible,
 .home:focus-visible {
   outline: 3px solid var(--ring);
@@ -536,9 +620,47 @@ body.play {
   cursor: not-allowed;
 }
 
-.setup .primary {
-  display: block;
-  margin: 1rem auto 0;
+/* Start stays in view at the dialog's foot while the choices above it scroll. */
+.setup .start-row {
+  position: sticky;
+  bottom: 0;
+  margin: 1rem -1.5rem -1.5rem;
+  padding: 0.75rem 1.5rem 1.25rem;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+  text-align: center;
+}
+
+.setup select {
+  width: 100%;
+  min-height: 2.75rem;
+  margin-bottom: 0.5rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--bg-deep);
+  color: var(--text);
+  font: inherit;
+}
+
+.setup .teams label {
+  min-height: 1.75rem;
+}
+
+.teams-note {
+  margin: 0.25rem 0;
+  font-size: 0.9rem;
+}
+
+.edit-teams {
+  margin: 0.25rem 0 0;
+}
+
+.edit-teams a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--text);
 }
 
 @media (prefers-reduced-motion: no-preference) {

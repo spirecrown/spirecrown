@@ -6,7 +6,7 @@
     <title>Play Spirecrown</title>
     <meta
       name="description"
-      content="Play Spirecrown against the computer or a second player at one screen, with the default teams and the full rules."
+      content="Play Spirecrown against the computer or a second player at one screen, with the default team or your own, and the full rules."
     />
     <meta name="robots" content="noindex" />
     <meta name="color-scheme" content="dark light" />
@@ -28,11 +28,16 @@
   <body class="play">
     <header class="play-header">
       <a class="home" href="/">Spirecrown</a>
+      <nav aria-label="Pages"><a href="/team.html">Teams</a></nav>
     </header>
     <main class="play-main">
       <h1 class="visually-hidden">Play Spirecrown</h1>
       <noscript><p class="noscript">Spirecrown needs JavaScript to play.</p></noscript>
       <div id="board" class="board-wrap">
+        <button type="button" id="zoom-board" class="zoom" aria-pressed="false">
+          Larger board
+        </button>
+        <div class="board-scroll"></div>
         <p class="keys">
           Arrow keys move between tiles; the rose shows which way is north. Enter or Space chooses a
           tile, Escape clears, and M and A switch between Move and Attack.
@@ -45,7 +50,7 @@
       </section>
       <p id="announcer" class="visually-hidden" aria-live="polite"></p>
     </main>
-    <dialog id="setup" class="setup" aria-labelledby="setup-heading">
+    <dialog id="setup" class="setup" aria-labelledby="setup-heading" aria-describedby="teams-note">
       <form method="dialog">
         <h2 id="setup-heading">New game</h2>
         <fieldset>
@@ -65,7 +70,26 @@
           <label><input type="radio" name="side" value="south" /> South</label>
           <label><input type="radio" name="side" value="random" /> Either, at random</label>
         </fieldset>
-        <button type="submit" class="primary">Start</button>
+        <fieldset class="teams">
+          <legend>Teams</legend>
+          <label for="first-team">
+            <span data-opponent="human">North's team</span>
+            <span data-opponent="computer">Your team</span>
+          </label>
+          <select id="first-team" name="first-team">
+            <option value="default">Default team (rule 2.7)</option>
+          </select>
+          <label for="second-team">
+            <span data-opponent="human">South's team</span>
+            <span data-opponent="computer">The computer's team</span>
+          </label>
+          <select id="second-team" name="second-team">
+            <option value="default">Default team (rule 2.7)</option>
+          </select>
+          <p id="teams-note" class="teams-note" hidden></p>
+          <p class="edit-teams"><a href="/team.html">Edit teams</a></p>
+        </fieldset>
+        <p class="start-row"><button type="submit" class="primary">Start</button></p>
       </form>
     </dialog>
   </body>

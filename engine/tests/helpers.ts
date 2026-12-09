@@ -52,19 +52,7 @@ export const TYPES: UnitType[] = [
   "furgon",
 ];
 
-/** Rule 2.7, as the north side places it. */
-export const DEFAULT_TEAM: Placement[] = [
-  { type: "cleric", x: 5, y: 0 },
-  { type: "dark-magic-witch", x: 2, y: 1 },
-  { type: "pyromancer", x: 3, y: 1 },
-  { type: "pyromancer", x: 7, y: 1 },
-  { type: "enchantress", x: 8, y: 1 },
-  { type: "assassin", x: 1, y: 2 },
-  { type: "knight", x: 4, y: 2 },
-  { type: "knight", x: 5, y: 2 },
-  { type: "knight", x: 6, y: 2 },
-  { type: "scout", x: 9, y: 2 },
-];
+export { DEFAULT_TEAM } from "../src/index";
 
 export function unit(state: GameState, id: string): UnitState {
   const found = state.units.find((candidate) => candidate.id === id);

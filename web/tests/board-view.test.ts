@@ -219,3 +219,29 @@ describe("board-view: a computer opponent", () => {
     expect(doc.activeElement?.getAttribute("role")).toBe("gridcell");
   });
 });
+
+describe("board-view: accessibility review", () => {
+  // Review (2.5.3): the glyph on a token is text on the tile, so the tile's name holds it.
+  it("board-view: a tile's name holds the glyph its token shows", () => {
+    const { match } = newMatch(DEFAULT_TEAM, DEFAULT_TEAM);
+    const { cell } = drawn(match);
+    const [unit] = match.state.units;
+    if (!unit) throw new Error("no units");
+    const { name, glyph } = UNIT_NAMES[unit.type];
+    expect(cell(tileName(unit)).getAttribute("aria-label")).toContain(`${name}, marked ${glyph}`);
+  });
+
+  it("board-view: a waiting unit's tile name has the wait badge's number after the glyph", () => {
+    // Some units of the default team start the game waiting.
+    const { match } = newMatch(DEFAULT_TEAM, DEFAULT_TEAM);
+    const { cell } = drawn(match);
+    const waiting = match.state.units.filter((unit) => unit.wait > 0);
+    expect(waiting.length).toBeGreaterThan(0);
+    for (const unit of waiting) {
+      const { glyph } = UNIT_NAMES[unit.type];
+      expect(cell(tileName(unit)).getAttribute("aria-label")).toContain(
+        `marked ${glyph} ${unit.wait}`,
+      );
+    }
+  });
+});

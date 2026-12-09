@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Spirecrown teams</title>
+    <meta
+      name="description"
+      content="Build a Spirecrown team, set its formation, keep it on this device, and share it by a code or a link."
+    />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#2a1452" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f1e7" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="/fonts/cormorant-sc-600-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/play.css" />
+    <link rel="stylesheet" href="/src/team.css" />
+    <script type="module" src="/src/team.ts"></script>
+  </head>
+  <body class="play">
+    <header class="play-header">
+      <a class="home" href="/">Spirecrown</a>
+      <nav aria-label="Pages"><a href="/play.html">Play</a></nav>
+    </header>
+    <main class="team-main">
+      <h1>Teams</h1>
+      <noscript><p class="noscript">Spirecrown needs JavaScript to build a team.</p></noscript>
+      <section class="saved" aria-labelledby="saved-heading">
+        <h2 id="saved-heading">My teams</h2>
+        <ul id="saved-list" class="saved-list"></ul>
+        <button type="button" id="new-team">New team</button>
+      </section>
+      <section class="editor" aria-labelledby="editor-heading">
+        <h2 id="editor-heading" class="visually-hidden">The team</h2>
+        <p class="name-row">
+          <label for="team-name">Team name</label>
+          <input id="team-name" type="text" maxlength="40" autocomplete="off" spellcheck="false" />
+        </p>
+        <p id="status" class="team-status"></p>
+        <div class="team-actions">
+          <button type="button" id="undo" aria-keyshortcuts="Control+Z Meta+Z">Undo</button>
+          <button type="button" id="clear">Clear</button>
+          <button type="button" id="save">Save to my teams</button>
+          <button type="button" id="play" class="primary">Play with this team</button>
+          <button type="button" id="delete">Delete</button>
+        </div>
+        <div class="field-area">
+          <div id="field" class="field-wrap">
+            <p id="in-hand" class="in-hand"></p>
+            <p class="caption">
+              You set your formation as North. Playing South, it is turned half a circle. Row 5, at
+              the bottom, is the front row.
+            </p>
+            <p id="field-keys" class="keys">
+              Arrow keys move between tiles; the rose shows which way is north. Enter or Space puts
+              down the unit in hand or picks up the one on the tile, Delete removes it, Escape
+              empties your hand, R goes back to the roster, and Ctrl or Command Z undoes.
+            </p>
+          </div>
+          <div id="on-field"></div>
+        </div>
+        <div id="roster"></div>
+      </section>
+      <section class="share" aria-labelledby="share-heading">
+        <h2 id="share-heading">Share</h2>
+        <p class="share-row">
+          <label for="share-code">Code</label>
+          <input id="share-code" type="text" readonly spellcheck="false" />
+          <button type="button" id="copy-code">Copy code</button>
+        </p>
+        <p class="share-row">
+          <label for="share-link">Link</label>
+          <input id="share-link" type="text" readonly spellcheck="false" />
+          <button type="button" id="copy-link">Copy link</button>
+        </p>
+        <form id="open-form" class="share-row">
+          <label for="paste">Paste a code or link</label>
+          <input id="paste" type="text" autocomplete="off" spellcheck="false" />
+          <button type="submit">Open</button>
+        </form>
+        <p id="open-error" class="team-error"></p>
+      </section>
+      <p id="announcer" class="visually-hidden" aria-live="polite"></p>
+    </main>
+    <dialog
+      id="confirm"
+      class="setup"
+      aria-labelledby="confirm-heading"
+      aria-describedby="confirm-text"
+    >
+      <form method="dialog">
+        <h2 id="confirm-heading"></h2>
+        <p id="confirm-text"></p>
+        <p class="dialog-actions">
+          <button type="submit" id="confirm-keep" value="keep" class="primary" autofocus></button>
+          <button type="submit" id="confirm-go" value="go"></button>
+        </p>
+      </form>
+    </dialog>
+  </body>
+</html>

@@ -40,7 +40,10 @@ describe("play.html", () => {
 
   // Plan: a new-game dialog asks for the opponent, the level, and the side.
   it("play.html: the new-game dialog asks for the opponent, the level, and the side by radio groups", () => {
-    const groups = [...doc.querySelectorAll("dialog#setup form fieldset")].map((fieldset) => ({
+    const choices = [...doc.querySelectorAll("dialog#setup form fieldset")].filter((fieldset) =>
+      fieldset.querySelector('input[type="radio"]'),
+    );
+    const groups = choices.map((fieldset) => ({
       legend: fieldset.querySelector("legend")?.textContent,
       values: [...fieldset.querySelectorAll('input[type="radio"]')].map((input) =>
         input.getAttribute("value"),
@@ -56,6 +59,28 @@ describe("play.html", () => {
     ).not.toBeNull();
   });
 
+  // Plan: the new-game dialog gains two team choices, each with the default team, and "Edit teams".
+  it("play.html: the new-game dialog has the two team choices and a link to /team.html", () => {
+    const selects = [...doc.querySelectorAll("dialog#setup form select")];
+    expect(selects).toHaveLength(2);
+    for (const select of selects) {
+      const options = [...select.querySelectorAll("option")];
+      expect(
+        options.find((option) => option.getAttribute("value") === "default")?.textContent,
+      ).toBe("Default team (rule 2.7)");
+    }
+    const text = doc.querySelector("dialog#setup")?.textContent?.replace(/\s+/g, " ") ?? "";
+    for (const label of ["North's team", "South's team", "Your team", "The computer's team"]) {
+      expect(text, label).toContain(label);
+    }
+    const link = doc.querySelector('dialog#setup a[href="/team.html"]');
+    expect(link?.textContent?.trim()).toBe("Edit teams");
+  });
+
+  it("play.html: the header has a Teams link to /team.html", () => {
+    expect(doc.querySelector('header a[href="/team.html"]')?.textContent?.trim()).toBe("Teams");
+  });
+
   it("play.html: the page never mentions Tactics Arena", () => {
     expect(html.toLowerCase()).not.toContain("tactics arena");
   });
@@ -69,13 +94,31 @@ describe("what changes, file by file", () => {
     expect(pkg.dependencies?.["@spirecrown/engine"]).toBe("workspace:*");
   });
 
-  it("web/vite.config.ts: the build has both index.html and play.html as entries", () => {
+  it("web/vite.config.ts: the build has index.html, play.html, and team.html as entries", () => {
     const config = read("../vite.config.ts");
     expect(config).toMatch(/index\.html/);
     expect(config).toMatch(/play\.html/);
+    expect(config).toMatch(/team\.html/);
   });
 
-  it("decisions: the page isn't linked from the home page", () => {
-    expect(read("../index.html")).not.toMatch(/play\.html|\/play/);
+  // Plan: neither page is linked from the home page; linking is a release.
+  it("decisions: neither /play.html nor /team.html is linked from the home page", () => {
+    expect(read("../index.html")).not.toMatch(/play\.html|\/play|team\.html|\/team/);
+  });
+});
+
+describe("play.html: accessibility review", () => {
+  // Review: Start fell below the fold; it sits in a row kept at the dialog's foot.
+  it("play.html: Start sits in a row that play.css keeps in view at the dialog's foot", () => {
+    expect(doc.querySelector("dialog#setup .start-row button[type=submit]")).not.toBeNull();
+    const css = read("../src/play.css");
+    expect(css).toMatch(/\.setup \.start-row\s*\{[^}]*position:\s*sticky;[^}]*bottom:\s*0/);
+  });
+
+  // Review (2.5.8): a phone gets a toggle for a board large enough to tap.
+  it("play.html: the board has a zoom toggle before it and a box that scrolls", () => {
+    const toggle = doc.querySelector("#board > button#zoom-board[aria-pressed]");
+    expect(toggle?.textContent?.trim()).toBe("Larger board");
+    expect(toggle?.nextElementSibling?.classList.contains("board-scroll")).toBe(true);
   });
 });

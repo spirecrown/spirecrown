@@ -8,7 +8,7 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     rolldownOptions: {
-      input: { index: page("index.html"), play: page("play.html") },
+      input: { index: page("index.html"), play: page("play.html"), team: page("team.html") },
     },
   },
   test: {

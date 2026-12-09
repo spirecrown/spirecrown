@@ -1,0 +1,286 @@
+import { readFileSync } from "node:fs";
+import type { Placement } from "@spirecrown/engine";
+import { JSDOM } from "jsdom";
+import { describe, expect, it } from "vitest";
+import { siteStorage } from "../src/setup";
+import type { Store } from "../src/setup";
+import { encodeTeam, teamLink } from "../src/team-code";
+import { createTeamPage } from "../src/team-page";
+import { loadTeams, saveTeams, TEAMS_KEY } from "../src/team-store";
+import type { SavedTeam } from "../src/team-store";
+import { DEFAULT_TEAM, memory, team } from "./helpers";
+
+const HTML = readFileSync(new URL("../team.html", import.meta.url), "utf8");
+
+/** Four Vanguards: it breaks rule 2.5. */
+const OVER: Placement[] = team(["knight", "knight", "knight", "knight", "cleric"]);
+const PAIR: Placement[] = team(["knight", "cleric"]);
+
+/**
+ * team.html opened at `hash` on `storage`, with the dialog methods jsdom lacks, and the pages the
+ * page left for.
+ */
+function page(storage: Store, hash = "") {
+  const dom = new JSDOM(HTML, { url: `http://localhost/team.html${hash}` });
+  const win = dom.window;
+  const doc = win.document;
+  const dialog = Object.getPrototypeOf(doc.createElement("dialog")) as HTMLDialogElement;
+  dialog.showModal = function (this: HTMLDialogElement) {
+    this.setAttribute("open", "");
+  };
+  dialog.close = function (this: HTMLDialogElement, value?: string) {
+    if (value !== undefined) this.returnValue = value;
+    this.removeAttribute("open");
+    this.dispatchEvent(new win.Event("close"));
+  };
+  const left: string[] = [];
+  createTeamPage(win as unknown as Window, storage, (url) => left.push(url));
+  const get = <E extends HTMLElement>(selector: string) => {
+    const found = doc.querySelector<E>(selector);
+    if (!found) throw new Error(`no ${selector}`);
+    return found;
+  };
+  const text = (selector: string) => get(selector).textContent ?? "";
+  const rename = (name: string) => {
+    get<HTMLInputElement>("#team-name").value = name;
+    get("#team-name").dispatchEvent(new win.Event("input"));
+  };
+  const answer = (value: "keep" | "go") => get<HTMLDialogElement>("#confirm").close(value);
+  const saved = () => [...doc.querySelectorAll<HTMLElement>("#saved-list [data-id]")];
+  /** Clears the field and places one unit, as a person would: a roster button, then a tile. */
+  const start = (type: string, tile = "c1") => {
+    get("#clear").click();
+    get(`#roster button[data-type="${type}"]`).click();
+    get(`[role="gridcell"][data-tile="${tile}"]`).dispatchEvent(
+      new win.KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+  };
+  return { win, doc, get, text, rename, answer, saved, start, left };
+}
+
+function storedWith(...teams: SavedTeam[]) {
+  const storage = memory();
+  saveTeams(storage, teams);
+  return storage;
+}
+
+function refusing(base = memory()): Store {
+  return {
+    getItem: base.getItem,
+    setItem: () => {
+      throw new Error("QuotaExceededError");
+    },
+  };
+}
+
+const MINE: SavedTeam = { id: "t1", name: "Mine", code: encodeTeam(DEFAULT_TEAM) };
+const OTHER: SavedTeam = { id: "t2", name: "Other", code: encodeTeam(PAIR) };
+
+describe("team page: review fixes", () => {
+  // Review 1: a second tab erased the teams another tab saved.
+  it("team page: two tabs on one storage keep each other's teams", () => {
+    const storage = memory();
+    const one = page(storage);
+    const two = page(storage);
+    one.start("cleric");
+    two.start("scout");
+    expect(loadTeams(storage)).toHaveLength(2);
+    two.get("#delete").click();
+    two.answer("go");
+    expect(loadTeams(storage)).toHaveLength(1);
+  });
+
+  it("team page: a storage event from another tab refreshes the list", () => {
+    const storage = storedWith(MINE);
+    const view = page(storage);
+    saveTeams(storage, [MINE, OTHER]);
+    view.win.dispatchEvent(new view.win.StorageEvent("storage", { key: TEAMS_KEY }));
+    expect(view.saved().map((button) => button.dataset["id"])).toEqual(["t1", "t2"]);
+  });
+
+  it("team page: a team deleted in another tab stays open, saved again only by Save", () => {
+    const storage = storedWith(MINE, OTHER);
+    const view = page(storage);
+    saveTeams(storage, [OTHER]);
+    view.win.dispatchEvent(new view.win.StorageEvent("storage", { key: TEAMS_KEY }));
+    expect(view.text("#announcer")).toMatch(/Mine was deleted in another tab/);
+    expect(view.get("#save").hidden).toBe(false);
+    view.get("#save").click();
+    expect(loadTeams(storage).map((saved) => saved.name)).toEqual(["Other", "Mine"]);
+  });
+
+  // Review 2: storage that doesn't last, or refuses, passed silently.
+  it("team page: when the browser blocks storage, the status says nothing is kept", () => {
+    const blocked = siteStorage(() => {
+      throw new Error("SecurityError");
+    });
+    const view = page(blocked);
+    view.start("cleric");
+    expect(view.text("#status")).toMatch(/Couldn't save on this device/);
+  });
+
+  it("team page: a refused save leaves the team out of the list, with Save still offered", () => {
+    const view = page(refusing());
+    view.start("cleric");
+    view.get("#save").click();
+    expect(view.saved()).toHaveLength(0);
+    expect(view.get("#save").hidden).toBe(false);
+    expect(view.text("#announcer")).toMatch(/Couldn't save on this device/);
+  });
+
+  it("team page: Play hands the team to /play.html in a link, whether or not it was saved", () => {
+    const view = page(refusing());
+    view.get("#play").click();
+    const code = encodeTeam(DEFAULT_TEAM);
+    expect(view.left).toEqual([teamLink(code, "Team 1", "play")]);
+    // The team stays in this page's address, for the Back button.
+    expect(view.win.location.hash).toBe(new URL(teamLink(code, "Team 1"), "http://x").hash);
+  });
+
+  // Review 3: opening another team forgot a refused save, and a refused delete looked done.
+  it("team page: a refused save is still reported after opening another team", () => {
+    const view = page(refusing(storedWith(MINE, OTHER)));
+    view.rename("Renamed");
+    view.saved()[1]?.click();
+    expect(view.text("#status")).toMatch(/Couldn't save on this device/);
+  });
+
+  it("team page: a refused delete says so and keeps the team", () => {
+    const view = page(refusing(storedWith(MINE, OTHER)));
+    view.get("#delete").click();
+    view.answer("go");
+    expect(view.text("#announcer")).toBe("Couldn't delete Mine on this device.");
+    expect(view.saved().map((button) => button.dataset["id"])).toEqual(["t1", "t2"]);
+    expect(view.get<HTMLInputElement>("#team-name").value).toBe("Mine");
+  });
+
+  // Review 4: renaming a saved team that breaks a rule was lost.
+  it("team page: renaming a saved team that breaks a rule stores the name with its stored code", () => {
+    const broken: SavedTeam = { id: "t3", name: "Too many", code: encodeTeam(OVER) };
+    const storage = storedWith(broken);
+    const view = page(storage);
+    expect(view.text("#status")).toMatch(/^Not saved/);
+    view.rename("Still too many");
+    expect(loadTeams(storage)).toEqual([{ ...broken, name: "Still too many" }]);
+  });
+
+  // Review 5: the focus fell to the page.
+  it("team page: Save moves the focus to the saved team's button", () => {
+    const view = page(memory(), `#${new URLSearchParams({ t: encodeTeam(PAIR) }).toString()}`);
+    view.get("#save").focus();
+    view.get("#save").click();
+    expect(view.get("#save").hidden).toBe(true);
+    expect(view.doc.activeElement).toBe(view.saved()[0]);
+  });
+
+  it("team page: a saved team's button keeps the focus when the list is drawn again", () => {
+    const storage = storedWith(MINE, OTHER);
+    const view = page(storage);
+    view.saved()[1]?.focus();
+    view.win.dispatchEvent(new view.win.StorageEvent("storage", { key: TEAMS_KEY }));
+    expect(view.doc.activeElement).toBe(view.saved()[1]);
+  });
+
+  // Review 6: names are trimmed and capped on every path.
+  it("team page: a name from a link is trimmed and cut to 40 characters", () => {
+    const name = ` ${"x".repeat(60)} `;
+    const hash = new URL(teamLink(encodeTeam(PAIR), name), "http://x").hash;
+    const view = page(memory(), hash);
+    expect(view.get<HTMLInputElement>("#team-name").value).toBe("x".repeat(40));
+  });
+
+  it("team page: a saved name is trimmed and cut to 40 characters", () => {
+    const storage = storedWith(MINE);
+    const view = page(storage);
+    view.rename(`  ${"y".repeat(50)}  `);
+    expect(loadTeams(storage)[0]?.name).toBe("y".repeat(40));
+  });
+
+  // Review 7: storage in a form this version doesn't know is left alone.
+  it("team page: teams stored in an unknown form are never written over", () => {
+    const storage = memory();
+    const later = JSON.stringify({ version: 2, teams: [{ id: "a" }] });
+    storage.setItem(TEAMS_KEY, later);
+    const view = page(storage);
+    view.start("cleric");
+    expect(storage.getItem(TEAMS_KEY)).toBe(later);
+    expect(view.text("#status")).toMatch(/Couldn't save on this device/);
+  });
+
+  // Review 10: the live region didn't repeat identical words.
+  it("team page: the same message twice is announced twice", () => {
+    const view = page(memory());
+    view.get("#undo").click();
+    const first = view.text("#announcer");
+    view.get("#undo").click();
+    const second = view.text("#announcer");
+    expect(first.trim()).toBe("Nothing to undo.");
+    expect(second.trim()).toBe("Nothing to undo.");
+    expect(second).not.toBe(first);
+  });
+
+  // Review 11: a bad hash was silent, and a hashchange replaced unsaved work without asking.
+  it("team page: a bad team link on load opens the first team and says it isn't a code", () => {
+    const view = page(storedWith(MINE), "#t=1");
+    expect(view.text("#open-error")).toBe("That isn't a Spirecrown team code.");
+    expect(view.get<HTMLInputElement>("#team-name").value).toBe("Mine");
+  });
+
+  it("team page: a bad team link on hashchange says it isn't a code", () => {
+    const view = page(storedWith(MINE));
+    view.win.location.hash = "#t=ZZZZ";
+    view.win.dispatchEvent(new view.win.HashChangeEvent("hashchange"));
+    expect(view.text("#open-error")).toBe("That isn't a Spirecrown team code.");
+  });
+
+  it("team page: a link replacing unsaved changes asks first", () => {
+    const view = page(storedWith(MINE));
+    // An empty field breaks rule 2.3, so the change can't be stored.
+    view.get("#clear").click();
+    const hash = new URL(teamLink(encodeTeam(PAIR), "Pair"), "http://x").hash;
+    view.win.location.hash = hash;
+    view.win.dispatchEvent(new view.win.HashChangeEvent("hashchange"));
+    expect(view.get("#confirm").hasAttribute("open")).toBe(true);
+    expect(view.text("#confirm-heading")).toBe("Open Pair?");
+    view.answer("keep");
+    expect(view.get<HTMLInputElement>("#team-name").value).toBe("Mine");
+    expect(view.win.location.hash).toBe("");
+
+    view.win.location.hash = hash;
+    view.win.dispatchEvent(new view.win.HashChangeEvent("hashchange"));
+    view.answer("go");
+    expect(view.get<HTMLInputElement>("#team-name").value).toBe("Pair");
+  });
+
+  // Review 12: an id with a quote broke the focus selector.
+  it("team page: a saved team whose id has quotes keeps the focus through a redraw", () => {
+    const odd: SavedTeam = { ...MINE, id: 'a"] b' };
+    const view = page(storedWith(odd, OTHER));
+    view.saved()[0]?.focus();
+    view.win.dispatchEvent(new view.win.StorageEvent("storage", { key: TEAMS_KEY }));
+    expect(view.doc.activeElement).toBe(view.saved()[0]);
+  });
+});
+
+describe("team page: accessibility review", () => {
+  // Review: the unit in hand is shown as text near the field.
+  it("team page: the unit in hand is written beside the field", () => {
+    const view = page(memory());
+    expect(view.text("#in-hand")).toBe("Nothing in hand.");
+    view.get('#roster button[data-type="cleric"]').click();
+    expect(view.text("#in-hand")).toBe("In hand: Mender, from the roster.");
+  });
+
+  // Review: a quick way from the field back to the roster.
+  it("team page: R in the field puts the focus on the unit last chosen in the roster", () => {
+    const view = page(memory());
+    const mender = view.get('#roster button[data-type="cleric"]');
+    mender.click();
+    const cell = view.get('[role="gridcell"][data-tile="c1"]');
+    cell.focus();
+    cell.dispatchEvent(new view.win.KeyboardEvent("keydown", { key: "r", bubbles: true }));
+    expect(view.doc.activeElement).toBe(mender);
+    expect(view.get('[role="grid"]').getAttribute("aria-describedby")).toBe("field-keys");
+    expect(view.text("#field-keys")).toMatch(/R goes back to the roster/);
+  });
+});
