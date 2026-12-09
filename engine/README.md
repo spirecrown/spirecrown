@@ -16,6 +16,7 @@ let state = createGame({ north, south, first: "north" });
 - `validateTeam(formation)` lists the numbers of the rules a formation breaks.
 - `movableTiles(state, unit)` and `attackableTiles(state, unit)` list where a unit can move and aim.
 - `hitChance(state, attacker, target)` and `damage(state, attacker, target)` give what the game shows before an attack (rule 5.21).
+- `attackArea(state, unit, aimed)` gives the tiles an aimed attack covers, `aimsAtSelf(state, unit)` whether the unit's attack has no choice of target, and `forecast(state, unit, aimed)` the chance, damage, and heal for every unit the attack would touch.
 - `canSpecial(state, unit)` says whether the unit can make its special attack now.
 - `effects(state, unit)` gives a unit's status effects, worked out from every focus on the board.
 - `turnTimeLimit(state)` gives the turn's limit in seconds.

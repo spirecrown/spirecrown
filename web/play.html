@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Play Spirecrown</title>
+    <meta
+      name="description"
+      content="Play Spirecrown at one screen: two players, the default teams, and the full rules."
+    />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#2a1452" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f1e7" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="/fonts/cormorant-sc-600-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/play.css" />
+    <script type="module" src="/src/play.ts"></script>
+  </head>
+  <body class="play">
+    <header class="play-header">
+      <a class="home" href="/">Spirecrown</a>
+    </header>
+    <main class="play-main">
+      <h1 class="visually-hidden">Play Spirecrown</h1>
+      <noscript><p class="noscript">Spirecrown needs JavaScript to play.</p></noscript>
+      <div id="board" class="board-wrap">
+        <p class="keys">
+          Arrow keys move between tiles; the rose shows which way is north. Enter or Space chooses a
+          tile, Escape clears, and M and A switch between Move and Attack.
+        </p>
+      </div>
+      <aside id="panel" class="panel" aria-label="Game"></aside>
+      <section class="log-wrap" aria-labelledby="log-heading">
+        <h2 id="log-heading">Log</h2>
+        <ol id="log" class="log" tabindex="0"></ol>
+      </section>
+      <p id="announcer" class="visually-hidden" aria-live="polite"></p>
+    </main>
+  </body>
+</html>

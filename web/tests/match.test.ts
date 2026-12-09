@@ -1,0 +1,471 @@
+import {
+  apply,
+  attackableTiles,
+  canSpecial,
+  createGame,
+  damage,
+  forecast,
+  hitChance,
+  movableTiles,
+  turnTimeLimit,
+} from "@spirecrown/engine";
+import type { Placement } from "@spirecrown/engine";
+import { describe, expect, it } from "vitest";
+import { describeEvents } from "../src/log";
+import { Match } from "../src/match";
+import {
+  aimedVolley,
+  BLOCKS,
+  DEFAULT_TEAM,
+  HITS,
+  KNIGHT,
+  newMatch,
+  sorted,
+  unitOf,
+} from "./helpers";
+
+const NORTH_KNIGHT = { x: 5, y: 4 };
+const SOUTH_KNIGHT = { x: 5, y: 6 };
+const BETWEEN = { x: 5, y: 5 };
+
+/** North's knight has stepped up beside south's, and its attack is the thing to aim. */
+function stepped(roll = HITS) {
+  const made = newMatch(KNIGHT, KNIGHT, "north", roll);
+  made.match.activate(NORTH_KNIGHT);
+  made.match.activate(BETWEEN);
+  return made;
+}
+
+describe("match: the controller asks the engine", () => {
+  it("match: the game begins as the engine's createGame makes it, with north as given and south turned", () => {
+    const { match } = newMatch(DEFAULT_TEAM, DEFAULT_TEAM, "south");
+    expect(match.state).toEqual(
+      createGame({ north: DEFAULT_TEAM, south: DEFAULT_TEAM, first: "south" }),
+    );
+    expect(match.view().selected).toBeNull();
+    expect(match.view().message).toBeNull();
+  });
+
+  it("match: selecting a ready unit of the side to move highlights exactly the engine's movable tiles", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    const state = match.state;
+    match.activate(NORTH_KNIGHT);
+    const view = match.view();
+    expect(view.selected).toBe("n1");
+    expect(view.commandable).toBe(true);
+    expect(view.mode).toBe("move");
+    expect(sorted(view.movable)).toEqual(sorted(movableTiles(state, "n1")));
+    expect(view.movable.length).toBeGreaterThan(0);
+    expect(view.attackable).toEqual([]);
+    expect([view.canMove, view.canAttack, view.canFace]).toEqual([true, true, true]);
+    expect(view.canSpecial).toBe(canSpecial(state, "n1"));
+  });
+
+  it("match: Attack mode highlights exactly the engine's attackable tiles", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    const state = match.state;
+    match.activate(NORTH_KNIGHT);
+    match.setMode("attack");
+    const view = match.view();
+    expect(view.mode).toBe("attack");
+    expect(sorted(view.attackable)).toEqual(sorted(attackableTiles(state, "n1")));
+    expect(view.attackable.length).toBeGreaterThan(0);
+    expect(view.movable).toEqual([]);
+
+    match.setMode("move");
+    expect(sorted(match.view().movable)).toEqual(sorted(movableTiles(state, "n1")));
+    expect(match.view().attackable).toEqual([]);
+  });
+
+  it("activate: a unit that cannot move starts in attack mode, and a unit that cannot turn has no Face", () => {
+    const { match } = newMatch(
+      [
+        { type: "knight", x: 5, y: 4 },
+        { type: "lightning-ward", x: 5, y: 1 },
+      ],
+      KNIGHT,
+    );
+    const state = match.state;
+    match.activate({ x: 5, y: 1 });
+    const view = match.view();
+    expect(view.selected).toBe("n2");
+    expect(view.mode).toBe("attack");
+    expect(sorted(view.attackable)).toEqual(sorted(attackableTiles(state, "n2")));
+    expect([view.canMove, view.canAttack, view.canFace]).toEqual([false, true, false]);
+  });
+
+  it("match: selecting an enemy shows its details but no actions", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    match.activate(SOUTH_KNIGHT);
+    const view = match.view();
+    expect(view.selected).toBe("s1");
+    expect(view.commandable).toBe(false);
+    expect(view.mode).toBeNull();
+    expect(view.movable).toEqual([]);
+    expect(view.attackable).toEqual([]);
+    expect([view.canMove, view.canAttack, view.canSpecial, view.canFace]).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("match: selecting a waiting unit shows its details but no actions", () => {
+    // North moves first, so its scout opens with a wait (rule 3.12).
+    const { match } = newMatch(
+      [
+        { type: "knight", x: 5, y: 4 },
+        { type: "scout", x: 9, y: 2 },
+      ],
+      KNIGHT,
+    );
+    expect(unitOf(match.state, "n2").wait).toBeGreaterThan(0);
+    match.activate({ x: 9, y: 2 });
+    const view = match.view();
+    expect(view.selected).toBe("n2");
+    expect(view.commandable).toBe(false);
+    expect(view.mode).toBeNull();
+    expect(view.movable).toEqual([]);
+    expect([view.canMove, view.canAttack, view.canSpecial, view.canFace]).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("activate: a tile that is neither a move nor a target clears the selection", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    match.activate(NORTH_KNIGHT);
+    match.activate({ x: 0, y: 5 });
+    expect(match.view().selected).toBeNull();
+    expect(match.view().movable).toEqual([]);
+  });
+
+  it("match: a move applies, and the mode becomes attack", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    const before = match.state;
+    match.activate(NORTH_KNIGHT);
+    match.activate(BETWEEN);
+    const moved = apply(before, { type: "move", unit: "n1", to: BETWEEN });
+    expect(match.state).toEqual(moved.state);
+    const view = match.view();
+    expect(view.selected).toBe("n1");
+    expect(view.mode).toBe("attack");
+    expect(view.canMove).toBe(false);
+    expect(view.canAttack).toBe(true);
+    expect(match.log).toEqual(
+      expect.arrayContaining(describeEvents(moved.events, before, moved.state)),
+    );
+  });
+
+  it("match: an attack takes two clicks, and the preview's chance and damage match the engine's", () => {
+    const { match } = stepped();
+    const before = match.state;
+    match.activate(SOUTH_KNIGHT);
+    const view = match.view();
+    expect(view.aimed).toEqual(SOUTH_KNIGHT);
+    expect(view.area).toContainEqual(SOUTH_KNIGHT);
+    expect(view.previews).toEqual([
+      {
+        unit: "s1",
+        chance: hitChance(before, "n1", "s1"),
+        damage: damage(before, "n1", "s1"),
+        heal: 0,
+      },
+    ]);
+    expect(match.state).toEqual(before);
+
+    match.activate(SOUTH_KNIGHT);
+    const struck = apply(before, { type: "attack", unit: "n1", target: SOUTH_KNIGHT }, HITS);
+    expect(match.state).toEqual(struck.state);
+    expect(unitOf(match.state, "s1").hp).toBe(unitOf(before, "s1").hp - damage(before, "n1", "s1"));
+    expect(match.view().aimed).toBeNull();
+  });
+
+  it("match: the Attack button commits the aimed tile", () => {
+    const { match } = stepped();
+    const before = match.state;
+    match.activate(SOUTH_KNIGHT);
+    match.attack();
+    const struck = apply(before, { type: "attack", unit: "n1", target: SOUTH_KNIGHT }, HITS);
+    expect(match.state).toEqual(struck.state);
+  });
+
+  it("match: the attack draws its block from the injected roll", () => {
+    const { match } = stepped(BLOCKS);
+    const before = match.state;
+    match.activate(SOUTH_KNIGHT);
+    match.activate(SOUTH_KNIGHT);
+    const blocked = apply(before, { type: "attack", unit: "n1", target: SOUTH_KNIGHT }, BLOCKS);
+    expect(match.state).toEqual(blocked.state);
+    expect(unitOf(match.state, "s1").hp).toBe(unitOf(before, "s1").hp);
+  });
+
+  it("match: an attack that reaches several units previews each one's chance and damage", () => {
+    const { match } = aimedVolley();
+    const state = match.state;
+    const view = match.view();
+    expect(view.aimed).toEqual(SOUTH_KNIGHT);
+    expect(view.area.length).toBeGreaterThan(1);
+    expect(view.area).toContainEqual(SOUTH_KNIGHT);
+    expect(view.previews).toHaveLength(2);
+    for (const id of ["s1", "s2"]) {
+      expect(view.previews).toContainEqual({
+        unit: id,
+        chance: hitChance(state, "n1", id),
+        damage: damage(state, "n1", id),
+        heal: 0,
+      });
+      expect(view.area).toContainEqual({ x: unitOf(state, id).x, y: unitOf(state, id).y });
+    }
+  });
+
+  it("match: a refused command leaves the state unchanged and sets a message naming the rule", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    match.activate(NORTH_KNIGHT);
+    const before = structuredClone(match.state);
+    expect(() => match.special()).not.toThrow();
+    expect(match.state).toEqual(before);
+    expect(match.view().message).toMatch(/rule \d+\.\d+/);
+  });
+
+  it("match: a unit that cannot turn is refused when told to face", () => {
+    const { match } = newMatch(
+      [
+        { type: "knight", x: 5, y: 4 },
+        { type: "lightning-ward", x: 5, y: 1 },
+      ],
+      KNIGHT,
+    );
+    match.activate({ x: 5, y: 1 });
+    const before = structuredClone(match.state);
+    expect(() => match.face("N")).not.toThrow();
+    expect(match.state).toEqual(before);
+    expect(match.view().message).toMatch(/rule \d+\.\d+/);
+  });
+
+  it("activate: a second unit is refused once another has acted this turn", () => {
+    const { match } = newMatch(
+      [
+        { type: "knight", x: 5, y: 4 },
+        { type: "cleric", x: 5, y: 0 },
+      ],
+      KNIGHT,
+    );
+    match.activate(NORTH_KNIGHT);
+    match.activate(BETWEEN);
+    const before = structuredClone(match.state);
+    expect(() => match.activate({ x: 5, y: 0 })).not.toThrow();
+    expect(match.state).toEqual(before);
+    expect(match.view().message).toMatch(/rule \d+\.\d+/);
+  });
+
+  it("match: the message stays until the next accepted command clears it", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    match.activate(NORTH_KNIGHT);
+    match.special();
+    expect(match.view().message).not.toBeNull();
+    match.endTurn();
+    expect(match.view().message).toBeNull();
+  });
+
+  it("match: Face applies, and ends the turn", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    const before = match.state;
+    match.activate(NORTH_KNIGHT);
+    match.face("E");
+    const turned = apply(before, { type: "face", unit: "n1", direction: "E" });
+    expect(match.state).toEqual(turned.state);
+    expect(match.state.toMove).toBe("south");
+  });
+
+  it("match: End turn applies as a pass", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    const before = match.state;
+    match.endTurn();
+    expect(match.state).toEqual(apply(before, { type: "pass" }).state);
+  });
+
+  it("match: Surrender applies for the side to move", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    const before = match.state;
+    match.surrender();
+    expect(match.state).toEqual(apply(before, { type: "surrender", side: "north" }).state);
+    expect(match.state.result).toEqual({ kind: "win", winner: "south", by: "surrender" });
+  });
+
+  it("match: the Special button applies the special attack when the engine allows it", () => {
+    // South moves first, so the Mud Golem, which opens waiting (rule 3.12), is ready on north's turn.
+    const north: Placement[] = [{ type: "mud-golem", x: 5, y: 4 }];
+    const { match } = newMatch(north, KNIGHT, "south");
+    match.endTurn();
+    const before = match.state;
+    match.activate(NORTH_KNIGHT);
+    expect(canSpecial(before, "n1")).toBe(true);
+    expect(match.view().canSpecial).toBe(true);
+    match.special();
+    expect(match.state).toEqual(apply(before, { type: "special", unit: "n1" }).state);
+  });
+
+  it("cancel: Escape clears the aim, then the selection", () => {
+    const { match } = stepped();
+    match.activate(SOUTH_KNIGHT);
+    expect(match.view().aimed).not.toBeNull();
+    match.cancel();
+    expect(match.view().aimed).toBeNull();
+    expect(match.view().selected).toBe("n1");
+    match.cancel();
+    expect(match.view().selected).toBeNull();
+  });
+});
+
+describe("match: the turn timer", () => {
+  it("match: the limit is 300 seconds on turns 1 and 2", () => {
+    const { match, wind } = newMatch(DEFAULT_TEAM, DEFAULT_TEAM);
+    expect(match.timeLeft()).toBe(300);
+    wind(10);
+    expect(match.timeLeft()).toBe(290);
+
+    match.endTurn();
+    expect(match.state.turn).toBe(2);
+    expect(match.timeLeft()).toBe(300);
+  });
+
+  it("match: from turn 3 the limit is the engine's turnTimeLimit", () => {
+    const { match, wind } = newMatch(DEFAULT_TEAM, DEFAULT_TEAM);
+    match.endTurn();
+    wind(20);
+    match.endTurn();
+    expect(match.state.turn).toBe(3);
+    expect(turnTimeLimit(match.state)).toBeLessThan(300);
+    expect(match.timeLeft()).toBe(turnTimeLimit(match.state));
+  });
+
+  it("match: the timer sends timeout at the limit, and with no command the side surrenders (rule 3.17)", () => {
+    const { match, wind } = newMatch(KNIGHT, KNIGHT);
+    const before = match.state;
+    wind(299);
+    match.tick();
+    expect(match.state).toEqual(before);
+
+    wind(1);
+    expect(match.timeLeft()).toBe(0);
+    match.tick();
+    expect(match.state).toEqual(apply(before, { type: "timeout" }).state);
+    expect(match.state.result).toEqual({ kind: "win", winner: "south", by: "surrender" });
+  });
+
+  it("match: at the limit after a command, the timeout only ends the turn", () => {
+    const { match, wind } = newMatch(KNIGHT, KNIGHT);
+    match.activate(NORTH_KNIGHT);
+    match.activate(BETWEEN);
+    const expected = apply(match.state, { type: "timeout" }).state;
+    wind(300);
+    match.tick();
+    expect(match.state).toEqual(expected);
+    expect(match.state.result).toBeNull();
+    expect(match.state.toMove).toBe("south");
+    expect(match.timeLeft()).toBe(300);
+  });
+});
+
+describe("match: a result stops input", () => {
+  it("match: nothing changes after the game is over", () => {
+    const { match, wind } = newMatch(KNIGHT, KNIGHT);
+    match.surrender();
+    const done = structuredClone(match.state);
+    wind(1000);
+    const attempts = [
+      () => match.activate(SOUTH_KNIGHT),
+      () => match.activate(NORTH_KNIGHT),
+      () => match.setMode("attack"),
+      () => match.attack(),
+      () => match.special(),
+      () => match.face("N"),
+      () => match.endTurn(),
+      () => match.surrender(),
+      () => match.tick(),
+    ];
+    for (const attempt of attempts) {
+      expect(attempt).not.toThrow();
+      expect(match.state).toEqual(done);
+    }
+    expect(match.view().selected).toBeNull();
+  });
+});
+
+describe("Match constructor", () => {
+  it("match: roll and now are optional", () => {
+    const match = new Match({ north: KNIGHT, south: KNIGHT, first: "north" });
+    expect(match.timeLeft()).toBe(300);
+    expect(match.state.result).toBeNull();
+  });
+});
+
+describe("match: review fixes", () => {
+  /** South passes, so North's turn 2 has every unit ready (rule 3.13). */
+  function northReady() {
+    const made = newMatch(DEFAULT_TEAM, DEFAULT_TEAM, "south");
+    made.match.endTurn();
+    return made;
+  }
+
+  const FLAMECASTER = { x: 3, y: 1 };
+  const MOVED = { x: 3, y: 3 };
+  const VANGUARD = { x: 4, y: 2 };
+
+  it("activate: once a unit has moved, a friend in its reach is aimed at, not selected", () => {
+    const { match } = northReady();
+    match.activate(FLAMECASTER);
+    expect(movableTiles(match.state, "n3")).toContainEqual(MOVED);
+    match.activate(MOVED);
+    expect(match.view().mode).toBe("attack");
+    match.activate(VANGUARD);
+    expect(match.view().selected).toBe("n3");
+    expect(match.view().aimed).toEqual(VANGUARD);
+  });
+
+  it("activate: a unit that may aim at its own tile can aim there", () => {
+    const { match } = northReady();
+    match.activate(FLAMECASTER);
+    match.setMode("attack");
+    match.activate(FLAMECASTER);
+    expect(match.view().aimed).toEqual(FLAMECASTER);
+  });
+
+  it("match: the previews are the engine's forecast, heals included", () => {
+    const { match } = northReady();
+    const mender = { x: 5, y: 0 };
+    match.activate(mender);
+    match.setMode("attack");
+    const view = match.view();
+    expect(view.aimed).toEqual(mender);
+    expect(view.previews).toEqual(forecast(match.state, "n1", mender));
+    expect(view.previews.length).toBe(10);
+  });
+
+  it("match: the limit is set when the turn starts, so a unit lost mid-turn doesn't shorten it (rule 3.15)", () => {
+    const north: Placement[] = [{ type: "dark-magic-witch", x: 5, y: 3 }];
+    const south: Placement[] = [
+      { type: "cleric", x: 5, y: 4 },
+      { type: "knight", x: 1, y: 2 },
+    ];
+    const { match, wind } = newMatch(north, south);
+    match.endTurn();
+    expect([match.state.turn, match.state.toMove]).toEqual([3, "north"]);
+    const limit = turnTimeLimit(match.state);
+
+    wind(limit - 20);
+    match.activate({ x: 5, y: 3 });
+    match.setMode("attack");
+    match.activate({ x: 5, y: 4 });
+    match.activate({ x: 5, y: 4 });
+    expect(match.state.units.map(({ id }) => id)).not.toContain("s1");
+    expect(turnTimeLimit(match.state)).toBeLessThan(limit - 20);
+    expect(match.timeLeft()).toBe(20);
+    match.tick();
+    expect(match.state.toMove).toBe("north");
+  });
+});

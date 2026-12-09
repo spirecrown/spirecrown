@@ -6,7 +6,7 @@ The rules follow Tactics Arena Online (Digital Seed Entertainment, 2003), which 
 
 ## Status
 
-The coming-soon page is built (`web/`), the rules spec is written (`docs/rules.md`), and the engine plays it (`engine/`, checked against `fixtures/`). The playable board comes next.
+The coming-soon page is built (`web/`), the rules spec is written (`docs/rules.md`), the engine plays it (`engine/`, checked against `fixtures/`), and two players can play a full game at one screen on the board at `/play.html`, which isn't linked from the home page yet. A computer opponent, a team builder, and online play come next.
 
 ## Layout
 
@@ -15,7 +15,7 @@ This repo holds the whole working game and runs the site. The same pieces are be
 | Folder | What | Replaced by |
 |---|---|---|
 | `engine/` | The rules: pure TypeScript, no I/O, used by everything else | `spirecrown/engine` |
-| `web/` | The website and, later, the game: Vite now, Phaser 3 for the board | `spirecrown/web` |
+| `web/` | The website and the game: Vite, with the board drawn in SVG | `spirecrown/web` |
 | `server/` | Accounts, matchmaking, ratings, and tournaments: Node, WebSockets, Postgres | `spirecrown/server`, with its messages in `spirecrown/protocol` |
 | `docs/` | The rules spec and design notes | `spirecrown/engine`, which takes the spec and the fixtures |
 | `brand/` | The logo and brand files | |
@@ -28,10 +28,12 @@ Node 24 or later and pnpm (`brew install pnpm`).
 
 ```sh
 pnpm install
-pnpm dev          # the site at http://localhost:5173
+pnpm dev          # the site at http://localhost:5173, the board at http://localhost:5173/play.html
 pnpm test         # every package's tests
 pnpm typecheck && pnpm lint && pnpm format:check && pnpm build
 ```
+
+In development, `/play.html?speed=30` runs the turn timer 30 times as fast, to try a timeout.
 
 `pnpm build` writes the site to `web/dist/`, which Cloudflare Pages publishes.
 

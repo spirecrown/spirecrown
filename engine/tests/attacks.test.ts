@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apply, effects, hitChance } from "../src/index";
+import { aimsAtSelf, apply, attackArea, effects, forecast, hitChance } from "../src/index";
 import type { Direction, GameState, UnitType } from "../src/index";
 import type { Piece } from "./helpers";
 import { arena, attack, expectRefused, NORTH_SPARE, play, SOUTH_SPARE, unit } from "./helpers";
@@ -239,5 +239,56 @@ describe("5. attacks: targeting and kinds", () => {
     expect(unit(burned, "n1").hp).toBe(54);
     expect(effects(burned, "n1").focusing).toBe(false);
     expect(effects(burned, "n2").armorBonus).toBe(0);
+  });
+});
+
+describe("section 9 attacks table: the area queries", () => {
+  it("9: a Pyromancer's area is the tile aimed at and its 4 neighbors", () => {
+    const state = arena([["pyromancer", 5, 3], NORTH_SPARE], [SOUTH_SPARE]);
+    expect(attackArea(state, "n1", { x: 5, y: 5 })).toEqual([
+      { x: 5, y: 5 },
+      { x: 5, y: 4 },
+      { x: 6, y: 5 },
+      { x: 5, y: 6 },
+      { x: 4, y: 5 },
+    ]);
+  });
+
+  it("9: the Scout's arrow reaches only the first unit on its line", () => {
+    const state = archery([5, 6], [5, 7]);
+    const [hit, ...rest] = forecast(state, "n1", { x: 5, y: 7 });
+    expect(hit).toEqual({ unit: "s1", chance: hitChance(state, "n1", "s1"), damage: 18, heal: 0 });
+    expect(rest).toEqual([]);
+  });
+
+  it("9.3: the Cleric's heal is aimed at itself and forecasts what it restores to each unit", () => {
+    const state = arena(
+      [
+        ["cleric", 5, 3],
+        ["knight", 8, 0, { hp: 44 }],
+      ],
+      [SOUTH_SPARE],
+    );
+    expect(aimsAtSelf(state, "n1")).toBe(true);
+    expect(aimsAtSelf(state, "n2")).toBe(false);
+    expect(forecast(state, "n1", { x: 5, y: 3 }).map(({ unit, heal }) => [unit, heal])).toEqual([
+      ["n1", 0],
+      ["n2", 6],
+    ]);
+  });
+});
+
+describe("rule 5.21: the forecast", () => {
+  it("9.13: a Summon forecasts no unit, since it touches none", () => {
+    const state = arena([["furgon", 5, 3], NORTH_SPARE], [["knight", 5, 4], SOUTH_SPARE]);
+    expect(forecast(state, "n1", { x: 5, y: 4 })).toEqual([]);
+  });
+
+  it("9.14: a focus spell's forecast leaves out the Shrubs it reaches", () => {
+    const state = arena(
+      [["enchantress", 5, 3], NORTH_SPARE],
+      [["knight", 5, 4], ["knight", 6, 3, { type: "shrub", facing: null }], SOUTH_SPARE],
+    );
+    expect(forecast(state, "n1", { x: 5, y: 3 }).map(({ unit }) => unit)).toEqual(["s1"]);
   });
 });

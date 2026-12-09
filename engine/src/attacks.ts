@@ -57,7 +57,7 @@ export function attackableTiles(state: GameState, id: string): Tile[] {
 }
 
 /** Section 9's attacks table: the tiles an attack aimed at `aimed` covers, nearest first. */
-function areaTiles(attacker: UnitState, aimed: Tile): Tile[] {
+function areaTiles(state: GameState, attacker: UnitState, aimed: Tile): Tile[] {
   const area = ATTACKS[attacker.type]?.area;
   switch (area?.shape) {
     case "tile":
@@ -72,6 +72,10 @@ function areaTiles(attacker: UnitState, aimed: Tile): Tile[] {
       return headings(attacker, aimed).flatMap((way) => ray(attacker, way, area.length));
     case "sight":
       return sightLine(attacker, aimed);
+    case "team":
+      return state.units
+        .filter((unit) => unit.side === attacker.side)
+        .map(({ x, y }) => ({ x, y }));
     default:
       return [];
   }
@@ -79,12 +83,46 @@ function areaTiles(attacker: UnitState, aimed: Tile): Tile[] {
 
 /** The units an attack aimed at `aimed` reaches, nearest first. */
 function reached(state: GameState, attacker: UnitState, aimed: Tile): UnitState[] {
-  const shape = ATTACKS[attacker.type];
-  if (shape?.area.shape === "team") {
-    return state.units.filter((unit) => unit.side === attacker.side);
-  }
-  const units = occupants(state, areaTiles(attacker, aimed));
-  return shape?.firstOnly ? units.slice(0, 1) : units;
+  const units = occupants(state, areaTiles(state, attacker, aimed));
+  return ATTACKS[attacker.type]?.firstOnly ? units.slice(0, 1) : units;
+}
+
+/** Whether the unit's attack has no choice of target: it is aimed at the unit's own tile. */
+export function aimsAtSelf(state: GameState, id: string): boolean {
+  return ATTACKS[findUnit(state, id).type]?.aim === "self";
+}
+
+/** The tiles an attack by unit `id` aimed at `aimed` covers, nearest first. */
+export function attackArea(state: GameState, id: string, aimed: Tile): Tile[] {
+  return areaTiles(state, findUnit(state, id), aimed);
+}
+
+/** What an attack would do to one unit it reaches, if it takes effect (rule 5.21). */
+export interface Forecast {
+  unit: string;
+  chance: number;
+  damage: number;
+  heal: number;
+}
+
+/**
+ * Rule 5.21 for every unit an attack by unit `id` aimed at `aimed` would touch, nearest first.
+ * Shrubs are left out of heals and focus spells, which ignore them (rule 9.14), and a Summon
+ * touches no unit at all (rule 9.13).
+ */
+export function forecast(state: GameState, id: string, aimed: Tile): Forecast[] {
+  const attacker = findUnit(state, id);
+  const { attack } = UNITS[attacker.type];
+  if (attack === "summon" || attack === "none") return [];
+  const touched = attack === "heal" || attack === "focus";
+  return reached(state, attacker, aimed)
+    .filter((unit) => !(touched && unit.type === "shrub"))
+    .map((unit) => ({
+      unit: unit.id,
+      chance: hitChance(state, id, unit.id),
+      damage: damage(state, id, unit.id),
+      heal: attack === "heal" ? healAmount(state, attacker, unit) : 0,
+    }));
 }
 
 /** Rules 5.12 and 5.13. */
@@ -233,11 +271,16 @@ export function grow(state: GameState, side: Side, tile: Tile, events: GameEvent
   events.push({ type: "summon", unit: shrub.id, at: { x: tile.x, y: tile.y } });
 }
 
+/** Rules 9.3 and 5.25: what the Cleric's heal restores to one unit of its team. */
+function healAmount(state: GameState, cleric: UnitState, unit: UnitState): number {
+  if (unit.type === "shrub" || !exposed(state, unit)) return 0;
+  return Math.min(attackPower(state, cleric), UNITS[unit.type].hp - unit.hp);
+}
+
 /** Rules 9.3 and 5.25: 12 to every hurt unit of the team not under a Barrier. */
 function heal(state: GameState, cleric: UnitState, team: UnitState[], events: GameEvent[]): void {
-  const power = attackPower(state, cleric);
-  for (const unit of team.filter((each) => each.type !== "shrub" && exposed(state, each))) {
-    const amount = Math.min(power, UNITS[unit.type].hp - unit.hp);
+  for (const unit of team) {
+    const amount = healAmount(state, cleric, unit);
     if (amount > 0) {
       unit.hp += amount;
       events.push({ type: "heal", unit: unit.id, amount });
@@ -268,7 +311,7 @@ function cast(
 
 /** Rule 9.13: the empty tiles of the area, where a Summon grows Shrubs. */
 function clearings(state: GameState, unit: UnitState, aimed: Tile): Tile[] {
-  return areaTiles(unit, aimed).filter((tile) => !unitAt(state, tile));
+  return areaTiles(state, unit, aimed).filter((tile) => !unitAt(state, tile));
 }
 
 /** Rules 3.3, 7.10 and 7.12: the rule that keeps the unit from attacking at all this turn, or null. */

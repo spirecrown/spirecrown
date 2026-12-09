@@ -1,0 +1,75 @@
+import { UNITS } from "@spirecrown/engine";
+import type { UnitType } from "@spirecrown/engine";
+import { describe, expect, it } from "vitest";
+import { SIDE_NAMES, SPECIAL_NAMES, UNIT_NAMES } from "../src/names";
+
+const TYPES = Object.keys(UNITS) as UnitType[];
+
+/** The original's name for an engine id: "dragonspeaker-mage" is "Dragonspeaker Mage". */
+function original(id: string): string {
+  return id
+    .split("-")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+describe("names", () => {
+  it("names: every engine UnitType has a name and a two-letter glyph", () => {
+    expect(TYPES).toHaveLength(20);
+    for (const type of TYPES) {
+      expect(UNIT_NAMES[type].name.trim(), type).not.toBe("");
+      expect(UNIT_NAMES[type].glyph, type).toMatch(/^[A-Za-z]{2}$/);
+    }
+  });
+
+  it("names: every glyph is unique", () => {
+    const glyphs = TYPES.map((type) => UNIT_NAMES[type].glyph);
+    expect(new Set(glyphs).size).toBe(glyphs.length);
+  });
+
+  it("names: no name is one of the original's names", () => {
+    const originals = TYPES.map((type) => original(type).toLowerCase());
+    expect(originals).toContain("dragonspeaker mage");
+    expect(originals).toContain("shrub");
+    for (const type of TYPES) {
+      expect(originals, type).not.toContain(UNIT_NAMES[type].name.toLowerCase());
+    }
+  });
+
+  it("Spirecrown's unit names: the table gives each unit its name and glyph", () => {
+    const table: Record<UnitType, [string, string]> = {
+      knight: ["Vanguard", "Va"],
+      scout: ["Longbow", "Lb"],
+      assassin: ["Shade", "Sh"],
+      cleric: ["Mender", "Me"],
+      pyromancer: ["Flamecaster", "Fc"],
+      enchantress: ["Mesmer", "Ms"],
+      "dragonspeaker-mage": ["Wyrmcaller", "Wc"],
+      "dark-magic-witch": ["Hexer", "Hx"],
+      "lightning-ward": ["Storm Spire", "SS"],
+      "barrier-ward": ["Aegis Spire", "AS"],
+      "mud-golem": ["Mire Titan", "MT"],
+      "golem-ambusher": ["Boulder Titan", "BT"],
+      "frost-golem": ["Rime Titan", "RT"],
+      "stone-golem": ["Granite Titan", "GT"],
+      "dragon-tyrant": ["Elder Drake", "ED"],
+      berserker: ["Ravager", "Rv"],
+      "beast-rider": ["Lancer", "La"],
+      "poison-wisp": ["Blight Moth", "BM"],
+      furgon: ["Thornkeeper", "Tk"],
+      shrub: ["Thornbush", "Tb"],
+    };
+    for (const type of TYPES) {
+      expect([UNIT_NAMES[type].name, UNIT_NAMES[type].glyph], type).toEqual(table[type]);
+    }
+  });
+
+  it("names.ts: the sides are North and South, and the three specials have their names", () => {
+    expect(SIDE_NAMES).toEqual({ north: "North", south: "South" });
+    expect(SPECIAL_NAMES).toEqual({
+      assassin: "Last Rite",
+      "mud-golem": "Quake",
+      furgon: "Wild Growth",
+    });
+  });
+});

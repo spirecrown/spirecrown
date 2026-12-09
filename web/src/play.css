@@ -1,0 +1,517 @@
+:root {
+  --north: #0072b2;
+  --south: #d55e00;
+  --token-line: #ffffff;
+  --north-ink: #ffffff;
+  --south-ink: #1c0d3a;
+  --tile-even: #3a2170;
+  --tile-odd: #321b63;
+  --tile-line: #5b3d99;
+  --tile-side: #170a31;
+  --move: #d4af37;
+  --target: #c9a7ff;
+  --area: #ffffff;
+  --ring: #d4af37;
+  --panel: rgb(255 255 255 / 0.06);
+  --line: rgb(255 255 255 / 0.25);
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --token-line: #1c0d3a;
+    --tile-even: #efe7d6;
+    --tile-odd: #e3d7bf;
+    --tile-line: #c4b18a;
+    --tile-side: #a8946b;
+    --move: #a97c10;
+    --target: #6b21a8;
+    --area: #3b0f6b;
+    --ring: #6b21a8;
+    --panel: rgb(59 15 107 / 0.05);
+    --line: rgb(59 15 107 / 0.3);
+  }
+}
+
+body.play {
+  display: block;
+  text-align: left;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.play-header {
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.home {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 1.5rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--wordmark);
+}
+
+.play-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  grid-template-areas:
+    "board panel"
+    "board log";
+  grid-template-rows: auto 1fr;
+  gap: 1rem 1.5rem;
+  max-width: 84rem;
+  margin: 0 auto;
+  padding: 1rem 1.25rem 2rem;
+}
+
+@media (max-width: 56rem) {
+  .play-main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "board" "panel" "log";
+  }
+}
+
+.noscript {
+  grid-column: 1 / -1;
+  font-size: 1.1rem;
+}
+
+.board-wrap {
+  grid-area: board;
+}
+
+.keys {
+  margin: 0.5rem 0 0;
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+
+/* The board */
+
+.board {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--body);
+  user-select: none;
+}
+
+.cell {
+  cursor: pointer;
+  outline: none;
+}
+
+.cell .tile {
+  stroke: var(--tile-line);
+  stroke-width: 1;
+}
+
+.tile-even .tile {
+  fill: var(--tile-even);
+}
+
+.tile-odd .tile {
+  fill: var(--tile-odd);
+}
+
+.cell .side {
+  fill: var(--tile-side);
+}
+
+.cell .side-right {
+  filter: brightness(0.8);
+}
+
+.focus-ring {
+  fill: none;
+  stroke: none;
+  pointer-events: none;
+}
+
+.cell:focus-visible .focus-ring {
+  stroke: var(--ring);
+  stroke-width: 3;
+  stroke-dasharray: 6 3;
+}
+
+.cell.is-selected .tile,
+.cell.is-aimed .tile {
+  stroke: var(--ring);
+  stroke-width: 2.5;
+}
+
+.highlight {
+  pointer-events: none;
+}
+
+#pattern-dots .wash {
+  fill: var(--move);
+  opacity: 0.18;
+}
+
+#pattern-dots .ink {
+  fill: var(--move);
+}
+
+#pattern-stripes .wash {
+  fill: var(--target);
+  opacity: 0.15;
+}
+
+#pattern-stripes .ink {
+  fill: var(--target);
+  opacity: 0.75;
+}
+
+#pattern-hatch .wash {
+  fill: var(--area);
+  opacity: 0.2;
+}
+
+#pattern-hatch .ink {
+  fill: var(--area);
+  opacity: 0.85;
+}
+
+.compass line {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.compass text {
+  fill: var(--text);
+  font-family: var(--display);
+  font-size: 13px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+
+.compass .way-N {
+  stroke: var(--accent);
+  fill: var(--accent);
+  stroke-width: 2.5;
+}
+
+.compass text.way-N {
+  stroke: none;
+}
+
+/* Tokens: North round and blue, South shield-shaped and vermillion */
+
+.token {
+  pointer-events: none;
+}
+
+.token .shadow {
+  fill: #000000;
+  opacity: 0.3;
+}
+
+.token .body {
+  stroke: var(--token-line);
+  stroke-width: 1.5;
+}
+
+.side-north .body {
+  fill: var(--north);
+}
+
+.side-south .body {
+  fill: var(--south);
+}
+
+.token .glyph {
+  font-size: 12px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.side-north .glyph {
+  fill: var(--north-ink);
+}
+
+.side-south .glyph {
+  fill: var(--south-ink);
+}
+
+.token .facing {
+  fill: var(--text);
+  stroke: var(--bg-deep);
+  stroke-width: 0.75;
+}
+
+.hp-track {
+  fill: var(--bg-deep);
+  stroke: var(--token-line);
+  stroke-width: 0.5;
+}
+
+.hp-fill {
+  fill: var(--text);
+}
+
+.token .wait circle,
+.token .status circle {
+  fill: var(--bg-deep);
+  stroke: var(--accent);
+  stroke-width: 1;
+}
+
+.token .wait text,
+.token .status text {
+  fill: var(--text);
+  font-size: 8.5px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+/* The panel */
+
+.panel {
+  grid-area: panel;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--panel);
+}
+
+.panel h2,
+.panel h3,
+.log-wrap h2 {
+  margin: 0.75rem 0 0.25rem;
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.panel h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 1.3rem;
+}
+
+.panel h3 {
+  font-size: 1.05rem;
+}
+
+.turn {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.4rem;
+  font-weight: 600;
+}
+
+.swatch {
+  width: 1.4rem;
+  height: 1.4rem;
+  flex: none;
+}
+
+.swatch .body {
+  stroke: var(--token-line);
+  stroke-width: 1.5;
+}
+
+.clock {
+  margin: 0.25rem 0 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.clock time {
+  font-weight: 700;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.panel button,
+.result button {
+  min-height: 2.5rem;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.panel button[aria-pressed="true"],
+.result .primary {
+  background: var(--accent);
+  color: var(--bg-deep);
+}
+
+.panel button:disabled {
+  border-color: var(--line);
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.panel button:focus-visible,
+.result button:focus-visible,
+.log:focus-visible,
+.home:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.facing {
+  margin: 0.5rem 0;
+  padding: 0.25rem 0.75rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.facing legend {
+  padding: 0 0.25rem;
+  font-size: 0.9rem;
+}
+
+/* The direction buttons sit where the board's rose points: west and north above, south and east below. */
+.rose {
+  display: grid;
+  grid-template-columns: repeat(2, 3rem);
+  gap: 0.4rem;
+  justify-content: center;
+}
+
+.hold {
+  position: relative;
+  overflow: hidden;
+}
+
+.hold::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 3px;
+  background: var(--south);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.hold.is-holding::after {
+  transform: scaleX(1);
+}
+
+.message {
+  min-height: 1.5rem;
+  margin: 0.5rem 0;
+  font-weight: 700;
+}
+
+.details dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.15rem 0.75rem;
+  margin: 0.25rem 0;
+}
+
+.details dt {
+  opacity: 0.85;
+}
+
+.details dd {
+  margin: 0;
+}
+
+.previews {
+  margin: 0.25rem 0;
+  padding-left: 1.2rem;
+}
+
+.hint {
+  opacity: 0.85;
+}
+
+/* The log and the result */
+
+.log-wrap {
+  grid-area: log;
+  min-height: 0;
+}
+
+.log {
+  max-height: 18rem;
+  margin: 0;
+  padding: 0.5rem 0.5rem 0.5rem 2rem;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.result {
+  max-width: 24rem;
+  padding: 1.5rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.75rem;
+  background: var(--bg);
+  color: var(--text);
+  text-align: center;
+}
+
+.result::backdrop {
+  background: rgb(0 0 0 / 0.55);
+}
+
+.result h2 {
+  margin: 0 0 0.5rem;
+  font-family: var(--display);
+  font-size: 2rem;
+  color: var(--wordmark);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .token.is-arriving {
+    animation: arrive 280ms ease-out;
+  }
+
+  .token.is-hit {
+    animation: struck 360ms ease-out;
+  }
+
+  .hold.is-holding::after {
+    transition: transform 1s linear;
+  }
+
+  @keyframes arrive {
+    from {
+      transform: var(--from);
+    }
+  }
+
+  @keyframes struck {
+    25% {
+      transform: translateX(-3px);
+    }
+
+    50% {
+      transform: translateX(3px);
+    }
+
+    75% {
+      transform: translateX(-2px);
+    }
+  }
+}

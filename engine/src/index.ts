@@ -1,5 +1,6 @@
 export type * from "./types";
-export { attackableTiles, damage, hitChance } from "./attacks";
+export { aimsAtSelf, attackableTiles, attackArea, damage, forecast, hitChance } from "./attacks";
+export type { Forecast } from "./attacks";
 export { distance, isTile } from "./board";
 export { effects } from "./effects";
 export { RuleError } from "./error";
