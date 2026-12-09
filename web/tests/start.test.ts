@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { showPage } from "./dom-helpers";
+import type { Page } from "./dom-helpers";
 
 // start.ts is the script play.html and team.html load. It runs as it is imported, against the
 // page it is in, so each test puts a page in the document and then imports it.
@@ -9,22 +10,12 @@ const LOADING = "Loading the game…";
 const FAILED =
   "The game couldn't start. Reload to try again; if it keeps happening, check your connection.";
 
-type Page = "play" | "team";
-
-/** Makes the page's HTML the document. jsdom runs no module script, so start.ts has not run. */
-function show(page: Page): void {
-  // From the folder: under jsdom, Vite rewrites `new URL(…, import.meta.url)` into a page address.
-  const html = readFileSync(`${import.meta.dirname}/../${page}.html`, "utf8");
-  const parsed = new DOMParser().parseFromString(html, "text/html");
-  document.replaceChild(document.adoptNode(parsed.documentElement), document.documentElement);
-}
-
 /**
  * Opens the page and runs start.ts on it. Both page modules are stood in for: `load` is how the
  * one start.ts asks for loads, and `asked` names it. Resolves once start.ts has asked.
  */
 async function open(page: Page, load: () => Promise<void>): Promise<{ asked: Page[] }> {
-  show(page);
+  showPage(page);
   const asked: Page[] = [];
   const standIn = (name: Page) => async () => {
     asked.push(name);

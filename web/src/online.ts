@@ -1,0 +1,431 @@
+import type { GameState, Placement, Side } from "@spirecrown/engine";
+import { checkDice, isRoomId, newSeatToken } from "@spirecrown/protocol";
+import type {
+  Played,
+  PlayerCommand,
+  Refusal,
+  RoomOptions,
+  ServerMessage,
+  Setup,
+  TurnTime,
+} from "@spirecrown/protocol";
+import type { Connection, ConnectionOptions, Status } from "./connection";
+import { Match } from "./match";
+import { loadToken, saveToken } from "./seats";
+
+/** What the player sees of an online game. */
+export type Screen =
+  | { kind: "connecting" }
+  /** The host is seated and the opponent is not yet. */
+  | { kind: "waiting"; link: string; turnTime: TurnTime }
+  /** A free seat for this visitor. */
+  | { kind: "join"; turnTime: TurnTime }
+  | { kind: "playing" }
+  /** `diceChecked` is null until the server reveals the seed. */
+  | { kind: "over"; diceChecked: boolean | null }
+  | { kind: "full" }
+  | { kind: "expired" }
+  | { kind: "outdated" }
+  /** The seat was taken back by a newer connection, as when the game is open in another tab. */
+  | { kind: "replaced" };
+
+type Notice = Extract<Screen, { kind: "full" | "expired" | "outdated" | "replaced" }>["kind"];
+
+type RoomMessage = Extract<ServerMessage, { type: "room" }>;
+
+/**
+ * The words for what the server refused; `full` and `no-room` are screens instead. A stale
+ * command is one the clock overtook: a stale surrender is sent again, and a stale rematch needs
+ * no words.
+ */
+const REFUSALS: Record<Exclude<Refusal, "full" | "no-room">, string> = {
+  stale: "Your turn's time ran out before that arrived.",
+  "not-your-turn": "It is no longer your turn.",
+  rule: "The server refused that under the rules.",
+  over: "The game is already over.",
+  "not-seated": "This page no longer holds a seat in the game. Reload to carry on.",
+  rate: "Too many commands at once. Wait a moment and try again.",
+  malformed: "The server couldn't read that. Reload to carry on.",
+  team: "Your team breaks a rule, so the server refused it. Choose another.",
+};
+
+function refusalText(reason: Exclude<Refusal, "full" | "no-room">, rules: string[]): string {
+  const [rule] = rules;
+  if (reason === "rule" && rule) return `The server refused that (rule ${rule}).`;
+  if (reason === "team" && rules.length > 0) {
+    const named = rules.length === 1 ? `rule ${rule}` : `rules ${rules.join(", ")}`;
+    return `Your team breaks ${named}, so the server refused it. Choose another.`;
+  }
+  return REFUSALS[reason];
+}
+
+const NOT_SENT = "Not connected, so that wasn't sent. Try again once connected.";
+
+function other(side: Side): Side {
+  return side === "north" ? "south" : "north";
+}
+
+/** A page's address on this site, as a URL to change. */
+function onThisSite(path: string): URL {
+  return new URL(path, location.href);
+}
+
+/** The room's WebSocket address: wss: on an https page, ws: on an http one. */
+export function roomSocket(room: string): string {
+  const address = onThisSite(`/api/rooms/${room}`);
+  address.protocol = address.protocol === "https:" ? "wss:" : "ws:";
+  return address.href;
+}
+
+/** Puts the room in this page's address, or takes it out, keeping the rest, such as `?speed`. */
+export function addressRoom(room: string | null): void {
+  const address = new URL(location.href);
+  if (room) address.searchParams.set("room", room);
+  else address.searchParams.delete("room");
+  if (address.href !== location.href) history.replaceState(null, "", address);
+}
+
+/** The invite link: the play page with the room in it. It never carries the seat token. */
+export function inviteLink(room: string): string {
+  return onThisSite(`/play.html?room=${room}`).href;
+}
+
+/** The game whose server answers have been checked, and what the dice check needs. */
+interface Held {
+  setup: Setup;
+  commitment: string;
+  record: Played[];
+  match: Match;
+}
+
+/**
+ * The controller between the connection and a remote Match, with no DOM. It connects as it is
+ * made; a host takes the free seat with its team at once, a guest when `join` is called. It
+ * replays every command the server sends and checks it reached the server's state, and at the
+ * end checks the dice against the revealed seed.
+ */
+export class OnlineGame {
+  readonly #room: string;
+  readonly #team: Placement[];
+  readonly #host: boolean;
+  readonly #storage: Pick<Storage, "getItem" | "setItem">;
+  readonly #now: () => number;
+  readonly #random: (bytes: number) => Uint8Array;
+  readonly #connection: Connection;
+  readonly #listeners: (() => void)[] = [];
+  #token: string | null;
+  #seen: RoomMessage | null = null;
+  /** The room as it is once the game it names arrives, which the screen waits for. */
+  #arriving: RoomMessage | null = null;
+  #held: Held | null = null;
+  /** Whether this socket has had the whole game yet: what is played before that is in it. */
+  #synced = false;
+  #dice: boolean | null = null;
+  #notice: Notice | null = null;
+  /** The team the player asked to join with, until the room seats them or refuses. */
+  #joinWith: Placement[] | null = null;
+  /** The player asked for a rematch, which holds until the next game begins. */
+  #rematchAsked = false;
+  /** What the room refused when there was no game to say it in. */
+  #problem: string | null = null;
+  #status: { connection: Status; attempt: number } = { connection: "connecting", attempt: 0 };
+
+  constructor(options: {
+    room: string;
+    team: Placement[];
+    host: boolean;
+    storage: Pick<Storage, "getItem" | "setItem">;
+    connect: (options: ConnectionOptions) => Connection;
+    now?: () => number;
+    random?: (bytes: number) => Uint8Array;
+  }) {
+    this.#room = options.room;
+    this.#team = options.team;
+    this.#host = options.host;
+    this.#storage = options.storage;
+    this.#now = options.now ?? Date.now;
+    this.#random = options.random ?? ((bytes) => crypto.getRandomValues(new Uint8Array(bytes)));
+    // Kept here too, in case the browser won't store it.
+    this.#token = loadToken(options.storage, options.room);
+    this.#connection = options.connect({
+      url: roomSocket(options.room),
+      hello: () => ({ type: "hello", token: this.#token }),
+      onMessage: (message) => this.#hear(message),
+      onStatus: (connection, attempt) => this.#onStatus(connection, attempt),
+    });
+    // The host takes the free seat as soon as the room is heard, unless it already holds one.
+    if (this.#host) this.#joinWith = this.#team;
+  }
+
+  get screen(): Screen {
+    if (this.#notice) return { kind: this.#notice };
+    const room = this.#seen;
+    if (!room) return { kind: "connecting" };
+    if (room.you && this.#held) {
+      const { result } = this.#held.match.state;
+      return result ? { kind: "over", diceChecked: this.#dice } : { kind: "playing" };
+    }
+    const { turnTime } = room.options;
+    if (room.you) return { kind: "waiting", link: inviteLink(this.#room), turnTime };
+    // A host's own seat is on its way.
+    return this.#host ? { kind: "connecting" } : { kind: "join", turnTime };
+  }
+
+  get match(): Match | null {
+    return this.#held?.match ?? null;
+  }
+
+  get status(): { connection: Status; attempt: number; opponentConnected: boolean } {
+    const opponent = this.#opponent();
+    return { ...this.#status, opponentConnected: opponent?.connected ?? false };
+  }
+
+  /** The player's side, once seated. */
+  get side(): Side | null {
+    return this.#seen?.you ?? null;
+  }
+
+  /** The side the server drew to move first in this game (rule 3.1), once it has begun. */
+  get first(): Side | null {
+    return this.#held?.setup.first ?? null;
+  }
+
+  /** Who has asked for a rematch: the player as soon as they ask, though not yet connected. */
+  get rematches(): { you: boolean; opponent: boolean } {
+    const side = this.side;
+    const asked = side ? (this.#seen?.seats[side].rematch ?? false) : false;
+    return { you: this.#rematchAsked || asked, opponent: this.#opponent()?.rematch ?? false };
+  }
+
+  /** The player asked to join, and the room hasn't seated them yet. */
+  get joining(): boolean {
+    return this.#joinWith !== null;
+  }
+
+  /** What the room refused before there was a game to show it in, such as a join's team. */
+  get problem(): string | null {
+    return this.#problem;
+  }
+
+  /**
+   * Takes the free seat with this team; a guest chooses theirs on the join screen. A join that
+   * can't go now goes once the room is heard again.
+   */
+  join(team: Placement[] = this.#team): void {
+    if (this.#joinWith) return;
+    this.#joinWith = team;
+    this.#problem = null;
+    this.#ask();
+    this.#changed();
+  }
+
+  /** Asks for a rematch once; one that can't go now goes once the room is heard again. */
+  rematch(): void {
+    if (this.#rematchAsked) return;
+    this.#rematchAsked = true;
+    this.#ask();
+    this.#changed();
+  }
+
+  /** Leaves the room for another game; the seat stays the player's until its turns run out. */
+  leave(): void {
+    this.#connection.close();
+  }
+
+  onChange(listener: () => void): void {
+    this.#listeners.push(listener);
+  }
+
+  #opponent() {
+    const side = this.side;
+    return side ? this.#seen?.seats[other(side)] : undefined;
+  }
+
+  #changed(): void {
+    for (const listener of this.#listeners) listener();
+  }
+
+  #onStatus(connection: Status, attempt: number): void {
+    this.#status = { connection, attempt };
+    if (connection === "replaced") this.#halt("replaced");
+    if (connection === "open") this.#synced = false;
+    this.#changed();
+  }
+
+  /**
+   * Sends what the player asked for and the room, as last heard, doesn't have: the join, while
+   * the room has no seat for this page, or the rematch, while the room has no ask from it. The
+   * join carries its token, and the room takes a rematch asked twice as once, so sending either
+   * again is safe.
+   */
+  #ask(): void {
+    const room = this.#seen;
+    if (!room) return;
+    const { you } = room;
+    if (!you && this.#joinWith) {
+      // The seat token is drawn and kept before the join goes, so that a join sent again after
+      // its answer was lost finds the seat this one took.
+      if (!this.#token) {
+        this.#token = newSeatToken(this.#random);
+        saveToken(this.#storage, this.#room, this.#token, this.#now());
+      }
+      this.#connection.send({ type: "join", team: this.#joinWith, token: this.#token });
+    }
+    if (you && this.match?.state.result && this.#rematchAsked && !room.seats[you].rematch) {
+      this.#connection.send({ type: "rematch" });
+    }
+  }
+
+  #hear(message: ServerMessage): void {
+    if (this.#notice) return;
+    switch (message.type) {
+      case "room":
+        this.#seat(message);
+        break;
+      case "sync":
+        this.#sync(message);
+        break;
+      // What was played before this socket's sync is in the sync: the match here may be behind.
+      case "played":
+        if (this.#synced) this.#played(message.entry, message.state, message.timeLeftMs);
+        break;
+      case "reveal":
+        if (this.#synced && this.#held) {
+          const { commitment, record } = this.#held;
+          this.#dice = checkDice(message.seed, commitment, record);
+        }
+        break;
+      case "refused":
+        this.#refused(message.reason, message.rules);
+        break;
+    }
+    this.#changed();
+  }
+
+  #seat(room: RoomMessage): void {
+    if (room.you) this.#joinWith = null;
+    // The room says the seat is in a game before the game itself comes, in the next message, so
+    // the screen stays as it was until then: waiting, joining, or connecting after a reload.
+    if (room.you && room.phase !== "waiting" && !this.#held) {
+      this.#arriving = room;
+      return;
+    }
+    this.#seen = room;
+    if (!room.you) {
+      this.#held = null;
+      const free = !room.seats.north.taken || !room.seats.south.taken;
+      if (room.phase !== "waiting" || !free) return this.#stop("full");
+    }
+    this.#ask();
+  }
+
+  /** The whole game, on every (re)connection and at a rematch: the match is rebuilt from it. */
+  #sync(sync: Extract<ServerMessage, { type: "sync" }>): void {
+    this.#seen = this.#arriving ?? this.#seen;
+    this.#arriving = null;
+    const side = this.side;
+    if (!side) return;
+    const { setup, commitment, record, timeLeftMs } = sync;
+    const options = {
+      humans: [side],
+      send: (command: PlayerCommand, at: number) => {
+        if (!this.#connection.send({ type: "command", command, at })) match.refused(NOT_SENT);
+      },
+      timeLeftMs,
+      now: this.#now,
+    };
+    let match: Match;
+    try {
+      match = Match.replay(setup, record, options);
+    } catch {
+      // This page can't replay the record; the server's state replaces the game as it began.
+      match = Match.replay(setup, [], options);
+    }
+    this.#held = { setup, commitment, record: [...record], match };
+    this.#synced = true;
+    this.#rematchAsked = false;
+    this.#dice = null;
+    this.#agree(match, sync.state, () => match.state);
+  }
+
+  /** One command the server applied, which the match applies with the same draws. */
+  #played(entry: Played, theirs: GameState, timeLeftMs: number): void {
+    if (!this.#held) return;
+    const { match, record } = this.#held;
+    record.push(entry);
+    this.#agree(match, theirs, () => match.receive(entry, timeLeftMs));
+  }
+
+  /**
+   * Plays `step` and checks it reached the server's state. If it didn't, or the engine refused,
+   * this page's rules are not the server's, as after a deploy: the match takes the server's state
+   * and the player is asked to reload.
+   */
+  #agree(match: Match, theirs: GameState, step: () => GameState): void {
+    try {
+      if (JSON.stringify(step()) === JSON.stringify(theirs)) return;
+    } catch {
+      // Refused by this page's engine: as out of step as a different state.
+    }
+    match.adopt(theirs);
+    this.#stop("outdated");
+  }
+
+  #refused(reason: Refusal, rules: string[] = []): void {
+    if (reason === "no-room") return this.#stop("expired");
+    if (reason === "full") return this.#stop("full");
+    const words = refusalText(reason, rules);
+    const { match } = this;
+    if (reason === "stale") {
+      // A command still waiting was overtaken; a rematch overtaken by the new game needs nothing.
+      if (match?.waiting) match.stale(words);
+    } else if (this.#joinWith && !this.side) {
+      this.#joinWith = null;
+      this.#problem = words;
+    } else if (match) {
+      match.refused(words);
+    } else {
+      this.#problem = words;
+    }
+  }
+
+  /** Shows the notice, and the game takes no more input from this page. */
+  #halt(notice: Notice): void {
+    this.#notice ??= notice;
+    this.#held?.match.end();
+  }
+
+  /** Halts the game and closes the connection for good. */
+  #stop(notice: Notice): void {
+    this.#halt(notice);
+    this.#connection.close();
+  }
+}
+
+/**
+ * Creates a room on this site with these options and gives its id. It rejects with an Error whose
+ * message is for the player when the server can't be reached or refuses.
+ */
+export async function createRoom(
+  options: RoomOptions,
+  fetcher: typeof fetch = fetch,
+): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetcher("/api/rooms", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(options),
+    });
+  } catch {
+    throw new Error("The server couldn't be reached. Check your connection and try again.");
+  }
+  if (response.status === 429) {
+    throw new Error("Too many games were started from here in the last minute. Try again soon.");
+  }
+  const { room } = (response.status === 201 ? await response.json() : {}) as { room?: unknown };
+  if (typeof room !== "string" || !isRoomId(room)) {
+    throw new Error("The server couldn't start a game online. Try again in a moment.");
+  }
+  return room;
+}

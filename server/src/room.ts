@@ -80,12 +80,6 @@ function other(side: Side): Side {
   return side === "north" ? "south" : "north";
 }
 
-/** A seat token: 16 random bytes in base64url. */
-function newToken(random: RoomContext["random"]): string {
-  const text = btoa(String.fromCharCode(...random(16)));
-  return text.replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
-}
-
 /** One game room: two seats and the game between them, with no Cloudflare API. */
 export class Room {
   readonly #record: RoomRecord;
@@ -116,9 +110,11 @@ export class Room {
    * a seated socket that names no seat of its own leaves the one it held.
    */
   connect(token: string | null, from: Side | null = null): Reply {
-    // A player coming back during the grace meets the timeout first, as a command would.
-    const out = this.#timeoutIfDue();
+    // A player coming back during the grace meets the timeout first, as a command would. The
+    // caller gets the whole game below, so only the other seat is sent the timeout.
+    const timeout = this.#timeoutIfDue();
     const seat = this.seatOf(token);
+    const out = seat ? timeout.map(({ message }) => ({ to: other(seat), message })) : timeout;
     out.push({ to: "caller", message: this.#room(seat, seat) });
     // The seats hear that this one is back, or that the caller left the one it held.
     if (seat || from) {
@@ -152,7 +148,7 @@ export class Room {
       case "hello":
         return this.connect(message.token, seat);
       case "join":
-        return this.#join(seat, message.team);
+        return this.#join(seat, message.team, message.token);
       case "command":
         return this.#command(seat, message.command, message.at);
       case "rematch":
@@ -162,10 +158,13 @@ export class Room {
 
   /**
    * A socket in this seat closed. Rule 8.8 is applied by the turn timer, so a seat left with no
-   * socket only tells the other seat.
+   * socket only tells the other seat, and takes back its ask for a rematch: a rematch starts only
+   * between two players who are there.
    */
   disconnect(seat: Side): Outgoing[] {
     if (this.#context.connected(seat)) return [];
+    const left = this.#record.seats[seat];
+    if (left) left.rematch = false;
     return this.#tell(other(seat), null);
   }
 
@@ -183,16 +182,19 @@ export class Room {
     return game.deadline + GRACE;
   }
 
-  #join(seat: Side | null, team: Placement[]): Reply {
+  /**
+   * Seats the player under the token they drew. A join sent again, as after its answer was lost
+   * with the socket, finds the seat that token took, as a hello with it would.
+   */
+  #join(seat: Side | null, team: Placement[], token: string): Reply {
+    if (this.seatOf(token)) return this.connect(token, seat);
     if (seat || this.#record.game) return this.#refuse(seat, [], "full");
     const rules = validateTeam(team);
     if (rules.length > 0) return this.#refuse(seat, [], "team", rules);
     const side: Side = this.#record.seats.north ? "south" : "north";
-    const token = newToken(this.#context.random);
     this.#record.seats[side] = { token, team, rematch: false };
     const sync = side === "south" ? this.#begin() : [];
-    const seated: Outgoing = { to: "caller", message: { type: "seated", side, token } };
-    return { seat: side, out: [seated, ...this.#announce(side), ...sync] };
+    return { seat: side, out: [...this.#announce(side), ...sync] };
   }
 
   #command(seat: Side | null, sent: PlayerCommand, at: number): Reply {

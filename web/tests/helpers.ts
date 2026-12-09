@@ -73,6 +73,25 @@ export function memory() {
   };
 }
 
+/** A whole `localStorage` that keeps what it is given, for the length of a test. */
+export function fakeStorage(): Storage {
+  const items = new Map<string, string>();
+  return {
+    get length() {
+      return items.size;
+    },
+    key: (index: number) => [...items.keys()][index] ?? null,
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => void items.set(key, String(value)),
+    removeItem: (key: string) => void items.delete(key),
+    clear: () => items.clear(),
+  };
+}
+
+/** A room id, and the time the online tests begin at, as `Date.now` counts it. */
+export const ROOM = "k7m2q9xr4t";
+export const START = 1_700_000_000_000;
+
 export function unitOf(state: GameState, id: string): UnitState {
   const found = state.units.find((candidate) => candidate.id === id);
   if (!found) throw new Error(`no unit ${id}`);

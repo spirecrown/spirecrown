@@ -1,0 +1,783 @@
+// @vitest-environment jsdom
+//
+// OnlineGame, the controller between the connection and a Match, from the online plan's interface
+// (web/src/online.ts):
+//   new OnlineGame({ room, team, host, storage, connect, now? })
+//   screen, match, status: { connection, attempt, opponentConnected }
+//   join(), rematch(), onChange(listener)
+//   createRoom(options, fetcher?): Promise<string>
+// The games here are real and talk to the server's own Room through a stand-in connection (see
+// online-helpers.ts), so the messages are the ones the server on main sends, in its order. Where
+// the plan leaves a detail open, the tests fix this much:
+//   - The game connects as it is made. A host takes the free seat by itself, with its team; a
+//     guest takes it when `join()` is called.
+//   - The invite link is the page's origin, then /play.html?room=<id>; the address given to
+//     `connect` ends /api/rooms/<id>. Neither carries the seat token.
+//   - A room with no free seat shows a visitor `full` from the room's first message, with no join
+//     sent; a join the room refuses as `full` shows it too.
+//   - On `expired` and `outdated` the game closes its connection for good.
+//   - The words for a command the server refuses are the match's message (`view().message`).
+//   - `createRoom` rejects when the server answers anything but 201.
+import { apply, createGame } from "@spirecrown/engine";
+import type { GameState } from "@spirecrown/engine";
+import { replay } from "@spirecrown/protocol";
+import type { Played, SeatView, Setup } from "@spirecrown/protocol";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DUEL, TEAM } from "../../protocol/tests/helpers";
+import type { Game } from "../../server/src/room";
+import { addressRoom, createRoom, roomSocket } from "../src/online";
+import { loadToken } from "../src/seats";
+import { requestOf } from "./dom-helpers";
+import { ROOM, unitOf } from "./helpers";
+import {
+  home,
+  hosted,
+  loneLink,
+  matchOf,
+  MIDDLE,
+  openTable,
+  playerOn,
+  started,
+  stepUp,
+  strike,
+} from "./online-helpers";
+import type { Player, Table } from "./online-helpers";
+
+const TAKEN: SeatView = { taken: true, connected: true, rematch: false };
+const FREE: SeatView = { taken: false, connected: false, rematch: false };
+const SECOND = 1000;
+
+/** North steps up, strikes, and passes; South strikes back. Four commands, two of them with a draw. */
+function opening(table: Table, north: Player, south: Player): void {
+  stepUp(matchOf(north), "north");
+  table.settle();
+  strike(matchOf(north), MIDDLE, home("south"));
+  table.settle();
+  matchOf(north).endTurn();
+  table.settle();
+  strike(matchOf(south), home("south"), MIDDLE);
+  table.settle();
+}
+
+/** A game played at a table to its end: the opening, and then South surrenders. */
+function finished() {
+  const seats = started();
+  opening(seats.table, seats.host, seats.guest);
+  matchOf(seats.guest).surrender();
+  seats.table.settle();
+  return seats;
+}
+
+/** The record with one roll changed by a hair, so little that the game it replays to is the same. */
+function withChangedRoll(setup: Setup, record: Played[]): Played[] {
+  const same = JSON.stringify(replay(setup, record));
+  for (const [at, entry] of record.entries()) {
+    for (const [index, roll] of entry.rolls.entries()) {
+      for (const nudge of [0.25, -0.25]) {
+        const rolls = entry.rolls.map((each, place) => (place === index ? roll + nudge : each));
+        const changed = record.map((each, place) => (place === at ? { ...entry, rolls } : each));
+        if (JSON.stringify(replay(setup, changed)) === same) return changed;
+      }
+    }
+  }
+  throw new Error("no roll in the record could be changed without changing the game");
+}
+
+/**
+ * A player who is shown a whole game by hand, with this record in place of the room's own, and
+ * then the seed. `live` is how the record comes: command by command as the game is played, each
+ * with the state it leads to, or all at once, as to a page opened after the end.
+ */
+function shown(game: Game, record: Played[], live: boolean) {
+  const link = loneLink();
+  const { game: watched } = playerOn(link, { host: false });
+  const { setup, commitment } = game;
+  const states: GameState[] = [];
+  replay(setup, record, (_before, _entry, applied) => states.push(applied.state));
+
+  link.wire.open();
+  link.wire.deliver({
+    type: "room",
+    phase: live ? "playing" : "over",
+    options: { turnTime: "standard" },
+    you: "south",
+    seats: { north: TAKEN, south: TAKEN },
+  });
+  if (live) {
+    const state = createGame(setup);
+    link.wire.deliver({ type: "sync", setup, commitment, record: [], state, timeLeftMs: 300_000 });
+    record.forEach((entry, index) => {
+      const state = states[index];
+      if (!state) throw new Error("the record has more entries than states");
+      link.wire.deliver({ type: "played", entry, state, timeLeftMs: 0 });
+    });
+  } else {
+    const { state } = game;
+    link.wire.deliver({ type: "sync", setup, commitment, record, state, timeLeftMs: 0 });
+  }
+  const before = watched.screen;
+  link.wire.deliver({ type: "reveal", seed: game.seed });
+  return { before, after: watched.screen };
+}
+
+const HOW_SHOWN = [
+  ["played command by command", true],
+  ["sent whole, to a page opened after the end", false],
+] as const;
+
+describe("online: taking a seat", () => {
+  // Tests (row 2), online: "The host's screen goes connecting, waiting, playing".
+  it("online: the host's screen goes connecting, waiting, playing", () => {
+    const table = openTable();
+    const host = table.player({ host: true });
+    const heard = vi.fn();
+    host.game.onChange(heard);
+    expect(host.game.screen).toEqual({ kind: "connecting" });
+    expect(host.game.match).toBeNull();
+
+    host.wire.open();
+    table.settle();
+    // The host chose its team in the dialog, so it takes the first seat without being asked.
+    expect(host.wire.sent).toEqual([
+      { type: "hello", token: null },
+      // Corrected in review: the join carries the seat token the player drew and kept.
+      { type: "join", team: DUEL, token: loadToken(host.storage, ROOM) },
+    ]);
+    expect(host.game.screen).toMatchObject({ kind: "waiting", turnTime: "standard" });
+    expect(host.game.match).toBeNull();
+    expect(loadToken(host.storage, ROOM)).toBe(table.room.record.seats.north?.token);
+    expect(heard).toHaveBeenCalled();
+    heard.mockClear();
+
+    const guest = table.player({ host: false });
+    guest.wire.open();
+    table.settle();
+    expect(host.game.screen).toMatchObject({ kind: "waiting" });
+    guest.game.join();
+    table.settle();
+    expect(host.game.screen).toEqual({ kind: "playing" });
+    expect(matchOf(host).state).toEqual(table.game.state);
+    expect(heard).toHaveBeenCalled();
+  });
+
+  // Decision, invite link: "`/play.html?room=k7m2q9xr4t`", and "The token goes in the first
+  // WebSocket message, never in a URL." The invite shows the turn time (Decision, Long turns).
+  it("online: the waiting screen's link is this page with the room in it, and no address carries the seat token", () => {
+    const { table, host } = hosted({ turnTime: "long" });
+    const { screen } = host.game;
+    if (screen.kind !== "waiting") throw new Error(`the host's screen is ${screen.kind}`);
+    expect(screen.turnTime).toBe("long");
+    expect(screen.link).toBe(`${location.origin}/play.html?room=${ROOM}`);
+
+    const address = new URL(host.wire.options.url, location.href);
+    expect(address.pathname).toBe(`/api/rooms/${ROOM}`);
+    expect(address.search).toBe("");
+    expect(address.hash).toBe("");
+
+    const token = table.room.record.seats.north?.token;
+    if (!token) throw new Error("the host has no seat");
+    expect(`${screen.link} ${host.wire.options.url}`).not.toContain(token);
+  });
+
+  // Tests (row 2), online: "a guest's goes connecting, join, playing, and its token is saved".
+  it("online: a guest's screen goes connecting, join, playing, and its token is saved", () => {
+    const { table, host } = hosted({ turnTime: "long" });
+    const guest = table.player({ host: false, team: TEAM });
+    expect(guest.game.screen).toEqual({ kind: "connecting" });
+
+    guest.wire.open();
+    table.settle();
+    expect(guest.game.screen).toEqual({ kind: "join", turnTime: "long" });
+    // A guest takes no seat until it asks.
+    expect(guest.wire.sent).toEqual([{ type: "hello", token: null }]);
+    expect(loadToken(guest.storage, ROOM)).toBeNull();
+
+    guest.game.join();
+    table.settle();
+    // Corrected in review: the join carries the seat token the player drew and kept.
+    expect(guest.wire.sent.at(-1)).toEqual({
+      type: "join",
+      team: TEAM,
+      token: loadToken(guest.storage, ROOM),
+    });
+    expect(guest.game.screen).toEqual({ kind: "playing" });
+    expect(matchOf(guest).state).toEqual(table.game.state);
+    const token = table.room.record.seats.south?.token;
+    expect(token).toBeTruthy();
+    expect(loadToken(guest.storage, ROOM)).toBe(token);
+
+    // The first to join is North and the second South: each screen is locked on the other's turn.
+    const { toMove } = table.game.state;
+    expect(matchOf(host).locked).toBe(toMove !== "north");
+    expect(matchOf(guest).locked).toBe(toMove !== "south");
+  });
+
+  // Tests (row 2), online: "`refused no-room` shows `expired`". When it fails: "A link for a
+  // room that expired or never existed". Interface: close() "stops for good (room gone, ...)".
+  it("online: refused no-room shows expired, and the connection is closed for good", () => {
+    const link = loneLink();
+    const visitor = playerOn(link, { host: false });
+    link.wire.open();
+    expect(link.wire.sent).toEqual([{ type: "hello", token: null }]);
+    link.wire.deliver({ type: "refused", reason: "no-room" });
+    expect(visitor.game.screen).toEqual({ kind: "expired" });
+    expect(visitor.game.match).toBeNull();
+    expect(link.wire.closed).toBe(true);
+  });
+
+  // Tests (row 2), online: "`full` shows `full`".
+  it("online: a join the room refuses as full shows full", () => {
+    const link = loneLink();
+    const visitor = playerOn(link, { host: false });
+    link.wire.open();
+    link.wire.deliver({
+      type: "room",
+      phase: "waiting",
+      options: { turnTime: "standard" },
+      you: null,
+      seats: { north: TAKEN, south: FREE },
+    });
+    expect(visitor.game.screen).toEqual({ kind: "join", turnTime: "standard" });
+
+    // Someone else took the seat first.
+    visitor.game.join();
+    link.wire.deliver({ type: "refused", reason: "full" });
+    expect(visitor.game.screen).toEqual({ kind: "full" });
+  });
+
+  // Decision: "A third person opening a full room is told "This game already has two players.""
+  it("online: a third visitor to a room in play sees full, and never asks for a seat", () => {
+    const { table } = started();
+    const third = table.player({ host: false });
+    third.wire.open();
+    table.settle();
+    expect(third.game.screen).toEqual({ kind: "full" });
+    expect(third.game.match).toBeNull();
+    expect(third.wire.sent).toEqual([{ type: "hello", token: null }]);
+  });
+});
+
+describe("online: playing", () => {
+  // Rust-engine plan, Decisions: "the online client replays every server command through its own
+  // engine and compares states", and "States are bit-identical everywhere the engine runs".
+  // Online plan, Decision: the client "checks it reached the same state".
+  it("online: every state the room sends agrees with the game's own replay, so both screens stay in play and in step", () => {
+    const { table, host, guest } = started();
+    opening(table, host, guest);
+
+    const { record, state } = table.game;
+    expect(record.map((entry) => entry.by)).toEqual(["north", "north", "north", "south"]);
+    expect(record.filter((entry) => entry.rolls.length > 0)).toHaveLength(2);
+    for (const player of [host, guest]) {
+      expect(player.game.screen).toEqual({ kind: "playing" });
+      expect(matchOf(player).state).toEqual(state);
+      expect(matchOf(player).waiting).toBe(false);
+      expect(player.wire.closed).toBe(false);
+    }
+    expect(matchOf(guest).log).toEqual(matchOf(host).log);
+    expect(matchOf(host).log.length).toBeGreaterThan(4);
+
+    // Each command went up with the length of the record its sender had seen.
+    const commands = (player: Player) =>
+      player.wire.sent.flatMap((message) => (message.type === "command" ? [message.at] : []));
+    expect(commands(host)).toEqual([0, 1, 2]);
+    expect(commands(guest)).toEqual([3]);
+  });
+
+  // Tests (row 2), online: "A `played` state that differs from the replay shows `outdated`."
+  // Decision: "on a mismatch it adopts the server's state and asks for a reload".
+  it("online: a played state that differs from the replay shows outdated, adopts the server's state, and closes the connection", () => {
+    const { table, guest } = started();
+    const command = { type: "move", unit: "n1", to: MIDDLE } as const;
+    const entry: Played = { by: "north", command, rolls: [] };
+    // What a server with other rules would send: the same move, and a unit one hit point down.
+    const theirs = structuredClone(apply(table.game.state, command).state);
+    unitOf(theirs, "s1").hp -= 1;
+
+    guest.wire.deliver({ type: "played", entry, state: theirs, timeLeftMs: 290 * SECOND });
+    expect(guest.game.screen).toEqual({ kind: "outdated" });
+    expect(guest.game.match?.state).toEqual(theirs);
+    expect(guest.wire.closed).toBe(true);
+  });
+
+  // When it fails: "A command the server refuses (a race with the timer): the message names why,
+  // for example "Your turn's time ran out before that arrived.""
+  it("online: a command that loses the race with the timer is refused, and the message says so", () => {
+    const { table, host } = started();
+    stepUp(matchOf(host), "north");
+    table.settle();
+
+    // The turn's 300 seconds and the 1-second grace pass before the next command arrives.
+    table.clock.now += 302 * SECOND;
+    strike(matchOf(host), MIDDLE, home("south"));
+    expect(matchOf(host).waiting).toBe(true);
+    table.settle();
+
+    expect(table.game.record.map((entry) => entry.by)).toEqual(["north", "clock"]);
+    expect(matchOf(host).waiting).toBe(false);
+    expect(matchOf(host).state).toEqual(table.game.state);
+    expect(matchOf(host).state.toMove).toBe("south");
+    expect(matchOf(host).view().message).toBe("Your turn's time ran out before that arrived.");
+    expect(host.game.screen).toEqual({ kind: "playing" });
+  });
+
+  // When it fails: "If their turn runs out, the log says "North ran out of time (rule 3.17)." as
+  // in local play." Decision: a player not back when their turn runs out "loses by rule 3.17".
+  it("online: a turn that runs out while its player is away is logged as in local play, and ends the game", () => {
+    const { table, host, guest } = started();
+    host.wire.drop();
+    table.clock.now += 301 * SECOND + 1;
+    table.wake();
+
+    expect(matchOf(guest).log).toContain("North ran out of time (rule 3.17).");
+    expect(matchOf(guest).state.result).toEqual({ kind: "win", winner: "south", by: "surrender" });
+    expect(guest.game.screen).toEqual({ kind: "over", diceChecked: true });
+
+    host.wire.open();
+    table.settle();
+    expect(matchOf(host).log).toEqual(matchOf(guest).log);
+    expect(host.game.screen).toEqual({ kind: "over", diceChecked: true });
+  });
+});
+
+describe("online: coming back", () => {
+  // Tests (row 2), online: "On reconnection the saved token is sent and `sync` rebuilds the
+  // game." When it fails: "the game resumes where the server is, with the log rebuilt".
+  it("online: on reconnection the saved token is sent, and sync rebuilds the game and its log", () => {
+    const { table, host, guest } = started();
+    stepUp(matchOf(host), "north");
+    table.settle();
+
+    guest.wire.drop();
+    strike(matchOf(host), MIDDLE, home("south"));
+    table.settle();
+    matchOf(host).endTurn();
+    table.settle();
+    // The guest missed two commands.
+    expect(matchOf(guest).state).not.toEqual(table.game.state);
+
+    guest.wire.open();
+    table.settle();
+    const token = table.room.record.seats.south?.token;
+    expect(token).toBeTruthy();
+    expect(guest.wire.sent.filter((message) => message.type === "hello")).toEqual([
+      { type: "hello", token: null },
+      { type: "hello", token },
+    ]);
+    expect(guest.game.screen).toEqual({ kind: "playing" });
+    expect(matchOf(guest).state).toEqual(table.game.state);
+    expect(matchOf(guest).log).toEqual(matchOf(host).log);
+
+    // It is South's turn, and the rebuilt game plays on from the record's length.
+    strike(matchOf(guest), home("south"), MIDDLE);
+    table.settle();
+    expect(guest.wire.sent.at(-1)).toMatchObject({ type: "command", at: 3 });
+    expect(table.game.record).toHaveLength(4);
+    expect(matchOf(host).state).toEqual(table.game.state);
+    expect(matchOf(guest).state).toEqual(table.game.state);
+  });
+
+  // When it fails: "A reload mid-game resumes it." Decision: "The seat is reclaimed with a secret
+  // seat token kept in `localStorage`, so a reload or a browser restart resumes the game."
+  it("online: a reload mid-game resumes it, with no join screen", () => {
+    const { table, host, guest } = started();
+    opening(table, host, guest);
+
+    // The page is opened again: a new game object, the same storage.
+    const again = table.player({ host: false, storage: guest.storage });
+    again.wire.open();
+    table.settle();
+    expect(again.wire.sent).toEqual([
+      { type: "hello", token: table.room.record.seats.south?.token },
+    ]);
+    expect(again.game.screen).toEqual({ kind: "playing" });
+    expect(matchOf(again).state).toEqual(table.game.state);
+    expect(matchOf(again).log).toEqual(matchOf(host).log);
+    expect(matchOf(again).locked).toBe(table.game.state.toMove !== "south");
+  });
+
+  // Found in the browser walk-through: the room message comes before the sync, so a reload
+  // briefly looked like the waiting screen, and the lobby then said "Your opponent joined".
+  it("online: a reload mid-game goes from connecting straight to playing, never through waiting or join", () => {
+    const { table, guest } = started();
+    const again = table.player({ host: false, storage: guest.storage });
+    const screens = [again.game.screen.kind];
+    again.game.onChange(() => void screens.push(again.game.screen.kind));
+    again.wire.open();
+    table.settle();
+    expect(new Set(screens)).toEqual(new Set(["connecting", "playing"]));
+  });
+
+  it("online: as the game begins, the host goes from waiting and the guest from join straight to playing", () => {
+    const { table, host } = hosted();
+    const guest = table.player({ host: false });
+    guest.wire.open();
+    table.settle();
+    const screens = { host: [host.game.screen.kind], guest: [guest.game.screen.kind] };
+    host.game.onChange(() => void screens.host.push(host.game.screen.kind));
+    guest.game.onChange(() => void screens.guest.push(guest.game.screen.kind));
+    guest.game.join();
+    table.settle();
+    expect(new Set(screens.host)).toEqual(new Set(["waiting", "playing"]));
+    expect(new Set(screens.guest)).toEqual(new Set(["join", "playing"]));
+  });
+
+  // Tests (row 2), online: "An opponent's disconnection shows in `status`." Decision: "A
+  // dropped connection is not leaving."
+  it("online: an opponent's disconnection, and their return, show in status", () => {
+    const { table, host, guest } = started();
+    const heard = vi.fn();
+    host.game.onChange(heard);
+    expect(host.game.status).toMatchObject({ connection: "open", opponentConnected: true });
+
+    guest.wire.drop(2);
+    expect(host.game.status).toMatchObject({ connection: "open", opponentConnected: false });
+    expect(heard).toHaveBeenCalled();
+    // The game goes on: the seat stays the guest's.
+    expect(host.game.screen).toEqual({ kind: "playing" });
+    expect(guest.game.status).toMatchObject({ connection: "reconnecting", attempt: 2 });
+
+    guest.wire.open();
+    table.settle();
+    expect(host.game.status).toMatchObject({ connection: "open", opponentConnected: true });
+    expect(guest.game.status).toMatchObject({ connection: "open", opponentConnected: true });
+  });
+});
+
+describe("online: the end of a game", () => {
+  // Tests (row 2), online: "`reveal` with the true seed reports the dice checked".
+  it("online: at the end, reveal with the true seed reports the dice checked on both screens", () => {
+    const { table, host, guest } = finished();
+    expect(table.game.record.some((entry) => entry.rolls.length > 0)).toBe(true);
+    expect(table.game.state.result).toEqual({ kind: "win", winner: "north", by: "surrender" });
+    for (const player of [host, guest]) {
+      expect(player.game.screen).toEqual({ kind: "over", diceChecked: true });
+      expect(matchOf(player).state).toEqual(table.game.state);
+    }
+  });
+
+  it.each(HOW_SHOWN)(
+    "online: a true record %s is not checked until the seed is revealed, and then it passes",
+    (_how, live) => {
+      const { table } = finished();
+      const { before, after } = shown(table.game, table.game.record, live);
+      expect(before).toEqual({ kind: "over", diceChecked: null });
+      expect(after).toEqual({ kind: "over", diceChecked: true });
+    },
+  );
+
+  // Tests (row 2), online: "a changed roll reports them failed".
+  it.each(HOW_SHOWN)(
+    "online: reveal over a record with one roll changed, %s, reports the dice failed",
+    (_how, live) => {
+      const { table } = finished();
+      const { setup, record } = table.game;
+      const changed = withChangedRoll(setup, record);
+      // The game it replays to is the same, so only the dice check can tell.
+      expect(replay(setup, changed)).toEqual(table.game.state);
+
+      const { after } = shown(table.game, changed, live);
+      expect(after).toEqual({ kind: "over", diceChecked: false });
+    },
+  );
+
+  // Decision, Rematch: "when both players ask, a new game starts with the same teams, sides
+  // swapped, a new seed, and a new first player."
+  it("online: when both ask for a rematch, a new game starts with the sides swapped", () => {
+    const { table, host, guest } = finished();
+    const ended = table.game;
+
+    host.game.rematch();
+    table.settle();
+    expect(host.wire.sent.at(-1)).toEqual({ type: "rematch" });
+    expect(host.game.screen).toMatchObject({ kind: "over" });
+    expect(guest.game.screen).toMatchObject({ kind: "over" });
+
+    guest.game.rematch();
+    table.settle();
+    expect(table.game.seed).not.toBe(ended.seed);
+    for (const player of [host, guest]) {
+      expect(player.game.screen).toEqual({ kind: "playing" });
+      expect(matchOf(player).state).toEqual(table.game.state);
+      expect(matchOf(player).log).toEqual([]);
+    }
+    // North moves first again at this table, and North is now the guest.
+    expect(table.game.state.toMove).toBe("north");
+    expect(matchOf(host).locked).toBe(true);
+    expect(matchOf(guest).locked).toBe(false);
+
+    stepUp(matchOf(guest), "north");
+    table.settle();
+    expect(table.game.record).toHaveLength(1);
+    expect(matchOf(host).state).toEqual(table.game.state);
+    expect(matchOf(guest).state).toEqual(table.game.state);
+  });
+});
+
+describe("online: createRoom", () => {
+  type Fetch = (...call: Parameters<typeof fetch>) => Promise<Response>;
+
+  // Interface: "createRoom(options: RoomOptions, fetcher?: typeof fetch): Promise<string>". The
+  // server on main: `POST /api/rooms` with a JSON body answers 201 { room }, and refuses a body
+  // that isn't sent as application/json.
+  it("online: createRoom posts the options as JSON to /api/rooms on this site and gives the room's id", async () => {
+    const fetcher = vi.fn<Fetch>(async () => Response.json({ room: ROOM }, { status: 201 }));
+    await expect(createRoom({ turnTime: "long" }, fetcher)).resolves.toBe(ROOM);
+
+    expect(fetcher).toHaveBeenCalledOnce();
+    const [call] = fetcher.mock.calls;
+    if (!call) throw new Error("no request");
+    const request = requestOf(call);
+    expect(request.method).toBe("POST");
+    expect(new URL(request.url).origin).toBe(location.origin);
+    expect(new URL(request.url).pathname).toBe("/api/rooms");
+    expect(request.headers.get("content-type")).toMatch(/^application\/json\b/);
+    expect(JSON.parse(await request.text())).toEqual({ turnTime: "long" });
+  });
+
+  it("online: createRoom rejects when the server refuses, as past the creation limit", async () => {
+    const fetcher = vi.fn<Fetch>(
+      async () => new Response("Too many new rooms; try again in a minute.", { status: 429 }),
+    );
+    await expect(createRoom({ turnTime: "standard" }, fetcher)).rejects.toThrow();
+  });
+});
+
+describe("online: what the build decided where the plan left a gap", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // The guest picks their team on the join screen, so join() takes it.
+  it("online: a guest joins with the team they chose on the join screen", () => {
+    const { table } = hosted();
+    const guest = table.player({ host: false, team: DUEL });
+    guest.wire.open();
+    table.settle();
+    guest.game.join(TEAM);
+    table.settle();
+    // Corrected in review: the join carries the seat token the player drew and kept.
+    expect(guest.wire.sent.at(-1)).toEqual({
+      type: "join",
+      team: TEAM,
+      token: loadToken(guest.storage, ROOM),
+    });
+    expect(table.room.record.seats.south?.team).toEqual(TEAM);
+    expect(table.game.setup.south).toEqual(TEAM);
+  });
+
+  // The lobby says "You are North. South moves first.", so the game exposes both.
+  it("online: each player's side, and the side drawn to move first, are known once the game begins", () => {
+    const { table, host } = hosted({ first: "south" });
+    expect(host.game.side).toBe("north");
+    expect(host.game.first).toBeNull();
+
+    const guest = table.player({ host: false });
+    guest.wire.open();
+    table.settle();
+    expect(guest.game.side).toBeNull();
+    guest.game.join();
+    table.settle();
+    expect([host.game.side, guest.game.side]).toEqual(["north", "south"]);
+    expect([host.game.first, guest.game.first]).toEqual(["south", "south"]);
+  });
+
+  // The result dialog says "Waiting for North to accept", so the game exposes who has asked.
+  it("online: who has asked for a rematch shows on both screens", () => {
+    const { table, host, guest } = started();
+    matchOf(guest).surrender();
+    table.settle();
+    expect(host.game.rematches).toEqual({ you: false, opponent: false });
+
+    host.game.rematch();
+    table.settle();
+    expect(host.game.rematches).toEqual({ you: true, opponent: false });
+    expect(guest.game.rematches).toEqual({ you: false, opponent: true });
+  });
+
+  // A newer connection took the seat (close code 4000): the game says so and stops.
+  it("online: when another tab takes the seat, the screen says replaced and later messages are ignored", () => {
+    const { table, host, guest } = started({ first: "south" });
+    host.wire.status("replaced");
+    expect(host.game.screen).toEqual({ kind: "replaced" });
+    const before = matchOf(host).state;
+
+    stepUp(matchOf(guest), "south");
+    table.settle();
+    expect(table.game.record).toHaveLength(1);
+    expect(host.game.screen).toEqual({ kind: "replaced" });
+    expect(matchOf(host).state).toBe(before);
+  });
+
+  // Found in the browser walk-through: a replaced tab still offered Move, Face, and Surrender.
+  it("online: once the seat is taken elsewhere, the match here takes no input, even on its own turn", () => {
+    const { host } = started();
+    expect(matchOf(host).locked).toBe(false);
+    host.wire.status("replaced");
+    expect(matchOf(host).locked).toBe(true);
+    matchOf(host).surrender();
+    expect(host.wire.sent.filter((message) => message.type === "command")).toEqual([]);
+  });
+
+  it.each([
+    ["https:", "wss://spirecrown.com/api/rooms/k7m2q9xr4t"],
+    ["http:", "ws://spirecrown.com/api/rooms/k7m2q9xr4t"],
+  ])("online: on an %s page the room's socket is %s", (protocol, address) => {
+    vi.stubGlobal("location", new URL(`${protocol}//spirecrown.com/play.html?room=${ROOM}`));
+    expect(roomSocket(ROOM)).toBe(address);
+  });
+});
+
+// The reviews of the build: each test is a case a reviewer reproduced.
+describe("online: what the reviews found", () => {
+  it("online: a host whose join was answered on a socket that dropped keeps the one seat it took", () => {
+    const table = openTable();
+    const host = table.player({ host: true });
+    host.wire.open();
+    // Only the answer to the hello arrives; the join's is lost with the socket.
+    const deliver = host.wire.deliver.bind(host.wire);
+    host.wire.deliver = (message) => {
+      if (message.type === "room" && !message.you) deliver(message);
+    };
+    table.settle();
+    host.wire.deliver = deliver;
+    host.wire.drop();
+    host.wire.open();
+    table.settle();
+    expect(Object.keys(table.room.record.seats)).toEqual(["north"]);
+    expect(host.game.side).toBe("north");
+    expect(host.game.screen.kind).toBe("waiting");
+
+    const guest = table.player({ host: false });
+    guest.wire.open();
+    table.settle();
+    guest.game.join();
+    table.settle();
+    expect(guest.game.screen.kind).toBe("playing");
+  });
+
+  it("online: a guest whose join was answered on a socket that dropped plays the seat it took", () => {
+    const { table, host } = hosted();
+    const guest = table.player({ host: false });
+    guest.wire.open();
+    table.settle();
+    const deliver = guest.wire.deliver.bind(guest.wire);
+    guest.wire.deliver = () => undefined;
+    guest.game.join();
+    table.settle();
+    guest.wire.deliver = deliver;
+    guest.wire.drop();
+    guest.wire.open();
+    table.settle();
+    expect(guest.game.screen.kind).toBe("playing");
+    expect(guest.game.side).toBe("south");
+    expect(host.game.status.opponentConnected).toBe(true);
+  });
+
+  it("online: a join asked for while offline is sent once the room is heard again", () => {
+    const { table } = hosted();
+    const guest = table.player({ host: false });
+    guest.wire.open();
+    table.settle();
+    guest.wire.drop();
+    guest.game.join();
+    expect(guest.game.joining).toBe(true);
+    expect(guest.wire.sent.filter((message) => message.type === "join")).toEqual([]);
+    guest.wire.open();
+    table.settle();
+    expect(guest.game.joining).toBe(false);
+    expect(guest.game.screen.kind).toBe("playing");
+  });
+
+  it("online: a timeout played as the player comes back, before the game is sent, doesn't put the page out of date", () => {
+    const { table, host, guest } = started();
+    guest.wire.drop();
+    stepUp(matchOf(host), "north");
+    table.settle();
+    table.clock.now = table.game.deadline + SECOND + 1;
+    // The room's own timeout, sent as the room hears the hello, and before the sync it is in.
+    guest.wire.open();
+    guest.wire.deliver({
+      type: "played",
+      entry: { by: "clock", command: { type: "timeout" }, rolls: [] },
+      state: table.game.state,
+      timeLeftMs: 0,
+    });
+    table.settle();
+    expect(guest.game.screen.kind).toBe("playing");
+    expect(guest.wire.closed).toBe(false);
+    expect(matchOf(guest).state).toEqual(table.game.state);
+    expect(host.game.screen.kind).toBe("playing");
+  });
+
+  it("online: Rematch counts as asked at once, sends once, and goes when the connection is back", () => {
+    const { table, host, guest } = started();
+    matchOf(guest).surrender();
+    table.settle();
+    host.wire.drop();
+    host.game.rematch();
+    host.game.rematch();
+    expect(host.game.rematches.you).toBe(true);
+    expect(host.wire.sent.filter((message) => message.type === "rematch")).toEqual([]);
+    host.wire.open();
+    table.settle();
+    expect(host.wire.sent.filter((message) => message.type === "rematch")).toHaveLength(1);
+    expect(guest.game.rematches.opponent).toBe(true);
+    guest.game.rematch();
+    table.settle();
+    expect(host.game.screen.kind).toBe("playing");
+    expect(host.game.rematches).toEqual({ you: false, opponent: false });
+  });
+
+  it("online: a rematch overtaken by the new game it asked for is dropped without a word", () => {
+    const { table, host, guest } = started();
+    matchOf(guest).surrender();
+    table.settle();
+    host.game.rematch();
+    table.settle();
+    // Sent twice, as a reconnection might: the second reaches the room after the game began.
+    guest.wire.say({ type: "rematch" });
+    guest.game.rematch();
+    table.settle();
+    expect(guest.game.screen.kind).toBe("playing");
+    expect(matchOf(guest).view().message).toBeNull();
+  });
+
+  it("online: a surrender overtaken by the opponent's command is sent again, and ends the game", () => {
+    const { table, host, guest } = started();
+    stepUp(matchOf(host), "north");
+    matchOf(guest).surrender();
+    table.settle();
+    expect(table.game.state.result).toMatchObject({ kind: "win", winner: "north" });
+    expect(matchOf(guest).state.result).toMatchObject({ kind: "win", winner: "north" });
+    expect(matchOf(guest).waiting).toBe(false);
+  });
+
+  // Review: a game at this screen, or a broken link, dropped ?speed=30 with the room.
+  it("online: taking the room out of the address keeps the rest of it", () => {
+    history.replaceState(null, "", `/play.html?speed=30&room=${ROOM}#team=x`);
+    addressRoom(null);
+    expect(`${location.pathname}${location.search}${location.hash}`).toBe(
+      "/play.html?speed=30#team=x",
+    );
+    history.replaceState(null, "", "/");
+  });
+
+  it("online: a join refused for its team says so on the join screen, and Join can be pressed again", () => {
+    const { table } = hosted();
+    const guest = table.player({ host: false });
+    guest.wire.open();
+    table.settle();
+    guest.game.join([]);
+    table.settle();
+    expect(guest.game.screen.kind).toBe("join");
+    expect(guest.game.joining).toBe(false);
+    expect(guest.game.problem).toMatch(
+      /^Your team breaks rules? [\d., ]+, so the server refused it\. Choose another\.$/,
+    );
+    guest.game.join(TEAM);
+    expect(guest.game.problem).toBeNull();
+    table.settle();
+    expect(guest.game.screen.kind).toBe("playing");
+  });
+});

@@ -1,5 +1,11 @@
 export { checkDice, commitTo, newSeed, rollAt } from "./dice";
-export { isRoomId, newRoomId, parseClientMessage, parseRoomOptions } from "./messages";
+export {
+  isRoomId,
+  newRoomId,
+  newSeatToken,
+  parseClientMessage,
+  parseRoomOptions,
+} from "./messages";
 export type {
   ClientMessage,
   Phase,
@@ -12,4 +18,4 @@ export type {
   Setup,
   TurnTime,
 } from "./messages";
-export { recordedRoll, replay } from "./record";
+export { applyPlayed, recordedRoll, replay } from "./record";

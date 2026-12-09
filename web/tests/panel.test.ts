@@ -1,5 +1,6 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
+import { Match } from "../src/match";
 import { createPanel, turnText } from "../src/panel";
 import { KNIGHT, newMatch } from "./helpers";
 
@@ -32,5 +33,22 @@ describe("panel: the computer's turn", () => {
     match.play({ type: "pass" });
     panel.update(match);
     expect(endTurn()?.getAttribute("aria-disabled")).toBe("false");
+  });
+});
+
+describe("panel: an online game", () => {
+  // Online plan, what the user sees: "On the opponent's turn the turn line reads "North to move
+  // (your opponent)" with the server's countdown".
+  it("panel: on the opponent's turn the turn line says the side to move is the opponent", () => {
+    const match = new Match({
+      north: KNIGHT,
+      south: KNIGHT,
+      first: "north",
+      humans: ["south"],
+      send: () => undefined,
+    });
+    expect(turnText(match)).toBe("North to move (your opponent)");
+    match.receive({ by: "north", command: { type: "pass" }, rolls: [] }, 300_000);
+    expect(turnText(match)).toBe("South to move");
   });
 });

@@ -1,0 +1,218 @@
+// @vitest-environment jsdom
+//
+// The result dialog after an online game, which the plan describes and the build decided: the
+// dice line, Rematch, and New game ("At the end, the result dialog adds "Dice checked: every
+// roll came from the seed the server fixed before the game.", Rematch, and New game. Rematch
+// shows "Waiting for North to accept" until both have asked.").
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Match } from "../src/match";
+import type { OnlineGame } from "../src/online";
+import { createPanel } from "../src/panel";
+import { button, polyfillDialogs, shownText } from "./dom-helpers";
+import { KNIGHT, newMatch } from "./helpers";
+import { loneLink, matchOf, playerOn, started } from "./online-helpers";
+
+const CHECKED = "Dice checked: every roll came from the seed the server fixed before the game.";
+
+/** The panel's result dialog in the page, shown for this game; Rematch asks as play.ts has it. */
+function dialogFor(match: Match, online: OnlineGame | null) {
+  const playAgain = vi.fn();
+  const panel = createPanel(
+    document,
+    () => undefined,
+    playAgain,
+    () => online?.rematch(),
+  );
+  document.body.replaceChildren(panel.element, panel.dialog);
+  panel.update(match, online);
+  return { panel, playAgain };
+}
+
+/** A game at a table that South has surrendered. */
+function ended() {
+  const seats = started();
+  matchOf(seats.guest).surrender();
+  seats.table.settle();
+  return seats;
+}
+
+beforeEach(() => {
+  polyfillDialogs();
+});
+
+describe("result dialog: an online game", () => {
+  // Found in the browser walk-through: a tab whose seat was taken still offered Surrender.
+  it("panel: once the seat is taken elsewhere, the panel offers no surrender", () => {
+    const { host } = started();
+    const { panel } = dialogFor(matchOf(host), host.game);
+    expect(button("Hold to surrender")?.disabled).toBe(false);
+    host.wire.status("replaced");
+    panel.update(matchOf(host), host.game);
+    expect(button("Hold to surrender")?.disabled).toBe(true);
+  });
+
+  it("result: after an online game the dialog checks the dice and offers Rematch and New game", () => {
+    const { host } = ended();
+    const { playAgain } = dialogFor(matchOf(host), host.game);
+    expect(shownText()).toContain("North wins");
+    expect(shownText()).toContain(CHECKED);
+    expect(button("Rematch")).toBeDefined();
+    expect(button("Play again")).toBeUndefined();
+    button("New game")?.click();
+    expect(playAgain).toHaveBeenCalledOnce();
+  });
+
+  it('result: Rematch asks once, then says "Waiting for South to accept"; the other side sees the ask', () => {
+    const { table, host, guest } = ended();
+    const { panel } = dialogFor(matchOf(host), host.game);
+    button("Rematch")?.click();
+    table.settle();
+    panel.update(matchOf(host), host.game);
+    expect(host.wire.sent.at(-1)).toEqual({ type: "rematch" });
+    expect(shownText()).toContain("Waiting for South to accept.");
+    expect(button("Rematch")?.getAttribute("aria-disabled")).toBe("true");
+    // Asked once: a second press sends nothing more.
+    button("Rematch")?.click();
+    expect(host.wire.sent.filter((message) => message.type === "rematch")).toHaveLength(1);
+
+    dialogFor(matchOf(guest), guest.game);
+    expect(shownText()).toContain("North wants a rematch.");
+    expect(button("Rematch")?.getAttribute("aria-disabled")).toBe("false");
+  });
+
+  it("result: a seed that doesn't match the commitment fails the dice check, in words", () => {
+    const { table } = ended();
+    const { setup, commitment, record, state } = table.game;
+    const link = loneLink();
+    const { game } = playerOn(link, { host: false });
+    const taken = { taken: true, connected: true, rematch: false };
+    link.wire.open();
+    link.wire.deliver({
+      type: "room",
+      phase: "over",
+      options: { turnTime: "standard" },
+      you: "south",
+      seats: { north: taken, south: taken },
+    });
+    link.wire.deliver({ type: "sync", setup, commitment, record, state, timeLeftMs: 0 });
+    link.wire.deliver({ type: "reveal", seed: "00".repeat(32) });
+
+    dialogFor(matchOf({ game }), game);
+    expect(shownText()).toContain("Dice check failed");
+    expect(shownText()).not.toContain(CHECKED);
+  });
+
+  it("result: after a game at one screen the dialog offers Play again, and nothing online", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    match.surrender();
+    expect(match.state.result).not.toBeNull();
+    dialogFor(match, null);
+    expect(button("Play again")).toBeDefined();
+    expect(button("Rematch")).toBeUndefined();
+    expect(shownText()).not.toContain("Dice");
+  });
+});
+
+// The reviews of the build, and the accessibility check (WCAG 2.2 AA).
+describe("panel: what the reviews found", () => {
+  /** A panel over a local game whose buttons act on it, as play.ts wires one. */
+  function panelOver(match: Match) {
+    const panel = createPanel(document, (command) => command(match), vi.fn());
+    document.body.replaceChildren(panel.element, panel.dialog);
+    panel.update(match);
+    return panel;
+  }
+
+  it("result: Rematch can't be pressed while the opponent is away, and the line says why", () => {
+    const { table, host, guest } = ended();
+    guest.wire.drop();
+    table.settle();
+    dialogFor(matchOf(host), host.game);
+    expect(shownText()).toContain("South lost connection, so a rematch waits until they are back.");
+    expect(button("Rematch")?.getAttribute("aria-disabled")).toBe("true");
+    button("Rematch")?.click();
+    expect(host.wire.sent.filter((message) => message.type === "rematch")).toEqual([]);
+  });
+
+  it("result: Rematch pressed while offline is marked asked and says it will go once connected", () => {
+    const { host } = ended();
+    const { panel } = dialogFor(matchOf(host), host.game);
+    host.wire.drop();
+    button("Rematch")?.click();
+    panel.update(matchOf(host), host.game);
+    expect(shownText()).toContain(
+      "Not connected. Your rematch will be asked for once the connection is back.",
+    );
+    expect(button("Rematch")?.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  // WCAG 2.1.1, 2.4.3: the modal result stayed over the alert, and Reload couldn't be reached.
+  it("result: when another tab takes the seat after the end, the result dialog closes", () => {
+    const { host } = ended();
+    const { panel } = dialogFor(matchOf(host), host.game);
+    expect(panel.dialog.open).toBe(true);
+    host.wire.status("replaced");
+    panel.update(matchOf(host), host.game);
+    expect(panel.dialog.open).toBe(false);
+  });
+
+  // WCAG 4.1.3: the dialog's name said who won; how was read only by moving to it.
+  it("result: the dialog is described by the line that says how the game ended", () => {
+    const { host } = ended();
+    const { panel } = dialogFor(matchOf(host), host.game);
+    const described = document.getElementById(panel.dialog.getAttribute("aria-describedby") ?? "");
+    expect(described?.textContent).toBe("North wins: South surrendered.");
+  });
+
+  // WCAG 4.1.3: the status lines were written again with the same words on every render.
+  it("result: the dice line and the rematch line keep their text when the words are the same", () => {
+    const { host } = ended();
+    const { panel } = dialogFor(matchOf(host), host.game);
+    const lines = [".dice", ".rematch-line", ".message"].map((name) =>
+      panel.dialog.ownerDocument.querySelector(name),
+    );
+    const before = lines.map((line) => line?.firstChild ?? null);
+    panel.update(matchOf(host), host.game);
+    expect(lines.map((line) => line?.firstChild ?? null)).toEqual(before);
+  });
+
+  // WCAG 2.5.3: the facing buttons show W, N, S, and E, and were named "Face west" and so on.
+  it("panel: each facing button's name starts with the letter it shows", () => {
+    panelOver(newMatch(KNIGHT, KNIGHT).match);
+    for (const way of ["W", "N", "S", "E"]) {
+      const face = button(way);
+      expect(face?.getAttribute("aria-label")?.startsWith(`${way}:`)).toBe(true);
+    }
+  });
+
+  // WCAG 2.1.1: a screen reader's Enter is a click, which Hold to surrender ignored.
+  it("panel: a click on Hold to surrender asks first; Surrender ends the game, Keep playing doesn't", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    const panel = panelOver(match);
+    button("Hold to surrender")?.click();
+    expect(shownText()).toContain("Surrender the game?");
+    expect(document.activeElement).toBe(button("Keep playing"));
+    button("Keep playing")?.click();
+    expect(match.state.result).toBeNull();
+    expect(document.activeElement).toBe(button("Hold to surrender"));
+
+    button("Hold to surrender")?.click();
+    button("Surrender")?.click();
+    panel.update(match);
+    expect(match.state.result).toMatchObject({ kind: "win", winner: "south" });
+  });
+
+  it("panel: the click that ends a full hold surrenders once and asks nothing", () => {
+    vi.useFakeTimers();
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    panelOver(match);
+    const hold = button("Hold to surrender");
+    hold?.dispatchEvent(new Event("pointerdown"));
+    vi.advanceTimersByTime(1000);
+    hold?.dispatchEvent(new Event("pointerup"));
+    hold?.click();
+    vi.useRealTimers();
+    expect(match.state.result).toMatchObject({ kind: "win" });
+    expect(shownText()).not.toContain("Surrender the game?");
+  });
+});

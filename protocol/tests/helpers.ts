@@ -18,6 +18,9 @@ export const TEAM: Placement[] = [
 ];
 
 /** One knight a side, two tiles apart, so that a game of them soon has attacks and draws. */
+/** A seat token as newSeatToken draws one. */
+export const TOKEN = "q3Zc8xN1Rw7pLk2mTz9bAA";
+
 export const DUEL: Placement[] = [{ type: "knight", x: 5, y: 4 }];
 
 /** A command a player may send that needs no side: every player command but a surrender. */

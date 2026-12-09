@@ -9,13 +9,16 @@ function status(code: number, text: string | null = null): Response {
   return new Response(text, { status: code });
 }
 
-/** Whether the request comes from a page on an allowed origin; one with no Origin never does. */
+/**
+ * Whether the request comes from a page on this Worker's own origin, whatever port it was served
+ * on, or on one ORIGINS names; one with no Origin never does.
+ */
 function fromAllowedOrigin(request: Request, env: Env): boolean {
   const origin = request.headers.get("Origin");
   const allowed = env.ORIGINS.split(",")
     .map((each) => each.trim())
     .filter((each) => each !== "");
-  return origin !== null && allowed.includes(origin);
+  return origin !== null && (origin === new URL(request.url).origin || allowed.includes(origin));
 }
 
 function randomBytes(bytes: number): Uint8Array {

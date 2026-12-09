@@ -4,7 +4,7 @@ What the browser and the game server say to each other, and the dice they agree 
 
 ## Messages
 
-`messages.ts` holds the messages. What a client sends is a Zod schema, so its type and its check come from one definition: `parseClientMessage(text)` returns a `ClientMessage` (`hello`, `join`, `command`, or `rematch`) or `null` for anything else, including unknown fields, tiles off the board, unknown unit types, and a team of more than ten. A `PlayerCommand` is the engine's `Command` without `timeout`, which only the server's clock sends, and with a `surrender` that names no side, since the server fills in the sender's. What the server sends, `ServerMessage`, is a plain type: the client trusts its own server. `parseRoomOptions` checks the body of `POST /api/rooms` the same way, and `isRoomId` and `newRoomId` describe room ids, 10 characters of lowercase Crockford base32.
+`messages.ts` holds the messages. What a client sends is a Zod schema, so its type and its check come from one definition: `parseClientMessage(text)` returns a `ClientMessage` (`hello`, `join`, `command`, or `rematch`) or `null` for anything else, including unknown fields, tiles off the board, unknown unit types, and a team of more than ten. A `join` carries the seat token the player drew with `newSeatToken`, 16 random bytes in base64url, which the player keeps before sending it, so that a join sent again after its answer was lost finds the seat it took. A `PlayerCommand` is the engine's `Command` without `timeout`, which only the server's clock sends, and with a `surrender` that names no side, since the server fills in the sender's. What the server sends, `ServerMessage`, is a plain type: the client trusts its own server. `parseRoomOptions` checks the body of `POST /api/rooms` the same way, and `isRoomId` and `newRoomId` describe room ids, 10 characters of lowercase Crockford base32.
 
 ## Dice
 
@@ -12,4 +12,4 @@ What the browser and the game server say to each other, and the dice they agree 
 
 ## Record
 
-`record.ts` replays a game. A record is the list of `Played` entries, each a command with who sent it and the draws it used. `replay(setup, record, step?)` plays it through the engine from the setup, with `recordedRoll(rolls)` handing each command its draws, and reaches the same state the server did; `step` sees each command's before-state and result, which is how a client rebuilds its log after reconnecting.
+`record.ts` replays a game. A record is the list of `Played` entries, each a command with who sent it and the draws it used. `replay(setup, record, step?)` plays it through the engine from the setup, with `recordedRoll(rolls)` handing each command its draws, and reaches the same state the server did; `step` sees each command's before-state and result. `applyPlayed(state, entry)` is one step of it, which is how a client applies each command the server sends.

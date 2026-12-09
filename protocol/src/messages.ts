@@ -17,6 +17,18 @@ export function newRoomId(random: (bytes: number) => Uint8Array): string {
   return Array.from(random(ROOM_LENGTH), (byte) => ROOM_ALPHABET.charAt(byte % 32)).join("");
 }
 
+const SEAT_TOKEN_BYTES = 16;
+const SEAT_TOKEN = /^[\w-]{22}$/;
+
+/**
+ * A new seat token: 16 random bytes in base64url, 22 characters. The player who joins draws it
+ * and keeps it before asking for the seat, so that a join sent again finds the seat it took.
+ */
+export function newSeatToken(random: (bytes: number) => Uint8Array): string {
+  const text = btoa(String.fromCharCode(...random(SEAT_TOKEN_BYTES)));
+  return text.replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
 const turnTime = z.enum(["standard", "long"]);
 export type TurnTime = z.infer<typeof turnTime>;
 
@@ -47,8 +59,13 @@ export type PlayerCommand = z.infer<typeof playerCommand>;
 const clientMessage = z.discriminatedUnion("type", [
   // The first message on every socket.
   z.strictObject({ type: z.literal("hello"), token: z.string().nullable() }),
-  // Takes the free seat. Rule 2.1 allows at most ten units; validateTeam checks the rest.
-  z.strictObject({ type: z.literal("join"), team: z.array(placement).max(10) }),
+  // Takes the free seat under the player's own token, or finds the seat that token already took.
+  // Rule 2.1 allows at most ten units; validateTeam checks the rest.
+  z.strictObject({
+    type: z.literal("join"),
+    team: z.array(placement).max(10),
+    token: z.string().regex(SEAT_TOKEN),
+  }),
   // `at` is the length of the record the player saw.
   z.strictObject({ type: z.literal("command"), command: playerCommand, at: z.int().nonnegative() }),
   z.strictObject({ type: z.literal("rematch") }),
@@ -118,7 +135,6 @@ export type ServerMessage =
       you: Side | null;
       seats: Record<Side, SeatView>;
     }
-  | { type: "seated"; side: Side; token: string }
   | {
       type: "sync";
       setup: Setup;

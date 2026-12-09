@@ -10,9 +10,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@spirecrown/engine": "workspace:*"
+    "@spirecrown/engine": "workspace:*",
+    "@spirecrown/protocol": "workspace:*"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.72.1",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.5",
     "jsdom": "^30.1.2",

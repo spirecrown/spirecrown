@@ -1,8 +1,8 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { Command } from "@spirecrown/engine";
-import { parseClientMessage, parseRoomOptions } from "../src/index";
+import { newSeatToken, parseClientMessage, parseRoomOptions } from "../src/index";
 import type { ClientMessage, PlayerCommand } from "../src/index";
-import { TEAM } from "./helpers";
+import { TEAM, TOKEN } from "./helpers";
 
 const move = { type: "move", unit: "n7", to: { x: 4, y: 3 } };
 
@@ -18,7 +18,7 @@ describe("the messages a client may send", () => {
   it.each<[string, ClientMessage]>([
     ["hello with no seat yet", { type: "hello", token: null }],
     ["hello with a seat token", { type: "hello", token: "q3Zc8xN1" }],
-    ["join", { type: "join", team: TEAM }],
+    ["join", { type: "join", team: TEAM, token: TOKEN }],
     [
       "command",
       { type: "command", command: { type: "move", unit: "n7", to: { x: 4, y: 3 } }, at: 0 },
@@ -57,21 +57,48 @@ describe("the messages a client may send", () => {
     ["a unit id in capitals", commandWith({ ...move, unit: "N7" })],
     ["a unit id with no number", commandWith({ ...move, unit: "n" })],
     ["a unit id with three digits", commandWith({ ...move, unit: "n123" })],
-    ["an unknown unit type", sent({ type: "join", team: [{ type: "dragon", x: 5, y: 0 }] })],
-    ["a team tile off the board", sent({ type: "join", team: [{ type: "knight", x: 11, y: 0 }] })],
+    [
+      "an unknown unit type",
+      sent({ type: "join", team: [{ type: "dragon", x: 5, y: 0 }], token: TOKEN }),
+    ],
+    [
+      "a team tile off the board",
+      sent({ type: "join", team: [{ type: "knight", x: 11, y: 0 }], token: TOKEN }),
+    ],
     [
       "a team tile 2^32 past one on the board",
-      sent({ type: "join", team: [{ type: "knight", x: 2 ** 32 + 5, y: 0 }] }),
+      sent({ type: "join", team: [{ type: "knight", x: 2 ** 32 + 5, y: 0 }], token: TOKEN }),
     ],
     [
       "a team of 11",
       sent({
         type: "join",
         team: Array.from({ length: 11 }, (_v, x) => ({ type: "knight", x, y: 0 })),
+        token: TOKEN,
       }),
+    ],
+    ["a join with no seat token", sent({ type: "join", team: TEAM })],
+    [
+      "a join with a seat token one character short",
+      sent({ type: "join", team: TEAM, token: TOKEN.slice(1) }),
+    ],
+    [
+      "a join with a seat token in base64, not base64url",
+      sent({ type: "join", team: TEAM, token: `+${TOKEN.slice(1)}` }),
     ],
   ])("parseClientMessage refuses %s", (_name, text) => {
     expect(parseClientMessage(text)).toBeNull();
+  });
+
+  // Review: a join whose answer was lost took a second seat, so the player draws the token.
+  it("newSeatToken draws 16 bytes as 22 base64url characters, which a join may carry", () => {
+    const token = newSeatToken((bytes) => new Uint8Array(bytes).fill(0xff));
+    expect(token).toBe(`${"_".repeat(21)}w`);
+    const message = { type: "join", team: TEAM, token };
+    expect(parseClientMessage(sent(message))).toEqual(message);
+    expect(newSeatToken((bytes) => crypto.getRandomValues(new Uint8Array(bytes)))).toMatch(
+      /^[\w-]{22}$/,
+    );
   });
 
   it("parseRoomOptions accepts a turn time, and refuses anything else", () => {

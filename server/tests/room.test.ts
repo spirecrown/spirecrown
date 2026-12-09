@@ -7,6 +7,7 @@ import { Room } from "../src/room";
 import {
   command,
   constant,
+  drawToken,
   drive,
   gameOf,
   HOUR,
@@ -57,7 +58,7 @@ describe("seating", () => {
   it("a third join is refused full", () => {
     const { room } = start();
     const before = structuredClone(room.record);
-    const reply = room.receive(null, { type: "join", team: TEAM });
+    const reply = room.receive(null, { type: "join", team: TEAM, token: drawToken() });
     expect(refusal(reply)).toMatchObject({ reason: "full" });
     expect(room.record).toEqual(before);
   });
@@ -71,7 +72,7 @@ describe("seating", () => {
     ] as const;
     const rules = validateTeam([...scouts]);
     expect(rules).not.toEqual([]);
-    const reply = room.receive(null, { type: "join", team: [...scouts] });
+    const reply = room.receive(null, { type: "join", team: [...scouts], token: drawToken() });
     expect(refusal(reply)).toEqual({ type: "refused", reason: "team", rules });
     expect(room.record.seats).toEqual({});
   });
@@ -111,6 +112,17 @@ describe("seating", () => {
     const timeout = { by: "clock", command: { type: "timeout" }, rolls: [] };
     expect(one(heard(reply, other(first)), "played").entry).toEqual(timeout);
     expect(one(toCaller(reply), "sync").record).toEqual([timeout]);
+  });
+
+  // Review: the timeout reached the caller before its sync, and the page, a game behind, took the
+  // two for different rules. The sync has the timeout in it.
+  it("3.17: that timeout goes to the other seat only, and to the caller in the sync", () => {
+    const { room, clock, players } = start();
+    const first = gameOf(room).state.toMove;
+    clock.now = room.nextWake() + 1;
+    const reply = room.connect(players[first].token);
+    expect(ofType(heard(reply, first), "played")).toEqual([]);
+    expect(one(heard(reply, other(first)), "played").entry.by).toBe("clock");
   });
 
   it("connect to a finished game sends the seed after the record", () => {
@@ -205,7 +217,7 @@ describe("commands", () => {
 
     const { room: waiting } = openRoom();
     const team = TEAM.map((unit, index) => (index === 0 ? { ...unit, x: unit.x + 2 ** 32 } : unit));
-    const joined = waiting.receive(null, { type: "join", team });
+    const joined = waiting.receive(null, { type: "join", team, token: drawToken() });
     expect(refusal(joined)).toEqual({ type: "refused", reason: "malformed" });
     expect(joined.seat).toBeNull();
     expect(waiting.record.seats).toEqual({});
@@ -354,7 +366,50 @@ describe("expiry", () => {
   });
 });
 
+// Review: a join whose answer was lost with the socket took a second seat, so the host played a
+// seat no one held and the friend was told the game was full.
+describe("a join sent again", () => {
+  it("a join sent again with its token, from a new socket, finds the seat it took", () => {
+    const { room } = openRoom();
+    const token = drawToken();
+    expect(room.receive(null, { type: "join", team: TEAM, token }).seat).toBe("north");
+    const again = room.receive(null, { type: "join", team: TEAM, token });
+    expect(again.seat).toBe("north");
+    expect(one(toCaller(again), "room")).toMatchObject({ you: "north" });
+    expect(room.record.seats.south).toBeUndefined();
+    expect(room.record.game).toBeNull();
+
+    expect(join(room).player.side).toBe("south");
+    expect(room.record.game).not.toBeNull();
+  });
+
+  it("the guest's join sent again after the game began finds its seat and the whole game", () => {
+    const { room, players } = start();
+    const reply = room.receive(null, { type: "join", team: TEAM, token: players.south.token });
+    expect(reply.seat).toBe("south");
+    expect(one(toCaller(reply), "sync").record).toEqual(gameOf(room).record);
+    expect(Object.keys(room.record.seats)).toEqual(["north", "south"]);
+  });
+});
+
 describe("rematch", () => {
+  // Review: a rematch could start against a player who had left.
+  it("a seat that leaves takes back its ask, so a rematch needs both players there", () => {
+    const { room, online } = start();
+    command(room, gameOf(room).state.toMove, { type: "surrender" });
+    room.receive("north", { type: "rematch" });
+    online.delete("north");
+    const told = room.disconnect("north");
+    expect(room.record.seats.north?.rematch).toBe(false);
+    expect(one(heardBy(told, "south"), "room").seats.north).toEqual({
+      taken: true,
+      connected: false,
+      rematch: false,
+    });
+    room.receive("south", { type: "rematch" });
+    expect(gameOf(room).record).toHaveLength(1);
+  });
+
   it("when both seats ask, a new game starts with sides swapped and a new seed", () => {
     const { room, players } = start({ teams: [TEAM, OTHER_TEAM] });
     const old = structuredClone(gameOf(room));

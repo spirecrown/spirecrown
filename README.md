@@ -6,7 +6,7 @@ The rules follow Tactics Arena Online (Digital Seed Entertainment, 2003), which 
 
 ## Status
 
-The coming-soon page is built (`web/`), the rules spec is written (`docs/rules.md`), the engine plays it (`crates/spirecrown-engine`, run in the browser and the server as WebAssembly through `engine/`, checked against `fixtures/`), a full game can be played on the board at `/play.html`, against the computer at one of three levels or against a second player at the same screen, and teams can be built at `/team.html`, kept on the device, shared by a code or a link, and played with. Neither page is linked from the home page yet. Online play comes next.
+The coming-soon page is built (`web/`), the rules spec is written (`docs/rules.md`), the engine plays it (`crates/spirecrown-engine`, run in the browser and the server as WebAssembly through `engine/`, checked against `fixtures/`), a full game can be played on the board at `/play.html`, against the computer at one of three levels, against a second player at the same screen, or against a friend online through an invite link, and teams can be built at `/team.html`, kept on the device, shared by a code or a link, and played with. Neither page is linked from the home page yet, and the game server isn't deployed.
 
 ## Layout
 
@@ -32,8 +32,7 @@ Node 24 or later and pnpm (`brew install pnpm`), and Rust through [rustup](https
 cargo install wasm-bindgen-cli --version 0.2.130 --locked
 pnpm install
 pnpm wasm         # builds the rules' WebAssembly into engine/wasm/; dev, test, typecheck, and build run it first
-pnpm dev          # the site at http://localhost:5173, the board at /play.html, the team builder at /team.html
-pnpm --filter @spirecrown/server dev   # the site and the game server at http://localhost:8787
+pnpm dev          # the site and the game server at http://localhost:5173: the board at /play.html, the team builder at /team.html
 pnpm test         # every package's tests
 pnpm typecheck && pnpm lint && pnpm format:check && pnpm build
 cargo test        # the rules' tests
@@ -42,7 +41,15 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings
 
 After changing the Rust while `pnpm dev` runs, run `pnpm wasm` again and reload. In development, `/play.html?speed=30` runs the turn timer 30 times as fast, to try a timeout.
 
-`pnpm build` writes the site to `web/dist/`. The game server's Worker (`server/`) serves those files and the online-play API from one place; `server/README.md` says how to run it locally.
+`pnpm dev` runs the game server's Worker (`server/`) inside Vite, in Cloudflare's `workerd` runtime, on the same port as the site, so online play works locally with nothing else running. To play yourself online:
+
+1. Open http://localhost:5173/play.html, choose "A friend online" in the new-game dialog, and press Start.
+2. Copy the invite link it shows and open it in a second browser, or in a private window of the same one, so that the two players keep separate seats. Choose a team and press Join.
+3. Play from both windows. Turning the network off in one window's developer tools shows the reconnection lines; turning it back on resumes the game where the server is.
+
+The dev server takes port 5173, or the next free one if another worktree's dev server holds it; the Worker lets pages on its own origin open rooms, whatever the port. To try a turn running out, copy `server/.dev.vars.example` to `server/.dev.vars`, which runs the server's turn timer 30 times as fast, and restart `pnpm dev`. Rooms made in development are kept in `web/.wrangler/state/` until they expire.
+
+`pnpm build` writes the site to `web/dist/` and the Worker to `server/dist/`; `pnpm --filter @spirecrown/web preview` runs the built pair. The Worker serves the site's files and the online-play API from one place; `server/README.md` says what it does and how to run it on its own.
 
 ## License
 

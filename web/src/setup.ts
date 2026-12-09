@@ -1,19 +1,23 @@
 import type { Level, Placement, Side } from "@spirecrown/engine";
-import { html } from "./dom";
+import type { TurnTime } from "@spirecrown/protocol";
+import { html, setText } from "./dom";
+import { addressRoom, createRoom } from "./online";
 import { decodeTeam, encodeTeam, readLink } from "./team-code";
 import { cleanName, findTeam, loadTeams, playable, shownName } from "./team-store";
 import type { SavedTeam } from "./team-store";
 
 /**
- * The new-game dialog's answers: who plays the other side, how well, the player's side, and the
- * two teams by id ("default" for rule 2.7's). The first team is North's in local play and the
- * player's against the computer.
+ * The new-game dialog's answers: who plays the other side, how well, the player's side, the two
+ * teams by id ("default" for rule 2.7's), and an online game's turn time, Standard when none was
+ * chosen. The first team is North's in local play and the player's against the computer or
+ * online.
  */
 export interface Setup {
-  opponent: "human" | "computer";
+  opponent: "human" | "computer" | "online";
   level: Level;
   side: Side | "random";
   teams: [string, string];
+  turnTime?: TurnTime;
 }
 
 /** The game a setup describes: the sides played at the screen, the computer's, and the teams. */
@@ -30,14 +34,19 @@ export type Store = Pick<Storage, "getItem" | "setItem">;
 
 const KEY = "spirecrown.setup";
 
-/** The radio groups. */
-type Choice = Exclude<keyof Setup, "teams">;
+/** The radio groups every stored choice has. */
+type Choice = Exclude<keyof Setup, "teams" | "turnTime">;
 
 const CHOICES: { [Name in Choice]: readonly Setup[Name][] } = {
-  opponent: ["human", "computer"],
+  opponent: ["human", "computer", "online"],
   level: ["easy", "normal", "hard"],
   side: ["north", "south", "random"],
 };
+
+const TURN_TIMES: readonly TurnTime[] = ["standard", "long"];
+
+/** The turn-time radio group, which only an online game uses. */
+const TURN_TIME = "turn-time";
 
 const NAMES = Object.keys(CHOICES) as Choice[];
 
@@ -63,12 +72,25 @@ function isTeams(value: unknown): value is Setup["teams"] {
   return Array.isArray(value) && value.length === 2 && value.every((id) => typeof id === "string");
 }
 
-/** A setup from stored or entered answers: bad teams fall back to the default team on both sides. */
+function isTurnTime(value: unknown): value is TurnTime {
+  return (TURN_TIMES as readonly unknown[]).includes(value);
+}
+
+/**
+ * A setup from stored or entered answers: bad teams fall back to the default team on both sides,
+ * and a bad turn time to none.
+ */
 function toSetup(value: unknown): Setup {
   if (!isChoice(value)) return { ...DEFAULT };
   const { opponent, level, side } = value;
-  const { teams } = value as { teams?: unknown };
-  return { opponent, level, side, teams: isTeams(teams) ? [teams[0], teams[1]] : DEFAULT_TEAMS };
+  const { teams, turnTime } = value as { teams?: unknown; turnTime?: unknown };
+  return {
+    opponent,
+    level,
+    side,
+    teams: isTeams(teams) ? [teams[0], teams[1]] : DEFAULT_TEAMS,
+    ...(isTurnTime(turnTime) && { turnTime }),
+  };
 }
 
 /** The stored choice, or the default when none is stored or it cannot be read. */
@@ -138,6 +160,21 @@ export function offeredTeams(saved: SavedTeam[], linked: SavedTeam | null): Save
   return linked && !legal.some((team) => team.id === linked.id) ? [...legal, linked] : legal;
 }
 
+/** The options for a team select: the default team, then the offered teams by name. */
+export function teamOptions(doc: Document, offered: SavedTeam[]): HTMLOptionElement[] {
+  return [
+    html(doc, "option", { value: "default" }, "Default team (rule 2.7)"),
+    ...offered.map(({ id, name }) =>
+      html(
+        doc,
+        "option",
+        { value: id },
+        id === LINKED ? `${shownName(name)} (from the link)` : shownName(name),
+      ),
+    ),
+  ];
+}
+
 /**
  * The game the setup describes, with a random side drawn from `random`. The first team goes North
  * in local play and on the player's side against the computer; a team that is no longer saved or
@@ -159,78 +196,135 @@ export function resolveSetup(setup: Setup, random: () => number, saved: SavedTea
  * Wires the new-game dialog in play.html. It opens on the stored choice, offering the default team,
  * every legal saved team, and the `linked` team, which is the first choice the first time it
  * opens; starting a game hands the choice to `start`. Escape leaves the dialog without a new
- * game, unless a game is `required`, as when the page opens: then it starts the game shown.
+ * game, unless a game is `required`, as when the page opens: then it starts the game shown, though
+ * never a game online, which only Start begins.
+ *
+ * Start on "A friend online" keeps the dialog open, saying the game is being created, while it
+ * creates a room with the turn time chosen; then it puts the room in the page's address and hands
+ * `start` the room's id too. If the room can't be created, the dialog opens again saying why, and
+ * Escape then goes back to the game behind it; `open` takes such a `problem` too.
  */
 export function createSetup(
   dialog: HTMLDialogElement,
   storage: Store,
-  start: (setup: Setup) => void,
+  start: (setup: Setup, room: string | null) => void,
   linked: SavedTeam | null = null,
-): { open(required: boolean): void } {
+): { open(required: boolean, problem?: string): void } {
   const form = dialog.querySelector("form");
   if (!form) throw new Error("the setup dialog has no form");
   const doc = dialog.ownerDocument;
-  const group = (name: Choice) => form.elements.namedItem(name) as RadioNodeList;
+  const group = (name: Choice | typeof TURN_TIME) => form.elements.namedItem(name) as RadioNodeList;
   const selects = TEAM_SELECTS.map((name) => form.elements.namedItem(name) as HTMLSelectElement);
-  const forComputer = [...form.querySelectorAll<HTMLFieldSetElement>(".for-computer")];
+  const fieldsets = [...form.querySelectorAll<HTMLFieldSetElement>("fieldset[data-for]")];
   const labels = [...form.querySelectorAll<HTMLElement>("[data-opponent]")];
-  const note = form.querySelector<HTMLElement>(".teams-note");
+  const note = form.querySelector<HTMLElement>(".setup-note");
+  const status = form.querySelector(".setup-status");
+  const startButton = form.querySelector<HTMLButtonElement>('button[type="submit"]');
   const showChoices = () => {
     const opponent = group("opponent").value;
-    for (const fieldset of forComputer) fieldset.disabled = opponent === "human";
-    for (const label of labels) label.hidden = label.dataset["opponent"] !== opponent;
+    for (const fieldset of fieldsets) fieldset.disabled = fieldset.dataset["for"] !== opponent;
+    for (const label of labels) {
+      label.hidden = !(label.dataset["opponent"] ?? "").split(" ").includes(opponent);
+    }
   };
   let starts = false;
   let first = true;
+  /** The room being created, counted so that one given up on, by Escape, starts nothing. */
+  let creating = 0;
+  let busy = false;
+  const setBusy = (on: boolean) => {
+    busy = on;
+    startButton?.setAttribute("aria-disabled", String(on));
+    if (status) setText(status, on ? "Creating your game…" : "");
+  };
+  const chosen = (): Setup =>
+    toSetup({
+      ...Object.fromEntries(NAMES.map((name) => [name, group(name).value])),
+      teams: selects.map((select) => select.value),
+      turnTime: group(TURN_TIME).value,
+    });
+
+  const open = (mustStart: boolean, problem?: string) => {
+    starts = mustStart;
+    const setup = loadSetup(storage);
+    for (const name of NAMES) group(name).value = setup[name];
+    group(TURN_TIME).value = setup.turnTime ?? "standard";
+    if (first && linked) setup.teams = [linked.id, setup.teams[1]];
+    first = false;
+    const offered = offeredTeams(loadTeams(storage), linked);
+    let replaced = false;
+    selects.forEach((select, index) => {
+      select.replaceChildren(...teamOptions(doc, offered));
+      const id = setup.teams[index] ?? "default";
+      select.value = offered.some((team) => team.id === id) ? id : "default";
+      replaced ||= select.value !== id;
+    });
+    // The dialog is described by the note, so a screen reader reads it as the dialog opens: why a
+    // game couldn't start, and any team that gave way to the default.
+    if (note) {
+      const replacedText = replaced
+        ? "A team chosen last time is no longer saved or breaks a rule, so the default team takes its place."
+        : "";
+      note.textContent = [problem, replacedText].filter(Boolean).join(" ");
+      note.hidden = note.textContent === "";
+    }
+    showChoices();
+    dialog.showModal();
+    // The choice made last time, not the first radio button, has the focus.
+    form.querySelector<HTMLInputElement>('input[name="opponent"]:checked')?.focus();
+  };
+
+  /**
+   * Creates the room, then closes the dialog and starts the game in it; or opens the dialog again,
+   * saying why not.
+   */
+  const startOnline = (setup: Setup) => {
+    creating += 1;
+    const ticket = creating;
+    setBusy(true);
+    createRoom({ turnTime: setup.turnTime ?? "standard" }).then(
+      (room) => {
+        if (ticket !== creating) return;
+        setBusy(false);
+        starts = false;
+        dialog.close();
+        addressRoom(room);
+        start(setup, room);
+      },
+      (error: unknown) => {
+        if (ticket !== creating) return;
+        setBusy(false);
+        starts = false;
+        dialog.close();
+        open(false, error instanceof Error ? error.message : String(error));
+      },
+    );
+  };
 
   form.addEventListener("change", showChoices);
-  form.addEventListener("submit", () => {
-    starts = true;
+  form.addEventListener("submit", (event) => {
+    if (busy) return event.preventDefault();
+    const setup = chosen();
+    if (setup.opponent !== "online") {
+      starts = true;
+      return;
+    }
+    // The dialog stays open while the room is created.
+    event.preventDefault();
+    saveSetup(storage, setup);
+    startOnline(setup);
   });
   // Browsers may close a dialog on Escape without a cancelable event, so the game starts on close.
   dialog.addEventListener("close", () => {
+    // A room still being created is given up.
+    creating += 1;
+    setBusy(false);
     if (!starts) return;
-    const chosen = Object.fromEntries(NAMES.map((name) => [name, group(name).value]));
-    const setup = toSetup({ ...chosen, teams: selects.map((select) => select.value) });
+    const setup = chosen();
+    if (setup.opponent === "online") return;
     saveSetup(storage, setup);
-    start(setup);
+    start(setup, null);
   });
 
-  return {
-    open(required: boolean) {
-      starts = required;
-      const setup = loadSetup(storage);
-      for (const name of NAMES) group(name).value = setup[name];
-      if (first && linked) setup.teams = [linked.id, setup.teams[1]];
-      first = false;
-      const offered = offeredTeams(loadTeams(storage), linked);
-      let replaced = false;
-      selects.forEach((select, index) => {
-        const options = offered.map(({ id, name }) =>
-          html(
-            doc,
-            "option",
-            { value: id },
-            id === LINKED ? `${shownName(name)} (from the link)` : shownName(name),
-          ),
-        );
-        select.replaceChildren(
-          html(doc, "option", { value: "default" }, "Default team (rule 2.7)"),
-          ...options,
-        );
-        const id = setup.teams[index] ?? "default";
-        select.value = offered.some((team) => team.id === id) ? id : "default";
-        replaced ||= select.value !== id;
-      });
-      // The dialog is described by the note, so a screen reader reads it as the dialog opens.
-      if (note) {
-        note.hidden = !replaced;
-        note.textContent = replaced
-          ? "A team chosen last time is no longer saved or breaks a rule, so the default team takes its place."
-          : "";
-      }
-      showChoices();
-      dialog.showModal();
-    },
-  };
+  return { open };
 }

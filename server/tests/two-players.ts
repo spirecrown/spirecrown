@@ -56,9 +56,13 @@ await Promise.all([north.opened, south.opened]);
 north.send("ping");
 const started = north.next("sync");
 for (const player of [north, south]) {
-  const seated = player.next("seated");
+  const greeted = player.next("room");
   player.send({ type: "hello", token: null });
-  player.send({ type: "join", team: TEAM });
+  await greeted;
+  const seated = player.next("room");
+  // A seat token is 22 characters of base64url; hexadecimal is a part of that alphabet.
+  const token = crypto.randomUUID().replaceAll("-", "").slice(0, 22);
+  player.send({ type: "join", team: TEAM, token });
   await seated;
 }
 const { state } = await started;

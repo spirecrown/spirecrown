@@ -23,6 +23,8 @@ import type {
   Tile,
   UnitState,
 } from "@spirecrown/engine";
+import { applyPlayed } from "@spirecrown/protocol";
+import type { Played, PlayerCommand, Setup } from "@spirecrown/protocol";
 import { describeEvents, describeTimeout } from "./log";
 
 export type Mode = "move" | "attack";
@@ -88,9 +90,37 @@ function refusal(what: keyof typeof REFUSED, error: RuleError): string {
   return `${REFUSED[what]} (rule ${error.rule}).`;
 }
 
+/** Checking a command needs a roll, but a remote match never draws: the server does. */
+const UNDRAWN: Roll = () => 0;
+
+/** The command as a player sends it: a surrender names no side, since the server knows it. */
+function asSent(command: Command): PlayerCommand {
+  if (command.type === "timeout") throw new Error("Only the server's clock sends timeout.");
+  return command.type === "surrender" ? { type: "surrender" } : command;
+}
+
+/** Sends a command to the server with the length of the record the player saw. */
+type Send = (command: PlayerCommand, at: number) => void;
+
+/** A remote match's link to the server: where commands go and how much of the record arrived. */
+interface Remote {
+  send: Send;
+  /** The entries received, which is the record's length. */
+  played: number;
+  /** The command sent whose answer has not come back. */
+  sent: PlayerCommand | null;
+  /** The connection to the server closed for good. */
+  ended: boolean;
+}
+
 /**
  * A game at one screen: the state, the unit selected, the tile aimed at, and the log. It turns
  * tiles and buttons into engine commands and shows a refusal as a message, never as an error.
+ *
+ * Given `send`, it is remote: the server holds the game. The player's commands are still checked
+ * by the engine first, so a refusal shows at once, but an accepted one is sent rather than
+ * applied, and the board waits for the server's answer. What the server applied comes back
+ * through `receive`, with its draws, and is applied the way local play applies a command.
  */
 export class Match {
   private current: GameState;
@@ -104,8 +134,12 @@ export class Match {
   private deadline: number;
   private readonly roll: Roll;
   private readonly now: () => number;
-  /** The sides played at this screen; the rest are played by the computer through `play`. */
+  /**
+   * The sides played at this screen; the rest are played by the computer through `play`, or,
+   * when remote, by the opponent through `receive`.
+   */
   private readonly humans: Side[];
+  private readonly remote: Remote | null;
 
   constructor(options: {
     north: Placement[];
@@ -114,13 +148,28 @@ export class Match {
     roll?: Roll;
     now?: () => number;
     humans?: Side[];
+    send?: Send;
   }) {
     const { north, south, first } = options;
     this.current = createGame({ north, south, first });
     this.roll = options.roll ?? (() => Math.random() * 100);
     this.now = options.now ?? Date.now;
     this.humans = options.humans ?? ["north", "south"];
+    this.remote = options.send ? { send: options.send, played: 0, sent: null, ended: false } : null;
     this.deadline = this.turnDeadline();
+  }
+
+  /** A remote match rebuilt from the server's record, its log included. */
+  static replay(
+    setup: Setup,
+    record: Played[],
+    options: { humans: Side[]; send: Send; timeLeftMs: number; now?: () => number },
+  ): Match {
+    const { timeLeftMs, ...rest } = options;
+    const match = new Match({ ...setup, ...rest });
+    for (const entry of record) match.receive(entry, timeLeftMs);
+    match.deadline = match.now() + timeLeftMs;
+    return match;
   }
 
   get state(): GameState {
@@ -131,9 +180,37 @@ export class Match {
     return [...this.lines];
   }
 
-  /** While the computer's side is to move, the screen's input is ignored. */
+  /**
+   * While the computer or the opponent is to move, or a command sent to the server waits for its
+   * answer or can no longer reach it, the screen's input is ignored.
+   */
   get locked(): boolean {
-    return !this.current.result && !this.humans.includes(this.current.toMove);
+    return !this.current.result && (this.stalled || !this.plays(this.current.toMove));
+  }
+
+  /** No command can go to the server now, whoever is to move. */
+  private get stalled(): boolean {
+    return this.waiting || this.ended;
+  }
+
+  /** Remote mode: the connection to the server closed for good. */
+  get ended(): boolean {
+    return this.remote?.ended ?? false;
+  }
+
+  /** Whether the side is played at this screen. */
+  plays(side: Side): boolean {
+    return this.humans.includes(side);
+  }
+
+  /** Whether the server holds the game and the other side is played elsewhere. */
+  get online(): boolean {
+    return this.remote !== null;
+  }
+
+  /** A command was sent to the server and its answer has not come back. */
+  get waiting(): boolean {
+    return (this.remote?.sent ?? null) !== null;
   }
 
   /** The sentence that ends the game, or null while it goes on. */
@@ -216,6 +293,7 @@ export class Match {
 
   /** The player at the screen surrenders: the side to move, unless only one side is human. */
   surrender(): void {
+    if (this.stalled) return;
     const [human] = this.humans;
     const side = this.humans.length === 1 && human ? human : this.current.toMove;
     const command: Command = { type: "surrender", side };
@@ -244,11 +322,59 @@ export class Match {
     return Math.max(0, Math.ceil(left / 1000));
   }
 
-  /** Sends timeout once the turn's time is up (rule 3.17). */
+  /** Sends timeout once the turn's time is up (rule 3.17). A remote match leaves that to the server. */
   tick(): void {
-    if (!this.current.result && this.timeLeft() === 0) {
+    if (!this.remote && !this.current.result && this.timeLeft() === 0) {
       this.run({ type: "timeout" }, describeTimeout(this.current.toMove));
     }
+  }
+
+  /**
+   * Remote mode: applies a command the server applied, with its draws, through the same path as
+   * local play, and counts the turn down from the time the server says is left. It throws if the
+   * engine can't apply the command with exactly those draws.
+   */
+  receive(entry: Played, timeLeftMs: number): GameState {
+    const remote = this.expectRemote();
+    const before = this.current;
+    const applied = applyPlayed(before, entry);
+    this.commit(before, applied, entry.by === "clock" ? describeTimeout(before.toMove) : undefined);
+    remote.played += 1;
+    // The player's own command is the answer to the one sent; the clock's or the opponent's
+    // leaves it waiting for its own answer.
+    if (entry.by !== "clock" && this.plays(entry.by)) remote.sent = null;
+    this.deadline = this.now() + timeLeftMs;
+    return this.current;
+  }
+
+  /** Remote mode: the server refused the command sent, for the reason in these words. */
+  refused(words: string): void {
+    this.expectRemote().sent = null;
+    this.message = words;
+  }
+
+  /**
+   * Remote mode: the server refused the command sent as stale, since the record grew first, as
+   * when the clock ended the turn. A surrender still stands, so it goes again at the record's new
+   * length; anything else is dropped, in these words.
+   */
+  stale(words: string): void {
+    const remote = this.expectRemote();
+    const { sent } = remote;
+    if (sent?.type === "surrender" && !this.current.result) remote.send(sent, remote.played);
+    else this.refused(words);
+  }
+
+  /** Remote mode: the connection to the server closed for good, so the match takes no more input. */
+  end(): void {
+    this.expectRemote().ended = true;
+  }
+
+  /** Remote mode: takes the server's state as it is, when this page's rules can't reach it. */
+  adopt(state: GameState): void {
+    this.expectRemote().sent = null;
+    this.current = state;
+    this.clear();
   }
 
   private turnDeadline(): number {
@@ -303,13 +429,36 @@ export class Match {
     if (refused) this.message = refusal(command.type, refused);
   }
 
-  /** Applies a command and returns null, or the refusal, leaving the game as it was. */
+  private expectRemote(): Remote {
+    if (!this.remote) throw new Error("Only a remote match hears from the server.");
+    return this.remote;
+  }
+
+  /**
+   * Applies a command, or in remote mode sends it, and returns null; or returns the refusal,
+   * leaving the game as it was.
+   */
   private run(command: Command, reason?: string): RuleError | null {
     const before = this.current;
     if (before.result) return null;
-    const outcome = attempt(before, command, this.roll);
+    const outcome = attempt(before, command, this.remote ? UNDRAWN : this.roll);
     if (outcome instanceof RuleError) return outcome;
-    const { state: after, events } = outcome;
+    if (this.remote) {
+      // Waiting before the send, so that a send that fails at once can call `refused`.
+      const sent = asSent(command);
+      this.remote.sent = sent;
+      this.message = null;
+      this.remote.send(sent, this.remote.played);
+      return null;
+    }
+    this.commit(before, outcome, reason);
+    if (outcome.state.turn !== before.turn) this.deadline = this.turnDeadline();
+    return null;
+  }
+
+  /** Takes an applied command into the game and its log, with a reason given before what it does. */
+  private commit(before: GameState, applied: Applied, reason?: string): void {
+    const { state: after, events } = applied;
     const lines = describeEvents(events, before, after);
     if (reason) lines.unshift(reason);
     this.lines.push(...lines);
@@ -319,10 +468,8 @@ export class Match {
     if (after.result) {
       this.finale = `${reason ? `${reason} ` : ""}${lines.at(-1) ?? ""}`;
     }
-    if (after.turn !== before.turn) this.deadline = this.turnDeadline();
     const unit = this.unit();
     if (after.result || after.turn !== before.turn || !unit) this.clear();
     else this.select(unit);
-    return null;
   }
 }

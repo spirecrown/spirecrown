@@ -1,13 +1,25 @@
 import { DEFAULT_TEAM } from "@spirecrown/engine";
 import type { GameState, Level, Placement, Side } from "@spirecrown/engine";
+import { isRoomId } from "@spirecrown/protocol";
 import { createBoard } from "./board-view";
 import { playTurn } from "./computer";
+import { Connection } from "./connection";
 import { announce, html } from "./dom";
+import { createLobby } from "./lobby-view";
 import { Match } from "./match";
+import { addressRoom, OnlineGame } from "./online";
+import type { Screen } from "./online";
 import { choose, createPanel, turnText } from "./panel";
-import { createSetup, linkedTeam, offeredTeams, resolveSetup, siteStorage } from "./setup";
+import {
+  createSetup,
+  linkedTeam,
+  loadSetup,
+  offeredTeams,
+  resolveSetup,
+  siteStorage,
+} from "./setup";
 import type { Setup } from "./setup";
-import { loadTeams } from "./team-store";
+import { findTeam, loadTeams } from "./team-store";
 import { createThinker } from "./thinker";
 import { wireZoom } from "./zoom";
 
@@ -21,6 +33,11 @@ function clock(): () => number {
 
 /** The pause before each of the computer's commands, so that the player can follow them. */
 const PACE_MS = 700;
+
+/** The online screens that show the board. On the last two it is frozen, under their notice. */
+const ON_THE_BOARD: Screen["kind"][] = ["playing", "over", "outdated", "replaced"];
+
+const BAD_LINK = "That game link isn't complete. Ask for it again, or start a new game here.";
 
 function newMatch(north: Placement[], south: Placement[], humans: Side[]): Match {
   return new Match({
@@ -38,16 +55,19 @@ function mount<E extends Element>(selector: string): E {
   return found;
 }
 
+const main = mount<HTMLElement>(".play-main");
 const log = mount("#log");
 const announcer = mount("#announcer");
 const setupDialog = mount<HTMLDialogElement>("#setup");
 
-// Two players until the setup dialog starts the game it describes.
-let match = newMatch(DEFAULT_TEAM, DEFAULT_TEAM, ["north", "south"]);
+/** The game on the board: none while an online game has not begun. */
+let match: Match | null = null;
 let computer: Side | null = null;
 let level: Level = "normal";
 let shown = 0;
 let seen: GameState | null = null;
+/** The online game this page is in, and its screens. */
+let online: { game: OnlineGame; lobby: ReturnType<typeof createLobby> } | null = null;
 
 const thinker = createThinker(
   () => new Worker(new URL("./opponent-worker.ts", import.meta.url), { type: "module" }),
@@ -56,22 +76,68 @@ const thinker = createThinker(
 const storage = siteStorage();
 // "Play with this team" on the team page hands the team over in the link, not through storage.
 const linked = linkedTeam(location.hash, loadTeams(storage));
+const offered = () => offeredTeams(loadTeams(storage), linked);
 
-function start(setup: Setup): void {
-  const game = resolveSetup(setup, Math.random, offeredTeams(loadTeams(storage), linked));
+/** Puts a game on the board, with its log so far, which the announcer doesn't read out again. */
+function show(next: Match | null): void {
+  match = next;
+  const lines = next?.log ?? [];
+  log.replaceChildren(...lines.map((line) => html(document, "li", {}, line)));
+  shown = lines.length;
+  seen = null;
+}
+
+function leaveOnline(): void {
+  online?.game.leave();
+  online?.lobby.leave();
+  online = null;
+  delete main.dataset["screen"];
+}
+
+/** Takes a seat in the room: at once as its host, or from the join screen as a guest. */
+function enterRoom(room: string, team: Placement[], host: boolean): void {
+  computer = null;
+  show(null);
+  const game = new OnlineGame({
+    room,
+    team,
+    host,
+    storage,
+    connect: (options) => new Connection(options),
+  });
+  const lobby = createLobby(document, game, board, {
+    offered: offered(),
+    chosen: loadSetup(storage).teams[0],
+  });
+  online = { game, lobby };
+  game.onChange(render);
+  render();
+}
+
+function start(setup: Setup, room: string | null): void {
   thinker.stop();
+  leaveOnline();
+  if (room) {
+    enterRoom(room, findTeam(setup.teams[0], offered()), true);
+    return;
+  }
+  // A game at this screen: the address no longer names a room.
+  addressRoom(null);
+  const game = resolveSetup(setup, Math.random, offered());
   computer = game.computer;
   level = game.level;
-  match = newMatch(game.north, game.south, game.humans);
-  shown = 0;
-  seen = null;
-  log.replaceChildren();
+  show(newMatch(game.north, game.south, game.humans));
   render();
 }
 
 const setup = createSetup(setupDialog, storage, start, linked);
 const board = createBoard(document, (tile) => act((current) => current.activate(tile)));
-const panel = createPanel(document, act, () => setup.open(false));
+const panel = createPanel(
+  document,
+  act,
+  () => setup.open(false),
+  () => online?.game.rematch(),
+);
 mount("#board .board-scroll").append(board.element);
 wireZoom(
   mount<HTMLButtonElement>("#zoom-board"),
@@ -92,7 +158,7 @@ let playing: Match | null = null;
 
 async function computerTurn(): Promise<void> {
   const game = match;
-  if (!computer || !game.locked || playing === game) return;
+  if (!game || !computer || !game.locked || playing === game) return;
   playing = game;
   const think = (state: GameState) => {
     const seed = Math.floor(Math.random() * 2 ** 32);
@@ -106,27 +172,40 @@ async function computerTurn(): Promise<void> {
   }
 }
 
+/** A command from the screen, for the game on the board while it is in play. */
 function act(command: (current: Match) => void): void {
+  const kind = online?.game.screen.kind;
+  if (!match || (kind && kind !== "playing" && kind !== "over")) return;
   command(match);
   render();
 }
 
-/** Draws the game and appends the log; the live region reads the new lines and any turn change. */
+/** Draws the game and the online screens, if any; the live region reads what changed. */
 function render(): void {
-  board.update(match);
-  panel.update(match);
-  const { state } = match;
-  const fresh = match.log.slice(shown);
+  const screen = online?.game.screen;
+  if (online && online.game.match !== match) show(online.game.match);
+  if (match && (!screen || ON_THE_BOARD.includes(screen.kind))) draw(match);
+  else if (panel.dialog.open) panel.dialog.close();
+  // After the board, so that what the lobby says as the game begins is what is read.
+  online?.lobby.update();
+}
+
+/** Draws the game and appends the log; the live region reads the new lines and any turn change. */
+function draw(game: Match): void {
+  board.update(game);
+  panel.update(game, online?.game ?? null);
+  const { state } = game;
+  const fresh = game.log.slice(shown);
   shown += fresh.length;
   log.append(...fresh.map((line) => html(document, "li", {}, line)));
   log.scrollTop = log.scrollHeight;
 
   const turned = !seen || seen.turn !== state.turn;
-  const said = turned && !state.result ? [...fresh, `${turnText(match)}.`] : fresh;
+  const said = turned && !state.result ? [...fresh, `${turnText(game)}.`] : fresh;
   if (said.length > 0) announce(announcer, said.join(" "));
   // A button disabled under the focus drops it to the page; the player's turn picks it up again.
   const lost = !document.activeElement || document.activeElement === document.body;
-  if (turned && lost && !match.locked && !state.result) board.focus();
+  if (turned && lost && !game.locked && !state.result) board.focus();
   seen = state;
   void computerTurn();
 }
@@ -143,12 +222,20 @@ document.addEventListener("keydown", (event) => {
 
 setInterval(() => {
   // The game behind the setup dialog waits for it.
-  if (setupDialog.open) return;
+  if (setupDialog.open || !match) return;
   const before = match.state;
   match.tick();
   if (match.state === before) panel.clock(match);
   else render();
 }, 250);
 
-render();
-setup.open(true);
+// A link to an online game opens its room; any other visit starts with the new-game dialog.
+const room = new URLSearchParams(location.search).get("room");
+if (room !== null && isRoomId(room)) {
+  enterRoom(room, findTeam(loadSetup(storage).teams[0], offered()), false);
+} else {
+  addressRoom(null);
+  show(newMatch(DEFAULT_TEAM, DEFAULT_TEAM, ["north", "south"]));
+  render();
+  setup.open(true, room === null ? undefined : BAD_LINK);
+}

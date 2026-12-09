@@ -5,6 +5,7 @@ import { isRoomId } from "@spirecrown/protocol";
 import type { ClientMessage, ServerMessage } from "@spirecrown/protocol";
 import { opening, other, TEAM } from "../../protocol/tests/helpers";
 import worker from "../src/worker";
+import { drawToken } from "./helpers";
 
 // The origin wrangler.jsonc allows, and one it does not.
 const ORIGIN = "https://spirecrown.com";
@@ -95,9 +96,13 @@ async function startedGame() {
   const clients = [await open(room), await open(room)] as const;
   const tokens: string[] = [];
   for (const client of clients) {
+    const token = drawToken();
     client.send({ type: "hello", token: null });
-    client.send({ type: "join", team: TEAM });
-    tokens.push((await client.nextOfType("seated")).token);
+    await client.nextOfType("room");
+    client.send({ type: "join", team: TEAM, token });
+    // The room as the joined player sees it, now with their seat.
+    await client.nextOfType("room");
+    tokens.push(token);
   }
   const syncs = await Promise.all(clients.map((client) => client.nextOfType("sync")));
   const [north, south] = clients;
@@ -135,6 +140,33 @@ describe("the Worker", () => {
 
     const refused = await upgrade(room, "https://evil.example");
     expect(refused.status).toBe(403);
+  });
+
+  // Review: `vite preview`, and a second dev server on another port, couldn't open rooms. A page
+  // served by the Worker itself may, on whatever port it was served.
+  it("a page on the Worker's own origin may create and open rooms, on any port", async () => {
+    const site = "http://127.0.0.1:4173";
+    const created = await exports.default.fetch(`${site}/api/rooms`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "cf-connecting-ip": "203.0.113.7",
+        Origin: site,
+      },
+      body: JSON.stringify({ turnTime: "standard" }),
+    });
+    expect(created.status).toBe(201);
+    const { room } = (await created.json()) as { room: string };
+    const socket = await exports.default.fetch(`${site}/api/rooms/${room}`, {
+      headers: { Upgrade: "websocket", Origin: site },
+    });
+    expect(socket.status).toBe(101);
+    socket.webSocket?.accept();
+    socket.webSocket?.close();
+    const neighbour = await exports.default.fetch(`${site}/api/rooms/${room}`, {
+      headers: { Upgrade: "websocket", Origin: "http://127.0.0.1:4174" },
+    });
+    expect(neighbour.status).toBe(403);
   });
 
   it("a WebSocket with no Origin gets 403, even when ORIGINS has an empty entry", async () => {
@@ -221,7 +253,7 @@ describe("a room's sockets", () => {
 
     const client = await visitor(await createRoom());
     const team = TEAM.map((unit, index) => (index === 0 ? { ...unit, x: unit.x + 2 ** 32 } : unit));
-    client.send({ type: "join", team });
+    client.send({ type: "join", team, token: drawToken() });
     expect(await client.nextText()).toBe('{"type":"refused","reason":"malformed"}');
   });
 
@@ -270,7 +302,7 @@ describe("who is in a room", () => {
   });
 
   it.each([
-    ["a third join, refused full", { type: "join", team: TEAM }],
+    ["a third join, refused full", { type: "join", team: TEAM, token: drawToken() }],
     [
       "a command with no seat, refused not-seated",
       { type: "command", command: { type: "pass" }, at: 0 },
@@ -303,6 +335,44 @@ describe("who is in a room", () => {
     expect(await back.nextOfType("room")).toMatchObject({ you: "north" });
     await back.nextOfType("sync");
     expect(await players.north.closed).toBe(4000);
+  });
+
+  // Review: the join's answer was lost with its socket, and the join sent again took a second seat.
+  it("a join sent again on a new socket takes back its seat, and closes the old socket", async () => {
+    const room = await createRoom();
+    const first = await visitor(room);
+    const token = drawToken();
+    first.send({ type: "join", team: TEAM, token });
+    await first.nextOfType("room");
+
+    const again = await visitor(room);
+    again.send({ type: "join", team: TEAM, token });
+    expect(await again.nextOfType("room")).toMatchObject({ you: "north" });
+    expect(await first.closed).toBe(4000);
+    const seats = await runInDurableObject(stubOf(room), (_instance, state) =>
+      state.storage.get<{ seats: Record<string, unknown> }>("room"),
+    );
+    expect(Object.keys(seats?.seats ?? {})).toEqual(["north"]);
+  });
+
+  it("a seat whose socket closes after asking for a rematch has its ask taken back", async () => {
+    const { room, players, syncs } = await startedGame();
+    const first = syncs[0]?.state.toMove;
+    if (!first) throw new Error("no sync");
+    players[first].send({ type: "command", command: { type: "surrender" }, at: 0 });
+    await players.north.nextOfType("reveal");
+    players.north.send({ type: "rematch" });
+    expect((await players.south.nextOfType("room")).seats.north.rematch).toBe(true);
+    players.north.socket.close(1000);
+    expect((await players.south.nextOfType("room")).seats.north).toEqual({
+      taken: true,
+      connected: false,
+      rematch: false,
+    });
+    const stored = await runInDurableObject(stubOf(room), (_instance, state) =>
+      state.storage.get<{ seats: { north: { rematch: boolean } } }>("room"),
+    );
+    expect(stored?.seats.north.rematch).toBe(false);
   });
 
   it("closing a seat's socket tells the other seat it lost connection", async () => {

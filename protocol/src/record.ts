@@ -17,10 +17,18 @@ export function recordedRoll(rolls: number[]): Roll & { left(): number } {
 }
 
 /**
- * Plays the record from the setup; `step` sees each command's before-state and result. It throws
- * if an entry has draws its command did not use, since a server could otherwise slip in unused
- * draws to skip a roll it did not like, and the dice check would still pass.
+ * Applies one entry of a record with its draws. It throws if the entry has draws its command did
+ * not use, since a server could otherwise slip in unused draws to skip a roll it did not like,
+ * and the dice check would still pass.
  */
+export function applyPlayed(state: GameState, entry: Played): Applied {
+  const roll = recordedRoll(entry.rolls);
+  const applied = apply(state, entry.command, roll);
+  if (roll.left() > 0) throw new Error("A command in the record has draws it did not use.");
+  return applied;
+}
+
+/** Plays the record from the setup; `step` sees each command's before-state and result. */
 export function replay(
   setup: Setup,
   record: Played[],
@@ -28,9 +36,7 @@ export function replay(
 ): GameState {
   let state = createGame(setup);
   for (const entry of record) {
-    const roll = recordedRoll(entry.rolls);
-    const applied = apply(state, entry.command, roll);
-    if (roll.left() > 0) throw new Error("A command in the record has draws it did not use.");
+    const applied = applyPlayed(state, entry);
     step?.(state, entry, applied);
     state = applied.state;
   }

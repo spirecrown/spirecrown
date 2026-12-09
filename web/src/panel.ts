@@ -1,21 +1,35 @@
 import { effects, UNITS } from "@spirecrown/engine";
 import type { Direction, GameState, Side } from "@spirecrown/engine";
 import { tokenBody } from "./grid";
-import { html, svg } from "./dom";
+import { html, setText, svg } from "./dom";
 import type { Match, MatchView, Mode } from "./match";
 import { DIRECTION_NAMES, SIDE_NAMES, SPECIAL_NAMES, statusMarks, unitName } from "./names";
 import { describeForecast } from "./log";
 import { tileName } from "./notation";
+import type { OnlineGame } from "./online";
 
 /** Rule 8.7: the surrender button is held for one full second. */
 const HOLD_MS = 1000;
 
+/** The dice check at the end of an online game: null while the seed is on its way. */
+function diceText(checked: boolean | null): string {
+  if (checked === null) return "Checking the dice…";
+  return checked
+    ? "Dice checked: every roll came from the seed the server fixed before the game."
+    : "Dice check failed: the rolls don't match the seed the server fixed before the game, so they can't be trusted.";
+}
+
 type Act = (command: (match: Match) => void) => void;
 
-/** "North to move", or "South (computer) is thinking" on the computer's turn. */
+/**
+ * "North to move", or on the other side's turn "South (computer) is thinking" or "South to move
+ * (your opponent)".
+ */
 export function turnText(match: Match): string {
-  const side = SIDE_NAMES[match.state.toMove];
-  return match.locked ? `${side} (computer) is thinking` : `${side} to move`;
+  const { toMove } = match.state;
+  const side = SIDE_NAMES[toMove];
+  if (match.plays(toMove)) return `${side} to move`;
+  return match.online ? `${side} to move (your opponent)` : `${side} (computer) is thinking`;
 }
 
 /** The Move and Attack buttons and their keys: Attack commits an aimed attack, or aims. */
@@ -37,20 +51,32 @@ function swatch(doc: Document, side: Side): SVGSVGElement {
   );
 }
 
-/** A button that acts only once held for HOLD_MS, by pointer or by Enter or Space. */
-function holdButton(doc: Document, text: string, onHeld: () => void): HTMLButtonElement {
+/**
+ * A button that acts once held for HOLD_MS, by pointer or by Enter or Space. A click that ends no
+ * hold, such as a quick tap or a screen reader's, calls `onClick` instead, which asks first.
+ */
+function holdButton(
+  doc: Document,
+  text: string,
+  onHeld: () => void,
+  onClick: () => void,
+): HTMLButtonElement {
   const button = html(doc, "button", { type: "button", class: "hold" }, text);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** The hold just acted, so the click that ends it is not a click of its own. */
+  let held = false;
   const stop = () => {
     clearTimeout(timer);
     timer = undefined;
     button.classList.remove("is-holding");
   };
   const start = () => {
+    held = false;
     if (timer === undefined && !button.disabled) {
       button.classList.add("is-holding");
       timer = setTimeout(() => {
         stop();
+        held = true;
         onHeld();
       }, HOLD_MS);
     }
@@ -59,18 +85,61 @@ function holdButton(doc: Document, text: string, onHeld: () => void): HTMLButton
   for (const name of ["pointerup", "pointerleave", "pointercancel", "blur"]) {
     button.addEventListener(name, stop);
   }
+  const holdKey = (event: KeyboardEvent) => event.key === "Enter" || event.key === " ";
   button.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" || event.key === " ") {
+    if (holdKey(event)) {
       event.preventDefault();
       if (!event.repeat) start();
     }
   });
-  button.addEventListener("keyup", stop);
+  button.addEventListener("keyup", (event) => {
+    // A key's hold never ends in a click, so there is none to skip.
+    if (holdKey(event)) {
+      event.preventDefault();
+      held = false;
+    }
+    stop();
+  });
+  button.addEventListener("click", () => {
+    if (held) held = false;
+    else if (!button.disabled) onClick();
+  });
   return button;
 }
 
-/** The side to move, the timer, the selected unit, the actions, and the result dialog. */
-export function createPanel(doc: Document, act: Act, playAgain: () => void) {
+/**
+ * What the result dialog says of rematches: who has asked, whether the opponent is there to, and
+ * whether this page's ask is waiting for the connection.
+ */
+function rematchText(online: OnlineGame): string {
+  const { side, rematches, status } = online;
+  const opponent = side && SIDE_NAMES[side === "north" ? "south" : "north"];
+  if (!opponent) return "";
+  if (rematches.you && status.connection !== "open") {
+    return "Not connected. Your rematch will be asked for once the connection is back.";
+  }
+  if (!status.opponentConnected) {
+    return `${opponent} lost connection, so a rematch waits until they are back.`;
+  }
+  if (rematches.you) return `Waiting for ${opponent} to accept.`;
+  return rematches.opponent ? `${opponent} wants a rematch.` : "";
+}
+
+/** Whether Rematch can be pressed: not once asked, and not while the opponent is away. */
+function canRematch(online: OnlineGame): boolean {
+  return !online.rematches.you && online.status.opponentConnected;
+}
+
+/**
+ * The side to move, the timer, the selected unit, the actions, and the result dialog. After an
+ * online game the dialog offers `rematch` and checks the dice; `playAgain` opens a new game.
+ */
+export function createPanel(
+  doc: Document,
+  act: Act,
+  playAgain: () => void,
+  rematch: () => void = () => undefined,
+) {
   const button = (
     text: string,
     command: (match: Match) => void,
@@ -89,14 +158,41 @@ export function createPanel(doc: Document, act: Act, playAgain: () => void) {
     "aria-keyshortcuts": "A",
   });
   const special = button("Special", (match) => match.special());
+  // The name starts with the letter shown, so that a player who says what they see reaches it
+  // (WCAG 2.5.3).
   const faces = (["W", "N", "S", "E"] as const).map((way: Direction) =>
     button(way, (match) => match.face(way), {
       class: `face face-${way}`,
-      "aria-label": `Face ${DIRECTION_NAMES[way]}`,
+      "aria-label": `${way}: face ${DIRECTION_NAMES[way]}`,
     }),
   );
   const pass = button("End turn", (match) => match.endTurn());
-  const surrender = holdButton(doc, "Hold to surrender", () => act((match) => match.surrender()));
+  const surrenderNow = () => act((match) => match.surrender());
+  const surrender = holdButton(doc, "Hold to surrender", surrenderNow, () => confirming(true));
+  // A click on Hold to surrender asks first, so that it surrenders by choice, not by a slip.
+  const confirmed = html(doc, "button", { type: "button" }, "Surrender");
+  const keep = html(doc, "button", { type: "button", class: "primary" }, "Keep playing");
+  const confirm = html(
+    doc,
+    "span",
+    { class: "confirm", role: "group", "aria-labelledby": "confirm-surrender", hidden: "" },
+    html(doc, "span", { id: "confirm-surrender" }, "Surrender the game?"),
+    confirmed,
+    keep,
+  );
+  function confirming(open: boolean): void {
+    surrender.hidden = open;
+    confirm.hidden = !open;
+    if (open) keep.focus();
+  }
+  confirmed.addEventListener("click", () => {
+    confirming(false);
+    surrenderNow();
+  });
+  keep.addEventListener("click", () => {
+    confirming(false);
+    surrender.focus();
+  });
   const message = html(doc, "p", { class: "message", role: "status" });
   const details = html(doc, "section", { class: "details", "aria-label": "Selected unit" });
 
@@ -114,22 +210,32 @@ export function createPanel(doc: Document, act: Act, playAgain: () => void) {
       html(doc, "legend", {}, "Face and end the turn"),
       html(doc, "div", { class: "rose" }, ...faces),
     ),
-    html(doc, "div", { class: "actions" }, pass, surrender),
+    html(doc, "div", { class: "actions" }, pass, surrender, confirm),
     message,
     details,
   );
 
   const heading = html(doc, "h2", { id: "result-heading" });
-  const ending = html(doc, "p");
-  const again = html(doc, "button", { type: "button", class: "primary" }, "Play again");
+  const ending = html(doc, "p", { id: "result-ending" });
+  const dice = html(doc, "p", { class: "dice", role: "status" });
+  const asked = html(doc, "p", { class: "rematch-line", role: "status" });
+  const again = html(doc, "button", { type: "button" }, "Play again");
   again.addEventListener("click", playAgain);
+  // Marked unavailable once asked, not disabled, so that the focus stays on it.
+  const rematchButton = html(doc, "button", { type: "button", class: "primary" }, "Rematch");
+  rematchButton.addEventListener("click", () => {
+    if (rematchButton.getAttribute("aria-disabled") !== "true") rematch();
+  });
+  // The ending says how the game ended, which the dialog's name alone doesn't (WCAG 4.1.3).
   const dialog = html(
     doc,
     "dialog",
-    { class: "result", "aria-labelledby": "result-heading" },
+    { class: "result", "aria-labelledby": "result-heading", "aria-describedby": "result-ending" },
     heading,
     ending,
-    again,
+    dice,
+    asked,
+    html(doc, "p", { class: "result-actions" }, rematchButton, again),
   );
   // The game is over, so Escape leaves the result up rather than an unplayable board.
   dialog.addEventListener("cancel", (event) => event.preventDefault());
@@ -189,7 +295,20 @@ export function createPanel(doc: Document, act: Act, playAgain: () => void) {
     );
   }
 
-  function update(match: Match): void {
+  /** The dialog's online parts: the dice check and the rematch, or neither after a local game. */
+  function showOnline(online: OnlineGame | null): void {
+    const { screen } = online ?? {};
+    const over = screen?.kind === "over" ? screen : null;
+    for (const part of [dice, asked, rematchButton]) part.hidden = !over;
+    again.textContent = online ? "New game" : "Play again";
+    again.classList.toggle("primary", !over);
+    if (!online || !over) return;
+    setText(dice, diceText(over.diceChecked));
+    setText(asked, rematchText(online));
+    rematchButton.setAttribute("aria-disabled", String(!canRematch(online)));
+  }
+
+  function update(match: Match, online: OnlineGame | null = null): void {
     const view = match.view();
     const { state } = match;
     const over = state.result !== null;
@@ -211,16 +330,21 @@ export function createPanel(doc: Document, act: Act, playAgain: () => void) {
     pass.disabled = over;
     // Disabling the button would drop the keyboard focus on it; a locked match ignores it anyway.
     pass.setAttribute("aria-disabled", String(match.locked));
-    surrender.disabled = over;
-    message.textContent = view.message ?? "";
+    surrender.disabled = over || match.ended;
+    if (surrender.disabled) confirming(false);
+    setText(message, view.message ?? "");
     showDetails(state, view);
+    showOnline(online);
 
-    if (state.result && !dialog.open) {
-      heading.textContent =
-        state.result.kind === "win" ? `${SIDE_NAMES[state.result.winner]} wins` : "A draw";
+    // Over an online game, only its "over" screen shows the result: a notice such as "replaced"
+    // takes its place, with its Reload reachable (WCAG 2.1.1, 2.4.3).
+    const { result } = state;
+    const ended = result !== null && (!online || online.screen.kind === "over");
+    if (result && ended && !dialog.open) {
+      heading.textContent = result.kind === "win" ? `${SIDE_NAMES[result.winner]} wins` : "A draw";
       ending.textContent = match.ending ?? "";
       dialog.showModal();
-    } else if (!state.result && dialog.open) {
+    } else if (!ended && dialog.open) {
       dialog.close();
     }
   }

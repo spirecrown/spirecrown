@@ -1,0 +1,259 @@
+// The dev setup, run for real: this starts the site's Vite dev server as `pnpm dev` does and
+// talks to it over HTTP and WebSockets.
+//
+// Online plan, what changes: web/vite.config.ts "adds `cloudflare({ configPath:
+// "../server/wrangler.jsonc" })`, so `pnpm dev` serves the site and the Worker together".
+// Rust-engine plan, later rows: "One check to add to it: that `@cloudflare/vite-plugin`, which
+// runs the Worker inside Vite, resolves `#wasm` to the `workerd` loader and imports the `.wasm`
+// as a module." The Worker's modules call the engine as they load (the protocol reads UNITS for
+// its schemas), so a Worker that answers at all has loaded the WebAssembly, which neither the
+// browser's loader nor Node's can do inside workerd.
+//
+// The last test is also the rust-engine plan's other check, across two hosts: the games here
+// replay every command with the engine Node loaded, and compare each state with the one the
+// Worker reached with the engine workerd loaded ("States are bit-identical everywhere the
+// engine runs").
+//
+// If the plugin can't do it and the plan's fallback applies (Vite and `wrangler dev` side by
+// side, Vite proxying /api), `startDev` is the one place to change: it must start both.
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import type { Side } from "@spirecrown/engine";
+import type { ClientMessage, ServerMessage } from "@spirecrown/protocol";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { DUEL, other } from "../../protocol/tests/helpers";
+import type { Connection, ConnectionOptions } from "../src/connection";
+import { createRoom, OnlineGame } from "../src/online";
+import { fakeStorage } from "./helpers";
+import { home, matchOf, MIDDLE, stepUp, strike } from "./online-helpers";
+
+const WEB = `${import.meta.dirname}/..`;
+const HOST = "127.0.0.1";
+const STARTS_WITHIN = 90_000;
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once("error", reject);
+    probe.listen(0, HOST, () => {
+      const address = probe.address();
+      probe.close(() => {
+        if (address && typeof address === "object") resolve(address.port);
+        else reject(new Error("no free port"));
+      });
+    });
+  });
+}
+
+/** This process's environment without what Vitest put in it, which would tell Vite it is under test. */
+function devEnvironment(): NodeJS.ProcessEnv {
+  const vitests = /^(VITEST.*|NODE_ENV|MODE|DEV|PROD|SSR|BASE_URL|TEST)$/;
+  return Object.fromEntries(Object.entries(process.env).filter(([name]) => !vitests.test(name)));
+}
+
+function pause(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Runs `vite` in web/ on a free port, and resolves once it serves the play page. */
+async function startDev() {
+  const port = await freePort();
+  const origin = `http://${HOST}:${port}`;
+  const output: string[] = [];
+  const child = spawn(
+    process.execPath,
+    [
+      `${WEB}/node_modules/vite/bin/vite.js`,
+      "--host",
+      HOST,
+      "--port",
+      String(port),
+      "--strictPort",
+    ],
+    { cwd: WEB, env: devEnvironment(), stdio: ["ignore", "pipe", "pipe"] },
+  );
+  let exited = false;
+  child.once("exit", () => (exited = true));
+  child.stdout.on("data", (chunk) => output.push(String(chunk)));
+  child.stderr.on("data", (chunk) => output.push(String(chunk)));
+
+  const stop = (): Promise<void> =>
+    new Promise((resolve) => {
+      if (exited) return resolve();
+      child.once("exit", () => resolve());
+      child.kill("SIGTERM");
+      setTimeout(() => child.kill("SIGKILL"), 5_000).unref();
+    });
+
+  const started = Date.now();
+  for (;;) {
+    if (exited) throw new Error(`the dev server stopped:\n${output.join("")}`);
+    if (Date.now() - started > STARTS_WITHIN) {
+      await stop();
+      throw new Error(`the dev server did not serve /play.html in time:\n${output.join("")}`);
+    }
+    const served = await fetch(`${origin}/play.html`).then(
+      (response) => response.ok,
+      () => false,
+    );
+    if (served) return { origin, port, stop };
+    await pause(250);
+  }
+}
+
+function until(check: () => boolean, what: string): Promise<void> {
+  return vi.waitFor(
+    () => {
+      if (!check()) throw new Error(`still waiting: ${what}`);
+    },
+    { timeout: 20_000, interval: 20 },
+  );
+}
+
+let dev: Awaited<ReturnType<typeof startDev>>;
+const sockets: WebSocket[] = [];
+
+beforeAll(async () => {
+  dev = await startDev();
+}, STARTS_WITHIN + 30_000);
+
+afterAll(async () => {
+  for (const socket of sockets) socket.close();
+  vi.unstubAllGlobals();
+  await dev?.stop();
+}, 30_000);
+
+/**
+ * An Origin the dev Worker takes. Its ORIGINS differ with a developer's server/.dev.vars, so the
+ * Worker is asked: a room's address without an upgrade answers 426 to an allowed Origin, and 403
+ * to any other.
+ */
+async function allowedOrigin(): Promise<string> {
+  const candidates = [
+    dev.origin,
+    `http://localhost:${dev.port}`,
+    "http://localhost:5173",
+    "https://spirecrown.com",
+  ];
+  const statuses: string[] = [];
+  for (const candidate of candidates) {
+    const response = await fetch(`${dev.origin}/api/rooms/0000000000`, {
+      headers: { Origin: candidate },
+    });
+    if (response.status === 426) return candidate;
+    statuses.push(`${candidate}: ${response.status}`);
+  }
+  throw new Error(`the dev Worker allows none of the origins tried (${statuses.join(", ")})`);
+}
+
+describe("pnpm dev: the site and the Worker together", () => {
+  // Review: a dev server on a port other than 5173, as a second worktree's, couldn't open rooms.
+  // This one runs on a free port, and the Worker lets its own pages in.
+  it("dev: a page on the dev server's own origin may open rooms, whatever its port", async () => {
+    expect(await allowedOrigin()).toBe(dev.origin);
+  });
+
+  it("dev: Vite serves the play page and its modules", async () => {
+    const page = await fetch(`${dev.origin}/play.html`);
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('data-page="play"');
+
+    const module = await fetch(`${dev.origin}/src/start.ts`);
+    expect(module.status).toBe(200);
+    expect(module.headers.get("content-type")).toMatch(/javascript/);
+  });
+
+  it("dev: the Worker answers on the same port, so #wasm resolved to the workerd loader and the engine ran", async () => {
+    const response = await fetch(`${dev.origin}/api/rooms/not-a-room`);
+    // The Worker's own answer (server/src/worker.ts), from the protocol's isRoomId.
+    expect(response.status).toBe(400);
+    expect(await response.text()).toBe("That is not a room id.");
+  });
+
+  it("dev: two players play through the dev server, and each game's replay agrees with every state the Worker sends", async () => {
+    const pageOrigin = await allowedOrigin();
+    // The page the games think they are on: OnlineGame builds its addresses from it.
+    vi.stubGlobal("location", new URL(`${dev.origin}/play.html`));
+
+    /** `fetch` as a page on the allowed origin sends it. */
+    const asPage: typeof fetch = async (input, init) => {
+      const request = new Request(
+        input instanceof Request ? input : new URL(String(input), dev.origin),
+        init,
+      );
+      return fetch(request.url, {
+        method: request.method,
+        headers: { ...Object.fromEntries(request.headers), Origin: pageOrigin },
+        body: request.method === "POST" ? await request.text() : null,
+      });
+    };
+
+    /** A connection with no heartbeat and no retries: a WebSocket that says hello as it opens. */
+    const connect = (options: ConnectionOptions): Connection => {
+      const address = new URL(options.url, dev.origin);
+      address.protocol = "ws:";
+      // Node's WebSocket takes headers, which a browser sets for itself.
+      const socket = new WebSocket(address, { headers: { Origin: pageOrigin } } as never);
+      sockets.push(socket);
+      socket.addEventListener("open", () => {
+        options.onStatus("open", 0);
+        socket.send(JSON.stringify(options.hello()));
+      });
+      socket.addEventListener("message", (event) => {
+        options.onMessage(JSON.parse(String(event.data)) as ServerMessage);
+      });
+      return {
+        send(message: ClientMessage) {
+          if (socket.readyState !== WebSocket.OPEN) return false;
+          socket.send(JSON.stringify(message));
+          return true;
+        },
+        close: () => socket.close(),
+      } as unknown as Connection;
+    };
+
+    const room = await createRoom({ turnTime: "standard" }, asPage);
+    const seat = (host: boolean) => ({
+      game: new OnlineGame({ room, team: DUEL, host, storage: fakeStorage(), connect }),
+    });
+    const north = seat(true);
+    await until(() => north.game.screen.kind === "waiting", "the host's seat");
+    const south = seat(false);
+    await until(() => south.game.screen.kind === "join", "the guest's join screen");
+    south.game.join();
+    const both = [north, south];
+    await until(() => both.every(({ game }) => game.screen.kind === "playing"), "the game");
+
+    /** Does something at one screen and waits until both have the server's answer to it. */
+    const answered = async (act: () => void): Promise<void> => {
+      const lines = matchOf(north).log.length;
+      act();
+      await until(
+        () => both.every((each) => matchOf(each).log.length > lines && !matchOf(each).waiting),
+        "the server's answer on both screens",
+      );
+      // Each game replayed the command and reached the Worker's state, or it would say outdated.
+      for (const { game } of both) expect(game.screen).toEqual({ kind: "playing" });
+      expect(matchOf(south).state).toEqual(matchOf(north).state);
+      expect(matchOf(south).log).toEqual(matchOf(north).log);
+    };
+
+    // The Worker drew who moves first (rule 3.1).
+    const first: Side = matchOf(north).state.toMove;
+    const [mover, waiter] = first === "north" ? [north, south] : [south, north];
+    await answered(() => stepUp(matchOf(mover), first));
+    await answered(() => strike(matchOf(mover), MIDDLE, home(other(first))));
+    await answered(() => matchOf(mover).endTurn());
+    await answered(() => strike(matchOf(waiter), home(other(first)), MIDDLE));
+    // Knight on knight draws a block roll, so the Worker's dice were in play.
+    expect(matchOf(north).log.some((line) => /blocks\.|takes \d+ damage\./.test(line))).toBe(true);
+
+    matchOf(waiter).surrender();
+    const over = ({ game }: (typeof both)[number]) =>
+      game.screen.kind === "over" && game.screen.diceChecked !== null;
+    await until(() => both.every(over), "the end and the revealed seed");
+    for (const { game } of both) expect(game.screen).toEqual({ kind: "over", diceChecked: true });
+    expect(matchOf(south).state).toEqual(matchOf(north).state);
+    expect(matchOf(north).state.result).toEqual({ kind: "win", winner: first, by: "surrender" });
+  }, 90_000);
+});

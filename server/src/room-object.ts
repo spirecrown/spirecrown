@@ -134,7 +134,7 @@ export class RoomObject extends DurableObject<Env> {
     const reply = room.receive(seatOf(room, ws), message);
     attachment.token = reply.seat ? (room.record.seats[reply.seat]?.token ?? null) : null;
     ws.serializeAttachment(attachment);
-    if (message.type === "hello" && reply.seat) this.#replace(room, ws, reply.seat);
+    if (reply.seat) this.#replace(room, ws, reply.seat);
     await this.#save(room, before);
     this.#deliver(room, reply.out, ws);
 
@@ -151,7 +151,11 @@ export class RoomObject extends DurableObject<Env> {
     shut(ws, 1000, "");
     const room = await this.#load(ws);
     const seat = room && seatOf(room, ws);
-    if (room && seat) this.#deliver(room, room.disconnect(seat), null);
+    if (!room || !seat) return;
+    const before = JSON.stringify(room.record);
+    const out = room.disconnect(seat);
+    await this.#save(room, before);
+    this.#deliver(room, out, null);
   }
 
   override async alarm(): Promise<void> {
@@ -206,7 +210,7 @@ export class RoomObject extends DurableObject<Env> {
     }
   }
 
-  /** One socket a seat: a hello that takes a seat back closes the seat's older sockets. */
+  /** One socket a seat: a hello or a join that takes a seat back closes the seat's older sockets. */
   #replace(room: Room, caller: WebSocket, seat: Side): void {
     for (const ws of this.ctx.getWebSockets()) {
       if (ws !== caller && seatOf(room, ws) === seat) {

@@ -100,10 +100,57 @@ body.play {
   }
 }
 
+/* An online game: the seat and connection lines above the board. */
+.play-main[data-screen] {
+  grid-template-areas:
+    "online online"
+    "board panel"
+    "board log";
+  grid-template-rows: auto auto 1fr;
+}
+
+/* Before the game: the lobby alone, with no board yet. */
+.play-main:is(
+  [data-screen="connecting"],
+  [data-screen="waiting"],
+  [data-screen="join"],
+  [data-screen="full"],
+  [data-screen="expired"]
+) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "online" "lobby";
+  grid-template-rows: auto;
+}
+
+.play-main:is(
+    [data-screen="connecting"],
+    [data-screen="waiting"],
+    [data-screen="join"],
+    [data-screen="full"],
+    [data-screen="expired"]
+  )
+  :is(.board-wrap, .panel, .log-wrap) {
+  display: none;
+}
+
+/* A notice over the board, which no longer takes commands. */
+.play-main:is([data-screen="outdated"], [data-screen="replaced"]) {
+  grid-template-areas:
+    "lobby lobby"
+    "board panel"
+    "board log";
+}
+
 @media (max-width: 56rem) {
-  .play-main {
+  .play-main,
+  .play-main:is([data-screen="playing"], [data-screen="over"]) {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "board" "panel" "log";
+    grid-template-areas: "online" "board" "panel" "log";
+  }
+
+  .play-main:is([data-screen="outdated"], [data-screen="replaced"]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "lobby" "board" "panel" "log";
   }
 }
 
@@ -446,6 +493,7 @@ body.play {
 .panel button,
 .result button,
 .setup button,
+.lobby button,
 .loading button {
   min-height: 2.5rem;
   padding: 0.35rem 0.9rem;
@@ -459,13 +507,15 @@ body.play {
 
 .panel button[aria-pressed="true"],
 .result .primary,
+.lobby .primary,
 .setup .primary {
   background: var(--accent);
   color: var(--bg-deep);
 }
 
 .panel button:disabled,
-.panel button[aria-disabled="true"] {
+.panel button[aria-disabled="true"],
+.result button[aria-disabled="true"] {
   border-color: var(--line);
   opacity: 0.5;
   cursor: not-allowed;
@@ -473,6 +523,10 @@ body.play {
 
 .zoom:focus-visible,
 .loading button:focus-visible,
+.lobby button:focus-visible,
+.lobby input:focus-visible,
+.lobby select:focus-visible,
+.lobby a:focus-visible,
 .panel button:focus-visible,
 .result button:focus-visible,
 .setup button:focus-visible,
@@ -603,6 +657,8 @@ body.play {
 
 .setup {
   text-align: left;
+  /* A control given focus scrolls clear of the Start row below it (WCAG 2.4.11). */
+  scroll-padding-bottom: 5rem;
 }
 
 .setup h2 {
@@ -632,10 +688,11 @@ body.play {
   cursor: not-allowed;
 }
 
-/* Start stays in view at the dialog's foot while the choices above it scroll. */
+/* Start stays in view at the dialog's foot while the choices above it scroll, flush with the
+   dialog's edge, so that nothing shows below it. */
 .setup .start-row {
   position: sticky;
-  bottom: 0;
+  bottom: -1.5rem;
   margin: 1rem -1.5rem -1.5rem;
   padding: 0.75rem 1.5rem 1.25rem;
   border-top: 1px solid var(--line);
@@ -643,7 +700,8 @@ body.play {
   text-align: center;
 }
 
-.setup select {
+.setup select,
+.lobby select {
   width: 100%;
   min-height: 2.75rem;
   margin-bottom: 0.5rem;
@@ -659,7 +717,7 @@ body.play {
   min-height: 1.75rem;
 }
 
-.teams-note {
+.setup-note {
   margin: 0.25rem 0;
   font-size: 0.9rem;
 }
@@ -668,14 +726,161 @@ body.play {
   margin: 0.25rem 0 0;
 }
 
-.edit-teams a {
+.edit-teams a,
+.lobby a {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
   color: var(--text);
 }
 
+/* Online play: the lines above the board, the lobby, and the result dialog's additions. */
+
+.online:not([hidden]) {
+  grid-area: online;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1.25rem;
+}
+
+.online p {
+  margin: 0;
+}
+
+.seat {
+  font-family: var(--display);
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+.opponent {
+  font-weight: 700;
+}
+
+.lobby {
+  grid-area: lobby;
+  width: 100%;
+  max-width: 34rem;
+  margin: 1rem auto;
+  padding: 1.5rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.75rem;
+  background: var(--panel);
+}
+
+.lobby h2 {
+  margin: 0 0 0.75rem;
+  font-family: var(--display);
+  font-size: 1.6rem;
+  color: var(--wordmark);
+}
+
+/* The heading takes the focus only to be read; it is not a control. */
+.lobby h2:focus {
+  outline: none;
+}
+
+.lobby p {
+  margin: 0.5rem 0;
+}
+
+.lobby label {
+  display: block;
+  margin: 0.75rem 0 0.25rem;
+}
+
+.invite {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.invite input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--bg-deep);
+  color: var(--text);
+  font: inherit;
+}
+
+.lobby .join {
+  margin-top: 0.5rem;
+}
+
+.notice p {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.setup-status:not(:empty),
+.join-status:not(:empty) {
+  display: block;
+  margin: 0.5rem 0 0;
+}
+
+/* Surrender, asked after a click on Hold to surrender. */
+.confirm:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.notice-actions:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.lobby a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--text);
+}
+
+/* A ring with one side in the accent; it turns only for those who allow motion. */
+.spinner {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.35em;
+  vertical-align: -0.15em;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+}
+
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+}
+
+.dice,
+.rematch-line {
+  font-size: 0.95rem;
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .spinner {
+    animation: spin 1s linear infinite;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
   .token.is-arriving {
     animation: arrive 280ms ease-out;
   }

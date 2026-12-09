@@ -1,0 +1,239 @@
+// @vitest-environment jsdom
+//
+// "A friend online" in the new-game dialog. The plan says what the choice does, not how the
+// dialog reaches `createRoom`, so the tests go through the page: `createSetup` is called as it is
+// today, the choice is made by its label, and Start is pressed. What `createRoom` does is seen in
+// the page's `fetch`, and "opens the room's address" in the page's own address, which the plan
+// has replaced with `history.replaceState`.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createSetup, loadSetup, saveSetup } from "../src/setup";
+import { polyfillDialogs, requestOf, showPage, shownText } from "./dom-helpers";
+import { memory, ROOM } from "./helpers";
+
+type Fetch = (...call: Parameters<typeof fetch>) => Promise<Response>;
+
+function words(element: Element): string {
+  return (element.textContent ?? "").replace(/\s+/g, " ").trim();
+}
+
+/** play.html's new-game dialog, wired and open, with a `fetch` that answers as the server does. */
+function openDialog() {
+  const fetcher = vi.fn<Fetch>(async () => Response.json({ room: ROOM }, { status: 201 }));
+  vi.stubGlobal("fetch", fetcher);
+  const dialog = document.querySelector<HTMLDialogElement>("dialog#setup");
+  const form = dialog?.querySelector("form");
+  if (!dialog || !form) throw new Error("play.html has no setup dialog");
+  createSetup(dialog, memory(), () => undefined).open(false);
+  // As a browser does for a form with method="dialog": submitting it closes the dialog, unless the
+  // page cancelled the submit. Corrected in review: the stand-in closed it even then, and it now
+  // listens after the page, so that it sees whether the page did.
+  form.addEventListener("submit", (event) => {
+    const cancelled = event.defaultPrevented;
+    event.preventDefault();
+    if (!cancelled) queueMicrotask(() => dialog.close());
+  });
+
+  /** Chooses the radio button or the option with these words, as a click on it would. */
+  const choose = (label: string): void => {
+    const option = [...form.querySelectorAll("option")].find((each) => words(each).includes(label));
+    const select = option?.closest("select");
+    if (option && select) {
+      select.value = option.value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      return;
+    }
+    const named = [...form.querySelectorAll("label")].find((each) => words(each).includes(label));
+    if (!(named?.control instanceof HTMLInputElement)) {
+      throw new Error(`the dialog offers no "${label}"`);
+    }
+    named.control.click();
+  };
+  const start = () => form.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+  return { form, fetcher, choose, start };
+}
+
+/** Lets the dialog close and whatever it started run. */
+function settled(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+beforeEach(() => {
+  history.replaceState(null, "", "/play.html");
+  showPage("play");
+  polyfillDialogs();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  history.replaceState(null, "", "/");
+});
+
+describe("setup: a friend online", () => {
+  // Tests (row 2), setup: "choosing "A friend online" calls `createRoom` with the turn time and
+  // opens the room's address." Decision, Long turns: "The room's creator picks Standard turns
+  // ... or Long turns".
+  it.each([
+    ["Standard turns", "standard"],
+    ["Long turns", "long"],
+  ] as const)(
+    'setup: choosing "A friend online" with %s creates a room with that turn time and opens its address',
+    async (label, turnTime) => {
+      const { fetcher, choose, start } = openDialog();
+      choose("A friend online");
+      choose(label);
+      expect(fetcher).not.toHaveBeenCalled();
+
+      start();
+      await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
+      const [call] = fetcher.mock.calls;
+      if (!call) throw new Error("no request");
+      const request = requestOf(call);
+      expect(request.method).toBe("POST");
+      expect(new URL(request.url).pathname).toBe("/api/rooms");
+      expect(JSON.parse(await request.text())).toEqual({ turnTime });
+
+      // What changes, play.ts: "after creating a room, replaces the address".
+      await vi.waitFor(() => expect(new URLSearchParams(location.search).get("room")).toBe(ROOM));
+      expect(location.pathname).toBe("/play.html");
+    },
+  );
+
+  it.each(["The computer", "Another player here"])(
+    'setup: choosing "%s" creates no room and leaves the address alone',
+    async (label) => {
+      const { fetcher, choose, start } = openDialog();
+      choose("A friend online");
+      choose(label);
+      start();
+      await settled();
+      await settled();
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(location.search).toBe("");
+    },
+  );
+
+  // What changes, setup.ts: "the opponent choice gains "A friend online", with the turn-time
+  // choice and the team builder's "Your team"".
+  it('setup: with "A friend online" chosen, the first team is labelled "Your team"', () => {
+    const { form, choose } = openDialog();
+    choose("A friend online");
+    const label = form.querySelector('label[for="first-team"]');
+    if (!label) throw new Error("the first team has no label");
+    expect(shownText(label)).toBe("Your team");
+  });
+
+  // Gap decided in the build: a room that can't be created brings the dialog back, saying why,
+  // and the address is left alone.
+  it("setup: when the room can't be created, the dialog opens again and says why", async () => {
+    const { fetcher, choose, start } = openDialog();
+    fetcher.mockImplementation(async () => new Response("Too many", { status: 429 }));
+    choose("A friend online");
+    start();
+    const dialog = document.querySelector<HTMLDialogElement>("dialog#setup");
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(dialog?.open).toBe(true));
+    const note = document.getElementById(dialog?.getAttribute("aria-describedby") ?? "");
+    expect(note?.hidden).toBe(false);
+    expect(shownText(note ?? document.body)).toContain("Too many games were started from here");
+    expect(location.search).toBe("");
+  });
+});
+
+// The reviews of the build, and the accessibility check (WCAG 2.2 AA).
+describe("setup: what the reviews found", () => {
+  /** The dialog as the page first opens it, with "A friend online" chosen last time. */
+  function remembered(required: boolean) {
+    const fetcher = vi.fn<Fetch>(async () => Response.json({ room: ROOM }, { status: 201 }));
+    vi.stubGlobal("fetch", fetcher);
+    const storage = memory();
+    saveSetup(storage, { ...loadSetup(storage), opponent: "online" });
+    const dialog = document.querySelector<HTMLDialogElement>("dialog#setup");
+    const form = dialog?.querySelector("form");
+    if (!dialog || !form) throw new Error("play.html has no setup dialog");
+    const start = vi.fn();
+    const setup = createSetup(dialog, storage, start);
+    setup.open(required);
+    form.addEventListener("submit", (event) => {
+      const cancelled = event.defaultPrevented;
+      event.preventDefault();
+      if (!cancelled) queueMicrotask(() => dialog.close());
+    });
+    const press = () => form.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+    return { fetcher, dialog, form, start, setup, press };
+  }
+
+  // Review: Escape on the first dialog started the remembered choice, and created a room.
+  it("setup: Escape on the first dialog with A friend online remembered creates no room", async () => {
+    const { fetcher, dialog, start } = remembered(true);
+    dialog.close();
+    await settled();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  // WCAG 4.1.3: nothing said the room was being created.
+  it("setup: Start on A friend online keeps the dialog open, saying the game is being created, until the room is", async () => {
+    const { fetcher, dialog, form, start, press } = remembered(true);
+    let answer: (response: Response) => void = () => undefined;
+    fetcher.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    press();
+    await settled();
+    expect(dialog.open).toBe(true);
+    const startButton = form.querySelector('button[type="submit"]');
+    expect(startButton?.getAttribute("aria-disabled")).toBe("true");
+    expect(form.querySelector('[role="status"]')?.textContent).toBe("Creating your game…");
+    // Pressed again while it waits, Start asks for no second room.
+    press();
+    await settled();
+    expect(fetcher).toHaveBeenCalledOnce();
+
+    answer(Response.json({ room: ROOM }, { status: 201 }));
+    await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
+    expect(dialog.open).toBe(false);
+    expect(startButton?.getAttribute("aria-disabled")).toBe("false");
+  });
+
+  it("setup: a room that can't be created reopens the dialog, and Escape then goes back to the game behind it", async () => {
+    const { fetcher, dialog, start, press } = remembered(true);
+    fetcher.mockImplementation(async () => new Response("Too many", { status: 429 }));
+    press();
+    await vi.waitFor(() => expect(shownText(dialog)).toContain("Too many games"));
+    expect(dialog.open).toBe(true);
+    dialog.close();
+    await settled();
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("setup: Escape while the room is being created starts no game when it arrives", async () => {
+    const { fetcher, dialog, start, press } = remembered(false);
+    let answer: (response: Response) => void = () => undefined;
+    fetcher.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    press();
+    await settled();
+    dialog.close();
+    answer(Response.json({ room: ROOM }, { status: 201 }));
+    await settled();
+    await settled();
+    expect(start).not.toHaveBeenCalled();
+    expect(location.search).toBe("");
+  });
+
+  // WCAG 2.4.3: the dialog opened with the focus on the first radio button, not the one chosen.
+  it("setup: the dialog opens with the focus on the opponent chosen last time", () => {
+    remembered(false);
+    const focused = document.activeElement;
+    expect(focused instanceof HTMLInputElement && focused.value).toBe("online");
+  });
+
+  // Review: creating a room dropped ?speed=30 from the address.
+  it("setup: the room goes into the address beside what was there, such as ?speed", async () => {
+    history.replaceState(null, "", "/play.html?speed=30");
+    const { start, press } = remembered(false);
+    press();
+    await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
+    const query = new URLSearchParams(location.search);
+    expect(query.get("room")).toBe(ROOM);
+    expect(query.get("speed")).toBe("30");
+  });
+});

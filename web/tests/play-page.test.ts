@@ -61,14 +61,45 @@ describe("play.html", () => {
         input.getAttribute("value"),
       ),
     }));
-    expect(groups).toEqual([
-      { legend: "Opponent", values: ["computer", "human"] },
-      { legend: "Level", values: ["easy", "normal", "hard"] },
-      { legend: "Your side", values: ["north", "south", "random"] },
-    ]);
+    // The online row adds a third opponent and may add groups of its own, checked below.
+    const values = (legend: string) => groups.find((group) => group.legend === legend)?.values;
+    expect(values("Opponent")?.slice(0, 2)).toEqual(["computer", "human"]);
+    expect(values("Level")).toEqual(["easy", "normal", "hard"]);
+    expect(values("Your side")).toEqual(["north", "south", "random"]);
     expect(
       doc.querySelector('dialog#setup form[method="dialog"] button[type="submit"]'),
     ).not.toBeNull();
+  });
+
+  // Online plan, tests (row 2), play-page: "the dialog offers "A friend online" and the two
+  // turn-time choices." Decision, Long turns: "Standard turns ... or Long turns".
+  it('play.html: the new-game dialog offers "A friend online" and the two turn-time choices', () => {
+    const words = (element: Element) => (element.textContent ?? "").replace(/\s+/g, " ").trim();
+    /** The radio button or the option with these words on it. */
+    const choice = (label: string): Element | null => {
+      const named = [...doc.querySelectorAll("dialog#setup label, dialog#setup option")].find(
+        (each) => words(each).includes(label),
+      );
+      if (!named || named.tagName === "OPTION") return named ?? null;
+      return named.querySelector("input") ?? doc.getElementById(named.getAttribute("for") ?? "");
+    };
+    /** What makes two choices one question: the radio buttons' name, or the options' select. */
+    const question = (control: Element | null) =>
+      control?.closest("select") ?? control?.getAttribute("name");
+
+    const online = choice("A friend online");
+    expect(online?.getAttribute("type")).toBe("radio");
+    expect(online?.getAttribute("name")).toBe("opponent");
+    const opponents = [...doc.querySelectorAll('dialog#setup input[name="opponent"]')];
+    expect(opponents).toHaveLength(3);
+
+    const standard = choice("Standard turns");
+    const long = choice("Long turns");
+    expect(standard).not.toBeNull();
+    expect(long).not.toBeNull();
+    expect(long).not.toBe(standard);
+    expect(question(standard)).toBeTruthy();
+    expect(question(long)).toBe(question(standard));
   });
 
   // Plan: the new-game dialog gains two team choices, each with the default team, and "Edit teams".
@@ -124,7 +155,10 @@ describe("play.html: accessibility review", () => {
   it("play.html: Start sits in a row that play.css keeps in view at the dialog's foot", () => {
     expect(doc.querySelector("dialog#setup .start-row button[type=submit]")).not.toBeNull();
     const css = read("../src/play.css");
-    expect(css).toMatch(/\.setup \.start-row\s*\{[^}]*position:\s*sticky;[^}]*bottom:\s*0/);
+    // Corrected in review: the row sits flush with the dialog's edge, its padding undone, and the
+    // dialog scrolls a focused control clear of it (WCAG 2.4.11).
+    expect(css).toMatch(/\.setup \.start-row\s*\{[^}]*position:\s*sticky;[^}]*bottom:\s*-1\.5rem/);
+    expect(css).toMatch(/\.setup\s*\{[^}]*scroll-padding-bottom:\s*5rem/);
   });
 
   // Review (2.5.8): a phone gets a toggle for a board large enough to tap.
@@ -132,5 +166,25 @@ describe("play.html: accessibility review", () => {
     const toggle = doc.querySelector("#board > button#zoom-board[aria-pressed]");
     expect(toggle?.textContent?.trim()).toBe("Larger board");
     expect(toggle?.nextElementSibling?.classList.contains("board-scroll")).toBe(true);
+  });
+
+  // Online plan: the lobby's spinner is "stopped under prefers-reduced-motion" (WCAG 2.3.3).
+  it("play.html: the spinner turns only inside the no-preference motion query", () => {
+    const css = read("../src/play.css");
+    const [still, moving] = css.split("@media (prefers-reduced-motion: no-preference)");
+    expect(doc.querySelector("#lobby .spinner")).not.toBeNull();
+    expect(still).toMatch(/\.spinner\s*\{/);
+    expect(still).not.toMatch(/\.spinner\s*\{[^}]*animation/);
+    expect(moving).toMatch(/\.spinner\s*\{[^}]*animation/);
+  });
+
+  // Online plan, Decision, Accessibility: "The invite link is a labelled read-only field".
+  it("play.html: the invite link is a labelled read-only field, and the join panel's team choice is labelled", () => {
+    const invite = doc.querySelector<HTMLInputElement>("#lobby input#invite");
+    expect(invite?.readOnly).toBe(true);
+    expect(doc.querySelector('label[for="invite"]')?.textContent?.trim()).toBeTruthy();
+    expect(doc.querySelector('#lobby label[for="join-team"]')?.textContent?.trim()).toBe(
+      "Your team",
+    );
   });
 });

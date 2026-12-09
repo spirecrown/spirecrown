@@ -1,4 +1,5 @@
 import type { Placement, Side } from "@spirecrown/engine";
+import { newSeatToken } from "@spirecrown/protocol";
 import type { PlayerCommand, RoomOptions, ServerMessage } from "@spirecrown/protocol";
 import { candidate, other, TEAM } from "../../protocol/tests/helpers";
 import { Room } from "../src/room";
@@ -108,10 +109,15 @@ export function refusal(reply: Reply) {
   return ofType(toCaller(reply), "refused")[0];
 }
 
+/** A token as a player draws it, different every time. */
+export function drawToken(): string {
+  return newSeatToken((bytes) => crypto.getRandomValues(new Uint8Array(bytes)));
+}
+
 export function join(room: Room, team: Placement[] = TEAM): { reply: Reply; player: Player } {
-  const reply = room.receive(null, { type: "join", team });
+  const token = drawToken();
+  const reply = room.receive(null, { type: "join", team, token });
   if (!reply.seat) throw new Error("the join was refused");
-  const { token } = one(heard(reply, reply.seat), "seated");
   return { reply, player: { side: reply.seat, token } };
 }
 

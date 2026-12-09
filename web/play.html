@@ -6,7 +6,7 @@
     <title>Play Spirecrown</title>
     <meta
       name="description"
-      content="Play Spirecrown against the computer or a second player at one screen, with the default team or your own, and the full rules."
+      content="Play Spirecrown against the computer, a second player at one screen, or a friend online, with the default team or your own, and the full rules."
     />
     <meta name="robots" content="noindex" />
     <meta name="color-scheme" content="dark light" />
@@ -34,6 +34,42 @@
       <h1 class="visually-hidden">Play Spirecrown</h1>
       <noscript><p class="noscript">Spirecrown needs JavaScript to play.</p></noscript>
       <p class="loading" role="status"></p>
+      <div id="online" class="online" hidden>
+        <p id="seat" class="seat"></p>
+        <p id="connection" class="connection" role="status"></p>
+        <p id="opponent" class="opponent" role="status"></p>
+      </div>
+      <section id="lobby" class="lobby" aria-labelledby="lobby-heading" hidden>
+        <h2 id="lobby-heading" tabindex="-1"></h2>
+        <div class="lobby-connecting" hidden>
+          <p><span class="spinner" aria-hidden="true"></span> One moment.</p>
+        </div>
+        <div class="lobby-waiting" hidden>
+          <p class="turn-time"></p>
+          <label for="invite">Send this link to your opponent</label>
+          <div class="invite">
+            <input id="invite" type="text" readonly />
+            <button type="button" class="copy">Copy</button>
+            <button type="button" class="share" hidden>Share</button>
+          </div>
+          <p class="copied" role="status"></p>
+          <p>
+            <span class="spinner" aria-hidden="true"></span> The game starts when they open the link
+            and join. You will be North.
+          </p>
+        </div>
+        <div class="lobby-join" hidden>
+          <label for="join-team">Your team</label>
+          <select id="join-team"></select>
+          <button type="button" class="join primary">Join</button>
+          <p class="join-status" role="status"></p>
+        </div>
+        <div class="notice"></div>
+        <p class="notice-actions" hidden>
+          <button type="button" class="reload primary" hidden>Reload</button>
+          <a class="new-game" href="/play.html">Start a new game</a>
+        </p>
+      </section>
       <div id="board" class="board-wrap">
         <button type="button" id="zoom-board" class="zoom" aria-pressed="false">
           Larger board
@@ -51,21 +87,30 @@
       </section>
       <p id="announcer" class="visually-hidden" aria-live="polite"></p>
     </main>
-    <dialog id="setup" class="setup" aria-labelledby="setup-heading" aria-describedby="teams-note">
+    <dialog id="setup" class="setup" aria-labelledby="setup-heading" aria-describedby="setup-note">
       <form method="dialog">
         <h2 id="setup-heading">New game</h2>
+        <p id="setup-note" class="setup-note" hidden></p>
         <fieldset>
           <legend>Opponent</legend>
           <label><input type="radio" name="opponent" value="computer" /> The computer</label>
           <label><input type="radio" name="opponent" value="human" /> Another player here</label>
+          <label><input type="radio" name="opponent" value="online" /> A friend online</label>
         </fieldset>
-        <fieldset class="for-computer">
+        <fieldset data-for="online">
+          <legend>Turn time</legend>
+          <label><input type="radio" name="turn-time" value="standard" /> Standard turns</label>
+          <label>
+            <input type="radio" name="turn-time" value="long" /> Long turns, three times as long
+          </label>
+        </fieldset>
+        <fieldset data-for="computer">
           <legend>Level</legend>
           <label><input type="radio" name="level" value="easy" /> Easy</label>
           <label><input type="radio" name="level" value="normal" /> Normal</label>
           <label><input type="radio" name="level" value="hard" /> Hard</label>
         </fieldset>
-        <fieldset class="for-computer">
+        <fieldset data-for="computer">
           <legend>Your side</legend>
           <label><input type="radio" name="side" value="north" /> North</label>
           <label><input type="radio" name="side" value="south" /> South</label>
@@ -75,22 +120,26 @@
           <legend>Teams</legend>
           <label for="first-team">
             <span data-opponent="human">North's team</span>
-            <span data-opponent="computer">Your team</span>
+            <span data-opponent="computer online">Your team</span>
           </label>
           <select id="first-team" name="first-team">
             <option value="default">Default team (rule 2.7)</option>
           </select>
-          <label for="second-team">
-            <span data-opponent="human">South's team</span>
-            <span data-opponent="computer">The computer's team</span>
-          </label>
-          <select id="second-team" name="second-team">
-            <option value="default">Default team (rule 2.7)</option>
-          </select>
-          <p id="teams-note" class="teams-note" hidden></p>
+          <div data-opponent="human computer">
+            <label for="second-team">
+              <span data-opponent="human">South's team</span>
+              <span data-opponent="computer">The computer's team</span>
+            </label>
+            <select id="second-team" name="second-team">
+              <option value="default">Default team (rule 2.7)</option>
+            </select>
+          </div>
           <p class="edit-teams"><a href="/team.html">Edit teams</a></p>
         </fieldset>
-        <p class="start-row"><button type="submit" class="primary">Start</button></p>
+        <p class="start-row">
+          <button type="submit" class="primary">Start</button>
+          <span class="setup-status" role="status"></span>
+        </p>
       </form>
     </dialog>
   </body>
