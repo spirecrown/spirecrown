@@ -11,3 +11,4 @@ coverage/
 !.dev.vars.example
 .wrangler/
 .DS_Store
+target/

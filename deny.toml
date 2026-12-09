@@ -1,0 +1,36 @@
+# `cargo deny check`: RustSec advisories, the licenses of dependencies, duplicate versions, and
+# where crates come from. The repository is "All rights reserved", so a copyleft license among
+# the dependencies stops the build.
+
+[graph]
+all-features = true
+
+[advisories]
+# An unmaintained crate anywhere in the tree fails the check, not only a direct dependency, and so
+# does a yanked version, as a vulnerability does.
+unmaintained = "all"
+yanked = "deny"
+
+[licenses]
+# Each license a dependency in the tree uses, named; a new one needs a deliberate line here.
+allow = [
+  "Apache-2.0",
+  "MIT",
+  # unicode-ident's Unicode data tables.
+  "Unicode-3.0",
+]
+confidence-threshold = 0.93
+
+[licenses.private]
+# The workspace's own crates are not published and carry no license field.
+ignore = true
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+# A path dependency between the workspace's own crates is not a wildcard on a published crate.
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

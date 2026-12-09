@@ -1,6 +1,6 @@
 # Fixtures
 
-Cases that any engine for the rules in `docs/rules.md` must pass, in whatever language it is written. `engine/tests/fixtures.test.ts` runs them against the TypeScript engine, and a runner in another language does the same from this description.
+Cases that any engine for the rules in `docs/rules.md` must pass, in whatever language it is written. `engine/tests/fixtures.test.ts` runs them against the TypeScript engine and `crates/spirecrown-engine/tests/rules/fixtures.rs` against the Rust one (`cargo test`), and a runner in another language does the same from this description.
 
 Each `.json` file holds an array of cases for one part of the rules: `board`, `team`, `turn`, `movement`, `attacks` (targeting and the kinds of attack), `blocking`, `damage`, `recovery`, `status`, `endings`, and `units`. The cases do not depend on each other or on their order.
 

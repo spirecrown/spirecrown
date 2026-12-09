@@ -2,6 +2,8 @@
 
 The rules of Spirecrown, as `docs/rules.md` numbers them, in plain TypeScript with no I/O. Everything else in the repo plays through it.
 
+The same rules are written in Rust in `../crates/spirecrown-engine`, which passes the same fixtures and replays the games in `../crates/spirecrown-engine/tests/data/opponent-games.json` that this engine recorded. The next change makes this package a thin wrapper over that crate, built to WebAssembly, and removes the TypeScript rules. Until then a change to the rules here is made there too. `tests/opponent-games.test.ts` replays the recorded games here; `RECORD=1 pnpm --filter @spirecrown/engine test` records them again after a deliberate change to the opponent.
+
 ## Use
 
 ```ts
@@ -30,4 +32,4 @@ A `GameState` is plain data: it survives `JSON.stringify` and `JSON.parse` uncha
 
 ## Fixtures
 
-`../fixtures` holds the cases any engine for these rules must pass, in JSON, with `../fixtures/README.md` describing the format so that an engine in another language can run them too. `tests/fixtures.test.ts` runs them here, beside the tests in `tests/`, with `pnpm test`.
+`../fixtures` holds the cases any engine for these rules must pass, in JSON, with `../fixtures/README.md` describing the format so that an engine in another language can run them too. `tests/fixtures.test.ts` runs them here, beside the tests in `tests/`, with `pnpm test`, and `cargo test` runs them against the Rust engine.

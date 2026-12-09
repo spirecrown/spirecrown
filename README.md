@@ -15,17 +15,18 @@ This repo holds the whole working game and runs the site. The same pieces are be
 | Folder | What | Replaced by |
 |---|---|---|
 | `engine/` | The rules: pure TypeScript, no I/O, used by everything else | `spirecrown/engine` |
+| `crates/` | The rules again, in Rust: `spirecrown-engine`, which the game switches to next | `spirecrown/engine` |
 | `web/` | The website and the game: Vite, with the board drawn in SVG | `spirecrown/web` |
 | `protocol/` | The messages between browser and server, and the dice they both check | `spirecrown/protocol` |
 | `server/` | Online play: a Cloudflare Worker with one Durable Object per game | `spirecrown/server` |
 | `docs/` | The rules spec and design notes | `spirecrown/engine`, which takes the spec and the fixtures |
 | `brand/` | The logo and brand files | |
 
-`engine/`, `web/`, `protocol/`, `server/`, `docs/`, and `brand/` exist so far. `fixtures/` holds the rules' test cases in JSON, for this engine and for `spirecrown/engine`.
+`engine/`, `crates/`, `web/`, `protocol/`, `server/`, `docs/`, and `brand/` exist so far. `fixtures/` holds the rules' test cases in JSON, for both engines here and for `spirecrown/engine`.
 
 ## Working on it
 
-Node 24 or later and pnpm (`brew install pnpm`).
+Node 24 or later and pnpm (`brew install pnpm`), and Rust through [rustup](https://rustup.rs): `rust-toolchain.toml` names the version and its parts, and rustup fetches them the first time `cargo` runs here.
 
 ```sh
 pnpm install
@@ -33,6 +34,8 @@ pnpm dev          # the site at http://localhost:5173, the board at /play.html, 
 pnpm --filter @spirecrown/server dev   # the site and the game server at http://localhost:8787
 pnpm test         # every package's tests
 pnpm typecheck && pnpm lint && pnpm format:check && pnpm build
+cargo test        # the Rust engine's tests
+cargo fmt --check && cargo clippy --all-targets -- -D warnings
 ```
 
 In development, `/play.html?speed=30` runs the turn timer 30 times as fast, to try a timeout.
