@@ -1,0 +1,38 @@
+name: Setup
+description: >-
+  The Rust toolchain, the wasm-bindgen CLI at Cargo.lock's version, pnpm, Node from .nvmrc, and
+  the locked packages, for a job that has checked out the repository.
+
+inputs:
+  tools:
+    description: More tools for taiki-e/install-action, separated by commas, as cargo-deny@0.22.3.
+    default: ""
+  linux-app:
+    description: On Linux, also install what the desktop app builds and runs its tests with.
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    # The version and components in rust-toolchain.toml, with the build cached between runs.
+    - uses: actions-rust-lang/setup-rust-toolchain@v1
+    # Tauri's Linux prerequisites, less the tray library, and a display server for the tests.
+    - if: inputs.linux-app == 'true' && runner.os == 'Linux'
+      shell: bash
+      run: >-
+        sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential file
+        libxdo-dev libssl-dev librsvg2-dev patchelf xdg-utils xvfb
+    # The wasm-bindgen CLI must be the version of the crate in Cargo.lock.
+    - id: wasm-bindgen
+      shell: bash
+      run: echo "version=$(cargo pkgid wasm-bindgen | sed 's/.*@//')" >> "$GITHUB_OUTPUT"
+    - uses: taiki-e/install-action@v2
+      with:
+        tool: wasm-bindgen@${{ steps.wasm-bindgen.outputs.version }}${{ inputs.tools != '' && format(',{0}', inputs.tools) || '' }}
+    - uses: pnpm/action-setup@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+    - shell: bash
+      run: pnpm install --frozen-lockfile

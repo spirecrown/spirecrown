@@ -12,6 +12,10 @@ export default defineConfig({
   // workerd on the same port, in `vite` and `vite preview` alike, and the build writes the Worker
   // beside the pages. The Worker lets pages on its own origin open rooms, whatever the port.
   plugins: [cloudflare({ configPath: "../server/wrangler.jsonc" })],
+  // Under `tauri dev` the app's window loads port 5173, so Vite fails rather than move to another
+  // port, where another worktree's server could be answering. Tauri's CLI sets TAURI_ENV_PLATFORM
+  // for the commands it runs first.
+  server: { strictPort: process.env["TAURI_ENV_PLATFORM"] !== undefined },
   environments: {
     // The pages, in web/dist, where server/wrangler.jsonc serves them from.
     client: {

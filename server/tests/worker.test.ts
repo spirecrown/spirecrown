@@ -36,6 +36,35 @@ async function createRoom(headers: Record<string, string> = {}): Promise<string>
   return room;
 }
 
+/**
+ * Creates a room from an address and an Origin, through a stand-in for the rate-limiting binding,
+ * which Miniflare may not enforce: 10 a minute from each address.
+ */
+function limitedCreate() {
+  const counts = new Map<string, number>();
+  const CREATE_LIMIT = {
+    limit: async ({ key }: { key: string }) => {
+      const count = (counts.get(key) ?? 0) + 1;
+      counts.set(key, count);
+      return { success: count <= 10 };
+    },
+  };
+  const limited = { ...env, CREATE_LIMIT } as unknown as Parameters<typeof worker.fetch>[1];
+  return (address: string, origin = ORIGIN) =>
+    worker.fetch(
+      new Request(BASE, {
+        method: "POST",
+        headers: {
+          "cf-connecting-ip": address,
+          "content-type": "application/json",
+          Origin: origin,
+        },
+        body: JSON.stringify({ turnTime: "standard" }),
+      }),
+      limited,
+    );
+}
+
 function upgrade(room: string, origin: string): Promise<Response> {
   return exports.default.fetch(`${BASE}/${room}`, {
     headers: { Upgrade: "websocket", Origin: origin },
@@ -194,33 +223,79 @@ describe("the Worker", () => {
   });
 
   it("the 11th room created in a minute from one address gets 429", async () => {
-    // Stands in for the rate-limiting binding, which Miniflare may not enforce.
-    const counts = new Map<string, number>();
-    const CREATE_LIMIT = {
-      limit: async ({ key }: { key: string }) => {
-        const count = (counts.get(key) ?? 0) + 1;
-        counts.set(key, count);
-        return { success: count <= 10 };
-      },
-    };
-    const limited = { ...env, CREATE_LIMIT } as unknown as Parameters<typeof worker.fetch>[1];
-    const create = (address: string) =>
-      worker.fetch(
-        new Request(BASE, {
-          method: "POST",
-          headers: {
-            "cf-connecting-ip": address,
-            "content-type": "application/json",
-            Origin: ORIGIN,
-          },
-          body: JSON.stringify({ turnTime: "standard" }),
-        }),
-        limited,
-      );
-
+    const create = limitedCreate();
     for (let made = 1; made <= 10; made++) expect((await create("203.0.113.5")).status).toBe(201);
     expect((await create("203.0.113.5")).status).toBe(429);
     expect((await create("203.0.113.6")).status).toBe(201);
+  });
+});
+
+// The desktop app's pages come from tauri://localhost, or http://tauri.localhost on Windows, and
+// post to the site across origins, so the room requests answer CORS for the origins ORIGINS names.
+describe("the Worker, for the desktop app", () => {
+  const preflight = (origin: string) =>
+    exports.default.fetch(BASE, {
+      method: "OPTIONS",
+      headers: {
+        Origin: origin,
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type",
+      },
+    });
+
+  it("a preflight from the app is allowed, and one from another origin is refused", async () => {
+    const allowed = await preflight("tauri://localhost");
+    expect(allowed.status).toBe(204);
+    expect(Object.fromEntries(allowed.headers)).toMatchObject({
+      "access-control-allow-origin": "tauri://localhost",
+      "access-control-allow-methods": "POST",
+      "access-control-allow-headers": "Content-Type",
+      "access-control-max-age": "7200",
+      vary: "Origin",
+    });
+
+    const refused = await preflight("https://evil.example");
+    expect(refused.status).toBe(403);
+    expect(refused.headers.has("access-control-allow-origin")).toBe(false);
+  });
+
+  it("a room created from the app says the app may read the answer, the 429 too", async () => {
+    const app = "http://tauri.localhost";
+    const limited = limitedCreate();
+    const create = () => limited("203.0.113.9", app);
+
+    const created = await create();
+    expect(created.status).toBe(201);
+    expect(created.headers.get("access-control-allow-origin")).toBe(app);
+    expect(created.headers.get("vary")).toBe("Origin");
+    expect(isRoomId(((await created.json()) as { room: string }).room)).toBe(true);
+    for (let made = 2; made <= 10; made++) expect((await create()).status).toBe(201);
+    const refused = await create();
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("access-control-allow-origin")).toBe(app);
+    expect(refused.headers.get("vary")).toBe("Origin");
+  });
+
+  it("a room created from the site itself has no CORS headers", async () => {
+    const response = await exports.default.fetch(BASE, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "cf-connecting-ip": "203.0.113.10",
+        Origin: ORIGIN,
+      },
+      body: JSON.stringify({ turnTime: "standard" }),
+    });
+    expect(response.status).toBe(201);
+    expect(response.headers.has("access-control-allow-origin")).toBe(false);
+    expect(response.headers.has("vary")).toBe(false);
+  });
+
+  it("a socket opened from the app is let in", async () => {
+    const response = await upgrade(await createRoom(), "tauri://localhost");
+    expect(response.status).toBe(101);
+    response.webSocket?.accept();
+    response.webSocket?.close();
   });
 });
 

@@ -1,9 +1,20 @@
 # `cargo deny check`: RustSec advisories, the licenses of dependencies, duplicate versions, and
 # where crates come from. The repository is "All rights reserved", so a copyleft license among
-# the dependencies stops the build.
+# the dependencies stops the build. The desktop app's tree brings more licenses and duplicates
+# than the engine's; each is allowed by name for the crates that bring it, so the engine's own
+# checks don't loosen.
 
 [graph]
 all-features = true
+# The targets built: the desktop app's three systems and the engine's WebAssembly. Crates only
+# phones need are left out until the app is built for them.
+targets = [
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "x86_64-pc-windows-msvc",
+  "x86_64-unknown-linux-gnu",
+  "wasm32-unknown-unknown",
+]
 
 [advisories]
 # An unmaintained crate anywhere in the tree fails the check, not only a direct dependency, and so
@@ -20,6 +31,27 @@ allow = [
   "Unicode-3.0",
 ]
 confidence-threshold = 0.93
+# Licenses that only the desktop app's tree brings, each allowed for the crates that use it and no
+# others, so a new crate under one of them still stops the build.
+exceptions = [
+  # Brotli compression of the pages built into the app.
+  { crate = "alloc-no-stdlib", allow = ["BSD-3-Clause"] },
+  { crate = "alloc-stdlib", allow = ["BSD-3-Clause"] },
+  { crate = "brotli", allow = ["BSD-3-Clause"] },
+  # Tauri's HTML handling, from Servo, under the file-level MPL-2.0; used unmodified.
+  { crate = "cssparser", allow = ["MPL-2.0"] },
+  { crate = "cssparser-macros", allow = ["MPL-2.0"] },
+  { crate = "dtoa-short", allow = ["MPL-2.0"] },
+  { crate = "selectors", allow = ["MPL-2.0"] },
+  # The home folder lookup under Tauri's paths (dirs-sys), also MPL-2.0 and unmodified.
+  { crate = "option-ext", allow = ["MPL-2.0"] },
+  # The hasher of dom_query, Tauri's HTML handling.
+  { crate = "foldhash", allow = ["Zlib"] },
+  # Target triples, for the build scripts of the Linux system libraries (system-deps).
+  { crate = "target-lexicon", allow = ["Apache-2.0 WITH LLVM-exception"] },
+  # The router of the WebDriver server the end-to-end tests build in.
+  { crate = "matchit", allow = ["BSD-3-Clause"] },
+]
 
 [licenses.private]
 # The workspace's own crates are not published and carry no license field.
@@ -33,7 +65,18 @@ allow-wildcard-paths = true
 # tsify's macros read serde's attributes through serde_derive_internals 0.29, which is built on
 # syn 2, while serde and wasm-bindgen are on syn 3. Both run only at compile time, so neither
 # reaches the WebAssembly.
-skip = [{ crate = "syn@2", reason = "serde_derive_internals 0.29, through tsify-macros" }]
+skip = [
+  { crate = "syn@2", reason = "serde_derive_internals 0.29, through tsify-macros" },
+  { crate = "base64@0.21.7", reason = "swift-rs, through tauri-utils (macOS)" },
+  { crate = "base64@0.22.1", reason = "the test-only WebDriver server" },
+  { crate = "getrandom@0.3.4", reason = "tauri" },
+  { crate = "hashbrown@0.12.3", reason = "indexmap 1, through schemars 0.8 in tauri-plugin" },
+  { crate = "indexmap@1.9.3", reason = "schemars 0.8, through tauri-plugin" },
+  { crate = "miniz_oxide@0.8.9", reason = "png, through ico in tauri-codegen" },
+  { crate = "system-deps@7.0.8", reason = "soup3-sys (Linux)" },
+  { crate = "windows-sys@0.61.2", reason = "tao and dbus (Windows)" },
+  { crate = "windows-link@0.2.1", reason = "the 0.61 windows-sys line (Windows)" },
+]
 
 [sources]
 unknown-registry = "deny"

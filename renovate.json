@@ -1,4 +1,11 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["local>keltzbm/renovate-config"]
+  "extends": ["local>keltzbm/renovate-config"],
+  "packageRules": [
+    {
+      "description": "Tauri's CLI and crates move together, as its guide updates them.",
+      "groupName": "Tauri",
+      "matchPackageNames": ["tauri", "tauri-build", "@tauri-apps/cli"]
+    }
+  ]
 }

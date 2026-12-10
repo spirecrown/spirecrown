@@ -14,7 +14,10 @@
     "typecheck": "pnpm wasm && pnpm -r typecheck",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "app:dev": "pnpm --filter @spirecrown/app tauri dev",
+    "app:build": "pnpm --filter @spirecrown/app tauri build --no-sign",
+    "app:e2e": "pnpm --filter @spirecrown/app tauri build --debug --no-bundle --features webdriver --config e2e/tauri.e2e.json && pnpm --filter @spirecrown/app e2e"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

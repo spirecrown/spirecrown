@@ -25,7 +25,7 @@ import type { Played, SeatView, Setup } from "@spirecrown/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DUEL, TEAM } from "../../protocol/tests/helpers";
 import type { Game } from "../../server/src/room";
-import { addressRoom, createRoom, roomSocket } from "../src/online";
+import { addressRoom, createRoom, inviteLink, roomSocket } from "../src/online";
 import { loadToken } from "../src/seats";
 import { requestOf } from "./dom-helpers";
 import { ROOM, unitOf } from "./helpers";
@@ -541,6 +541,31 @@ describe("online: createRoom", () => {
     );
     await expect(createRoom({ turnTime: "standard" }, fetcher)).rejects.toThrow();
   });
+});
+
+// The desktop app serves the pages from its own origin, which no friend can open and the game
+// server doesn't run on, so online play and the invite link go through the site.
+describe("online: in the desktop app", () => {
+  type Fetch = (...call: Parameters<typeof fetch>) => Promise<Response>;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each(["tauri://localhost/play.html", "http://tauri.localhost/play.html"])(
+    "online: from %s the invite link, the socket, and new rooms are on spirecrown.com",
+    async (address) => {
+      vi.stubGlobal("location", new URL(address));
+      expect(inviteLink(ROOM)).toBe(`https://spirecrown.com/play.html?room=${ROOM}`);
+      expect(roomSocket(ROOM)).toBe(`wss://spirecrown.com/api/rooms/${ROOM}`);
+
+      const fetcher = vi.fn<Fetch>(async () => Response.json({ room: ROOM }, { status: 201 }));
+      await expect(createRoom({ turnTime: "standard" }, fetcher)).resolves.toBe(ROOM);
+      const [call] = fetcher.mock.calls;
+      if (!call) throw new Error("no request");
+      expect(requestOf(call).url).toBe("https://spirecrown.com/api/rooms");
+    },
+  );
 });
 
 describe("online: what the build decided where the plan left a gap", () => {

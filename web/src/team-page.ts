@@ -6,6 +6,7 @@ import { brokenText, Builder, handText } from "./roster";
 import { createRosterTable } from "./roster-table";
 import { lasts } from "./setup";
 import type { Store } from "./setup";
+import { siteOrigin } from "./site";
 import { decodeTeam, encodeTeam, readLink, teamLink } from "./team-code";
 import { cleanName, loadTeams, shownName, TEAMS_KEY, updateTeams } from "./team-store";
 import type { SavedTeam } from "./team-store";
@@ -200,7 +201,9 @@ export function createTeamPage(
     playButton.setAttribute("aria-disabled", illegal);
     const code = encodeTeam(formation);
     codeField.value = code;
-    linkField.value = new URL(teamLink(code, shownName(current.name)), win.location.href).href;
+    // On the site even in the app, so that a friend without it can open the link.
+    const link = teamLink(code, shownName(current.name));
+    linkField.value = new URL(link, siteOrigin(win.location)).href;
   }
 
   /**

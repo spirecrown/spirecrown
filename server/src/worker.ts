@@ -9,25 +9,74 @@ function status(code: number, text: string | null = null): Response {
   return new Response(text, { status: code });
 }
 
+/** A request's Origin, and whether it is this Worker's own. */
+interface Origin {
+  origin: string;
+  own: boolean;
+}
+
 /**
- * Whether the request comes from a page on this Worker's own origin, whatever port it was served
- * on, or on one ORIGINS names; one with no Origin never does.
+ * The request's Origin, if it is this Worker's own, whatever port it was served on, or one ORIGINS
+ * names; null otherwise, and for a request with no Origin.
  */
-function fromAllowedOrigin(request: Request, env: Env): boolean {
+function allowedOrigin(request: Request, env: Env): Origin | null {
   const origin = request.headers.get("Origin");
   const allowed = env.ORIGINS.split(",")
     .map((each) => each.trim())
     .filter((each) => each !== "");
-  return origin !== null && (origin === new URL(request.url).origin || allowed.includes(origin));
+  if (origin === null) return null;
+  const own = origin === new URL(request.url).origin;
+  return own || allowed.includes(origin) ? { origin, own } : null;
+}
+
+/**
+ * The response, with the CORS headers that let a page on another allowed origin, such as the
+ * desktop app's, read it: it must see every answer, a 429 included, to tell the player what
+ * happened. A page on the Worker's own origin needs none.
+ */
+function withCors(response: Response, { origin, own }: Origin): Response {
+  if (own) return response;
+  const headers = new Headers(response.headers);
+  headers.set("Access-Control-Allow-Origin", origin);
+  headers.append("Vary", "Origin");
+  return new Response(response.body, { status: response.status, headers });
+}
+
+/**
+ * `OPTIONS /api/rooms`: the preflight a page on another origin sends before posting JSON. Only an
+ * allowed origin is told it may.
+ */
+function preflight(request: Request, env: Env): Response {
+  const origin = allowedOrigin(request, env);
+  if (!origin) return status(403);
+  const response = new Response(null, {
+    status: 204,
+    headers: {
+      "Access-Control-Allow-Methods": "POST",
+      "Access-Control-Allow-Headers": "Content-Type",
+      // Chromium's cap; WebKit caps it lower by itself.
+      "Access-Control-Max-Age": "7200",
+    },
+  });
+  return withCors(response, origin);
 }
 
 function randomBytes(bytes: number): Uint8Array {
   return crypto.getRandomValues(new Uint8Array(bytes));
 }
 
-/** `POST /api/rooms`: a new room with the options in the body, or 429 past the creation limit. */
+/**
+ * `POST /api/rooms`: a new room with the options in the body, or 429 past the creation limit. A
+ * page on another allowed origin gets CORS headers on every answer.
+ */
 async function create(request: Request, env: Env): Promise<Response> {
-  if (!fromAllowedOrigin(request, env)) return status(403);
+  const origin = allowedOrigin(request, env);
+  if (!origin) return status(403);
+  return withCors(await createAllowed(request, env), origin);
+}
+
+/** `create` for an allowed origin. */
+async function createAllowed(request: Request, env: Env): Promise<Response> {
   // With no accounts, the client's address is the only key there is.
   const key = request.headers.get("cf-connecting-ip") ?? "";
   const { success } = await env.CREATE_LIMIT.limit({ key });
@@ -55,7 +104,7 @@ async function create(request: Request, env: Env): Promise<Response> {
 /** `GET /api/rooms/:room`: the room's WebSocket, for an allowed Origin only. */
 async function connect(request: Request, env: Env, room: string): Promise<Response> {
   if (!isRoomId(room)) return status(400, "That is not a room id.");
-  if (!fromAllowedOrigin(request, env)) return status(403);
+  if (!allowedOrigin(request, env)) return status(403);
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
     return status(426, "Expected a WebSocket upgrade.");
   }
@@ -66,6 +115,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const { pathname } = new URL(request.url);
     if (pathname === "/api/rooms" && request.method === "POST") return create(request, env);
+    if (pathname === "/api/rooms" && request.method === "OPTIONS") return preflight(request, env);
     const room = ROOM_PATH.exec(pathname)?.[1];
     if (room !== undefined && request.method === "GET") return connect(request, env, room);
     return status(404);

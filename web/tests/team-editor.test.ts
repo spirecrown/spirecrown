@@ -17,11 +17,11 @@ const OVER: Placement[] = team(["knight", "knight", "knight", "knight", "cleric"
 const PAIR: Placement[] = team(["knight", "cleric"]);
 
 /**
- * team.html opened at `hash` on `storage`, with the dialog methods jsdom lacks, and the pages the
- * page left for.
+ * team.html opened at `hash` on `storage`, from `origin`, with the dialog methods jsdom lacks, and
+ * the pages the page left for.
  */
-function page(storage: Store, hash = "") {
-  const dom = new JSDOM(HTML, { url: `http://localhost/team.html${hash}` });
+function page(storage: Store, hash = "", origin = "http://localhost") {
+  const dom = new JSDOM(HTML, { url: `${origin}/team.html${hash}` });
   const win = dom.window;
   const doc = win.document;
   const dialog = Object.getPrototypeOf(doc.createElement("dialog")) as HTMLDialogElement;
@@ -283,4 +283,20 @@ describe("team page: accessibility review", () => {
     expect(view.get('[role="grid"]').getAttribute("aria-describedby")).toBe("field-keys");
     expect(view.text("#field-keys")).toMatch(/R goes back to the roster/);
   });
+});
+
+// The desktop app serves team.html from its own origin, which a friend can't open.
+describe("team page: in the desktop app", () => {
+  it.each(["tauri://localhost", "http://tauri.localhost"])(
+    "team page: from %s the share link is on spirecrown.com, and Play stays in the app",
+    (origin) => {
+      const view = page(memory(), "", origin);
+      const code = encodeTeam(DEFAULT_TEAM);
+      const link = view.get<HTMLInputElement>("#share-link").value;
+      expect(link.startsWith("https://spirecrown.com/team.html#")).toBe(true);
+      expect(link).toBe(`https://spirecrown.com${teamLink(code, "Team 1")}`);
+      view.get("#play").click();
+      expect(view.left).toEqual([teamLink(code, "Team 1", "play")]);
+    },
+  );
 });

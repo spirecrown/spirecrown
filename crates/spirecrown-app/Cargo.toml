@@ -1,0 +1,34 @@
+[package]
+name = "spirecrown-app"
+version = "0.1.0"
+description = "Spirecrown as a desktop app: the site's pages in the system webview."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "spirecrown_app"
+
+[features]
+# What the CLI adds to a real build: web/dist built into the binary and served from the app's own
+# origin. The tests of the built pages need it, and `pnpm build` run once.
+custom-protocol = ["tauri/custom-protocol"]
+# The WebDriver server the end-to-end tests drive the app through; never in a release build.
+webdriver = ["dep:tauri-plugin-wdio-webdriver"]
+
+[build-dependencies]
+tauri-build = { version = "2.8.0", features = [] }
+
+[dependencies]
+tauri = { version = "2.13.0", features = [] }
+open = "5.4.5"
+# generate_context! names serde_json once a CSP is configured.
+serde_json.workspace = true
+# The prerelease, because 1.5.1 needs gtk 0.18, which can't link beside Tauri's gtk 0.19.
+tauri-plugin-wdio-webdriver = { version = "=2.0.0-next.1", optional = true }
+
+[dev-dependencies]
+tauri = { version = "2.13.0", features = ["test"] }
+
+[lints]
+workspace = true

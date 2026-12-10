@@ -3,6 +3,11 @@ packages:
   - engine
   - protocol
   - server
+  - crates/spirecrown-app
 allowBuilds:
   esbuild: true
   workerd: true
+  # WebdriverIO's browser drivers, which download themselves on install; the app's tests use the
+  # driver built into the app instead.
+  edgedriver: false
+  geckodriver: false

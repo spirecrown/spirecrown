@@ -12,6 +12,7 @@ import type {
 import type { Connection, ConnectionOptions, Status } from "./connection";
 import { Match } from "./match";
 import { loadToken, saveToken } from "./seats";
+import { siteOrigin } from "./site";
 
 /** What the player sees of an online game. */
 export type Screen =
@@ -65,14 +66,14 @@ function other(side: Side): Side {
   return side === "north" ? "south" : "north";
 }
 
-/** A page's address on this site, as a URL to change. */
-function onThisSite(path: string): URL {
-  return new URL(path, location.href);
+/** An address on the site, as a URL to change: this page's origin, or the site's in the app. */
+function onTheSite(path: string): URL {
+  return new URL(path, siteOrigin());
 }
 
 /** The room's WebSocket address: wss: on an https page, ws: on an http one. */
 export function roomSocket(room: string): string {
-  const address = onThisSite(`/api/rooms/${room}`);
+  const address = onTheSite(`/api/rooms/${room}`);
   address.protocol = address.protocol === "https:" ? "wss:" : "ws:";
   return address.href;
 }
@@ -87,7 +88,7 @@ export function addressRoom(room: string | null): void {
 
 /** The invite link: the play page with the room in it. It never carries the seat token. */
 export function inviteLink(room: string): string {
-  return onThisSite(`/play.html?room=${room}`).href;
+  return onTheSite(`/play.html?room=${room}`).href;
 }
 
 /** The game whose server answers have been checked, and what the dice check needs. */
@@ -403,7 +404,7 @@ export class OnlineGame {
 }
 
 /**
- * Creates a room on this site with these options and gives its id. It rejects with an Error whose
+ * Creates a room on the site with these options and gives its id. It rejects with an Error whose
  * message is for the player when the server can't be reached or refuses.
  */
 export async function createRoom(
@@ -412,7 +413,7 @@ export async function createRoom(
 ): Promise<string> {
   let response: Response;
   try {
-    response = await fetcher("/api/rooms", {
+    response = await fetcher(onTheSite("/api/rooms"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(options),

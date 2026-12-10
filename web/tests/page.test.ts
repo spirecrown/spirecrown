@@ -12,6 +12,20 @@ function page(): Document {
   return cached;
 }
 
+let loaded: Promise<{ dom: JSDOM; main: typeof import("../src/main") }> | undefined;
+
+/** index.html with main.ts loaded into it, once: main.ts runs as it is imported. */
+function loadMain() {
+  loaded ??= (async () => {
+    const dom = new JSDOM(page().documentElement.outerHTML);
+    globalThis.window = dom.window as unknown as Window & typeof globalThis;
+    globalThis.document = dom.window.document;
+    globalThis.location = dom.window.location;
+    return { dom, main: await import("../src/main") };
+  })();
+  return loaded;
+}
+
 function bodyText(): string {
   return page().body.textContent?.replace(/\s+/g, " ").trim() ?? "";
 }
@@ -107,15 +121,21 @@ describe("index.html", () => {
     const scripts = [...doc.querySelectorAll('script[type="module"]')];
     expect(scripts.some((s) => /src\/main\.ts$/.test(s.getAttribute("src") ?? ""))).toBe(true);
 
-    const dom = new JSDOM(doc.documentElement.outerHTML);
-    globalThis.window = dom.window as unknown as Window & typeof globalThis;
-    globalThis.document = dom.window.document;
-    await import("../src/main");
+    const { dom } = await loadMain();
     dom.window.document.dispatchEvent(new dom.window.Event("DOMContentLoaded"));
     dom.window.dispatchEvent(new dom.window.Event("load"));
 
     const year = dom.window.document.querySelector("[data-year]")?.textContent?.trim();
     expect(year).toBe(String(new Date().getUTCFullYear()));
+  });
+
+  it("14: in the desktop app, the home page goes to the board; on the site it stays", async () => {
+    const { enterApp } = (await loadMain()).main;
+    const went: string[] = [];
+    enterApp(new URL("tauri://localhost/"), (url) => went.push(url));
+    expect(went).toEqual(["/play.html"]);
+    enterApp(new URL("https://spirecrown.com/"), (url) => went.push(url));
+    expect(went).toEqual(["/play.html"]);
   });
 });
 

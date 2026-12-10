@@ -10,29 +10,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # The version and components in rust-toolchain.toml, with the build cached between runs.
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-      # The wasm-bindgen CLI must be the version of the crate in Cargo.lock.
-      - id: wasm-bindgen
-        run: echo "version=$(cargo pkgid wasm-bindgen | sed 's/.*@//')" >> "$GITHUB_OUTPUT"
-      - uses: taiki-e/install-action@v2
+      - uses: ./.github/actions/setup
         with:
-          tool: cargo-deny@0.22.3,wasm-bindgen@${{ steps.wasm-bindgen.outputs.version }}
+          tools: cargo-deny@0.22.3
       - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # The desktop app needs WebKitGTK, so the app job checks it.
+      - run: cargo clippy --workspace --exclude spirecrown-app --all-targets --locked -- -D warnings
       # The engine alone first, which proves its native build needs nothing the workspace adds.
       - run: cargo test -p spirecrown-engine --locked
-      - run: cargo test --workspace --locked
+      - run: cargo test --workspace --exclude spirecrown-app --locked
       - run: cargo deny check
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
       # pnpm typecheck builds the WebAssembly first, and the steps after it reuse that build.
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm test
       - run: pnpm build
+
+  # The desktop app on Linux: the end-to-end tests on the real app in WebKitGTK, its lints, and its
+  # Rust tests, on an Ubuntu with WebKitGTK 4.1, which Tauri 2 builds against.
+  app:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          linux-app: true
+      # tauri build runs beforeBuildCommand, which builds the site the app carries, so the steps
+      # after it find web/dist.
+      - run: xvfb-run --auto-servernum pnpm app:e2e
+      - run: cargo clippy -p spirecrown-app --all-targets --all-features --locked -- -D warnings
+      - run: cargo test -p spirecrown-app --features custom-protocol --locked

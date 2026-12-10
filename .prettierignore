@@ -7,3 +7,4 @@ pnpm-lock.yaml
 web/public/
 crates/*/tests/data/
 engine/wasm/
+crates/spirecrown-app/gen/

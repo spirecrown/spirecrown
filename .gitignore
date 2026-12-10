@@ -13,3 +13,12 @@ coverage/
 .DS_Store
 target/
 engine/wasm/
+# The desktop app: Tauri's generated capability schemas, and the icon generator's output beyond the
+# five files the bundle lists.
+crates/spirecrown-app/gen/
+crates/spirecrown-app/icons/*
+!crates/spirecrown-app/icons/32x32.png
+!crates/spirecrown-app/icons/128x128.png
+!crates/spirecrown-app/icons/128x128@2x.png
+!crates/spirecrown-app/icons/icon.icns
+!crates/spirecrown-app/icons/icon.ico
