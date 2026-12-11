@@ -22,6 +22,10 @@ What the browser and the game server say to each other, and the dice they agree 
 
 `report.ts`: the error report a page sends to `POST /api/errors`, imported by pages as `@spirecrown/protocol/report` so they don't load the engine. `errorReport(kind, thrown, page, build)` makes one from what was thrown, cut to `REPORT_LIMITS`, and `scrubbed` cuts the query and the fragment from every URL in it, since an address can carry a room or a team, and drops control characters, which a terminal printing a stack would act on; `parseErrorReport` checks the body the server receives and scrubs it again.
 
+## Game counts
+
+`counts.ts`: what the server counts of each game, built by the page for local games and by the room for online ones. `startedCount` and `endedCount` make a `GameCount`, and `consistent` says whether its fields agree; `parseGameCount` checks the body of `POST /api/counts`, which a page may send only for a game at its own screen.
+
 ## Dice
 
 `dice.ts` draws every roll of an online game. The server picks a secret seed with `newSeed`, sends `commitTo(seed)`, the SHA-256 of the seed's 32 raw bytes (not of its hex text), when the game starts, and reveals the seed when it ends. Draw `i` is `rollAt(seed, i)`: the first 4 bytes of HMAC-SHA-256 keyed by the seed over `i`, scaled to [0, 100). Because the commitment comes first, `checkDice(seed, commitment, record)` shows that every roll in the game came from a seed fixed before the first command, so not even the server chose rolls after seeing the play.

@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "pnpm --filter \"@spirecrown/web...\" build && wrangler dev",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "summary": "node scripts/summary.ts"
   },
   "dependencies": {
     "@spirecrown/engine": "workspace:*",

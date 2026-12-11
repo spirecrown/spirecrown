@@ -20,10 +20,11 @@ import { otherSide } from "@spirecrown/engine";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import type { Side } from "@spirecrown/engine";
-import { PROTOCOL_VERSION } from "@spirecrown/protocol";
+import { PROTOCOL_VERSION, startedCount } from "@spirecrown/protocol";
 import type { RoomOptions } from "@spirecrown/protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DUEL } from "../../protocol/tests/helpers";
+import { fromLog, summarize } from "../../server/scripts/summary";
 import { Arenas } from "../src/arenas";
 import type { Connection, ConnectionOptions } from "../src/connection";
 import { createRoom, OnlineGame, roomSocket } from "../src/online";
@@ -206,11 +207,15 @@ function asPage(pageOrigin: string): typeof fetch {
   };
 }
 
-/** A report posted as a page on an allowed origin posts it. */
-async function postReport(body: unknown): Promise<Response> {
-  return asPage(await allowedOrigin())(`/api/errors?v=${PROTOCOL_VERSION}`, {
+/** JSON posted to the API's path, at the protocol's version, as a page on an allowed origin posts it. */
+async function postAsPage(
+  path: string,
+  body: unknown,
+  headers: Record<string, string> = {},
+): Promise<Response> {
+  return asPage(await allowedOrigin())(`${path}?v=${PROTOCOL_VERSION}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
 }
@@ -249,7 +254,7 @@ describe("pnpm dev: the site and the Worker together", () => {
 
   it("dev: an error report reaches the dev server's log", async () => {
     const message = `Error: dev trial ${crypto.randomUUID()}`;
-    const response = await postReport({
+    const response = await postAsPage("/api/errors", {
       kind: "error",
       message,
       stack: "",
@@ -267,10 +272,23 @@ describe("pnpm dev: the site and the Worker together", () => {
     );
   });
 
+  it("dev: a game count reaches the dev server's log", async () => {
+    const response = await postAsPage("/api/counts", startedCount("screen", ""), {
+      "Accept-Language": "es-MX",
+    });
+    expect(response.status).toBe(204);
+    const line =
+      'count {"event":"game-started","mode":"screen","level":"","ending":"","winner":"","turns":0,"language":"es-MX"}';
+    await vi.waitFor(() => expect(dev.output.join("")).toContain(line), {
+      timeout: 10_000,
+      interval: 50,
+    });
+  });
+
   it("dev: a malformed report is refused and not logged", async () => {
     const reports = () => dev.output.join("").split("page-error").length;
     const before = reports();
-    expect((await postReport({ kind: "error" })).status).toBe(400);
+    expect((await postAsPage("/api/errors", { kind: "error" })).status).toBe(400);
     await pause(1_000);
     expect(reports()).toBe(before);
   });
@@ -320,6 +338,12 @@ describe("pnpm dev: the site and the Worker together", () => {
     for (const { game } of both) expect(game.screen).toEqual({ kind: "over", diceChecked: true });
     expect(matchOf(south).state).toEqual(matchOf(north).state);
     expect(matchOf(north).state.result).toEqual({ kind: "win", winner: first, by: "surrender" });
+
+    // The room counted the game once for each seat, as it began and as it ended.
+    const counted = (event: string) =>
+      dev.output.join("").split(`count {"event":"${event}","mode":"online"`).length - 1;
+    await until(() => counted("game-ended") === 2, "the counts of the game's end");
+    expect(counted("game-started")).toBe(2);
   }, 90_000);
 
   // Quick-phrases plan: "two pages through the real Worker".
@@ -433,5 +457,11 @@ describe("pnpm dev: the site and the Worker together", () => {
       const games = await play(connect, [a.paired, b.paired], long);
       for (const { game } of games) game.leave();
     }, 60_000);
+  });
+
+  it("dev: the summary script reads the dev server's log", () => {
+    const summary = summarize(fromLog(dev.output.join("")), "From dev");
+    expect(summary).toMatch(/^At one screen: [1-9]\d* started;/m);
+    expect(summary).toContain("Online, counted by seat: ");
   });
 });

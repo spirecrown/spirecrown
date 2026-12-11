@@ -2,6 +2,7 @@ import type { Placement, Side } from "@spirecrown/engine";
 import { newSeatToken } from "@spirecrown/protocol";
 import type { PlayerCommand, PushSender, RoomOptions, ServerMessage } from "@spirecrown/protocol";
 import { candidate, TEAM } from "../../protocol/tests/helpers";
+import type { CountRow } from "../src/counts";
 import { Lobby } from "../src/lobby";
 import type { LobbyOutgoing, Visitor } from "../src/lobby";
 import { Room } from "../src/room";
@@ -42,6 +43,8 @@ export interface Table {
   room: Room;
   context: RoomContext;
   clock: { now: number };
+  /** The counts the room wrote, first to last. */
+  counts: CountRow[];
   /** The seats with a socket open, other than the caller's; the Durable Object reads its sockets. */
   online: Set<Side>;
   /** The replies to the joins, first to last. */
@@ -62,15 +65,18 @@ interface TableOptions {
 export function openRoom({ options, random, push = [], from }: TableOptions = {}) {
   const clock = { now: START };
   const online = new Set<Side>();
+  const counts: CountRow[] = [];
   const context: RoomContext = {
     now: () => clock.now,
     random: random ?? counting(),
     connected: (side) => online.has(side),
     timeScale: 1,
     push,
+    language: "en-US",
+    count: (row) => counts.push(row),
   };
   const room = new Room(Room.create(ID, options ?? { turnTime: "standard" }, START, from), context);
-  return { room, context, clock, online };
+  return { room, context, clock, online, counts };
 }
 
 export function ofType<T extends ServerMessage["type"]>(
@@ -115,6 +121,12 @@ export function refusal(reply: Reply) {
   return ofType(toCaller(reply), "refused")[0];
 }
 
+/** A dataset that keeps every data point written to it. */
+export function recorder() {
+  const points: unknown[] = [];
+  return { points, writeDataPoint: (point: unknown) => void points.push(point) };
+}
+
 /** A token as a player draws it, different every time. */
 export function drawToken(): string {
   return newSeatToken((bytes) => crypto.getRandomValues(new Uint8Array(bytes)));
@@ -129,7 +141,7 @@ export function join(room: Room, team: Placement[] = TEAM): { reply: Reply; play
 
 /** A room with both seats taken and the game begun. */
 export function start({ options, random, teams = [TEAM, TEAM], push }: TableOptions = {}): Table {
-  const { room, context, clock, online } = openRoom({
+  const { room, context, clock, online, counts } = openRoom({
     ...(options && { options }),
     ...(random && { random }),
     ...(push && { push }),
@@ -142,6 +154,7 @@ export function start({ options, random, teams = [TEAM, TEAM], push }: TableOpti
     room,
     context,
     clock,
+    counts,
     online,
     joins: [north.reply, south.reply],
     players: { north: north.player, south: south.player },

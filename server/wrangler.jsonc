@@ -22,13 +22,17 @@
   ],
   // The desktop app's downloads and the updater's manifest, written by publish.yml.
   "r2_buckets": [{ "binding": "DOWNLOADS", "bucket_name": "spirecrown-downloads" }],
-  // Room creation and error reports, 10 a minute each per client address, and lobby
-  // connections, 20 a minute.
+  // Room creation and error reports, 10 a minute each per client address, lobby connections, 20
+  // a minute, and game counts, 60 a minute.
   "ratelimits": [
     { "name": "CREATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
     { "name": "LOBBY_LIMIT", "namespace_id": "1002", "simple": { "limit": 20, "period": 60 } },
     { "name": "REPORT_LIMIT", "namespace_id": "1003", "simple": { "limit": 10, "period": 60 } },
+    { "name": "COUNT_LIMIT", "namespace_id": "1004", "simple": { "limit": 60, "period": 60 } },
   ],
+  // One data point when a game starts and one when it ends, kept by Analytics Engine for three
+  // months. `web/privacy.html` says what one holds.
+  "analytics_engine_datasets": [{ "binding": "GAMES", "dataset": "spirecrown_games" }],
   "vars": {
     // The origins allowed to create and open rooms besides the Worker's own, separated by commas:
     // the site, and the desktop app's pages, tauri://localhost on macOS and Linux and
@@ -45,6 +49,9 @@
     // The SHA-256 fingerprints of the Android app's upload and app-signing certificates, separated
     // by commas, for /.well-known/assetlinks.json, which answers 404 until they are set.
     "ANDROID_CERT_SHA256": "",
+    // 1 also prints each count to the console, for development, where Analytics Engine keeps
+    // nothing.
+    "LOG_COUNTS": "0",
   },
   // Two secrets, set with `wrangler secret put`, turn on notifications to the phone apps:
   // APNS_KEY, the APNs auth key's .p8, and FCM_SERVICE_ACCOUNT, the JSON key of a service account

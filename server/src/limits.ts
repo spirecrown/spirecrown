@@ -1,9 +1,9 @@
 // The limits that keep one client from overloading a room or the lobby, after OWASP's WebSocket
 // Security Cheat Sheet. Every number is a guess, generous for two people playing one game. Room
-// creation and error reports are limited too, to 10 a minute per address each, in
-// wrangler.jsonc's CREATE_LIMIT and REPORT_LIMIT bindings. So are lobby connections, 20 a minute
-// per address in LOBBY_LIMIT: a pairing closes two of them, so the rooms the lobby makes for one
-// address stay within CREATE_LIMIT's 10.
+// creation, error reports, and game counts are limited too, to 10, 10, and 60 a minute per
+// address, in wrangler.jsonc's CREATE_LIMIT, REPORT_LIMIT, and COUNT_LIMIT bindings. So are lobby
+// connections, 20 a minute per address in LOBBY_LIMIT: a pairing closes two of them, so the rooms
+// the lobby makes for one address stay within CREATE_LIMIT's 10.
 
 /** A command is under 200 bytes and a join under 1 KiB; anything larger closes the socket (1009). */
 export const MESSAGE_BYTES = 4 * 1024;
@@ -32,8 +32,11 @@ export const SOCKETS_PER_ROOM = 6;
 /** A socket that has not said hello in this long is closed, so idle sockets cannot fill a room. */
 export const HELLO_MS = 10_000;
 
-/** The body of `POST /api/rooms` is under 30 bytes; anything over this is refused (413). */
-export const CREATE_BYTES = 1024;
+/**
+ * The bodies of `POST /api/rooms` and `POST /api/counts` are under 200 bytes; anything over this
+ * is refused (413).
+ */
+export const BODY_BYTES = 1024;
 
 /**
  * A socket this quiet is closed. The client pings every 20 seconds, but Chrome runs the timers of

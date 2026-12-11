@@ -11,7 +11,7 @@ afterEach(() => {
 
 async function strictPort(): Promise<boolean | undefined> {
   const { default: config } = await import("../vite.config");
-  return config.server?.strictPort;
+  return config({ command: "serve", mode: "development" }).server?.strictPort;
 }
 
 it("vite config: under tauri dev the dev server keeps port 5173 or fails; otherwise it moves on", async () => {

@@ -2,7 +2,7 @@
 // `POST /api/errors`, so that a fault is seen and fixed; `web/privacy.html` describes the reports.
 import { errorReport, REPORTS_PER_VISIT, stackOf, URL_START } from "@spirecrown/protocol/report";
 import type { ErrorReport, ReportKind } from "@spirecrown/protocol/report";
-import { apiAddress } from "./address";
+import { postQuietly } from "./post";
 
 const FRAME_URL = new RegExp(String.raw`${URL_START}[^\s)]+`, "i");
 
@@ -15,19 +15,11 @@ function firstFrameUrl(thrown: unknown): string {
   return FRAME_URL.exec(frames)?.[0] ?? "";
 }
 
-function post(report: ErrorReport): void {
-  fetch(apiAddress("/api/errors"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(report),
-    keepalive: true,
-  }).catch(() => {
-    // A report that can't be sent is dropped: it must not become an error itself.
-  });
-}
-
 /** Sends this page's uncaught errors and unhandled rejections to the server: each once, at most 5 a visit. */
-export function reportErrors(target: Window, send: (report: ErrorReport) => void = post): void {
+export function reportErrors(
+  target: Window,
+  send: (report: ErrorReport) => void = (report) => postQuietly("/api/errors", report),
+): void {
   const sent = new Set<string>();
   const { origin } = target.location;
   // Another site's script or a browser extension: its errors aren't the game's. The engine's

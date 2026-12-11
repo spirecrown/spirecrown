@@ -154,6 +154,7 @@ export class Match {
   private readonly remote: Remote | null;
   private readonly turnTime: TurnTimer;
   private readonly allow: Allow | null;
+  private clockEnded = false;
 
   /** A game set up by `createGame`, or one that starts from the given state. */
   constructor(
@@ -255,6 +256,11 @@ export class Match {
   /** A command was sent to the server and its answer has not come back. */
   get waiting(): boolean {
     return (this.remote?.sent ?? null) !== null;
+  }
+
+  /** Whether the clock's timeout ended the game (rule 3.17). */
+  get timedOut(): boolean {
+    return this.clockEnded;
   }
 
   /** The sentence that ends the game, or null while it goes on. */
@@ -527,6 +533,7 @@ export class Match {
       return null;
     }
     this.take(before, outcome, reason);
+    if (command.type === "timeout" && outcome.state.result) this.clockEnded = true;
     if (outcome.state.turn !== before.turn) this.deadline = this.turnDeadline();
     return null;
   }

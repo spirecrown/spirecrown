@@ -7,8 +7,11 @@ declare namespace Cloudflare {
     LOBBY_LIMIT: RateLimit;
     DOWNLOADS: R2Bucket;
     REPORT_LIMIT: RateLimit;
+    COUNT_LIMIT: RateLimit;
+    GAMES: AnalyticsEngineDataset;
     ORIGINS: string;
     TIME_SCALE: string;
+    LOG_COUNTS: string;
     APPLE_TEAM_ID: string;
     APNS_KEY_ID: string;
     ANDROID_CERT_SHA256: string;

@@ -190,6 +190,9 @@ export function openTable({
       wires.some((wire) => wire !== caller && wire.isOpen && room.seatOf(wire.token) === side),
     timeScale: 1,
     push,
+    // The games here are not what the counts are about: the room counts nothing.
+    language: null,
+    count: () => undefined,
   });
 
   function route(out: Outgoing[], from: Wire | null): void {

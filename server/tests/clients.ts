@@ -34,8 +34,13 @@ export function newAddress(): string {
   return `198.51.${Math.floor(addresses / 250)}.${addresses % 250}`;
 }
 
-export async function createRoom(headers: Record<string, string> = {}): Promise<string> {
-  const response = await exports.default.fetch(BASE, {
+/** A JSON POST to this address as a page on the allowed origin sends it, from an address of its own. */
+export function pagePost(
+  address: string,
+  body: string,
+  headers: Record<string, string> = {},
+): Request {
+  return new Request(address, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -43,16 +48,27 @@ export async function createRoom(headers: Record<string, string> = {}): Promise<
       Origin: ORIGIN,
       ...headers,
     },
-    body: JSON.stringify({ turnTime: "standard" }),
+    body,
   });
+}
+
+export const ROOM_BODY = JSON.stringify({ turnTime: "standard" });
+
+export async function createRoom(headers: Record<string, string> = {}): Promise<string> {
+  const response = await exports.default.fetch(pagePost(BASE, ROOM_BODY, headers));
   expect(response.status).toBe(201);
   const { room } = (await response.json()) as { room: string };
   return room;
 }
 
-export function upgrade(room: string, origin: string, version = "1"): Promise<Response> {
+export function upgrade(
+  room: string,
+  origin: string,
+  version = "1",
+  headers: Record<string, string> = {},
+): Promise<Response> {
   return exports.default.fetch(roomAddress(room, version), {
-    headers: { Upgrade: "websocket", Origin: origin },
+    headers: { Upgrade: "websocket", Origin: origin, ...headers },
   });
 }
 
@@ -102,9 +118,9 @@ export function listen<In extends { type: string }, Out>(response: Response) {
   };
 }
 
-/** An open socket to a room. */
-export async function open(room: string) {
-  return listen<ServerMessage, ClientMessage>(await upgrade(room, ORIGIN));
+/** An open socket to a room, its upgrade sent with these headers too. */
+export async function open(room: string, headers: Record<string, string> = {}) {
+  return listen<ServerMessage, ClientMessage>(await upgrade(room, ORIGIN, "1", headers));
 }
 
 export type Client = Awaited<ReturnType<typeof open>>;
@@ -117,10 +133,16 @@ export async function openLobby(address = newAddress()) {
   return listen<LobbyServerMessage, LobbyClientMessage>(response);
 }
 
-/** Two players in a started game, in this room or a new one: each joined and learned their seat. */
-export async function startedGame(room?: string) {
+/**
+ * Two players in a started game, in this room or a new one: each joined and learned their seat.
+ * Each socket opens with its own headers, if any.
+ */
+export async function startedGame(
+  room?: string,
+  headers: [Record<string, string>, Record<string, string>] = [{}, {}],
+) {
   room ??= await createRoom();
-  const clients = [await open(room), await open(room)] as const;
+  const clients = [await open(room, headers[0]), await open(room, headers[1])] as const;
   const tokens: string[] = [];
   for (const client of clients) {
     const token = drawToken();

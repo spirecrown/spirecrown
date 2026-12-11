@@ -372,6 +372,28 @@ describe("match: the turn timer", () => {
     expect(match.state.toMove).toBe("south");
     expect(match.timeLeft()).toBe(300);
   });
+
+  it("match: timedOut is true only when the clock's timeout ended the game", () => {
+    const surrendered = newMatch(KNIGHT, KNIGHT).match;
+    surrendered.surrender();
+    expect(surrendered.state.result).not.toBeNull();
+    expect(surrendered.timedOut).toBe(false);
+
+    const idle = newMatch(KNIGHT, KNIGHT);
+    expect(idle.match.timedOut).toBe(false);
+    idle.wind(300);
+    idle.match.tick();
+    expect(idle.match.state.result?.kind).toBe("win");
+    expect(idle.match.timedOut).toBe(true);
+
+    const moved = newMatch(KNIGHT, KNIGHT);
+    moved.match.activate(NORTH_KNIGHT);
+    moved.match.activate(BETWEEN);
+    moved.wind(300);
+    moved.match.tick();
+    expect(moved.match.state.result).toBeNull();
+    expect(moved.match.timedOut).toBe(false);
+  });
 });
 
 describe("match: a result stops input", () => {

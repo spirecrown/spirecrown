@@ -2,16 +2,18 @@ import { otherSide } from "@spirecrown/engine";
 import { env, exports } from "cloudflare:workers";
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isRoomId } from "@spirecrown/protocol";
+import { isRoomId, startedCount } from "@spirecrown/protocol";
 import type { ErrorReport } from "@spirecrown/protocol";
 import { opening, TEAM } from "../../protocol/tests/helpers";
+import type { RoomRecord } from "../src/room";
 import worker from "../src/worker";
 import {
   BASE,
   createRoom,
-  newAddress,
   open,
   ORIGIN,
+  pagePost,
+  ROOM_BODY,
   roomAddress,
   ROOMS,
   startedGame,
@@ -20,7 +22,7 @@ import {
   upgrade,
 } from "./clients";
 import type { Client } from "./clients";
-import { drawToken } from "./helpers";
+import { drawToken, recorder } from "./helpers";
 import { DOWNLOADS, LATEST } from "./release";
 
 afterEach(() => {
@@ -34,32 +36,24 @@ function envWith(replaced: Record<string, unknown>): WorkerEnv {
   return { ...env, ...replaced } as unknown as WorkerEnv;
 }
 
-/** Stands in for a rate-limiting binding, which Miniflare may not enforce: 10 for each key. */
-function tenPerKey() {
+/** Stands in for a rate-limiting binding, which Miniflare may not enforce: `most` for each key. */
+function perKey(most: number) {
   const counts = new Map<string, number>();
   return {
     limit: async ({ key }: { key: string }) => {
       const count = (counts.get(key) ?? 0) + 1;
       counts.set(key, count);
-      return { success: count <= 10 };
+      return { success: count <= most };
     },
   };
 }
 
 /** Creates a room from an address and an Origin, 10 a minute from each address. */
 function limitedCreate() {
-  const limited = envWith({ CREATE_LIMIT: tenPerKey() });
+  const limited = envWith({ CREATE_LIMIT: perKey(10) });
   return (address: string, origin = ORIGIN) =>
     worker.fetch(
-      new Request(BASE, {
-        method: "POST",
-        headers: {
-          "cf-connecting-ip": address,
-          "content-type": "application/json",
-          Origin: origin,
-        },
-        body: JSON.stringify({ turnTime: "standard" }),
-      }),
+      pagePost(BASE, ROOM_BODY, { "cf-connecting-ip": address, Origin: origin }),
       limited,
     );
 }
@@ -76,6 +70,18 @@ async function visitor(room: string): Promise<Client> {
 async function heardNothing(client: Client): Promise<boolean> {
   client.send("ping");
   return (await client.nextText()) === "pong";
+}
+
+/** The preflight a page on this origin sends before it posts JSON to the address. */
+function preflight(origin: string, address = BASE): Promise<Response> {
+  return exports.default.fetch(address, {
+    method: "OPTIONS",
+    headers: {
+      Origin: origin,
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "content-type",
+    },
+  });
 }
 
 function stubOf(room: string) {
@@ -100,15 +106,9 @@ describe("the Worker", () => {
   // served by the Worker itself may, on whatever port it was served.
   it("a page on the Worker's own origin may create and open rooms, on any port", async () => {
     const site = "http://127.0.0.1:4173";
-    const created = await exports.default.fetch(`${site}/api/rooms?v=1`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "cf-connecting-ip": "203.0.113.7",
-        Origin: site,
-      },
-      body: JSON.stringify({ turnTime: "standard" }),
-    });
+    const created = await exports.default.fetch(
+      pagePost(`${site}/api/rooms?v=1`, ROOM_BODY, { Origin: site }),
+    );
     expect(created.status).toBe(201);
     const { room } = (await created.json()) as { room: string };
     const socket = await exports.default.fetch(roomAddress(room, "1", site), {
@@ -158,16 +158,6 @@ describe("the Worker", () => {
 // The desktop app's pages come from tauri://localhost, or http://tauri.localhost on Windows, and
 // post to the site across origins, so the room requests answer CORS for the origins ORIGINS names.
 describe("the Worker, for the desktop app", () => {
-  const preflight = (origin: string) =>
-    exports.default.fetch(BASE, {
-      method: "OPTIONS",
-      headers: {
-        Origin: origin,
-        "Access-Control-Request-Method": "POST",
-        "Access-Control-Request-Headers": "content-type",
-      },
-    });
-
   it("a preflight from the app is allowed, and one from another origin is refused", async () => {
     const allowed = await preflight("tauri://localhost");
     expect(allowed.status).toBe(204);
@@ -202,15 +192,7 @@ describe("the Worker, for the desktop app", () => {
   });
 
   it("a room created from the site itself has no CORS headers", async () => {
-    const response = await exports.default.fetch(BASE, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "cf-connecting-ip": "203.0.113.10",
-        Origin: ORIGIN,
-      },
-      body: JSON.stringify({ turnTime: "standard" }),
-    });
+    const response = await exports.default.fetch(pagePost(BASE, ROOM_BODY));
     expect(response.status).toBe(201);
     expect(response.headers.has("access-control-allow-origin")).toBe(false);
     expect(response.headers.has("vary")).toBe(false);
@@ -230,15 +212,7 @@ const OUTDATED = "This version of Spirecrown is out of date.";
 describe("the Worker, for another version of the protocol", () => {
   it("a room is created only at the protocol's version", async () => {
     const post = (address: string, origin = ORIGIN) =>
-      exports.default.fetch(address, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "cf-connecting-ip": "203.0.113.20",
-          Origin: origin,
-        },
-        body: JSON.stringify({ turnTime: "standard" }),
-      });
+      exports.default.fetch(pagePost(address, ROOM_BODY, { Origin: origin }));
     expect((await post(`${ROOMS}?v=1`)).status).toBe(201);
     for (const address of [`${ROOMS}?v=0`, `${ROOMS}?v=2`, `${ROOMS}?v=x`, ROOMS]) {
       const refused = await post(address);
@@ -251,14 +225,7 @@ describe("the Worker, for another version of the protocol", () => {
   });
 
   it("a preflight passes whatever the version", async () => {
-    const response = await exports.default.fetch(`${ROOMS}?v=0`, {
-      method: "OPTIONS",
-      headers: {
-        Origin: "tauri://localhost",
-        "Access-Control-Request-Method": "POST",
-        "Access-Control-Request-Headers": "content-type",
-      },
-    });
+    const response = await preflight("tauri://localhost", `${ROOMS}?v=0`);
     expect(response.status).toBe(204);
     expect(Object.fromEntries(response.headers)).toMatchObject({
       "access-control-allow-origin": "tauri://localhost",
@@ -433,23 +400,8 @@ describe("error reports", () => {
   const ERRORS = `${ORIGIN}/api/errors?v=1`;
 
   /** A report as Safari on an iPhone posts it, from an address of its own. */
-  function reportRequest(
-    body: string,
-    headers: Record<string, string> = {},
-    address = ERRORS,
-  ): Request {
-    return new Request(address, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "cf-connecting-ip": newAddress(),
-        "User-Agent": SAFARI,
-        Origin: ORIGIN,
-        ...headers,
-      },
-      body,
-    });
-  }
+  const reportRequest = (body: string, headers: Record<string, string> = {}, address = ERRORS) =>
+    pagePost(address, body, { "User-Agent": SAFARI, ...headers });
 
   const postReport = (body: string, headers: Record<string, string> = {}) =>
     exports.default.fetch(reportRequest(body, headers));
@@ -502,7 +454,7 @@ describe("error reports", () => {
 
   it("the 11th error report in a minute from one address gets 429", async () => {
     const logged = spyOnLog();
-    const limited = envWith({ REPORT_LIMIT: tenPerKey() });
+    const limited = envWith({ REPORT_LIMIT: perKey(10) });
     const send = () =>
       worker.fetch(
         reportRequest(JSON.stringify(REPORT), { "cf-connecting-ip": "203.0.113.9" }),
@@ -518,16 +470,9 @@ describe("error reports", () => {
   it("an error report from the desktop app is let through its preflight, logged, and answered with CORS", async () => {
     const logged = spyOnLog();
     const app = "tauri://localhost";
-    const preflight = await exports.default.fetch(ERRORS, {
-      method: "OPTIONS",
-      headers: {
-        Origin: app,
-        "Access-Control-Request-Method": "POST",
-        "Access-Control-Request-Headers": "content-type",
-      },
-    });
-    expect(preflight.status).toBe(204);
-    expect(preflight.headers.get("access-control-allow-origin")).toBe(app);
+    const allowed = await preflight(app, ERRORS);
+    expect(allowed.status).toBe(204);
+    expect(allowed.headers.get("access-control-allow-origin")).toBe(app);
     const response = await postReport(JSON.stringify(REPORT), { Origin: app });
     expect(response.status).toBe(204);
     expect(response.headers.get("access-control-allow-origin")).toBe(app);
@@ -554,19 +499,120 @@ describe("error reports", () => {
         },
       },
     });
-    const request = new Request(BASE, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "cf-connecting-ip": "203.0.113.10",
-        Origin: ORIGIN,
-      },
-      body: JSON.stringify({ turnTime: "standard" }),
-    });
-    expect((await worker.fetch(request, broken)).status).toBe(500);
+    expect((await worker.fetch(pagePost(BASE, ROOM_BODY), broken)).status).toBe(500);
     expect(logged).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ event: "server-error", where: "worker", message: "Error: trial" }),
     );
+  });
+});
+
+describe("game counts", () => {
+  const STARTED = startedCount("computer", "easy");
+  const COUNTS = `${ORIGIN}/api/counts?v=1`;
+
+  /** The Worker's bindings with a recording dataset and a limit of 60 counts a minute. */
+  function countingEnv() {
+    const games = recorder();
+    return { games, env: envWith({ GAMES: games, COUNT_LIMIT: perKey(60) }) };
+  }
+
+  /** A count as a page on the allowed origin posts it, from an address of its own. */
+  const postCount = (
+    body: string,
+    headers: Record<string, string>,
+    env: WorkerEnv,
+    address = COUNTS,
+  ) =>
+    worker.fetch(pagePost(address, body, { "Accept-Language": "pt-BR,pt;q=0.9", ...headers }), env);
+
+  it("POST /api/counts writes the count with the browser's first language and answers 204", async () => {
+    const { games, env } = countingEnv();
+    const response = await postCount(JSON.stringify(STARTED), {}, env);
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe("");
+    expect(games.points).toEqual([
+      { indexes: ["game-started"], blobs: ["computer", "easy", "", "", "pt-BR"], doubles: [0] },
+    ]);
+  });
+
+  it("a browser that sends GPC or DNT gets 204 and is not counted", async () => {
+    const { games, env } = countingEnv();
+    for (const objection of [{ "Sec-GPC": "1" }, { DNT: "1" }]) {
+      expect((await postCount(JSON.stringify(STARTED), objection, env)).status).toBe(204);
+    }
+    expect(games.points).toEqual([]);
+  });
+
+  it("a count from another origin, or none, gets 403 and writes nothing", async () => {
+    const { games, env } = countingEnv();
+    const body = JSON.stringify(STARTED);
+    expect((await postCount(body, { Origin: "https://evil.test" }, env)).status).toBe(403);
+    const none = pagePost(COUNTS, body);
+    none.headers.delete("Origin");
+    expect((await worker.fetch(none, env)).status).toBe(403);
+    expect(games.points).toEqual([]);
+  });
+
+  it("a count that isn't JSON gets 415, one over 1 KiB 413, and one that isn't a count 400", async () => {
+    const { games, env } = countingEnv();
+    const body = JSON.stringify(STARTED);
+    expect((await postCount(body, { "content-type": "text/plain" }, env)).status).toBe(415);
+    expect((await postCount(" ".repeat(1025), {}, env)).status).toBe(413);
+    const refused = [
+      { ...STARTED, mode: "online", level: "" },
+      { event: "game-started" },
+      { ...STARTED, turns: 3 },
+    ];
+    for (const count of refused) {
+      const response = await postCount(JSON.stringify(count), {}, env);
+      expect(response.status).toBe(400);
+      expect(await response.text()).toBe("The body is not a game count.");
+    }
+    expect(games.points).toEqual([]);
+  });
+
+  it("the 61st count in a minute from one address gets 429", async () => {
+    const { games, env } = countingEnv();
+    const send = () =>
+      postCount(JSON.stringify(STARTED), { "cf-connecting-ip": "203.0.113.21" }, env);
+    for (let sent = 1; sent <= 60; sent++) expect((await send()).status).toBe(204);
+    const refused = await send();
+    expect(refused.status).toBe(429);
+    expect(await refused.text()).toBe("Too many game counts; try again in a minute.");
+    expect(games.points).toHaveLength(60);
+  });
+
+  it("a count from the desktop app is let through its preflight, written, and answered with CORS", async () => {
+    const { games, env } = countingEnv();
+    const app = "tauri://localhost";
+    const allowed = await preflight(app, COUNTS);
+    expect(allowed.status).toBe(204);
+    expect(allowed.headers.get("access-control-allow-origin")).toBe(app);
+    const response = await postCount(JSON.stringify(STARTED), { Origin: app }, env);
+    expect(response.status).toBe(204);
+    expect(response.headers.get("access-control-allow-origin")).toBe(app);
+    expect(games.points).toHaveLength(1);
+  });
+
+  it("a count at another version of the protocol, or none, gets 410 and writes nothing", async () => {
+    const { games, env } = countingEnv();
+    for (const address of [`${ORIGIN}/api/counts?v=0`, `${ORIGIN}/api/counts`]) {
+      const response = await postCount(JSON.stringify(STARTED), {}, env, address);
+      expect(response.status, address).toBe(410);
+    }
+    expect(games.points).toEqual([]);
+  });
+
+  it("an online seat keeps its browser's language from the upgrade, or null when it objects", async () => {
+    const languages = async (second: Record<string, string>) => {
+      const { room } = await startedGame(undefined, [{ "Accept-Language": "en-US" }, second]);
+      const record = await runInDurableObject(stubOf(room), (_object, state) =>
+        state.storage.get<RoomRecord>("room"),
+      );
+      return [record?.seats.north?.language, record?.seats.south?.language];
+    };
+    expect(await languages({ "Accept-Language": "es" })).toEqual(["en-US", "es"]);
+    expect(await languages({ "Accept-Language": "es", "Sec-GPC": "1" })).toEqual(["en-US", null]);
   });
 });
 
@@ -863,6 +909,34 @@ describe("a room's object", () => {
       expect(entry).toEqual({ by: "clock", command: { type: "timeout" }, rolls: [] });
       expect(state.result).toEqual({ kind: "win", winner: otherSide(first), by: "surrender" });
     }
+  });
+
+  it("a timeout whose save fails is counted once, when the retried alarm saves it", async () => {
+    const { room } = await startedGame(undefined, [
+      { "Accept-Language": "en-US" },
+      { "Accept-Language": "es" },
+    ]);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 301 * 1000 + 1);
+
+    const written = await runInDurableObject(stubOf(room), async (instance, state) => {
+      const points: unknown[] = [];
+      const { GAMES } = (instance as unknown as { env: Env }).env;
+      vi.spyOn(GAMES, "writeDataPoint").mockImplementation((point) => void points.push(point));
+      vi.spyOn(state.storage, "put").mockRejectedValueOnce(new Error("Storage failed"));
+      await expect(instance.alarm()).rejects.toThrow("Storage failed");
+      expect(points).toEqual([]);
+      await instance.alarm();
+      return points;
+    });
+    expect(written).toEqual(
+      ["en-US", "es"].map((language) => ({
+        indexes: ["game-ended"],
+        blobs: ["online", "", "timeout", "", language],
+        doubles: [1],
+      })),
+    );
   });
 
   it("after evictDurableObject with webSockets hibernate, the next command still applies", async () => {

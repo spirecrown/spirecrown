@@ -9,6 +9,7 @@ import { createAwake } from "./awake";
 import { boardSeat, createBoard } from "./board-view";
 import { playTurn } from "./computer";
 import { Connection } from "./connection";
+import { countGames } from "./counts";
 import { announce, find, flagTitle, html } from "./dom";
 import { KEEPS_RUNNING, STAYS, wireHowToPlay } from "./how-to-play";
 import { markOffered } from "./learn-store";
@@ -137,12 +138,17 @@ const thinker = createThinker(
 
 const storage = siteStorage();
 const settings = deviceSettings();
+const counts = countGames(window);
 // "Play with this team" on the team page hands the team over in the link, not through storage.
 const linked = linkedTeam(location.hash, loadTeams(storage));
 const offered = () => offeredTeams(loadTeams(storage), linked);
 
-/** Puts a game on the board, with its log so far, which the announcer doesn't read out again. */
+/**
+ * Puts a game on the board, with its log so far, which the announcer doesn't read out again. A game
+ * at this screen that it replaces before the end is counted as left.
+ */
 function show(next: Match | null): void {
+  counts.start(null);
   match = next;
   const lines = next?.log ?? [];
   log.replaceChildren(...lines.map((line) => html(document, "li", {}, line)));
@@ -207,7 +213,9 @@ function startLocal(setup: Setup): void {
     choose: (state) => thinker.think({ state, level, seed: Math.floor(Math.random() * 2 ** 32) }),
   };
   fielded = game.computerTeam;
-  show(newMatch(game.north, game.south, game.humans, game.turnTime));
+  const next = newMatch(game.north, game.south, game.humans, game.turnTime);
+  show(next);
+  counts.start({ match: next, computer, level });
   render();
 }
 
@@ -365,6 +373,7 @@ function render(): void {
   online?.lobby.update();
   online?.phrases.update();
   if (arenas) showWaiting(arenas);
+  counts.update();
   // The screen stays on while a game is played, and only then.
   stayAwake(begun && !!match && !match.state.result && (!screen || screen.kind === "playing"));
 }
@@ -451,8 +460,19 @@ if (joining) {
   startLesson(addressed);
 } else {
   if (chosen) saveSetup(storage, chosen.setup);
-  show(newMatch(DEFAULT_TEAM, DEFAULT_TEAM, ["north", "south"], "off"));
+  const behind = newMatch(DEFAULT_TEAM, DEFAULT_TEAM, ["north", "south"], "off");
+  show(behind);
   render();
+  // The game behind the dialog is counted only if the dialog closes for good without starting
+  // another, as Escape does with "A friend online" chosen; the close event comes after a room's
+  // game has started or the dialog has opened again to say why not. A game at one screen has no
+  // level, so the one given is never sent.
+  const played = () => {
+    if (setupDialog.open) return;
+    setupDialog.removeEventListener("close", played);
+    if (match === behind) counts.start({ match: behind, computer: null, level: "easy" });
+  };
+  setupDialog.addEventListener("close", played);
   if (room !== null) setup.open(true, BAD_LINK);
   else if (lessonId !== null) setup.open(true, NO_LESSON);
   else

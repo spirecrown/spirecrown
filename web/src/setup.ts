@@ -1,4 +1,5 @@
 import type { Level, Placement, Side } from "@spirecrown/engine";
+import { LEVELS } from "@spirecrown/protocol";
 import type { TurnTime } from "@spirecrown/protocol";
 import { setAddress } from "./address";
 import { drawTeam, isPrepared, PREPARED_TEAMS } from "./computer-teams";
@@ -57,7 +58,7 @@ type Choice = Exclude<keyof Setup, "teams" | "computerTeam" | "turnTimes">;
 
 const CHOICES: { [Name in Choice]: readonly Setup[Name][] } = {
   opponent: ["human", "computer", "online"],
-  level: ["easy", "normal", "hard"],
+  level: LEVELS,
   side: ["north", "south", "random"],
 };
 

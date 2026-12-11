@@ -1,3 +1,5 @@
+export { consistent, endedCount, ENDINGS, LEVELS, startedCount } from "./counts";
+export type { Ending, GameCount, GameMode } from "./counts";
 export { checkDice, commitTo, newSeed, rollAt } from "./dice";
 export {
   CLOSE,
@@ -6,6 +8,7 @@ export {
   newSeatToken,
   parseClientMessage,
   parseErrorReport,
+  parseGameCount,
   parseRoomOptions,
   PUSH_SERVICES,
 } from "./messages";

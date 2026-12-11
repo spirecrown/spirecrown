@@ -22,12 +22,15 @@
 
       <h2>In short</h2>
       <ul>
-        <li>No cookies, no ads, no tracking, and no analytics scripts.</li>
+        <li>No cookies, no ads, no tracking, and no one else's scripts.</li>
         <li>Your choices and your teams stay in your browser.</li>
         <li>An online game is kept on the server until an hour after it ends, then deleted.</li>
         <li>
           When something breaks, the page tells the server what went wrong, with nothing about you,
           and the report is kept for seven days.
+        </li>
+        <li>
+          The server counts games and how they end, with nothing that tells one player from another.
         </li>
         <li>The pages load nothing from any other site.</li>
       </ul>
@@ -114,13 +117,14 @@
       <h2>What the server keeps</h2>
       <p data-binding="ROOMS">
         When you play a friend online, the server keeps the game's room: the two seat tokens, the
-        two teams, the turn time, the secret the dice are drawn from, and every move. It holds no
-        names and no addresses. For each player it also keeps the times of their last few quick
-        phrases, but not which phrases they were, so that no one can say more than 3 in any 10
-        seconds. In the phone app, if you turn on notifications for your turn, the room also keeps
-        your phone's notification address, and sends it only to Apple or Google, to tell your phone
-        it's your turn. The room is deleted an hour after the game ends, or 24 hours after it was
-        made if the game never began. The server keeps it to run the game you asked for.
+        two teams, each player's browser language for the game counts below, the turn time, the
+        secret the dice are drawn from, and every move. It holds no names and no addresses. For each
+        player it also keeps the times of their last few quick phrases, but not which phrases they
+        were, so that no one can say more than 3 in any 10 seconds. In the phone app, if you turn on
+        notifications for your turn, the room also keeps your phone's notification address, and
+        sends it only to Apple or Google, to tell your phone it's your turn. The room is deleted an
+        hour after the game ends, or 24 hours after it was made if the game never began. The server
+        keeps it to run the game you asked for.
       </p>
       <p data-binding="LOBBY">
         When you open the lobby, the server lists the seats players offer: each seat's random id,
@@ -134,7 +138,10 @@
         or the desktop app checking for a new version, asks the server for a file, and nothing about
         the request is kept.
       </p>
-      <p>Games against the computer and games at one screen never reach the server.</p>
+      <p>
+        Games against the computer and games at one screen never reach the server, except as the
+        counts under "Game counts".
+      </p>
 
       <h2>Error reports</h2>
       <p data-binding="observability">
@@ -151,6 +158,29 @@
         When a page sends a report, Cloudflare counts the error reports from your IP address in the
         last minute, and the server refuses more than 10, so that no one can flood the logs.
         Cloudflare keeps that count for the minute it covers, and the game's server keeps none.
+      </p>
+
+      <h2>Game counts</h2>
+      <p data-binding="GAMES">
+        When a game starts and when it ends, the server counts it, to learn how the game is played.
+        A count says whether the game was against the computer, at one screen, or online; the
+        computer's level; how the game ended and on which turn, or that it was left unfinished; in a
+        game against the computer, whether you or the computer won; and your browser's first
+        language, such as "es" or "pt-BR". Online, each player's game is counted. A count holds no
+        IP address, no game link, no team, no moves, and nothing that tells your counts from anyone
+        else's. Cloudflare's Analytics Engine keeps the counts for three months, and then they are
+        deleted. We read them only as totals, to decide what to improve and which languages to
+        translate the game into first, which is our legitimate interest.
+      </p>
+      <p data-binding="COUNT_LIMIT">
+        When a page sends a game count, Cloudflare counts the game counts from your IP address in
+        the last minute, and the server refuses more than 60, so that no one can skew the counts,
+        which is our legitimate interest. Cloudflare keeps that count for the minute it covers, and
+        the game's server keeps none.
+      </p>
+      <p>
+        If your browser sends Global Privacy Control or Do Not Track, the server counts none of your
+        games, online or not.
       </p>
 
       <h2>Our host, Cloudflare</h2>
@@ -184,9 +214,10 @@
 
       <h2>What Spirecrown doesn't do</h2>
       <p>
-        It sets no cookies, shows no ads, runs no analytics or tracking scripts, builds no profile
-        of you, and sells or shares nothing. It tracks no one, so it treats your visit the same
-        whether or not your browser sends Do Not Track or Global Privacy Control.
+        It sets no cookies, shows no ads, runs no one else's analytics or tracking scripts, builds
+        no profile of you, and sells or shares nothing. Its game counts can't tell one player from
+        another, and if your browser sends Global Privacy Control or Do Not Track, it doesn't count
+        your games at all.
       </p>
 
       <h2>Children</h2>

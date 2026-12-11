@@ -4,9 +4,12 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
+import { startedCount } from "@spirecrown/protocol";
 import { errorReport, REPORTS_PER_VISIT } from "@spirecrown/protocol/report";
+import { BLOBS, languageFor } from "../../server/src/counts";
 import { PHRASE_WINDOW_MS, PHRASES_PER_WINDOW } from "../../server/src/limits";
 import { FINISHED_LIFE, WAITING_LIFE } from "../../server/src/room";
+import { join, openRoom } from "../../server/tests/helpers";
 import { KEEP_MS, loadToken, saveToken } from "../src/seats";
 import { builtPage, words } from "./dom-helpers";
 import { memory } from "./helpers";
@@ -99,17 +102,24 @@ function wrangler(): unknown {
 
 const policy = builtPage("privacy.html");
 
+/** The elements of the policy's section under this heading, up to the next. */
+function section(heading: string): Element[] {
+  const found = [...policy.querySelectorAll("h2")].find((h2) => words(h2) === heading);
+  expect(found, heading).toBeDefined();
+  const elements: Element[] = [];
+  for (let at = found?.nextElementSibling; at && at.tagName !== "H2"; at = at.nextElementSibling) {
+    elements.push(at);
+  }
+  return elements;
+}
+
 /** The table under "What stays in your browser". */
 function storageTable(): HTMLTableElement | undefined {
-  const heading = [...policy.querySelectorAll("h2")].find(
-    (h2) => words(h2) === "What stays in your browser",
+  const table = section("What stays in your browser").find(
+    (element) => element.tagName === "TABLE",
   );
-  let element = heading?.nextElementSibling;
-  while (element && element.tagName !== "TABLE" && element.tagName !== "H2") {
-    element = element.nextElementSibling;
-  }
-  expect(element?.tagName).toBe("TABLE");
-  return element as HTMLTableElement | undefined;
+  expect(table).toBeDefined();
+  return table as HTMLTableElement | undefined;
 }
 
 const storageRows = () => [...(storageTable()?.tBodies[0]?.rows ?? [])];
@@ -119,6 +129,7 @@ const listedKeys = () =>
   new Set(storageRows().map((row) => words(row.cells[0]?.querySelector("code"))));
 const bindingLines = () =>
   [...policy.querySelectorAll("[data-binding]")].map((line) => line.getAttribute("data-binding"));
+const bindingLine = (name: string) => words(policy.querySelector(`[data-binding="${name}"]`));
 
 describe("privacy: the policy lists what the code keeps", () => {
   it("privacy: the keys web/src stores are exactly the keys privacy.html lists", () => {
@@ -219,7 +230,7 @@ describe("privacy: the policy lists what the code keeps", () => {
 
   it("privacy: what the browser section says an online game sends is what the room keeps", () => {
     const sent = words(storageTable()?.nextElementSibling);
-    const kept = words(policy.querySelector('[data-binding="ROOMS"]'));
+    const kept = bindingLine("ROOMS");
     expect(sent).toMatch(/^Only an online game sends any of this to the server/);
     for (const thing of ["turn time", "team", "seat token", "move"]) {
       expect(sent, thing).toContain(thing);
@@ -227,7 +238,7 @@ describe("privacy: the policy lists what the code keeps", () => {
     }
   });
 
-  it("privacy: the limits on new games, lobby connections, and error reports are the config's, and the counts are Cloudflare's to keep", () => {
+  it("privacy: the limits on new games, lobby connections, error reports, and game counts are the config's, and the counts are Cloudflare's to keep", () => {
     const { ratelimits = [] } = wrangler() as {
       ratelimits?: { name: string; simple: { limit: number; period: number } }[];
     };
@@ -235,13 +246,14 @@ describe("privacy: the policy lists what the code keeps", () => {
       CREATE_LIMIT: "the games started",
       LOBBY_LIMIT: "the lobby connections",
       REPORT_LIMIT: "the error reports",
+      COUNT_LIMIT: "the game counts",
     };
     for (const [name, what] of Object.entries(counted)) {
       const { limit, period: seconds } =
         ratelimits.find((each) => each.name === name)?.simple ?? {};
       const period = PERIODS[seconds ?? 0];
       expect(period, `${name}: a period of ${seconds} seconds`).toBeDefined();
-      const line = words(policy.querySelector(`[data-binding="${name}"]`));
+      const line = bindingLine(name);
       expect(line, name).toContain(
         `Cloudflare counts ${what} from your IP address in the last ${period}`,
       );
@@ -254,13 +266,13 @@ describe("privacy: the policy lists what the code keeps", () => {
   it("privacy: the room's hour and 24 hours are room.ts's FINISHED_LIFE and WAITING_LIFE", () => {
     expect(FINISHED_LIFE).toBe(HOUR);
     expect(WAITING_LIFE).toBe(24 * HOUR);
-    const rooms = words(policy.querySelector('[data-binding="ROOMS"]'));
+    const rooms = bindingLine("ROOMS");
     expect(rooms).toContain("an hour after the game ends");
     expect(rooms).toContain("24 hours after it was made");
   });
 
   it("privacy: the room keeps the times of a player's phrases, not the phrases, for limits.ts's limit", () => {
-    const rooms = words(policy.querySelector('[data-binding="ROOMS"]'));
+    const rooms = bindingLine("ROOMS");
     expect(rooms).toContain("the times of their last few quick phrases, but not which phrases");
     expect(rooms).toContain(
       `no one can say more than ${PHRASES_PER_WINDOW} in any ${PHRASE_WINDOW_MS / 1000} seconds`,
@@ -278,7 +290,7 @@ describe("privacy: the policy's error reports are the code's", () => {
     page: "which page",
   };
 
-  const reports = () => words(policy.querySelector('[data-binding="observability"]'));
+  const reports = () => bindingLine("observability");
 
   it("privacy: Workers Logs keeps no invocation logs, as the policy says", () => {
     const { observability } = wrangler() as { observability?: { logs?: Record<string, unknown> } };
@@ -301,5 +313,52 @@ describe("privacy: the policy's error reports are the code's", () => {
         .filter((field) => !(field in FIELDS) || !line.includes(FIELDS[field] ?? ""))
         .map((field) => `errorReport makes ${field}, which privacy.html doesn't describe.`),
     ).toEqual([]);
+  });
+});
+
+describe("privacy: the policy's game counts are the code's", () => {
+  /** Each field of a count, and the words the policy's line describes it with. */
+  const FIELDS: Record<string, string[]> = {
+    event: ["When a game starts and when it ends"],
+    mode: ["against the computer, at one screen, or online"],
+    level: ["the computer's level"],
+    ending: ["how the game ended", "left unfinished"],
+    turns: ["on which turn"],
+    winner: ["whether you or the computer won"],
+    language: ["your browser's first language"],
+  };
+
+  it("privacy: what a count holds is what the server writes", () => {
+    const line = bindingLine("GAMES");
+    const written = Object.keys({ ...startedCount("computer", "easy"), language: "en" });
+    expect(written.sort()).toEqual(Object.keys(FIELDS).sort());
+    expect(BLOBS.filter((blob) => !(blob in FIELDS))).toEqual([]);
+    expect(
+      written
+        .filter((field) => !(FIELDS[field] ?? [""]).every((phrase) => line.includes(phrase)))
+        .map((field) => `the server counts ${field}, which privacy.html doesn't describe.`),
+    ).toEqual([]);
+  });
+
+  it("privacy: GPC and DNT stop the counts, as the policy says", () => {
+    expect(languageFor(new Headers({ "Sec-GPC": "1" }))).toBeNull();
+    expect(languageFor(new Headers({ DNT: "1" }))).toBeNull();
+    expect(
+      section("Game counts").some((element) =>
+        words(element).includes(
+          "Global Privacy Control or Do Not Track, the server counts none of your games",
+        ),
+      ),
+    ).toBe(true);
+    for (const element of section("What Spirecrown doesn't do")) {
+      expect(words(element)).not.toContain("treats your visit the same");
+    }
+  });
+
+  it("privacy: the room keeps each seat's language, as the policy says", () => {
+    const { room } = openRoom();
+    join(room);
+    expect(room.record.seats.north).toHaveProperty("language");
+    expect(bindingLine("ROOMS")).toContain("each player's browser language");
   });
 });

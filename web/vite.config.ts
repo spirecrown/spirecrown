@@ -8,7 +8,7 @@ import { sourceMapsAside } from "./scripts/source-maps.ts";
 const page = (name: string) => fileURLToPath(new URL(name, import.meta.url));
 const build = buildId();
 
-export default defineConfig({
+export default defineConfig(({ command, isPreview }) => ({
   // The commit, which every error report names.
   define: { __BUILD__: JSON.stringify(build) },
   // ES modules, which can import the engine when a request comes and load its WebAssembly; the
@@ -18,7 +18,14 @@ export default defineConfig({
   // workerd on the same port, in `vite` and `vite preview` alike, and the build writes the Worker
   // beside the pages. The Worker lets pages on its own origin open rooms, whatever the port.
   plugins: [
-    cloudflare({ configPath: "../server/wrangler.jsonc" }),
+    cloudflare({
+      configPath: "../server/wrangler.jsonc",
+      // Under `vite`, the Worker prints each game count: Analytics Engine keeps nothing locally.
+      config:
+        command === "serve" && !isPreview
+          ? (worker) => ({ vars: { ...worker.vars, LOG_COUNTS: "1" } })
+          : {},
+    }),
     // Puts the shared head, the header and its Pages nav, the footer, the contact address, and the
     // home page's picture of the board into each page. Before Vite reads the page, so that it
     // bundles the head's stylesheet.
@@ -62,4 +69,4 @@ export default defineConfig({
     environment: "node",
     include: ["tests/**/*.test.ts"],
   },
-});
+}));

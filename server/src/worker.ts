@@ -2,14 +2,16 @@ import {
   CLOSE,
   isRoomId,
   parseErrorReport,
+  parseGameCount,
   parseRoomOptions,
   PROTOCOL_VERSION,
   REPORT_BYTES,
 } from "@spirecrown/protocol";
 import { serveAppLinks } from "./app-links";
 import { browserOf } from "./browser";
+import { countIn, languageFor } from "./counts";
 import { serveDownload } from "./downloads";
-import { addressOf, CREATE_BYTES } from "./limits";
+import { addressOf, BODY_BYTES } from "./limits";
 import { lobbyStub } from "./lobby-object";
 import { logError, logReport } from "./log";
 import { newRoom } from "./rooms";
@@ -111,7 +113,7 @@ async function posted(
 /** `POST /api/rooms`: a new room with the options in the body, or 429 past the creation limit. */
 async function create(request: Request, env: Env): Promise<Response> {
   const tooMany = "Too many new rooms; try again in a minute.";
-  const body = await posted(request, env.CREATE_LIMIT, tooMany, CREATE_BYTES);
+  const body = await posted(request, env.CREATE_LIMIT, tooMany, BODY_BYTES);
   if (body instanceof Response) return body;
   const options = parseRoomOptions(body);
   if (!options) return status(400, "The body is not a room's options.");
@@ -130,10 +132,26 @@ async function report(request: Request, env: Env): Promise<Response> {
   return status(204);
 }
 
+/**
+ * `POST /api/counts`: a game at a page's own screen started or ended, counted unless the browser
+ * objects; 204 either way.
+ */
+async function count(request: Request, env: Env): Promise<Response> {
+  const tooMany = "Too many game counts; try again in a minute.";
+  const body = await posted(request, env.COUNT_LIMIT, tooMany, BODY_BYTES);
+  if (body instanceof Response) return body;
+  const game = parseGameCount(body);
+  if (!game) return status(400, "The body is not a game count.");
+  const language = languageFor(request.headers);
+  if (language !== null) countIn(env, { ...game, language });
+  return status(204);
+}
+
 /** The API's POSTs, by path. */
 const POSTS: Record<string, (request: Request, env: Env) => Promise<Response>> = {
   "/api/rooms": create,
   "/api/errors": report,
+  "/api/counts": count,
 };
 
 /**

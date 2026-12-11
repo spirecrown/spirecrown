@@ -1,7 +1,7 @@
 import { otherSide } from "@spirecrown/engine";
 import { describe, expect, it, vi } from "vitest";
 import { turnTimeLimit, validateTeam } from "@spirecrown/engine";
-import { commitTo, replay, rollAt } from "@spirecrown/protocol";
+import { commitTo, endedCount, replay, rollAt, startedCount } from "@spirecrown/protocol";
 import type { Phrase, PlayerCommand } from "@spirecrown/protocol";
 import { DUEL, duelRound, lcg, opening, TEAM } from "../../protocol/tests/helpers";
 import { logging } from "../src/log";
@@ -622,6 +622,7 @@ describe("storage", () => {
 
     const copy = new Room(JSON.parse(JSON.stringify(room.record)), context);
     expect(copy.record).toEqual(room.record);
+    for (const side of SIDES) expect(copy.record.seats[side]?.language).toBe("en-US");
     expect(drive(copy, 30, lcg(4))).toEqual(drive(room, 30, lcg(4)));
     expect(copy.record).toEqual(room.record);
   });
@@ -709,5 +710,110 @@ describe("phrases", () => {
     expect(copy.room.seatOf(table.players.north.token)).toBe("south");
     expect(refusal(say(copy, "south", 9.9))).toEqual({ type: "refused", reason: "phrase-rate" });
     expect(heard(say(copy, "south", 10), "north")).toEqual(said("south"));
+  });
+});
+
+describe("counts", () => {
+  /** A room whose North joins with one browser language and South with another. */
+  function seated(north: string | null, south: string | null) {
+    const table = openRoom();
+    table.context.language = north;
+    join(table.room);
+    table.context.language = south;
+    join(table.room);
+    return table;
+  }
+
+  const STARTED = startedCount("online", "");
+
+  it("the game's start is counted once for each seat, with each seat's language", () => {
+    const { counts } = seated("en-US", "es");
+    expect(counts).toEqual([
+      { ...STARTED, language: "en-US" },
+      { ...STARTED, language: "es" },
+    ]);
+  });
+
+  it("a seat whose browser objects is not counted", () => {
+    const { room, counts } = seated("en-US", null);
+    expect(room.record.seats.south?.language).toBeNull();
+    expect(counts).toEqual([{ ...STARTED, language: "en-US" }]);
+    command(room, gameOf(room).state.toMove, { type: "surrender" });
+    expect(counts.map(({ event, language }) => [event, language])).toEqual([
+      ["game-started", "en-US"],
+      ["game-ended", "en-US"],
+    ]);
+  });
+
+  it("the end is counted for both seats, and a timeout as timeout", () => {
+    const { room, clock, counts } = seated("en-US", "es");
+    clock.now = room.nextWake() + 1;
+    room.wake();
+    const { state } = gameOf(room);
+    const timeout = endedCount("online", "", state, true, null);
+    expect(timeout).toMatchObject({ ending: "timeout", winner: "", turns: state.turn });
+    expect(counts.slice(2)).toEqual([
+      { ...timeout, language: "en-US" },
+      { ...timeout, language: "es" },
+    ]);
+
+    const surrendered = seated("en-US", "es");
+    command(surrendered.room, gameOf(surrendered.room).state.toMove, { type: "surrender" });
+    expect(surrendered.counts.slice(2).map(({ ending }) => ending)).toEqual([
+      "surrender",
+      "surrender",
+    ]);
+  });
+
+  it("a seat taken back by a browser that objects is no longer counted, the end of its game included", () => {
+    const { room, clock, context, counts } = seated("en-US", "es");
+    const south = room.record.seats.south?.token ?? null;
+    context.language = null;
+    room.connect(south);
+    expect(room.record.seats.south?.language).toBeNull();
+    clock.now = room.nextWake() + 1;
+    room.wake();
+    expect(counts.slice(2).map(({ event, language }) => [event, language])).toEqual([
+      ["game-ended", "en-US"],
+    ]);
+  });
+
+  it("a rematch counts a new start for both seats, each keeping its language", () => {
+    const { room, counts } = seated("en-US", "es");
+    command(room, gameOf(room).state.toMove, { type: "surrender" });
+    room.receive("north", { type: "rematch" });
+    expect(counts).toHaveLength(4);
+    room.receive("south", { type: "rematch" });
+    expect(room.record.seats.north?.language).toBe("es");
+    expect(room.record.seats.south?.language).toBe("en-US");
+    expect(counts.slice(4)).toEqual([
+      { ...STARTED, language: "es" },
+      { ...STARTED, language: "en-US" },
+    ]);
+  });
+
+  it("nothing is counted before the game begins, after it ends, or for a phrase", () => {
+    const { room, counts } = openRoom();
+    join(room);
+    expect(counts).toEqual([]);
+    join(room);
+    expect(counts).toHaveLength(2);
+    expect(
+      refusal(room.receive(null, { type: "join", team: TEAM, token: drawToken() })),
+    ).toMatchObject({ reason: "full" });
+    const first = gameOf(room).state.toMove;
+    const unit = `${first === "north" ? "n" : "s"}8`;
+    command(room, first, opening(first));
+    expect(refusal(command(room, first, { type: "face", unit, direction: "E" }))).toMatchObject({
+      reason: "rule",
+    });
+    expect(refusal(command(room, first, { type: "pass" }, 0))).toMatchObject({ reason: "stale" });
+    room.receive(first, { type: "phrase", phrase: "good-luck" });
+    expect(counts).toHaveLength(2);
+    command(room, first, { type: "surrender" });
+    expect(counts).toHaveLength(4);
+    expect(refusal(command(room, first, { type: "pass" }))).toMatchObject({ reason: "over" });
+    room.receive(first, { type: "phrase", phrase: "good-game" });
+    expect(counts).toHaveLength(4);
   });
 });

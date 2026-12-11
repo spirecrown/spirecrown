@@ -1,6 +1,8 @@
 import { isTile, UNITS } from "@spirecrown/engine";
 import type { Command, GameState, Placement, Side, UnitType } from "@spirecrown/engine";
 import * as z from "zod";
+import { consistent, ENDINGS, LEVELS, MAX_TURNS } from "./counts";
+import type { GameCount } from "./counts";
 import { PHRASES } from "./phrases";
 import type { Phrase } from "./phrases";
 import { REPORT_LIMITS, scrubbed } from "./report";
@@ -128,6 +130,18 @@ const errorReport: z.ZodType<ErrorReport> = z.strictObject({
     .max(REPORT_LIMITS.page),
 });
 
+const gameCount: z.ZodType<GameCount> = z
+  .strictObject({
+    event: z.enum(["game-started", "game-ended"]),
+    // Online games are counted by their room, never by a page.
+    mode: z.enum(["computer", "screen"]),
+    level: z.enum([...LEVELS, ""]),
+    ending: z.enum([...ENDINGS, ""]),
+    winner: z.enum(["player", "computer", ""]),
+    turns: z.int().min(0).max(MAX_TURNS),
+  })
+  .refine(consistent);
+
 /** The JSON in this text if the schema accepts it exactly, else null. */
 export function parseWith<T>(schema: z.ZodType<T>, text: string): T | null {
   let data: unknown;
@@ -153,6 +167,14 @@ export function parseRoomOptions(text: string): RoomOptions | null {
 /** The body of `POST /api/errors`, or null for anything that is not exactly an ErrorReport. */
 export function parseErrorReport(text: string): ErrorReport | null {
   return parseWith(errorReport, text);
+}
+
+/**
+ * The body of `POST /api/counts`: a game at a page's own screen, or null for anything that is not
+ * exactly one.
+ */
+export function parseGameCount(text: string): GameCount | null {
+  return parseWith(gameCount, text);
 }
 
 export interface Setup {

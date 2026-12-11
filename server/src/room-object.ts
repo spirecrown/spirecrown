@@ -2,6 +2,8 @@ import { DurableObject } from "cloudflare:workers";
 import type { Side } from "@spirecrown/engine";
 import { CLOSE, parseClientMessage } from "@spirecrown/protocol";
 import type { Refusal, RoomOptions } from "@spirecrown/protocol";
+import { countIn, languageFor } from "./counts";
+import type { CountRow } from "./counts";
 import { HELLO_MS, REPORT_RETRY_MS, SOCKETS_PER_ROOM } from "./limits";
 import { lobbyStub } from "./lobby-object";
 import { logError, logging } from "./log";
@@ -26,6 +28,11 @@ interface Attachment extends Metered {
   token: string | null;
   opened: number;
   greeted: boolean;
+  /**
+   * Its browser's language from its upgrade request, for counting the games of the seat it
+   * takes; null when it objects.
+   */
+  language: string | null;
 }
 
 /** The seat a socket sits in, found by its token, so that a rematch's swap needs no update. */
@@ -35,7 +42,9 @@ function seatOf(room: Room, ws: WebSocket): Side | null {
 
 /** One game room, addressed by its id, with its players' sockets hibernating between messages. */
 export class RoomObject extends DurableObject<Env> {
-  readonly #context: Omit<RoomContext, "connected">;
+  readonly #context: Omit<RoomContext, "connected" | "language">;
+  /** The counts of the event being handled, written once the room is stored. */
+  readonly #counts: CountRow[] = [];
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -44,6 +53,7 @@ export class RoomObject extends DurableObject<Env> {
       random: randomBytes,
       timeScale: Number(env.TIME_SCALE) || 1,
       push: pushServices(env),
+      count: (row) => this.#counts.push(row),
     };
     answerPings(ctx);
   }
@@ -74,7 +84,7 @@ export class RoomObject extends DurableObject<Env> {
     const now = Date.now();
     const { client } = accept<Attachment>(
       this.ctx,
-      { token: null, opened: now, greeted: false },
+      { token: null, opened: now, greeted: false, language: languageFor(request.headers) },
       now,
     );
     return new Response(null, { status: 101, webSocket: client });
@@ -164,6 +174,8 @@ export class RoomObject extends DurableObject<Env> {
   #room(record: RoomRecord, caller: WebSocket | null): Room {
     const room: Room = new Room(record, {
       ...this.#context,
+      // Sockets that opened before languages were kept have none.
+      language: caller ? (attachmentOf<Attachment>(caller).language ?? null) : null,
       connected: (side) =>
         this.ctx
           .getWebSockets()
@@ -194,11 +206,17 @@ export class RoomObject extends DurableObject<Env> {
     }
   }
 
-  /** Stores the room if the event changed it, and says whether it did. */
+  /**
+   * Stores the room if the event changed it, and says whether it did, then writes the event's
+   * counts. A save that throws drops them, so that a retried alarm, which replays the stored room,
+   * counts a game's end at most once.
+   */
   async #store(room: Room, before: string | null): Promise<boolean> {
-    if (JSON.stringify(room.record) === before) return false;
-    await this.ctx.storage.put(KEY, room.record);
-    return true;
+    const counts = this.#counts.splice(0);
+    const changed = JSON.stringify(room.record) !== before;
+    if (changed) await this.ctx.storage.put(KEY, room.record);
+    for (const row of counts) countIn(this.env, row);
+    return changed;
   }
 
   /**

@@ -1,8 +1,16 @@
 import { apply, createGame, otherSide, RuleError, validateTeam } from "@spirecrown/engine";
 import type { Command, GameState, Placement, Side } from "@spirecrown/engine";
-import { commitTo, newSeed, rollAt, turnLimit } from "@spirecrown/protocol";
+import {
+  commitTo,
+  endedCount,
+  newSeed,
+  rollAt,
+  startedCount,
+  turnLimit,
+} from "@spirecrown/protocol";
 import type {
   ClientMessage,
+  GameCount,
   Phase,
   Phrase,
   Played,
@@ -15,6 +23,7 @@ import type {
   ServerMessage,
   Setup,
 } from "@spirecrown/protocol";
+import type { CountRow } from "./counts";
 import { PHRASE_WINDOW_MS, PHRASES_PER_WINDOW } from "./limits";
 import { logError } from "./log";
 import { senderOf } from "./push";
@@ -51,6 +60,12 @@ export interface Seat {
   push?: PushTarget | null;
   /** When this seat's phrases in the last window were said; absent in records stored before. */
   phrased?: number[];
+  /**
+   * The browser language of the seat's latest socket, for counting the player's games; null when
+   * the browser objects, and absent in records stored before. `web/privacy.html` says the room
+   * keeps it.
+   */
+  language?: string | null;
 }
 
 export interface Game {
@@ -88,6 +103,13 @@ export interface RoomContext {
   timeScale: number;
   /** The services the server can notify through. */
   push: PushSender[];
+  /**
+   * The browser language of the socket whose message this is, as `languageFor` gave it when the
+   * socket opened.
+   */
+  language: string | null;
+  /** Writes a count of a game. */
+  count(row: CountRow): void;
 }
 
 /** A notification the room owes a seat that is away on its turn. */
@@ -144,10 +166,12 @@ export class Room {
    * a seated socket that names no seat of its own leaves the one it held.
    */
   connect(token: string | null, from: Side | null = null): Reply {
+    const seat = this.seatOf(token);
+    // The seat's games are counted as its newest socket's browser asks, the end of this one too.
+    if (seat) this.#seat(seat).language = this.#context.language;
     // A player coming back during the grace meets the timeout first, as a command would. The
     // caller gets the whole game below, so only the other seat is sent the timeout.
     const timeout = this.#timeoutIfDue();
-    const seat = this.seatOf(token);
     const out = seat ? timeout.map(({ message }) => ({ to: otherSide(seat), message })) : timeout;
     out.push({ to: "caller", message: this.#room(seat, seat) });
     // The seats hear that this one is back, or that the caller left the one it held.
@@ -285,7 +309,13 @@ export class Room {
     const rules = validateTeam(team);
     if (rules.length > 0) return this.#refuse(seat, [], "team", rules);
     const side: Side = this.#record.seats.north ? "south" : "north";
-    this.#record.seats[side] = { token, team, rematch: false, push: null };
+    this.#record.seats[side] = {
+      token,
+      team,
+      rematch: false,
+      push: null,
+      language: this.#context.language,
+    };
     const sync = side === "south" ? this.#begin() : [];
     return { seat: side, out: [...this.#announce(side), ...sync] };
   }
@@ -360,6 +390,7 @@ export class Room {
       nudged: null,
     };
     this.#record.game = game;
+    this.#countSeats(startedCount("online", ""));
     return [{ to: "both", message: this.#sync(game) }];
   }
 
@@ -376,8 +407,10 @@ export class Room {
     const turned = state.turn !== game.state.turn;
     game.record.push(entry);
     game.state = state;
-    if (state.result) game.endedAt = this.#context.now();
-    else if (turned) game.deadline = this.#deadline(state);
+    if (state.result) {
+      game.endedAt = this.#context.now();
+      this.#countSeats(endedCount("online", "", state, by === "clock", null));
+    } else if (turned) game.deadline = this.#deadline(state);
 
     const out: Outgoing[] = [
       { to: "both", message: { type: "played", entry, state, timeLeftMs: this.#timeLeft(game) } },
@@ -398,6 +431,14 @@ export class Room {
     const limit =
       (turnLimit(state, this.#record.options.turnTime) * SECOND) / this.#context.timeScale;
     return this.#context.now() + limit;
+  }
+
+  /** Counts the game once for each seat whose browser doesn't object. */
+  #countSeats(game: GameCount): void {
+    for (const side of SIDES) {
+      const language = this.#record.seats[side]?.language;
+      if (typeof language === "string") this.#context.count({ ...game, language });
+    }
   }
 
   #timeLeft(game: Game): number {

@@ -38,6 +38,7 @@ pnpm test         # every package's tests
 pnpm typecheck && pnpm lint && pnpm format:check && pnpm build
 pnpm --filter @spirecrown/web e2e         # the browser tests and axe-core, on the built site, in your installed Google Chrome
 pnpm --filter @spirecrown/web lighthouse  # Lighthouse's SEO and accessibility scores for the home page, the privacy policy, and the terms
+pnpm --filter @spirecrown/server summary  # the totals of the game counts, from Cloudflare or a saved pnpm dev output (server/README.md)
 cargo test        # the rules' tests
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
 ```
