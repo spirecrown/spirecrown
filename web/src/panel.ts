@@ -1,6 +1,6 @@
 import { effects, UNITS } from "@spirecrown/engine";
 import type { Direction, GameState, Side } from "@spirecrown/engine";
-import { tokenBody } from "./grid";
+import { tokenBody, turned } from "./grid";
 import { html, setText, svg } from "./dom";
 import type { Match, MatchView, Mode } from "./match";
 import { DIRECTION_NAMES, SIDE_NAMES, SPECIAL_NAMES, statusMarks, unitName } from "./names";
@@ -21,6 +21,9 @@ function diceText(checked: boolean | null): string {
 
 type Act = (command: (match: Match) => void) => void;
 
+/** The screen's corners from South's seat, top left, top right, bottom left, bottom right. */
+const ROSE_CORNERS: Direction[] = ["W", "N", "S", "E"];
+
 /**
  * "North to move", or on the other side's turn "South (computer) is thinking" or "South to move
  * (your opponent)".
@@ -30,6 +33,11 @@ export function turnText(match: Match): string {
   const side = SIDE_NAMES[toMove];
   if (match.plays(toMove)) return `${side} to move`;
   return match.online ? `${side} to move (your opponent)` : `${side} (computer) is thinking`;
+}
+
+/** What the live region adds when the board turns at one screen. */
+export function seatText(match: Match): string {
+  return `The board turns so ${SIDE_NAMES[match.seat]}'s side is nearest you.`;
 }
 
 /** The Move and Attack buttons and their keys: Attack commits an aimed attack, or aims. */
@@ -160,12 +168,18 @@ export function createPanel(
   const special = button("Special", (match) => match.special());
   // The name starts with the letter shown, so that a player who says what they see reaches it
   // (WCAG 2.5.3).
-  const faces = (["W", "N", "S", "E"] as const).map((way: Direction) =>
-    button(way, (match) => match.face(way), {
-      class: `face face-${way}`,
-      "aria-label": `${way}: face ${DIRECTION_NAMES[way]}`,
-    }),
-  );
+  const faces = Object.fromEntries(
+    ROSE_CORNERS.map((way) => [
+      way,
+      button(way, (match) => match.face(way), {
+        class: `face face-${way}`,
+        "aria-label": `${way}: face ${DIRECTION_NAMES[way]}`,
+      }),
+    ]),
+  ) as Record<Direction, HTMLButtonElement>;
+  const rose = html(doc, "div", { class: "rose" }, ...ROSE_CORNERS.map((way) => faces[way]));
+  /** The seat the buttons are ordered for, so that they move only when it changes. */
+  let seat: Side = "south";
   const pass = button("End turn", (match) => match.endTurn());
   const surrenderNow = () => act((match) => match.surrender());
   const surrender = holdButton(doc, "Hold to surrender", surrenderNow, () => confirming(true));
@@ -208,7 +222,7 @@ export function createPanel(
       "fieldset",
       { class: "facing" },
       html(doc, "legend", {}, "Face and end the turn"),
-      html(doc, "div", { class: "rose" }, ...faces),
+      rose,
     ),
     html(doc, "div", { class: "actions" }, pass, surrender, confirm),
     message,
@@ -326,7 +340,11 @@ export function createPanel(
     special.hidden = !name || !view.commandable;
     special.textContent = name ?? "Special";
     special.disabled = !view.canSpecial;
-    for (const face of faces) face.disabled = !view.canFace;
+    for (const face of Object.values(faces)) face.disabled = !view.canFace;
+    if (match.seat !== seat) {
+      seat = match.seat;
+      rose.replaceChildren(...ROSE_CORNERS.map((way) => faces[turned(way, seat)]));
+    }
     pass.disabled = over;
     // Disabling the button would drop the keyboard focus on it; a locked match ignores it anyway.
     pass.setAttribute("aria-disabled", String(match.locked));

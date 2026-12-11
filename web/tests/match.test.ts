@@ -552,3 +552,35 @@ describe("match: a computer opponent", () => {
     ]);
   });
 });
+
+describe("match: the seat the board is drawn from", () => {
+  // Own-side-down plan, test 11. Decision: "`Match` gets one getter, `seat`, which is the one
+  // human's side when one side is human".
+  it("match: the seat is the one human's side, whatever side is to move", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT, "north", HITS, ["south"]);
+    expect(match.state.toMove).toBe("north");
+    expect(match.seat).toBe("south");
+    expect(match.play({ type: "pass" })).toBe(true);
+    expect(match.state.toMove).toBe("south");
+    expect(match.seat).toBe("south");
+  });
+
+  // Own-side-down plan, test 12. Decision: the seat is "the side to move when both are" human.
+  // That `surrender` uses the seat is checked by the two Surrender tests above, left as they were.
+  it("match: at one screen the seat is the side to move", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT, "north");
+    expect(match.seat).toBe("north");
+    match.endTurn();
+    expect(match.seat).toBe("south");
+  });
+
+  // Review: the engine passes the turn before it draws the game (rules 8.4 and 8.5), so a seat that
+  // followed the side to move turned the board as the game ended, and nothing said so.
+  it("match: at one screen a draw as the turn passes leaves the seat where it was", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT, "north");
+    for (let turn = 0; turn < 6; turn++) match.endTurn();
+    expect(match.state.result).toEqual({ kind: "draw", by: "passes" });
+    expect(match.state.toMove).toBe("north");
+    expect(match.seat).toBe("south");
+  });
+});

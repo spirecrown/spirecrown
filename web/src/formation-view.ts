@@ -15,9 +15,12 @@ const DRAG_START = 8;
 /** The events that end a drag: a release, or the browser taking the pointer back. */
 const ENDS = ["pointerup", "pointercancel", "lostpointercapture"] as const;
 
-/** Every token faces south with North's round body, as North places the formation (rule 1.6). */
+/**
+ * Every token faces south with North's round body, as North places the formation (rule 1.6), from
+ * North's own side: the back row nearest, the front row at the top.
+ */
 function fieldToken(doc: Document, type: UnitType): SVGGElement {
-  return unitToken(doc, type, "north", UNITS[type].movement > 0 ? "S" : null);
+  return unitToken(doc, type, "north", UNITS[type].movement > 0 ? "S" : null, "north");
 }
 
 function sameHand(a: Hand | null, b: Hand): boolean {
@@ -27,9 +30,10 @@ function sameHand(a: Hand | null, b: Hand): boolean {
 }
 
 /**
- * The formation as North places it: the 49 tiles of rows 0 to 4 as the board's own grid, the "On
- * the field" list, and pointer dragging, which ends in the same Builder calls as choosing does.
- * `onChange` runs after every call the view makes on the builder.
+ * The formation as North places it, from North's own side: the back row nearest, the front row at
+ * the top. The 49 tiles of rows 0 to 4 as the board's own grid, the "On the field" list, and
+ * pointer dragging, which ends in the same Builder calls as choosing does. `onChange` runs after
+ * every call the view makes on the builder.
  */
 export function createFormationView(doc: Document, builder: Builder, onChange: () => void) {
   const act = (call: () => void) => {
@@ -41,8 +45,10 @@ export function createFormationView(doc: Document, builder: Builder, onChange: (
     label: "Formation, as North",
     className: "board field",
     // As tight as the tiles allow, so a tile is 24 pixels tall on a phone 390 pixels wide.
-    viewBox: "-164 -8 456 258",
-    compass: { left: -118, top: 150 },
+    viewBox: "-292 56 456 258",
+    // In the empty upper-right corner, clear of the front row's tokens, which rise toward it.
+    compass: { left: 118, top: 150 },
+    seat: "north",
     start: "f3",
     onActivate: (tile) => act(() => builder.activate(tile)),
   });

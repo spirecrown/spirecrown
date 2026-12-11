@@ -1,9 +1,9 @@
 import { boardTiles, effects, UNITS } from "@spirecrown/engine";
-import type { GameState, Tile, UnitState } from "@spirecrown/engine";
+import type { GameState, Side, Tile, UnitState } from "@spirecrown/engine";
 import { svg } from "./dom";
 import { createGrid, DIAMOND, place, unitToken } from "./grid";
 import type { Match, MatchView } from "./match";
-import { DIRECTION_NAMES, marking, statusMarks, unitName } from "./names";
+import { DIRECTION_NAMES, marking, SIDE_NAMES, statusMarks, unitName } from "./names";
 import { describeForecast } from "./log";
 import { tileName } from "./notation";
 
@@ -51,11 +51,17 @@ interface Before {
   hp: number;
 }
 
-function token(doc: Document, state: GameState, unit: UnitState, before?: Before): SVGElement {
-  const group = unitToken(doc, unit.type, unit.side, unit.facing);
+function token(
+  doc: Document,
+  state: GameState,
+  unit: UnitState,
+  seat: Side,
+  before?: Before,
+): SVGElement {
+  const group = unitToken(doc, unit.type, unit.side, unit.facing, seat);
   if (before && (before.tile.x !== unit.x || before.tile.y !== unit.y)) {
-    const from = place(before.tile);
-    const to = place(unit);
+    const from = place(before.tile, seat);
+    const to = place(unit, seat);
     group.classList.add("is-arriving");
     group.setAttribute(
       "style",
@@ -104,25 +110,35 @@ function label(name: string, state: GameState, unit: UnitState | undefined, note
   return parts.length > 0 ? `${name}: ${parts.join(", ")}` : name;
 }
 
-/** The isometric board, an ARIA grid of 109 focusable cells. */
+/**
+ * The isometric board, an ARIA grid of 109 focusable cells, drawn from the match's seat. `update`
+ * says whether it turned the same match's board, as at one screen when the turn passes.
+ */
 export function createBoard(
   doc: Document,
   onActivate: (tile: Tile) => void,
-): { element: SVGSVGElement; update(match: Match): void; focus(): void } {
-  const { element, cells, focus } = createGrid(doc, {
+): { element: SVGSVGElement; update(match: Match): boolean; focus(): void } {
+  const grid = createGrid(doc, {
     tiles: boardTiles(),
     label: "Board",
     className: "board",
     viewBox: "-300 -36 600 348",
     compass: { left: -228, top: 26 },
+    seat: "south",
     start: "f6",
     onActivate,
   });
+  const { element, cells, focus } = grid;
 
   let before = new Map<string, Before>();
   let shown: Match | undefined;
 
-  function update(match: Match): void {
+  function update(match: Match): boolean {
+    const { seat } = match;
+    // A new game is drawn from its own seat at once, whichever seat the last game had.
+    const swung = match === shown && seat !== grid.seat;
+    grid.turn(seat);
+    element.setAttribute("aria-label", `Board, seen from ${SIDE_NAMES[seat]}'s side`);
     // A new game reuses the unit ids, so nothing carries over from the last one.
     if (match !== shown) before = new Map();
     shown = match;
@@ -152,7 +168,9 @@ export function createBoard(
           }),
         ),
       );
-      cell.piece.replaceChildren(...(unit ? [token(doc, state, unit, before.get(unit.id))] : []));
+      cell.piece.replaceChildren(
+        ...(unit ? [token(doc, state, unit, seat, before.get(unit.id))] : []),
+      );
 
       const isSelected = !!selected && unit === selected;
       cell.element.classList.toggle("is-selected", isSelected);
@@ -170,6 +188,7 @@ export function createBoard(
     before = new Map(
       state.units.map((unit) => [unit.id, { tile: { x: unit.x, y: unit.y }, hp: unit.hp }]),
     );
+    return swung;
   }
 
   return { element, update, focus };

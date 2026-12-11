@@ -50,7 +50,7 @@ export function createRosterTable(doc: Document, builder: Builder, onChange: () 
         doc,
         "svg",
         { class: "swatch", viewBox: "-16 -34 32 34", "aria-hidden": "true" },
-        unitToken(doc, type, "north", null),
+        unitToken(doc, type, "north", null, "north"),
       ),
       UNIT_NAMES[type].name,
     );

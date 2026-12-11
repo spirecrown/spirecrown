@@ -130,6 +130,8 @@ export class Match {
   private aimed: Tile | null = null;
   private message: string | null = null;
   private finale: string | null = null;
+  /** The side to move as the game ended, so that a draw as the turn passes keeps the seat. */
+  private finalSeat: Side | null = null;
   /** When the turn's time runs out. The limit is set as the turn starts (rule 3.15). */
   private deadline: number;
   private readonly roll: Roll;
@@ -201,6 +203,15 @@ export class Match {
   /** Whether the side is played at this screen. */
   plays(side: Side): boolean {
     return this.humans.includes(side);
+  }
+
+  /**
+   * The side the board is drawn from: the one human's side, or at one screen the side to move,
+   * until the game ends and the board stays where it was.
+   */
+  get seat(): Side {
+    const [human] = this.humans;
+    return this.humans.length === 1 && human ? human : (this.finalSeat ?? this.current.toMove);
   }
 
   /** Whether the server holds the game and the other side is played elsewhere. */
@@ -294,9 +305,7 @@ export class Match {
   /** The player at the screen surrenders: the side to move, unless only one side is human. */
   surrender(): void {
     if (this.stalled) return;
-    const [human] = this.humans;
-    const side = this.humans.length === 1 && human ? human : this.current.toMove;
-    const command: Command = { type: "surrender", side };
+    const command: Command = { type: "surrender", side: this.seat };
     this.show(command, this.run(command));
   }
 
@@ -467,6 +476,7 @@ export class Match {
 
     if (after.result) {
       this.finale = `${reason ? `${reason} ` : ""}${lines.at(-1) ?? ""}`;
+      this.finalSeat = before.toMove;
     }
     const unit = this.unit();
     if (after.result || after.turn !== before.turn || !unit) this.clear();

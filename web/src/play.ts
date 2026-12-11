@@ -11,7 +11,7 @@ import { createLobby } from "./lobby-view";
 import { Match } from "./match";
 import { OnlineGame } from "./online";
 import type { Screen } from "./online";
-import { choose, createPanel, turnText } from "./panel";
+import { choose, createPanel, seatText, turnText } from "./panel";
 import { phone } from "./phone";
 import {
   createSetup,
@@ -210,7 +210,7 @@ function render(): void {
 
 /** Draws the game and appends the log; the live region reads the new lines and any turn change. */
 function draw(game: Match): void {
-  board.update(game);
+  const swung = board.update(game);
   panel.update(game, online?.game ?? null);
   const { state } = game;
   const fresh = game.log.slice(shown);
@@ -219,7 +219,9 @@ function draw(game: Match): void {
   log.scrollTop = log.scrollHeight;
 
   const turned = !seen || seen.turn !== state.turn;
-  const said = turned && !state.result ? [...fresh, `${turnText(game)}.`] : fresh;
+  // At one screen the board turns with the turn, and the arrow keys with it, so the player is told.
+  const seated = swung ? [seatText(game)] : [];
+  const said = turned && !state.result ? [...fresh, `${turnText(game)}.`, ...seated] : fresh;
   if (said.length > 0) announce(announcer, said.join(" "));
   // A button disabled under the focus drops it to the page; the player's turn picks it up again.
   const lost = !document.activeElement || document.activeElement === document.body;

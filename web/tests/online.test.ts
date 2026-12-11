@@ -947,3 +947,36 @@ describe("online: in the phone apps", () => {
     }
   });
 });
+
+describe("online: own side down", () => {
+  // Own-side-down plan, test 16. Decision: the board's seat "is the player's side in an online
+  // game". What the player sees, online: "The board doesn't turn when the turn passes." The flow
+  // is the guest's of "a guest's screen goes connecting, join, playing", with North drawn first.
+  it("online: a guest seated South plays from South's seat, on North's turn too", () => {
+    const { table, host, guest } = started({ first: "north" });
+    expect(table.game.state.toMove).toBe("north");
+    expect(matchOf(guest).seat).toBe("south");
+    expect(matchOf(host).seat).toBe("north");
+
+    matchOf(host).endTurn();
+    table.settle();
+    expect(table.game.state.toMove).toBe("south");
+    expect(matchOf(guest).seat).toBe("south");
+    expect(matchOf(host).seat).toBe("north");
+  });
+
+  // Own-side-down plan, test 17. The seat is the player's side, and a rematch swaps the sides
+  // (online plan: "a new game starts with the same teams, sides swapped").
+  it("online: after a rematch with sides swapped, the seat follows the new side", () => {
+    const { table, host, guest } = finished();
+    expect(matchOf(host).seat).toBe("north");
+
+    host.game.rematch();
+    table.settle();
+    guest.game.rematch();
+    table.settle();
+    expect([host.game.side, guest.game.side]).toEqual(["south", "north"]);
+    expect(matchOf(host).seat).toBe("south");
+    expect(matchOf(guest).seat).toBe("north");
+  });
+});

@@ -97,3 +97,12 @@ export function unitOf(state: GameState, id: string): UnitState {
   if (!found) throw new Error(`no unit ${id}`);
   return found;
 }
+
+/** Where an element is drawn, read from its `transform="translate(L T)"`. */
+export function placeOf(element: Element): { left: number; top: number } {
+  const found = /^translate\((-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)\)$/.exec(
+    element.getAttribute("transform") ?? "",
+  );
+  if (!found) throw new Error("the element is not placed by a translate");
+  return { left: Number(found[1]), top: Number(found[2]) };
+}

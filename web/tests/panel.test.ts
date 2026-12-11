@@ -1,7 +1,7 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 import { Match } from "../src/match";
-import { createPanel, turnText } from "../src/panel";
+import { createPanel, seatText, turnText } from "../src/panel";
 import { KNIGHT, newMatch } from "./helpers";
 
 describe("panel: the turn line", () => {
@@ -50,5 +50,56 @@ describe("panel: an online game", () => {
     expect(turnText(match)).toBe("North to move (your opponent)");
     match.receive({ by: "north", command: { type: "pass" }, rolls: [] }, 300_000);
     expect(turnText(match)).toBe("South to move");
+  });
+});
+
+describe("panel: own side down", () => {
+  /** A panel in a fresh document, its rose of facing buttons, and the letters on them in order. */
+  function withRose() {
+    const { window } = new JSDOM("<!doctype html><body></body>");
+    const panel = createPanel(
+      window.document,
+      () => {},
+      () => {},
+    );
+    const rose = panel.element.querySelector(".rose");
+    if (!rose) throw new Error("the panel has no rose");
+    const letters = () => [...rose.querySelectorAll("button")].map((each) => each.textContent);
+    return { window, panel, rose, letters };
+  }
+
+  // Own-side-down plan, test 13. Decision: "The facing buttons in the panel follow the rose. From
+  // South's seat they run W, N, S, E (top left, top right, bottom left, bottom right), as today.
+  // From North's seat they run E, S, N, W. The buttons are reordered in the DOM".
+  it("panel: the facing buttons sit in the rose's order from the seat", () => {
+    const { panel, letters } = withRose();
+    const { match } = newMatch(KNIGHT, KNIGHT, "south");
+    panel.update(match);
+    expect(letters()).toEqual(["W", "N", "S", "E"]);
+    match.endTurn();
+    panel.update(match);
+    expect(letters()).toEqual(["E", "S", "N", "W"]);
+  });
+
+  // Own-side-down plan, test 14. Decision: the buttons are reordered "only when the seat changes.
+  // [...] Reordering only on a change of seat keeps the focus on a facing button across ordinary
+  // redraws."
+  it("panel: an update that keeps the seat leaves the facing buttons in place", () => {
+    const { window, panel, rose } = withRose();
+    // North's seat, so that the first update is one that reorders.
+    const { match } = newMatch(KNIGHT, KNIGHT, "north");
+    panel.update(match);
+    const observer = new window.MutationObserver(() => undefined);
+    observer.observe(rose, { childList: true });
+    match.activate({ x: 5, y: 4 });
+    panel.update(match);
+    expect(observer.takeRecords()).toEqual([]);
+  });
+
+  // Own-side-down plan, test 15. Decision: "At one screen, the live region says the board turned,
+  // after the turn line: "South to move. The board turns so South's side is nearest you.""
+  it("panel: seatText names the side the board now shows nearest", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT, "south");
+    expect(seatText(match)).toBe("The board turns so South's side is nearest you.");
   });
 });

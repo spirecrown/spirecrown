@@ -8,6 +8,7 @@
 
 ### Changed
 
+- Each player now sees the board from their own side, nearest them at the bottom: online and against the computer from the side they play, and at one screen from the side to move, turning as each turn passes ("The board turns so South's side is nearest you."). The rose and the facing buttons turn with the board, the arrow keys follow the screen (Up always goes toward the top of the board as drawn), and tiles keep their names from both sides. The team builder draws the formation the same way, with the front row at the top, which is how it looks in every game.
 - The README promises only what exists or is planned: matchmaking by rating and unit drops are gone, and every unit stays open to every player. The home page no longer says In development.
 - An online game in the phone app lets go of its connection while the app is in the background, and picks the game up again as soon as you return.
 - Online games say when the page or the app is too old for the server: the site asks you to reload, and the app asks you to quit and reopen it to update.

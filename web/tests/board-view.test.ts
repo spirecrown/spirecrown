@@ -1,24 +1,24 @@
-import { attackableTiles, isTile, movableTiles, UNITS } from "@spirecrown/engine";
-import type { Direction, Tile } from "@spirecrown/engine";
+import { attackableTiles, boardTiles, isTile, movableTiles, UNITS } from "@spirecrown/engine";
+import type { Direction, Placement, Side, Tile } from "@spirecrown/engine";
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 import { createBoard } from "../src/board-view";
 import type { Match } from "../src/match";
 import { SIDE_NAMES, UNIT_NAMES } from "../src/names";
 import { parseTile, tileName } from "../src/notation";
-import { aimedVolley, DEFAULT_TEAM, KNIGHT, newMatch } from "./helpers";
+import { aimedVolley, DEFAULT_TEAM, HITS, KNIGHT, newMatch, placeOf } from "./helpers";
 
 const CELL = '[role="gridcell"]';
+const ROW = '[role="row"]';
 const WAYS: Record<Direction, string> = { N: "north", E: "east", S: "south", W: "west" };
 
-/** A board drawn into a fresh document, and the tiles its cells have reported. */
-function drawn(match: Match) {
+/** A board in a fresh document, not yet drawn, and the tiles its cells have reported. */
+function blank() {
   const dom = new JSDOM("<!doctype html><body></body>");
   const doc = dom.window.document;
   const activated: Tile[] = [];
   const board = createBoard(doc, (tile) => activated.push(tile));
   doc.body.append(board.element);
-  board.update(match);
   const cells = () => [...board.element.querySelectorAll(CELL)];
   const cell = (name: string) => {
     const found = board.element.querySelector(`${CELL}[data-tile="${name}"]`);
@@ -27,7 +27,33 @@ function drawn(match: Match) {
   };
   const key = (target: Element, name: string) =>
     target.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: name, bubbles: true }));
-  return { dom, doc, board, activated, cells, cell, key };
+  /** The name a screen reader gives the grid. */
+  const gridName = () => doc.querySelector('[role="grid"]')?.getAttribute("aria-label");
+  const tabbable = () => cells().filter((each) => each.getAttribute("tabindex") === "0");
+  return { dom, doc, board, activated, cells, cell, key, gridName, tabbable };
+}
+
+/** A board drawn into a fresh document for this match. */
+function drawn(match: Match) {
+  const made = blank();
+  made.board.update(match);
+  return made;
+}
+
+/** A game with North to move, drawn for the one human, who plays `seat`: the other side is not played here. */
+function seated(seat: Side, team: Placement[] = DEFAULT_TEAM) {
+  const { match } = newMatch(team, team, "north", HITS, [seat]);
+  return { match, ...drawn(match) };
+}
+
+/** Presses the arrows in turn, starting on f6: each reaches its tile, which alone is then tabbable. */
+function walk({ cell, doc, key, tabbable }: ReturnType<typeof drawn>, steps: [string, string][]) {
+  (cell("f6") as SVGElement).focus();
+  for (const [arrow, expected] of steps) {
+    key(doc.activeElement as Element, arrow);
+    expect(doc.activeElement?.getAttribute("data-tile"), arrow).toBe(expected);
+    expect(tabbable()).toEqual([doc.activeElement]);
+  }
 }
 
 function first<T>(list: T[]): T {
@@ -113,24 +139,21 @@ describe("board-view", () => {
     expect(cell("f5").getAttribute("aria-label")).not.toContain(UNIT_NAMES.knight.name);
   });
 
-  it("board-view: exactly one cell is tabbable, and the arrow keys move focus by board direction", () => {
-    const { cells, cell, doc, key } = drawn(newMatch(DEFAULT_TEAM, DEFAULT_TEAM).match);
+  // Own-side-down plan, test 1. Decision: "The arrow keys follow the screen. [...] From South's
+  // seat, Up is north, as today." At one screen with South to move, the seat is South's.
+  it("board-view: from South's seat, the arrow keys move by board direction as the screen shows it", () => {
+    const south = drawn(newMatch(DEFAULT_TEAM, DEFAULT_TEAM, "south").match);
+    const { cells, doc, tabbable } = south;
     expect(doc.querySelector('[role="grid"]')?.getAttribute("tabindex")).toBe("-1");
-    const tabbable = () => cells().filter((each) => each.getAttribute("tabindex") === "0");
     expect(tabbable()).toHaveLength(1);
     expect(cells().filter((each) => each.getAttribute("tabindex") === "-1")).toHaveLength(108);
 
-    (cell("f6") as SVGElement).focus();
-    for (const [arrow, expected] of [
+    walk(south, [
       ["ArrowUp", "f5"],
       ["ArrowRight", "g5"],
       ["ArrowDown", "g6"],
       ["ArrowLeft", "f6"],
-    ] as const) {
-      key(doc.activeElement as Element, arrow);
-      expect(doc.activeElement?.getAttribute("data-tile"), arrow).toBe(expected);
-      expect(tabbable()).toEqual([doc.activeElement]);
-    }
+    ]);
   });
 
   it("board-view: a click, Enter, or Space on a cell activates its tile", () => {
@@ -243,5 +266,186 @@ describe("board-view: accessibility review", () => {
         `marked ${glyph} ${unit.wait}`,
       );
     }
+  });
+});
+
+describe("board-view: own side down", () => {
+  const opposite = (side: Side): Side => (side === "north" ? "south" : "north");
+
+  // Own-side-down plan, test 2. Decision: "From North's seat, Up is south." What the player sees:
+  // "From North's seat, Up from f6 reaches f7."
+  it("board-view: from North's seat, Up goes south, Right west, Down north, and Left east", () => {
+    walk(drawn(newMatch(DEFAULT_TEAM, DEFAULT_TEAM, "north").match), [
+      ["ArrowUp", "f7"],
+      ["ArrowRight", "e7"],
+      ["ArrowDown", "e6"],
+      ["ArrowLeft", "f6"],
+    ]);
+  });
+
+  // Own-side-down plan, test 3. Decision: "The board is turned by laying each tile out at the
+  // opposite tile's place, (10 − x, 10 − y)."
+  it("board-view: from North's seat each tile is drawn where the opposite tile is drawn from South's", () => {
+    const north = seated("north");
+    const south = seated("south");
+    for (const { x, y } of boardTiles()) {
+      const name = tileName({ x, y });
+      const across = tileName({ x: 10 - x, y: 10 - y });
+      expect(placeOf(north.cell(name)), name).toEqual(placeOf(south.cell(across)));
+    }
+    // The middle tile is its own opposite.
+    expect(placeOf(north.cell("f6"))).toEqual(placeOf(south.cell("f6")));
+  });
+
+  // Own-side-down plan, test 4. Decision: "The board is drawn from one seat at a time. That seat
+  // is [...] the player's side against the computer". The South case is the roadmap's "A South
+  // player sees their units at the bottom", checked while North is to move.
+  it("board-view: the seat's own units are drawn lower on the screen than the other side's", () => {
+    for (const seat of ["south", "north"] as const) {
+      const { match, cell } = seated(seat);
+      const meanTop = (side: Side) => {
+        const tops = match.state.units
+          .filter((unit) => unit.side === side)
+          .map((unit) => placeOf(cell(tileName(unit))).top);
+        return tops.reduce((sum, top) => sum + top, 0) / tops.length;
+      };
+      expect(meanTop(seat), seat).toBeGreaterThan(meanTop(opposite(seat)));
+    }
+  });
+
+  // Own-side-down plan, test 5. Decision: "Tile names never change. From either seat, f6 is f6,
+  // and a South Vanguard is still a South Vanguard". The grid's name says which side it is seen from.
+  it("board-view: every tile's name and label are the same from both seats", () => {
+    const north = seated("north");
+    const south = seated("south");
+    const labels = ({ cells }: typeof north) =>
+      Object.fromEntries(
+        cells().map((each): [string, string] => [
+          each.getAttribute("data-tile") ?? "",
+          each.getAttribute("aria-label") ?? "",
+        ]),
+      );
+    expect(Object.keys(labels(north))).toHaveLength(109);
+    expect(labels(north)).toEqual(labels(south));
+    // "Each cell's name still begins with its tile name."
+    for (const [name, label] of Object.entries(labels(north))) {
+      expect(label.startsWith(name), name).toBe(true);
+    }
+    expect(north.gridName()).toBe("Board, seen from North's side");
+    expect(south.gridName()).toBe("Board, seen from South's side");
+  });
+
+  // Own-side-down plan, test 6. Decision: "The grid's rows and columns follow the screen too.
+  // From North's seat the DOM order is reversed [...] `aria-colindex` is `x + 1` from South's
+  // seat and `11 − x` from North's seat."
+  it("board-view: rows and columns are numbered and ordered as the screen shows them", () => {
+    for (const [seat, farthest, row, column] of [
+      ["south", "c1", "3", "5"],
+      ["north", "i11", "9", "7"],
+    ] as const) {
+      const { board, cells, cell } = seated(seat);
+      expect(cells()[0]?.getAttribute("data-tile"), seat).toBe(farthest);
+      expect(cell("e3").closest(ROW)?.getAttribute("aria-rowindex"), seat).toBe(row);
+      expect(cell("e3").getAttribute("aria-colindex"), seat).toBe(column);
+      const rows = [...board.element.querySelectorAll(ROW)];
+      expect(
+        rows.map((each) => each.getAttribute("aria-rowindex")),
+        seat,
+      ).toEqual(Array.from({ length: 11 }, (_, index) => String(index + 1)));
+    }
+  });
+
+  // Own-side-down plan, test 7. Decision: "At one screen the board turns as soon as the turn
+  // passes". board-view.ts: update returns "`true` when this update turned a board that had
+  // already been drawn from the other seat, and `false` on the first update and whenever the seat
+  // is unchanged."
+  it("board-view: at one screen the board turns when the turn passes, and update says so", () => {
+    const { board, gridName } = blank();
+    const { match } = newMatch(KNIGHT, KNIGHT, "north");
+    // The grid starts from South's seat, so this first update turns it, and still says false.
+    expect(board.update(match)).toBe(false);
+    expect(gridName()).toBe("Board, seen from North's side");
+    match.endTurn();
+    expect(board.update(match)).toBe(true);
+    expect(gridName()).toBe("Board, seen from South's side");
+    expect(board.update(match)).toBe(false);
+  });
+
+  // Own-side-down plan, test 8. Decision: "The focus stays on the same tile when the board turns.
+  // [...] The tab stop stays on the same tile." (WCAG 2.4.3)
+  it("board-view: the focused tile keeps the focus and the tab stop when the board turns", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT, "north");
+    const { board, cell, doc, tabbable } = drawn(match);
+    (cell("e3") as SVGElement).focus();
+    expect(doc.activeElement).toBe(cell("e3"));
+    match.endTurn();
+    board.update(match);
+    expect(doc.activeElement).toBe(cell("e3"));
+    expect(tabbable()).toEqual([cell("e3")]);
+  });
+
+  // Own-side-down plan, test 9. grid.ts: "the arrow points along `turned(facing, seat)`", and in
+  // the compass "each spoke `way` points along `turned(way, seat)`". On screen, north runs up and
+  // to the right from South's seat, and down and to the left from North's.
+  it("board-view: the facing arrow and the rose point as the screen shows them from the seat", () => {
+    for (const [seat, across, down] of [
+      ["south", 1, -1],
+      ["north", -1, 1],
+    ] as const) {
+      const { match, board, cell } = seated(seat, KNIGHT);
+      const unit = match.state.units.find((each) => each.facing === "N");
+      if (!unit) throw new Error("no unit faces north");
+      const arrow = cell(tileName(unit)).querySelector(".facing");
+      const [tip] = (arrow?.getAttribute("points") ?? "").split(" ");
+      const [left, top] = (tip ?? "").split(",").map(Number);
+      expect([Math.sign(left ?? NaN), Math.sign(top ?? NaN)], `${seat}: arrow`).toEqual([
+        across,
+        down,
+      ]);
+
+      const spoke = board.element.querySelector("line.way-N");
+      const end = ["x2", "y2"].map((each) => Math.sign(Number(spoke?.getAttribute(each) ?? NaN)));
+      expect(end, `${seat}: rose`).toEqual([across, down]);
+    }
+  });
+
+  // Own-side-down plan, test 10. board-view.ts: `update` "passes the seat to `token` (for
+  // `unitToken` and for both `place` calls in the arrival offset)". North's knight steps from f5
+  // to f6, one tile south.
+  it("board-view: a unit moving from North's seat slides in from its old tile's place on screen", () => {
+    for (const [seat, from] of [
+      ["north", "translate(-32px, 16px)"],
+      ["south", "translate(32px, -16px)"],
+    ] as const) {
+      const { match, board, cell } = seated(seat, KNIGHT);
+      expect(match.play({ type: "move", unit: "n1", to: { x: 5, y: 5 } })).toBe(true);
+      board.update(match);
+      const token = cell("f6").querySelector(".token");
+      expect(token?.getAttribute("style"), seat).toBe(`--from: ${from}`);
+    }
+  });
+
+  // Review: the page first draws a game at one screen with North to move, behind the new-game
+  // dialog. A new game as South then starts from South's seat, but no turn passed at one screen.
+  it("board-view: a new game from the other seat is not reported as the board turning", () => {
+    const { board, gridName } = blank();
+    board.update(newMatch(DEFAULT_TEAM, DEFAULT_TEAM, "north").match);
+    const { match } = newMatch(KNIGHT, KNIGHT, "north", HITS, ["south"]);
+    expect(board.update(match)).toBe(false);
+    expect(gridName()).toBe("Board, seen from South's side");
+  });
+
+  // Review: the rose was built twice at start-up. It is built once, and the board's turns redraw
+  // its spokes.
+  it("board-view: the board has one rose, and turning it redraws the spokes in place", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT, "north");
+    const { board } = drawn(match);
+    const roses = () => [...board.element.querySelectorAll(".compass")];
+    const [rose] = roses();
+    expect(roses()).toHaveLength(1);
+    match.endTurn();
+    board.update(match);
+    expect(roses()).toEqual([rose]);
+    expect(rose?.querySelectorAll("line")).toHaveLength(4);
   });
 });

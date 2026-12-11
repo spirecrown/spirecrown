@@ -8,9 +8,39 @@ import { UNIT_NAMES } from "../src/names";
 import { tileName } from "../src/notation";
 import { Builder } from "../src/roster";
 import { createRosterTable } from "../src/roster-table";
-import { team } from "./helpers";
+import { placeOf, team } from "./helpers";
 
 const CELL = '[role="gridcell"]';
+
+interface Box {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/** The box that reaches `across` to each side of a place, `up` above it, and `down` below it. */
+function boxAt(at: { left: number; top: number }, across: number, up: number, down = up): Box {
+  return {
+    left: at.left - across,
+    right: at.left + across,
+    top: at.top - up,
+    bottom: at.top + down,
+  };
+}
+
+function within(inner: Box, outer: Box): boolean {
+  return (
+    inner.left >= outer.left &&
+    inner.right <= outer.right &&
+    inner.top >= outer.top &&
+    inner.bottom <= outer.bottom
+  );
+}
+
+function overlap(a: Box, b: Box): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
 
 /** A field drawn into a fresh document for this builder, and the changes it has reported. */
 function drawn(builder: Builder) {
@@ -278,4 +308,54 @@ describe("formation-view: accessibility review", () => {
     view.update();
     expect(stops()).toEqual([buttons()[0]]);
   });
+});
+
+describe("formation-view: own side down", () => {
+  // Own-side-down plan, test 18. Decision: "The team builder's field is drawn from North's own
+  // side: the back row (row 1) nearest the player at the bottom, and the front row (row 5) at the
+  // top."
+  it("formation-view: the field is drawn from North's own side, front row above back row", () => {
+    const { cell } = drawn(new Builder([]));
+    const tiles = formationTiles();
+    const has = (x: number, y: number) => tiles.some((tile) => tile.x === x && tile.y === y);
+    const columns = [...new Set(tiles.map(({ x }) => x))].filter((x) => has(x, 0) && has(x, 4));
+    expect(columns.length).toBeGreaterThan(0);
+    for (const x of columns) {
+      const front = cell(tileName({ x, y: 4 }));
+      const back = cell(tileName({ x, y: 0 }));
+      expect(placeOf(front).top, `column ${x}`).toBeLessThan(placeOf(back).top);
+      // The farthest row is the grid's first.
+      expect(front.closest('[role="row"]')?.getAttribute("aria-rowindex")).toBe("1");
+    }
+  });
+
+  // Own-side-down plan, test 19. formation-view.ts: the viewBox is "the old box turned half a
+  // circle [...] with the same 4-pixel margins and the same 40 pixels above the top tile's center
+  // for a token's halo", and the compass stands "in the field's empty upper-right corner".
+  it("formation-view: every tile and the rose fit inside the field's viewBox, clear of each other", () => {
+    const { view, cells } = drawn(new Builder([]));
+    const [left = NaN, top = NaN, width = NaN, height = NaN] = (
+      view.element.getAttribute("viewBox") ?? ""
+    )
+      .split(" ")
+      .map(Number);
+    const viewBox = { left, top, right: left + width, bottom: top + height };
+
+    const compass = view.element.querySelector(".compass");
+    if (!compass) throw new Error("the field has no rose");
+    const rose = boxAt(placeOf(compass), 40, 24);
+    expect(within(rose, viewBox), "rose").toBe(true);
+
+    // A tile with its token: half a tile to each side, the halo above, the board's edge below.
+    // Review: the rose once sat clear of the tiles but under the halo of the token on c5.
+    for (const each of cells()) {
+      const name = each.getAttribute("data-tile") ?? "";
+      const tile = boxAt(placeOf(each), 32, 40, 22);
+      expect(within(tile, viewBox), name).toBe(true);
+      expect(overlap(rose, tile), name).toBe(false);
+    }
+  });
+
+  // Own-side-down plan, test 20: "the field's tiles are at least 24 pixels tall on a 390-pixel
+  // phone", above, passes unchanged, because the viewBox keeps its width.
 });

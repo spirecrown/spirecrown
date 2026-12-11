@@ -336,7 +336,7 @@ body.play {
   font-size: 0.9rem;
 }
 
-/* The direction buttons sit where the board's rose points: west and north above, south and east below. */
+/* The direction buttons sit where the board's rose points from the player's seat: the two upper corners first, then the two lower ones. */
 .rose {
   display: grid;
   grid-template-columns: repeat(2, 3rem);
