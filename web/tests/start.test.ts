@@ -43,6 +43,7 @@ afterEach(() => {
   vi.doUnmock("../src/team");
   vi.resetModules();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("start: loading the page", () => {
@@ -72,6 +73,21 @@ describe("start: loading the page", () => {
       await vi.waitFor(() => expect(shown?.isConnected).toBe(false));
       expect(document.body.textContent).not.toContain(LOADING);
       expect(document.querySelector('[role="alert"]')).toBeNull();
+    },
+  );
+
+  // Legal pages plan: start.ts writes the footer's year before it loads the page, so the year is
+  // right even when the game can't start.
+  it.each(["play", "team"] as const)(
+    "start: %s.html's footer reads this year before its module loads",
+    async (page) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2031-03-01T12:00:00Z"));
+      let year: string | null | undefined;
+      await open(page, async () => {
+        year = document.querySelector("footer [data-year]")?.textContent;
+      });
+      expect(year).toBe("2031");
     },
   );
 

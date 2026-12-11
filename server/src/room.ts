@@ -27,7 +27,7 @@ const GRACE = SECOND;
 const LONG_TURNS = 3;
 
 /** A room whose game never began is deleted this long after it was created (a guess). */
-const WAITING_LIFE = 24 * HOUR;
+export const WAITING_LIFE = 24 * HOUR;
 
 /**
  * A room the lobby made whose two players haven't both joined this long after it was made is
@@ -36,7 +36,7 @@ const WAITING_LIFE = 24 * HOUR;
 const ARRIVAL = 60 * SECOND;
 
 /** A finished game's room is kept this long, to read the end or rematch (a guess). */
-const FINISHED_LIFE = HOUR;
+export const FINISHED_LIFE = HOUR;
 
 /** An away seat that hasn't moved is hurried this long before its turn's deadline. */
 const HURRY_BEFORE = 30 * SECOND;
@@ -63,7 +63,10 @@ export interface Game {
   nudged?: { turn: number; sent: Nudge["kind"][] } | null;
 }
 
-/** Everything a room keeps. Plain data: it is what the Durable Object stores. */
+/**
+ * Everything a room keeps. Plain data: it is what the Durable Object stores. `web/privacy.html`
+ * says what a room keeps; change the two together.
+ */
 export interface RoomRecord {
   id: string;
   options: RoomOptions;

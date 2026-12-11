@@ -1,4 +1,5 @@
 /* The team builder. The field is the board's own grid, drawn by board.css. */
+@import "./play.css";
 
 .team-main {
   display: grid;

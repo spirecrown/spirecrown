@@ -3,24 +3,17 @@
 // The rules page, /rules.html, as the how-to-play plan gives it: its head, its parts and their
 // rule numbers against docs/rules.md, Spirecrown's names, its diagram boxes, and the numbers it
 // quotes against the engine.
-import { readFileSync } from "node:fs";
 import { apply, damage, hitChance } from "@spirecrown/engine";
 import type { GameState, Side } from "@spirecrown/engine";
 import axe from "axe-core";
-import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 import { UNIT_NAMES } from "../src/names";
 import { parseTile } from "../src/notation";
 import { DIAGRAMS, drawDiagram, drawDiagrams, position, unitAt } from "../src/rules-diagrams";
 import type { DiagramName, Piece } from "../src/rules-diagrams";
-import { showPage } from "./dom-helpers";
+import { builtPage, read, showPage } from "./dom-helpers";
 
-function read(path: string): string {
-  return readFileSync(`${import.meta.dirname}/${path}`, "utf8");
-}
-
-const html = read("../rules.html");
-const doc = new JSDOM(html).window.document;
+const doc = builtPage("rules.html");
 const article = doc.querySelector("article.rules");
 
 function words(element: Element | null | undefined): string {
@@ -28,7 +21,7 @@ function words(element: Element | null | undefined): string {
 }
 
 /** The rule numbers of sections 1 to 8 of the spec, in order. */
-const SPEC = [...read("../../docs/rules.md").matchAll(/^\*\*([1-8]\.\d+)\*\*/gm)].map(
+const SPEC = [...read("../docs/rules.md").matchAll(/^\*\*([1-8]\.\d+)\*\*/gm)].map(
   ([, number]) => number ?? "",
 );
 
@@ -48,7 +41,7 @@ describe("rules.html", () => {
     expect(meta("color-scheme")).toBe("dark light");
     // Review: the link named /rules.html, which the Worker's assets answer with a redirect. With
     // no html_handling they use auto-trailing-slash, which serves the page at /rules.
-    expect(read("../../server/wrangler.jsonc")).not.toContain("html_handling");
+    expect(read("../server/wrangler.jsonc")).not.toContain("html_handling");
     expect(doc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(
       "https://spirecrown.com/rules",
     );
@@ -150,7 +143,7 @@ describe("rules.html", () => {
       }
     }
     expect(text).toMatch(/\bVanguard\b/);
-    expect(html.toLowerCase()).not.toContain("tactics arena");
+    expect(read("rules.html").toLowerCase()).not.toContain("tactics arena");
   });
 
   it("rules.html: every diagram box names a diagram, is an image with a text alternative, and has a caption", () => {
@@ -168,7 +161,7 @@ describe("rules.html", () => {
   // Review: at 320 pixels the board's tile names were drawn about 4 pixels tall.
   it("rules.html: on a narrow screen every diagram keeps at least its own size, in a box that scrolls sideways and takes the keyboard focus", () => {
     const narrow =
-      [...read("../src/play.css").matchAll(/@media \(max-width: 40rem\) \{([\s\S]*?)\n\}/g)]
+      [...read("src/play.css").matchAll(/@media \(max-width: 40rem\) \{([\s\S]*?)\n\}/g)]
         .map(([, block]) => block ?? "")
         .find((block) => block.includes(".diagram")) ?? "";
     const rem = (property: string) =>

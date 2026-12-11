@@ -1,8 +1,6 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-
-const WCAG_22_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+import { noViolations } from "./axe";
 
 /**
  * The play page with nothing after its path. The asset server redirects /play.html to /play,
@@ -188,9 +186,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       page,
     }) => {
       await page.goto("/");
-      await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      const results = await new AxeBuilder({ page }).withTags(WCAG_22_AA).analyze();
-      expect(results.violations).toEqual([]);
+      await noViolations(page);
     });
   });
 }

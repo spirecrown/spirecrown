@@ -1,3 +1,6 @@
+/* What playing adds to the board, which board.css draws first. */
+@import "./board.css";
+
 body.play {
   display: block;
   text-align: left;
@@ -20,16 +23,6 @@ body.play {
   gap: 0.5rem 1rem;
   padding: 0.75rem 1.25rem;
   border-bottom: 1px solid var(--line);
-}
-
-.home {
-  font-family: var(--display);
-  font-weight: 600;
-  font-size: 1.5rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  text-decoration: none;
-  color: var(--wordmark);
 }
 
 .play-main {

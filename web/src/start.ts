@@ -1,8 +1,12 @@
 // The script play.html and team.html load. The page's own module waits for the rules'
 // WebAssembly before any of it runs, so the line saying the game is loading lives here, outside
 // that module, and so does the alert that replaces it if the page can't start: when the rules
-// can't load, or the page's own module throws as it runs.
+// can't load, or the page's own module throws as it runs. The footer's year is written first, so
+// it is right even when the game can't start.
 import { failureAlert } from "./dom";
+import { writeYears } from "./year";
+
+writeYears(document);
 
 const PAGES: Record<string, () => Promise<unknown>> = {
   play: () => import("./play"),

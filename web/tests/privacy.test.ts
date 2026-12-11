@@ -1,0 +1,251 @@
+// The privacy policy against the code: what web/src stores in the browser and what
+// server/wrangler.jsonc gives the Worker are read from the source, and each must have its line in
+// privacy.html, so a change that keeps something new fails here until the policy says so.
+import { readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { describe, expect, it } from "vitest";
+import { FINISHED_LIFE, WAITING_LIFE } from "../../server/src/room";
+import { KEEP_MS, loadToken, saveToken } from "../src/seats";
+import { builtPage, words } from "./dom-helpers";
+import { memory } from "./helpers";
+
+const SRC = `${import.meta.dirname}/../src`;
+const WRANGLER = `${import.meta.dirname}/../../server/wrangler.jsonc`;
+
+const HOUR = 60 * 60 * 1000;
+
+/** The two periods, in seconds, a Cloudflare rate limit can count over, as the policy words them. */
+const PERIODS: Record<number, string> = { 10: "10 seconds", 60: "minute" };
+
+// Loaded by Node itself: Vite would transform all of the compiler, and look for its source map.
+const ts = createRequire(import.meta.url)("typescript") as typeof import("typescript");
+
+/** The browser storage APIs the policy could have to name, as they are written in code. */
+const APIS = [
+  "localStorage",
+  "sessionStorage",
+  "indexedDB",
+  "document.cookie",
+  "cookieStore",
+  "caches",
+];
+
+/** What the policy's table calls each storage the game uses. */
+const KINDS: Record<string, string> = {
+  localStorage: "Local storage",
+  sessionStorage: "Session storage",
+};
+
+/** Every TypeScript file under web/src. */
+function sources(): string[] {
+  return readdirSync(SRC, { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".ts"))
+    .map((file) => readFileSync(`${SRC}/${file}`, "utf8"));
+}
+
+/** Every storage key the code names: a string literal starting `spirecrown.`, as it is written. */
+function keysIn(code: string): Set<string> {
+  return new Set(
+    [...code.matchAll(/["'`](spirecrown\.[^"'`]+)["'`]/g)].map(([, key]) => key ?? ""),
+  );
+}
+
+/** The browser storage APIs web/src uses. */
+function storageApis(): string[] {
+  const code = sources().join("\n");
+  return APIS.filter((api) => new RegExp(`\\b${api.replace(".", "\\.")}\\b`).test(code));
+}
+
+/**
+ * Everything in a Wrangler config that gives the Worker data to keep or see: the name of every
+ * binding (any object's `binding`, or the `name` of an object in an array), and logs or traces
+ * when any are on.
+ */
+function bindings(config: unknown): Set<string> {
+  const found = new Set<string>();
+  const walk = (value: unknown, inArray: boolean): void => {
+    if (Array.isArray(value)) {
+      for (const each of value) walk(each, true);
+    } else if (value && typeof value === "object") {
+      const { binding, name } = value as { binding?: unknown; name?: unknown };
+      if (typeof binding === "string") found.add(binding);
+      else if (inArray && typeof name === "string") found.add(name);
+      for (const inner of Object.values(value)) walk(inner, false);
+    }
+  };
+  walk(config, false);
+  type Switch = { enabled?: unknown } | undefined;
+  const { observability, logpush, tail_consumers } = config as {
+    observability?: { enabled?: unknown; logs?: Switch; traces?: Switch };
+    logpush?: unknown;
+    tail_consumers?: unknown;
+  };
+  const on = (section: Switch) => section?.enabled === true;
+  if (on(observability) || on(observability?.logs) || on(observability?.traces)) {
+    found.add("observability");
+  }
+  if (logpush === true) found.add("logpush");
+  if (Array.isArray(tail_consumers) && tail_consumers.length > 0) found.add("tail_consumers");
+  return found;
+}
+
+function wrangler(): unknown {
+  const { config, error } = ts.parseConfigFileTextToJson(WRANGLER, readFileSync(WRANGLER, "utf8"));
+  expect(error).toBeUndefined();
+  return config;
+}
+
+const policy = builtPage("privacy.html");
+
+/** The table under "What stays in your browser". */
+function storageTable(): HTMLTableElement | undefined {
+  const heading = [...policy.querySelectorAll("h2")].find(
+    (h2) => words(h2) === "What stays in your browser",
+  );
+  let element = heading?.nextElementSibling;
+  while (element && element.tagName !== "TABLE" && element.tagName !== "H2") {
+    element = element.nextElementSibling;
+  }
+  expect(element?.tagName).toBe("TABLE");
+  return element as HTMLTableElement | undefined;
+}
+
+const storageRows = () => [...(storageTable()?.tBodies[0]?.rows ?? [])];
+
+const cell = (row: HTMLTableRowElement, index: number) => words(row.cells[index]);
+const listedKeys = () =>
+  new Set(storageRows().map((row) => words(row.cells[0]?.querySelector("code"))));
+const bindingLines = () =>
+  [...policy.querySelectorAll("[data-binding]")].map((line) => line.getAttribute("data-binding"));
+
+describe("privacy: the policy lists what the code keeps", () => {
+  it("privacy: the keys web/src stores are exactly the keys privacy.html lists", () => {
+    const stored = keysIn(sources().join("\n"));
+    const listed = listedKeys();
+    expect(stored.size).toBeGreaterThan(0);
+    expect([...stored]).toContain("spirecrown.seats");
+    expect([
+      ...[...stored]
+        .filter((key) => !listed.has(key))
+        .map((key) => `web/src stores "${key}", which privacy.html doesn't list.`),
+      ...[...listed]
+        .filter((key) => !stored.has(key))
+        .map((key) => `privacy.html lists "${key}", which web/src no longer stores.`),
+    ]).toEqual([]);
+  });
+
+  it("privacy: the browser storage web/src uses is the storage privacy.html names", () => {
+    const apis = storageApis();
+    expect(
+      apis
+        .filter((api) => !(api in KINDS))
+        .map((api) => `web/src uses ${api}, which privacy.html doesn't name.`),
+    ).toEqual([]);
+    expect(new Set(apis.map((api) => KINDS[api]))).toEqual(
+      new Set(storageRows().map((row) => cell(row, 1))),
+    );
+  });
+
+  it("privacy: every binding and log in server/wrangler.jsonc has a line in privacy.html, and every line's binding exists", () => {
+    const configured = bindings(wrangler());
+    const lines = new Set(bindingLines());
+    expect([
+      ...[...configured]
+        .filter((name) => !lines.has(name))
+        .map(
+          (name) =>
+            `server/wrangler.jsonc has ${name}, which no line of privacy.html names (add data-binding="${name}" to the line that explains it).`,
+        ),
+      ...[...lines]
+        .filter((name) => !configured.has(name ?? ""))
+        .map((name) => `privacy.html names ${name}, which server/wrangler.jsonc no longer has.`),
+    ]).toEqual([]);
+  });
+
+  it("privacy: the bindings reader finds bindings of every shape", () => {
+    const config = {
+      name: "worker",
+      durable_objects: { bindings: [{ name: "A", class_name: "Room" }] },
+      kv_namespaces: [{ binding: "B", id: "1" }],
+      ratelimits: [{ name: "C", namespace_id: "1001" }],
+      analytics_engine_datasets: [{ binding: "D", dataset: "plays" }],
+      queues: { producers: [{ binding: "E", queue: "jobs" }] },
+      ai: { binding: "F" },
+      assets: { binding: "G", directory: "dist" },
+      version_metadata: { binding: "H" },
+      migrations: [{ tag: "v1" }],
+      vars: { X: "1", name: "x" },
+      observability: { enabled: true },
+    };
+    const all = ["A", "B", "C", "D", "E", "F", "G", "H"];
+    expect(bindings(config)).toEqual(new Set([...all, "observability"]));
+    expect(bindings({ ...config, observability: { enabled: false } })).toEqual(new Set(all));
+    for (const section of ["logs", "traces"]) {
+      expect(bindings({ observability: { [section]: { enabled: true } } })).toEqual(
+        new Set(["observability"]),
+      );
+    }
+    expect(bindings({ logpush: true, tail_consumers: [{ service: "t" }] })).toEqual(
+      new Set(["logpush", "tail_consumers"]),
+    );
+    expect(bindings({ logpush: false, tail_consumers: [] })).toEqual(new Set());
+  });
+
+  it("privacy: the key reader finds every key starting spirecrown., whatever follows", () => {
+    const code = `const a = "spirecrown.seats2"; const b = 'spirecrown.teamsV2';
+      const c = \`spirecrown.team_\${id}\`; const d = "https://spirecrown.com/"; const e = "spirecrown";`;
+    expect(keysIn(code)).toEqual(
+      new Set(["spirecrown.seats2", "spirecrown.teamsV2", "spirecrown.team_${id}"]),
+    );
+  });
+
+  it("privacy: the seat tokens last until the first online game after seats.ts's KEEP_MS", () => {
+    expect(KEEP_MS).toBe(2 * 24 * HOUR);
+    const seats = storageRows().find((row) => cell(row, 0) === "spirecrown.seats");
+    expect(seats && cell(seats, 3)).toBe("Until your first online game after two days");
+    // A token goes when a game is joined after its two days, not when they pass: no clock runs.
+    const storage = memory();
+    saveToken(storage, "aaaaaaaaaa", "b2xk", 0);
+    expect(loadToken(storage, "aaaaaaaaaa")).toBe("b2xk");
+    saveToken(storage, "bbbbbbbbbb", "bmV3", KEEP_MS + 1);
+    expect(loadToken(storage, "aaaaaaaaaa")).toBeNull();
+  });
+
+  it("privacy: what the browser section says an online game sends is what the room keeps", () => {
+    const sent = words(storageTable()?.nextElementSibling);
+    const kept = words(policy.querySelector('[data-binding="ROOMS"]'));
+    expect(sent).toMatch(/^Only an online game sends any of this to the server/);
+    for (const thing of ["turn time", "team", "seat token", "move"]) {
+      expect(sent, thing).toContain(thing);
+      expect(kept, thing).toContain(thing);
+    }
+  });
+
+  it("privacy: the limits on new games and lobby connections are the config's, and the counts are Cloudflare's to keep", () => {
+    const { ratelimits = [] } = wrangler() as {
+      ratelimits?: { name: string; simple: { limit: number; period: number } }[];
+    };
+    const counted = { CREATE_LIMIT: "the games started", LOBBY_LIMIT: "the lobby connections" };
+    for (const [name, what] of Object.entries(counted)) {
+      const { limit, period: seconds } =
+        ratelimits.find((each) => each.name === name)?.simple ?? {};
+      const period = PERIODS[seconds ?? 0];
+      expect(period, `${name}: a period of ${seconds} seconds`).toBeDefined();
+      const line = words(policy.querySelector(`[data-binding="${name}"]`));
+      expect(line, name).toContain(
+        `Cloudflare counts ${what} from your IP address in the last ${period}`,
+      );
+      expect(line, name).toContain(`refuses more than ${limit},`);
+      expect(line, name).toContain(`Cloudflare keeps that count for the ${period} it covers`);
+      expect(line, name).toContain("the game's server keeps none");
+    }
+  });
+
+  it("privacy: the room's hour and 24 hours are room.ts's FINISHED_LIFE and WAITING_LIFE", () => {
+    expect(FINISHED_LIFE).toBe(HOUR);
+    expect(WAITING_LIFE).toBe(24 * HOUR);
+    const rooms = words(policy.querySelector('[data-binding="ROOMS"]'));
+    expect(rooms).toContain("an hour after the game ends");
+    expect(rooms).toContain("24 hours after it was made");
+  });
+});

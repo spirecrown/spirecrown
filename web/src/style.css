@@ -49,12 +49,18 @@ body {
   text-align: center;
 }
 
-/* The pages' header links: the home page's and the game pages'. */
+/* The pages' header and footer links, each at least 44 pixels tall. */
 .play-header nav a,
-.site-header nav a {
+.site-header nav a,
+footer a {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
+}
+
+.play-header nav a,
+.site-header nav a,
+footer nav a {
   padding: 0 0.5rem;
   color: var(--text);
   font-size: 1.05rem;
@@ -68,10 +74,30 @@ body {
   outline-offset: 2px;
 }
 
+/* The link home, in the header of every page but the home page. */
+.home {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 1.5rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--wordmark);
+}
+
+/* On a narrow screen the nav wraps below the link home (WCAG 1.4.10). */
 .site-header {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0 1rem;
   padding: 0.5rem 1.25rem 0;
+}
+
+/* On the home page, which has no link home, the nav still sits on the right. */
+.site-header nav {
+  margin-inline-start: auto;
 }
 
 /* The home page's main landmark: the hero, the picture, the ways to play, then the downloads. */
@@ -202,7 +228,9 @@ body {
 }
 
 /* Underlined, since color alone can't mark a link (WCAG 1.4.1). */
-.ways a {
+.ways a,
+.policy a,
+footer p a {
   color: var(--text);
   text-decoration: underline;
 }
@@ -282,10 +310,77 @@ body {
 footer {
   padding: 1.5rem 1rem;
   font-size: 0.85rem;
+  text-align: center;
+}
+
+footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem 1rem;
 }
 
 footer p {
   margin: 0;
+}
+
+/* The privacy policy and the terms: one column of text. */
+.policy {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 1rem 1.25rem 2.5rem;
+  text-align: left;
+  line-height: 1.6;
+}
+
+.policy h1 {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 2.25rem;
+  letter-spacing: 0.08em;
+  color: var(--wordmark);
+}
+
+.policy h2 {
+  margin: 2rem 0 0.5rem;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 1.4rem;
+}
+
+.policy table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.policy th,
+.policy td {
+  padding: 0.5rem;
+  vertical-align: top;
+  border-bottom: 1px solid currentColor;
+}
+
+.policy th {
+  text-align: left;
+}
+
+.policy code {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.9em;
+}
+
+/*
+ * On a phone the storage table takes the width the padding gives up, and its key names break
+ * anywhere, so it fits a 320-pixel screen (WCAG 1.4.10).
+ */
+@media (max-width: 30rem) {
+  .policy {
+    padding-inline: 0.75rem;
+  }
+
+  .policy code {
+    overflow-wrap: anywhere;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

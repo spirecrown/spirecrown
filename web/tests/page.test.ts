@@ -2,8 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DOWNLOADS } from "../../server/tests/release";
-import { withShowcase } from "../scripts/showcase";
-import { read, words } from "./dom-helpers";
+import { builtPage, links, read, words } from "./dom-helpers";
 
 const ORIGIN = "https://spirecrown.com/";
 const DESCRIPTION =
@@ -11,9 +10,9 @@ const DESCRIPTION =
 
 let cached: Document | undefined;
 
-/** index.html as written, with the marker where the build puts the picture. */
+/** index.html as the build serves it, with the shared head, the picture of the board, and the footer. */
 function page(): Document {
-  cached ??= new JSDOM(read("index.html")).window.document;
+  cached ??= builtPage("index.html");
   return cached;
 }
 
@@ -29,11 +28,6 @@ function loadMain() {
     return { dom, main: await import("../src/main") };
   })();
   return loaded;
-}
-
-/** index.html as the build serves it, with the picture of the board. */
-function built(): Document {
-  return new JSDOM(withShowcase(read("index.html"))).window.document;
 }
 
 function bodyText(): string {
@@ -191,8 +185,7 @@ describe("index.html", () => {
   it("16: Build a team links to the team builder, and the header's Pages nav links Play then Teams", () => {
     const build = [...page().querySelectorAll("a")].find((a) => words(a) === "Build a team");
     expect(build?.getAttribute("href")).toBe("/team.html");
-    const nav = [...page().querySelectorAll('header nav[aria-label="Pages"] a')];
-    expect(nav.map((a) => [words(a), a.getAttribute("href")])).toEqual([
+    expect(links(page().querySelectorAll('header nav[aria-label="Pages"] a'))).toEqual([
       ["Play", "/play.html"],
       ["Teams", "/team.html"],
     ]);
@@ -270,7 +263,7 @@ describe("index.html", () => {
 
   // Storefront plan: a picture must not put 109 focusable cells in front of a keyboard.
   it("22: the built page shows the board in a figure as one image, with nothing in it to focus", () => {
-    const figure = built().querySelector("figure.showcase");
+    const figure = page().querySelector("figure.showcase");
     const svgs = figure?.querySelectorAll("svg") ?? [];
     expect(svgs).toHaveLength(1);
     const svg = svgs[0];
@@ -290,19 +283,15 @@ describe("index.html", () => {
     expect(svg?.querySelector("title")).toBeNull();
   });
 
-  it("23: withShowcase throws when index.html has no marker", () => {
-    expect(() => withShowcase("<p></p>")).toThrow("index.html has no <!-- showcase --> marker");
-  });
-
   // Review: a screen reader that jumps to the main landmark must not skip the board and the ways.
   it("24: the built page's body is the header, one main holding the hero, the picture, the ways, and the downloads, and the footer", () => {
-    const { body } = built();
+    const { body } = page();
     expect([...body.children].map((element) => element.tagName)).toEqual([
       "HEADER",
       "MAIN",
       "FOOTER",
     ]);
-    const main = body.querySelector("main");
+    const main = body.querySelector("main.home-main");
     expect([...(main?.children ?? [])].map((element) => element.className)).toEqual([
       "hero",
       "showcase",
@@ -437,11 +426,18 @@ describe("style.css", () => {
 });
 
 describe("the phone apps", () => {
-  const load = (name: string) => new JSDOM(read(name)).window.document;
-
-  it("the four pages draw under the system bars", () => {
-    for (const name of ["index.html", "play.html", "team.html", "rules.html"]) {
-      const viewport = load(name).querySelector('meta[name="viewport"]')?.getAttribute("content");
+  it("every page draws under the system bars", () => {
+    for (const name of [
+      "index.html",
+      "play.html",
+      "team.html",
+      "rules.html",
+      "privacy.html",
+      "terms.html",
+    ]) {
+      const viewport = builtPage(name)
+        .querySelector('meta[name="viewport"]')
+        ?.getAttribute("content");
       expect(viewport?.split(/,\s*/), name).toContain("viewport-fit=cover");
     }
     const css = read("src/style.css");
@@ -451,7 +447,7 @@ describe("the phone apps", () => {
   });
 
   it("play.html has the turn switch, hidden", () => {
-    const doc = load("play.html");
+    const doc = builtPage("play.html");
     const notify = doc.querySelector("#online .notify");
     const toggle = notify?.querySelector("button.notify-toggle");
     expect(notify?.hasAttribute("hidden")).toBe(true);

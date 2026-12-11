@@ -6,7 +6,7 @@ The rules follow Tactics Arena Online (Digital Seed Entertainment, 2003), which 
 
 ## Status
 
-The home page is built (`web/index.html`), the rules spec is written (`docs/rules.md`), the engine plays it (`crates/spirecrown-engine`, run in the browser and the server as WebAssembly through `engine/`, checked against `fixtures/`), a full game can be played on the board at `/play.html`, against the computer at one of three levels, against a second player at the same screen, or against a friend online through an invite link, teams can be built at `/team.html`, kept on the device, shared by a code or a link, and played with, and `/rules.html` explains the rules in plain words, with small boards drawn by the game, and opens in a dialog from How to play in either page's header. The home page links the first two, with Play now starting a game against the computer on Easy. The game also builds as a desktop app for Mac, Windows, and Linux (`crates/spirecrown-app`), which can be downloaded from the home page once the first release is published. The game server isn't deployed yet.
+The home page is built (`web/index.html`), the rules spec is written (`docs/rules.md`), the engine plays it (`crates/spirecrown-engine`, run in the browser and the server as WebAssembly through `engine/`, checked against `fixtures/`), a full game can be played on the board at `/play.html`, against the computer at one of three levels, against a second player at the same screen, or against a friend online through an invite link, teams can be built at `/team.html`, kept on the device, shared by a code or a link, and played with, and `/rules.html` explains the rules in plain words, with small boards drawn by the game, and opens in a dialog from How to play in either page's header. The home page links the first two, with Play now starting a game against the computer on Easy, and every page's footer links the privacy policy (`/privacy.html`) and the terms of service (`/terms.html`). The game also builds as a desktop app for Mac, Windows, and Linux (`crates/spirecrown-app`), which can be downloaded from the home page once the first release is published. The game server isn't deployed yet.
 
 ## Layout
 
@@ -37,10 +37,14 @@ pnpm dev          # the site and the game server at http://localhost:5173: the b
 pnpm test         # every package's tests
 pnpm typecheck && pnpm lint && pnpm format:check && pnpm build
 pnpm --filter @spirecrown/web e2e         # the browser tests and axe-core, on the built site, in your installed Google Chrome
-pnpm --filter @spirecrown/web lighthouse  # Lighthouse's SEO and accessibility scores for the home page
+pnpm --filter @spirecrown/web lighthouse  # Lighthouse's SEO and accessibility scores for the home page, the privacy policy, and the terms
 cargo test        # the rules' tests
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
 ```
+
+When a change stores something new (a key in the browser's storage, another browser storage API, a Worker binding, or logs), add it to `web/privacy.html` in the same pull request. `web/tests/privacy.test.ts` fails until you do.
+
+The lines every page's head shares, the footer, and the contact address are written once, in `web/src/head.html`, `web/src/footer.html`, and `web/src/contact.html`; `web/scripts/partials.ts` puts them into each page in `pnpm dev` and the build alike, where the page has a marker such as `<!-- footer -->`. A page without the head and footer markers fails the build.
 
 The home page's picture of the board is drawn by `web/tests/showcase.test.ts` into `web/src/showcase.html`. When the board's look or the engine changes, that test fails; redraw it with `pnpm --filter @spirecrown/web exec vitest run tests/showcase.test.ts -u`, then redraw the share card with `pnpm --filter @spirecrown/web share-image`.
 

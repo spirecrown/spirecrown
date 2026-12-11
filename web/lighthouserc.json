@@ -3,7 +3,11 @@
     "collect": {
       "startServerCommand": "pnpm preview --port 4174 --strictPort",
       "startServerReadyPattern": "Local",
-      "url": ["http://localhost:4174/"],
+      "url": [
+        "http://localhost:4174/",
+        "http://localhost:4174/privacy.html",
+        "http://localhost:4174/terms.html"
+      ],
       "numberOfRuns": 1,
       "settings": { "onlyCategories": ["seo", "accessibility"] }
     },

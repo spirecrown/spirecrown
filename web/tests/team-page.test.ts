@@ -1,9 +1,7 @@
-import { readFileSync } from "node:fs";
-import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
+import { builtPage, words } from "./dom-helpers";
 
-const doc = new JSDOM(readFileSync(new URL("../team.html", import.meta.url), "utf8")).window
-  .document;
+const doc = builtPage("team.html");
 
 function attr(selector: string, name: string): string | null | undefined {
   return doc.querySelector(selector)?.getAttribute(name);
@@ -23,7 +21,7 @@ describe("team.html", () => {
   });
 
   it("team.html: a noscript line says Spirecrown needs JavaScript to build a team", () => {
-    const text = doc.querySelector("noscript")?.textContent?.replace(/\s+/g, " ").trim();
+    const text = words(doc.querySelector("noscript"));
     expect(text).toContain("Spirecrown needs JavaScript to build a team.");
   });
 

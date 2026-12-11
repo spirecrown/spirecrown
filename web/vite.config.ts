@@ -1,8 +1,7 @@
-import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vitest/config";
-import { withShowcase } from "./scripts/showcase.ts";
+import { withPartials } from "./scripts/partials.ts";
 
 const page = (name: string) => fileURLToPath(new URL(name, import.meta.url));
 
@@ -15,11 +14,12 @@ export default defineConfig({
   // beside the pages. The Worker lets pages on its own origin open rooms, whatever the port.
   plugins: [
     cloudflare({ configPath: "../server/wrangler.jsonc" }),
-    // Puts the picture of the board, src/showcase.html, into the home page.
+    // Puts the shared head, the header and its Pages nav, the footer, the contact address, and the
+    // home page's picture of the board into each page. Before Vite reads the page, so that it
+    // bundles the head's stylesheet.
     {
-      name: "spirecrown-showcase",
-      transformIndexHtml: (html, ctx) =>
-        basename(ctx.filename) === "index.html" ? withShowcase(html) : html,
+      name: "spirecrown-partials",
+      transformIndexHtml: { order: "pre", handler: (html) => withPartials(html) },
     },
   ],
   // Under `tauri dev` the app's window loads port 5173, so Vite fails rather than move to another
@@ -36,8 +36,10 @@ export default defineConfig({
           input: {
             index: page("index.html"),
             play: page("play.html"),
-            team: page("team.html"),
+            privacy: page("privacy.html"),
             rules: page("rules.html"),
+            team: page("team.html"),
+            terms: page("terms.html"),
           },
         },
       },

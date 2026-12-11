@@ -1,6 +1,8 @@
 // Helpers for the tests of the site's pages: their files, their text, and, in Vitest's jsdom
 // environment, the page itself.
 import { readFileSync } from "node:fs";
+import { JSDOM } from "jsdom";
+import { withPartials } from "../scripts/partials";
 
 export type Page = "index" | "play" | "team" | "rules";
 
@@ -15,10 +17,19 @@ export function words(element: Element | null | undefined): string {
   return element?.textContent?.replace(/\s+/g, " ").trim() ?? "";
 }
 
+/** A page of web/, such as `index.html`, as the build serves it: with its partials put in. */
+export function builtHtml(file: string): string {
+  return withPartials(read(file));
+}
+
+/** A page of web/ as the build serves it, parsed. */
+export function builtPage(file: string): Document {
+  return new JSDOM(builtHtml(file)).window.document;
+}
+
 /** Makes the page's HTML the document. jsdom runs no module script, so none of the page's has run. */
 export function showPage(page: Page): void {
-  const html = read(`${page}.html`);
-  const parsed = new DOMParser().parseFromString(html, "text/html");
+  const parsed = new DOMParser().parseFromString(builtHtml(`${page}.html`), "text/html");
   document.replaceChild(document.adoptNode(parsed.documentElement), document.documentElement);
 }
 
@@ -44,6 +55,10 @@ export function stubScroll(): Element[] {
   };
   return scrolled;
 }
+
+/** Each link's words and its address. */
+export const links = (elements: Iterable<Element>): [string, string | null][] =>
+  [...elements].map((a) => [words(a), a.getAttribute("href")]);
 
 const UNSHOWN = "[hidden], dialog:not([open]), noscript, template, script, style";
 

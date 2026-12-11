@@ -4,7 +4,7 @@
 const KEY = "spirecrown.seats";
 
 /** A token is kept this long after it was saved, longer than any room lasts. */
-const KEEP_MS = 2 * 24 * 60 * 60 * 1000;
+export const KEEP_MS = 2 * 24 * 60 * 60 * 1000;
 
 interface Held {
   token: string;

@@ -1,9 +1,8 @@
-import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
-import { read, words } from "./dom-helpers";
+import { builtPage, read, words } from "./dom-helpers";
 
 const html = read("play.html");
-const doc = new JSDOM(html).window.document;
+const doc = builtPage("play.html");
 
 function attr(selector: string, name: string): string | null | undefined {
   return doc.querySelector(selector)?.getAttribute(name);
@@ -107,7 +106,7 @@ describe("play.html", () => {
         options.find((option) => option.getAttribute("value") === "default")?.textContent,
       ).toBe("Default team (rule 2.7)");
     }
-    const text = doc.querySelector("dialog#setup")?.textContent?.replace(/\s+/g, " ") ?? "";
+    const text = words(doc.querySelector("dialog#setup"));
     for (const label of ["North's team", "South's team", "Your team", "The computer's team"]) {
       expect(text, label).toContain(label);
     }
@@ -144,16 +143,9 @@ describe("what changes, file by file", () => {
     expect(pkg.dependencies?.["@spirecrown/engine"]).toBe("workspace:*");
   });
 
-  it("web/vite.config.ts: the build has index.html, play.html, and team.html as entries", () => {
-    const config = read("vite.config.ts");
-    expect(config).toMatch(/index\.html/);
-    expect(config).toMatch(/play\.html/);
-    expect(config).toMatch(/team\.html/);
-  });
-
   // Storefront plan: the home page links the game pages; merging it is the release.
   it("decisions: the home page links /play.html and /team.html", () => {
-    const home = new JSDOM(read("index.html")).window.document;
+    const home = builtPage("index.html");
     const paths = [...home.querySelectorAll("a[href]")].map(
       (link) => new URL(link.getAttribute("href") ?? "", "https://spirecrown.com").pathname,
     );
@@ -162,14 +154,21 @@ describe("what changes, file by file", () => {
   });
 
   // Storefront plan: one copy of how the board is drawn, in board.css, before what playing adds.
-  it("play.html, team.html, and rules.html: load style.css, board.css, then play.css, in that order", () => {
-    for (const file of ["play.html", "team.html", "rules.html"]) {
-      const page = new JSDOM(read(file)).window.document;
-      const sheets = [...page.querySelectorAll('link[rel="stylesheet"]')]
+  // Review: play.css imports board.css, and team.css imports play.css, since the build linked a
+  // page's own sheet before a sheet it shares with other pages; the browser test checks the order.
+  it("play.html, rules.html, and team.html: load style.css, then their own sheet, which imports the board's first", () => {
+    for (const [file, own] of [
+      ["play.html", "play"],
+      ["rules.html", "play"],
+      ["team.html", "team"],
+    ] as const) {
+      const sheets = [...builtPage(file).querySelectorAll('link[rel="stylesheet"]')]
         .map((link) => link.getAttribute("href"))
-        .filter((href) => /\/src\/(style|board|play)\.css$/.test(href ?? ""));
-      expect(sheets, file).toEqual(["/src/style.css", "/src/board.css", "/src/play.css"]);
+        .filter((href) => /\/src\/(style|board|play|team)\.css$/.test(href ?? ""));
+      expect(sheets, file).toEqual(["/src/style.css", `/src/${own}.css`]);
     }
+    expect(read("src/play.css")).toMatch(/^(\/\*[^*]*\*\/\s*)?@import "\.\/board\.css";/);
+    expect(read("src/team.css")).toMatch(/^(\/\*[^*]*\*\/\s*)?@import "\.\/play\.css";/);
   });
 });
 

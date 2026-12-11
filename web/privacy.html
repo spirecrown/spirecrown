@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <!-- head -->
+    <title>Privacy: Spirecrown</title>
+    <meta
+      name="description"
+      content="What Spirecrown keeps, where, and for how long: no cookies, no tracking, and no account."
+    />
+    <link rel="canonical" href="https://spirecrown.com/privacy" />
+    <script type="module" src="/src/footer.ts"></script>
+  </head>
+  <body>
+    <!-- header -->
+    <main class="policy">
+      <h1>Privacy</h1>
+      <p>Last updated <time datetime="2026-12-10">December 10, 2026</time>.</p>
+      <p>
+        Spirecrown is a game you play in your browser, with no account. It never asks for your name
+        or your email address. This page lists everything it keeps, where, and for how long.
+      </p>
+
+      <h2>In short</h2>
+      <ul>
+        <li>No cookies, no ads, no tracking, and no analytics scripts.</li>
+        <li>Your choices and your teams stay in your browser.</li>
+        <li>An online game is kept on the server until an hour after it ends, then deleted.</li>
+        <li>The pages load nothing from any other site.</li>
+      </ul>
+
+      <h2>Who runs Spirecrown</h2>
+      <p>
+        Spirecrown is run by Brandon M. Keltz, who decides how the data on this page is used: the
+        "controller", in the words of data protection law. Write to
+        <!-- contact -->
+        with any question or request about your data. You'll get an answer within a month.
+      </p>
+
+      <h2>What stays in your browser</h2>
+      <p>
+        The game keeps these in your browser's storage on your device. None of them is a cookie.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col">Kept in</th>
+            <th scope="col">What it holds</th>
+            <th scope="col">How long</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row"><code>spirecrown.setup</code></th>
+            <td>Local storage</td>
+            <td>
+              Your choices in the new-game dialog: the opponent, the level, your side, the two
+              teams, and the turn time.
+            </td>
+            <td>Until you clear it</td>
+          </tr>
+          <tr>
+            <th scope="row"><code>spirecrown.teams</code></th>
+            <td>Local storage</td>
+            <td>The teams you build, with their names and formations.</td>
+            <td>Until you delete the team or clear it</td>
+          </tr>
+          <tr>
+            <th scope="row"><code>spirecrown.seats</code></th>
+            <td>Local storage</td>
+            <td>
+              A random seat token for each online game you join, so that a reload puts you back in
+              your seat.
+            </td>
+            <td>Until your first online game after two days</td>
+          </tr>
+          <tr>
+            <th scope="row"><code>spirecrown.turn-notifications</code></th>
+            <td>Local storage</td>
+            <td>In the phone app, that you turned on notifications for your turn.</td>
+            <td>Until you turn them off or clear it</td>
+          </tr>
+          <tr>
+            <th scope="row"><code>spirecrown.zoom</code></th>
+            <td>Session storage</td>
+            <td>Whether the board is drawn larger.</td>
+            <td>Until you close the tab</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        Only an online game sends any of this to the server: starting one sends its turn time, and
+        taking a seat sends your team and your seat token. The room keeps them, with every move, as
+        the next section says. A link to a team carries the team after the <code>#</code> in the
+        address, a part that browsers never send to a server. Each of these does only what you asked
+        for, so none needs a consent banner. To remove them all, clear this site's data in your
+        browser's settings.
+      </p>
+
+      <h2>What the server keeps</h2>
+      <p data-binding="ROOMS">
+        When you play a friend online, the server keeps the game's room: the two seat tokens, the
+        two teams, the turn time, the secret the dice are drawn from, and every move. It holds no
+        names and no addresses. In the phone app, if you turn on notifications for your turn, the
+        room also keeps your phone's notification address, and sends it only to Apple or Google, to
+        tell your phone it's your turn. The room is deleted an hour after the game ends, or 24 hours
+        after it was made if the game never began. The server keeps it to run the game you asked
+        for.
+      </p>
+      <p data-binding="LOBBY">
+        When you open the lobby, the server lists the seats players offer: each seat's random id,
+        its turn time, and when it was offered, kept only while the player who offered it stays
+        connected, with the ids of the rooms whose games are being played. While your connection to
+        the lobby is open, the server holds your IP address with it, so that one address can't hold
+        more than 20 connections, and lets go of it when the connection closes.
+      </p>
+      <p data-binding="DOWNLOADS">
+        The app downloads on the home page are files kept in Cloudflare's storage. Downloading one,
+        or the desktop app checking for a new version, asks the server for a file, and nothing about
+        the request is kept.
+      </p>
+      <p>Games against the computer and games at one screen never reach the server.</p>
+
+      <h2>Our host, Cloudflare</h2>
+      <p>
+        Spirecrown runs on Cloudflare. Like every website's host, Cloudflare receives your IP
+        address and what your browser sends with each request, such as its type and language, in
+        order to deliver the pages and block attacks.
+      </p>
+      <p data-binding="CREATE_LIMIT">
+        When you start an online game, Cloudflare counts the games started from your IP address in
+        the last minute, and the server refuses more than 10, so that no one can flood the server.
+        Cloudflare keeps that count for the minute it covers, and the game's server keeps none.
+      </p>
+      <p data-binding="LOBBY_LIMIT">
+        When you connect to the lobby, Cloudflare counts the lobby connections from your IP address
+        in the last minute, and the server refuses more than 20, so that no one can flood the lobby.
+        Cloudflare keeps that count for the minute it covers, and the game's server keeps none.
+      </p>
+      <p>
+        Cloudflare's request logs are turned off for Spirecrown. When we watch the server live to
+        fix a fault, we see its error messages as they happen; nothing is kept.
+      </p>
+      <p>
+        This use of your IP address keeps the game running and safe, which is our legitimate
+        interest. Cloudflare handles it for us under its data processing agreement with us, and may
+        do so outside your country, including in the United States, under the EU-U.S. Data Privacy
+        Framework and the European Commission's standard contractual clauses.
+        <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a> says how
+        it treats this data.
+      </p>
+
+      <h2>What Spirecrown doesn't do</h2>
+      <p>
+        It sets no cookies, shows no ads, runs no analytics or tracking scripts, builds no profile
+        of you, and sells or shares nothing. It tracks no one, so it treats your visit the same
+        whether or not your browser sends Do Not Track or Global Privacy Control.
+      </p>
+
+      <h2>Children</h2>
+      <p>
+        Spirecrown isn't directed at children under 13, and it collects nothing from anyone beyond
+        what this page lists.
+      </p>
+
+      <h2>Your rights</h2>
+      <p>
+        Wherever you live, you may ask to see the data we hold about you, to correct it, or to
+        delete it, and you may object to how we use it. Because Spirecrown keeps nothing that says
+        who you are, we can find your data only if you tell us something that identifies it, such as
+        the link to an online game while its room is kept. Clearing this site's data in your browser
+        removes everything kept on your device.
+      </p>
+      <p>
+        If you are in the European Union or the United Kingdom, you may also complain to your data
+        protection authority.
+      </p>
+
+      <h2>Changes</h2>
+      <p>
+        Whenever Spirecrown starts keeping something new, this page lists it from that day, and the
+        date at the top changes.
+      </p>
+    </main>
+    <!-- footer -->
+  </body>
+</html>
