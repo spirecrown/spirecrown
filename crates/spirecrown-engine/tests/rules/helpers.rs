@@ -6,6 +6,7 @@
 
 #![allow(dead_code)]
 
+use std::fmt::Display;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -473,10 +474,17 @@ pub fn assert_unit(state: &GameState, unit_id: &str, expected: Value) {
 /// `toBeCloseTo(expected, 9)`.
 #[track_caller]
 pub fn assert_close(actual: f64, expected: f64) {
-    assert!(
-        (actual - expected).abs() < 0.5e-9,
-        "{actual} is not close to {expected}"
+    assert_close_because(
+        actual,
+        expected,
+        format_args!("{actual} is not close to {expected}"),
     );
+}
+
+/// `assert_close`, failing with the case's own message.
+#[track_caller]
+pub fn assert_close_because(actual: f64, expected: f64, message: impl Display) {
+    assert!((actual - expected).abs() < 0.5e-9, "{message}");
 }
 
 /// The queries of the engine, with unit ids written as strings and a unit that is not there a

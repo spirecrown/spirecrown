@@ -57,6 +57,16 @@ function signed(value: number): string {
   return value > 0 ? `+${value}` : `−${-value}`;
 }
 
+/**
+ * "80%, modifier +48": a unit's Block and its blocking modifier (rule 5.17), rounded down, so that
+ * Block plus the modifier is the chance to block from the front before it is held between 0 and
+ * 100. A modifier of 0 is left out: "80%", as is a missing one.
+ */
+export function blockingText(blocking: number, modifier = 0): string {
+  const shown = Math.floor(modifier);
+  return shown === 0 ? `${blocking}%` : `${blocking}%, modifier ${signed(shown)}`;
+}
+
 /** The status effects on a unit, each as words and as the one-letter mark its token shows. */
 export function statusMarks(effects: Effects): { words: string; mark: string }[] {
   const marks: { words: string; mark: string; on: boolean }[] = [

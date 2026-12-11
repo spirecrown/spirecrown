@@ -17,7 +17,7 @@ This spec follows **Legends 1.55**: it is the developer's edition and the later 
 
 ### Sources
 
-Paths are relative to the reference archive, `games/spirecrown/tao-reference`.
+Paths are relative to the reference archive, `games/spirecrown/tao-reference`. Three sources are not yet saved there and are cited by their address and Common Crawl capture: B, Mnrogar's damage charts, and Nad's page.
 
 | Key | Source | Weight |
 |---|---|---|
@@ -26,9 +26,10 @@ Paths are relative to the reference archive, `games/spirecrown/tao-reference`.
 | G | Legends game guide, `pages/legends/guide_battle.php.txt` and `guide_settings.php.txt` | Official |
 | U | The unit's page on the Commercial site, `pages/units/units_unit.phpname-<Name>.txt`, and the 2005 Legends pages under `mirror/digisonline.com/tactics/beast/` | Official |
 | N | Developer news, `pages/legends/archive.php.txt` (by entry number) and `mirror/digisonline.com/tactics/_news_*` | Official |
-| A | Developer forum announcements, `forum/announcements/t-<number>.txt` | Official |
+| B | The developer's post "TAO Blocking System" (Seed, 2006-03-30) and his replies below it, `flashgamer.blogspot.com/2006/03/tao-blocking-system.html`, Common Crawl `CC-MAIN-2009-2010`, captured 2009-12-09 | Official |
+| A | Developer forum announcements, `forum/announcements/t-<number>.txt`, or Common Crawl's copy of the thread, `commoncrawl/pages/tacticsarena.com/forum/archive/index.php/t-<number>.html__*.html` | Official |
 | S | Text the game drew, read from a video frame, `youtube/videos/` (by video id and time) | Official |
-| P | Players: the 2007 beginner guide (`community/110thtileguard/tileguard-001.json`, entry 33), the FAQ's player reviews, and video narration | Players |
+| P | Players: the 2007 beginner guide (`community/110thtileguard/tileguard-001.json`, entry 33), the FAQ's player reviews, video narration, the comments under B, players' forum threads (by thread number, as A's copies), Mnrogar's damage charts (2004, `www.4thfactor.com/damagechart.html`, Common Crawl `CC-MAIN-2009-2010`, captured 2010-02-08), and Nad's scout line-of-sight page (`www.freewebs.com/nadstaosite/nadsscoutlineofsight.htm`, Common Crawl `CC-MAIN-2012`, captured 2012-02-12) | Players |
 | W | StrategyWiki's damage table, `community/strategywiki-Tactics_Arena_Online-Units.wiki` | Players |
 | R | The fan remake's code, `community/tactics-rebuild/src/` (by file and line) | Fan code |
 
@@ -157,7 +158,7 @@ y = 10  . . # # # # # # # . .
 
 **5.4** Line of sight. The Scout's arrow and the Dragon Tyrant's fireball hit the first unit along their line, friend or enemy. (U Scout, Dragon Tyrant.) No other attack needs a clear line. (P for the Ambusher; R.)
 
-**5.5** The Dragon Tyrant fires only along a row or column. The Scout may aim at any tile within distance 6; the line runs from the center of the Scout's tile to the center of the target tile, and the first tile it crosses that holds a unit takes the arrow. (R `Unit.js` 240–299, `unitData.js` 53–54; P, players' line-of-sight charts and angles past Shrubs.)
+**5.5** The Dragon Tyrant fires only along a row or column. The Scout may aim at any tile within distance 6; the line runs from the center of the Scout's tile to the center of the target tile, and the first tile it crosses that holds a unit takes the arrow. (R `Unit.js` 240–299, `unitData.js` 53–54; P, players' line-of-sight charts and angles past Shrubs; P, Nad's page: aimed at the empty tile beside a unit, the arrow takes that unit.)
 
 **5.6** A tile counts as crossed when the line passes through the tile's interior. A line that only touches a corner does not cross that tile. **guess**: the remake tests against a slightly shrunken tile drawn in screen pixels (R `utils/Polygon.js` 10–37); this spec states the same intent on the grid so that it does not depend on pixel sizes.
 
@@ -179,17 +180,17 @@ y = 10  . . # # # # # # # . .
 
 **5.13** **Back**: the attack travels the way the target faces. It cannot be blocked. (L 4.5 c.) **Front**: it travels against the target's facing. **Side**: otherwise. On an exact diagonal there is no side: the attack is from the back if either of its two directions is the target's facing, and otherwise from the front. (R `Unit.js` 350–356.)
 
-**5.14** The chance to block from the front is `Blocking + modifier`, rounded down to a whole number. From the side it is half of that, rounded down. Either is then held between 0 and 100. The modifier is rule 5.17's. (L 4.5 b; U, whose side values are the front values halved and rounded down: 33 gives 16, 45 gives 22, 25 gives 12; R `Unit.js` 357.) **guess**: the remake does not round the half; this spec rounds down so that the chance always equals the number the original's unit pages print. The sum is rounded down first because rule 5.19 leaves the modifier fractional.
+**5.14** The chance to block from the front is `Blocking + modifier`, rounded down to a whole number. From the side it is half of that, rounded down. Either is then held between 0 and 100. The modifier is rule 5.17's. (L 4.5 b; B, Seed's reply: a Knight at +48 blocks 128 from the front, and from the side "you can just divided 128% by 2", so the half is taken of the sum before it is held; U, whose side values are the front values halved and rounded down: 33 gives 16, 45 gives 22, 25 gives 12; R `Unit.js` 357.) **guess**: the remake does not round the half; this spec rounds down so that the chance always equals the number the original's unit pages print. The sum is rounded down first because rule 5.19 leaves the modifier fractional.
 
 **5.15** One number is drawn, uniform from 0 up to but not including 100. The attack is blocked if the number is below the chance to block. No number is drawn when the chance is 0 or 100. Each target of one attack gets its own draw, nearest the attacker first, and among targets at the same distance from north to south, then from west to east (**guess**: no source gives the order, and two engines must draw alike). No number is drawn for a target under a Barrier: the attack does nothing to it (rule 7.8). (R `Unit.js` 463–473.)
 
-**5.16** A blocked attack does no damage and has no other effect. (L 4.5 a, 4.7.) A unit that blocks turns to face its attacker, judged by the larger of the column gap and the row gap. On an exact diagonal it keeps its facing, which already points at the attacker, since a block on a diagonal is always from the front (rule 5.13). (R `Unit.js` 489–496.)
+**5.16** A blocked attack does no damage and has no other effect. (L 4.5 a, 4.7.) A unit that blocks turns to face its attacker, judged by the larger of the column gap and the row gap. On an exact diagonal it keeps its facing, which already points at the attacker, since a block on a diagonal is always from the front (rule 5.13). (R `Unit.js` 489–496; S u1fIVDbCpMc 4:46, ItPiudXw6q0 4:10, zgBLUI3CkBA 1:50: in each, a Knight that blocks from the side turns to its attacker.)
 
-**5.17** Each unit carries a blocking modifier, 0 at the start. The game shows it beside the unit's name. (L 4.5 d, e; N news 7, 2006-03-29; S nBZJkeG51JU 16:38, "Blocking -28".)
+**5.17** Each unit carries a blocking modifier, 0 at the start. The game shows it beside the unit's name. (L 4.5 d, e; N news 7, 2006-03-29; B: "The compensations to block percentages are now shown in game."; S nBZJkeG51JU 16:38, "Blocking -28".)
 
-**5.18** When a blockable attack from the front or side hits, the target's modifier rises by its Blocking. When it is blocked, the modifier falls by `100 − Blocking` from the front, or `200 − Blocking` from the side. A hit from behind, or a hit on a unit that cannot block (rule 5.11), changes nothing. (R `Unit.js` 332, 371–372, 481–499. The official rule says only that the chance rises after a hit and falls after a block.)
+**5.18** When a blockable attack from the front or side hits, the target's modifier rises by its Blocking. When it is blocked, the modifier falls by `100 − Blocking` from the front, or `200 − Blocking` from the side. A hit from behind, or a hit on a unit that cannot block (rule 5.11), changes nothing. (B: a block lowers the next chance and a hit raises it, so that a Knight blocks about "8 out of every 10 consecutive attacks". These amounts are the ones that leave the modifier unchanged on average when a unit blocks at its own chance, from the front, and from the side before rounding. R `Unit.js` 332, 371–372, 481–499 for the amounts. S, the game's own readings of Knights: a block from the side, "Blocking -120" from 0 (u1fIVDbCpMc 4:46, ItPiudXw6q0 4:10, zgBLUI3CkBA 1:50), and a hit from the side, "Blocking +80" (ItPiudXw6q0 4:11). P, readings that fit them: an Assassin raised "from -15 to +50" by one hit and read on the next turn; a Knight that blocks once from the side and "can't block at all for many turns"; a Knight at "-180".)
 
-**5.19** At the end of every turn, either player's, each modifier is multiplied by 0.9, and then a modifier nearer to 0 than 2 becomes 0. (R `GameState.js` 1422–1424, 1473–1479 only.) **guess**: the order of the two steps.
+**5.19** At the end of every turn, either player's, each modifier is multiplied by 0.9, and then a modifier nearer to 0 than 2 becomes 0. (B: the modifier "diminishes slightly each turn" until units "revert to their base blocking percentages". R `GameState.js` 1422–1424, 1473–1479 for the 0.9 and the cut-off at 2. S: each Knight of 5.18 that blocked from the side reads "Blocking -108" once the turn of the block ends (u1fIVDbCpMc 4:47, ItPiudXw6q0 4:14, zgBLUI3CkBA 1:59), so the modifier fades at the end of a turn in which the unit was attacked too, though B says it fades "if the unit is not attacked"; the Assassin's reading in 5.18 fits this as well, 55 and then 49.5.) **guess**: the order of the two steps.
 
 **5.20** The wards block equally from every direction: the chance to block is `Blocking + modifier`, held between 0 and 100. For them a hit adds nothing and a block lowers the modifier by `100 − Blocking`, which is 0. (L 2.2 b; R `Unit.js` 334–345.) So a ward that is not focusing cannot be hurt by a blockable attack.
 
@@ -197,7 +198,7 @@ y = 10  . . # # # # # # # . .
 
 ### Damage and healing
 
-**5.22** Damage is `Power × (100 − Armor) / 100`, rounded to the nearest whole number with halves rounded up. Power here is the unit's Power plus any bonus, not below 0; Armor is its Armor plus any bonus, held between 0 and 100. (L 3.2, 3.3, 5.5, 5.6; W, whose whole table fits this rounding, halves included; R `Unit.js` 232–239.)
+**5.22** Damage is `Power × (100 − Armor) / 100`, rounded to the nearest whole number with halves rounded up. Power here is the unit's Power plus any bonus, not below 0; Armor is its Armor plus any bonus, held between 0 and 100. (L 3.2, 3.3, 5.5, 5.6; W, whose whole table fits this rounding, halves included; P, Mnrogar's damage chart, whose every cell fits this rounding (15 against 30 Armor gives 11); R `Unit.js` 232–239.)
 
 **5.23** A unit whose Hit Points reach 0 is destroyed and leaves the board for good. (L 3.1.)
 
@@ -254,11 +255,11 @@ y = 10  . . # # # # # # # . .
 
 ### Poison
 
-**7.10** A poisoned unit cannot attack and cannot step aside. It can move and can block. (L 5.7 a, b; U Poison Wisp, 2005.)
+**7.10** A poisoned unit cannot attack and cannot step aside. It can move and can block. (L 5.7 a, b; U Poison Wisp, 2005; A t-13032, 2004-11-26.)
 
-**7.11** Poison does 4 damage when it lands and 4 more at the end of every turn, either player's. A unit held by two Poison Wisps loses 8 at the end of a turn (rule 7.1). Armor does not reduce it. It cannot take a unit below 1 Hit Point. (L 5.7 c; U Poison Wisp, 2005; R `GameState.js` 1464–1471 for "every turn" and for each Wisp's share.)
+**7.11** Poison does 4 damage when it lands and 4 more at the end of every turn, either player's. A unit held by two Poison Wisps loses 8 at the end of a turn (rule 7.1). Armor does not reduce it. It cannot take a unit below 1 Hit Point. (L 5.7 c; U Poison Wisp, 2005; A t-13032, 2004-11-26, for "every turn": "at the end of each turn (yours and your opponents')"; R `GameState.js` 1464–1471 for each Wisp's share.)
 
-**7.12** A poisoned unit that moves leaves the poison, and the Wisp's focus on it ends. It still cannot attack on that turn. (U Poison Wisp, 2005; R `Unit.js` 1837–1863.)
+**7.12** A poisoned unit that moves leaves the poison, and the Wisp's focus on it ends. It still cannot attack on that turn. (U Poison Wisp, 2005; A t-13032, 2004-11-26; R `Unit.js` 1837–1863.)
 
 ### Bonuses
 
@@ -346,7 +347,7 @@ Sources: U for each unit's wording and its range diagram; R `unitData.js` and `U
 
 **9.1 Scout.** The arrow is blocked or not by the unit it actually hits, judged from the Scout's tile. (R `Unit.js` 176–179.)
 
-**9.2 Assassin, Desperation Attack.** Usable when her Hit Points are below 5 and her team has exactly one Assassin. She is destroyed, and every unit on the 4 adjacent tiles takes 99 damage that armor does not reduce and that only a Barrier stops. (U Assassin; N entry 60.)
+**9.2 Assassin, Desperation Attack.** Usable when her Hit Points are below 5 and her team has exactly one Assassin. She is destroyed, and every unit on the 4 adjacent tiles takes 99 damage that armor does not reduce and that only a Barrier stops. (U Assassin; A t-13032, 2004-11-26; N entry 60.)
 
 **9.3 Cleric.** The heal restores 12 to every unit of its team that is below its starting Hit Points, the Cleric included, and skips units under a Barrier. The Cleric may heal when nobody is hurt. (U; L 5.2 a; R `Unit/Cleric.js` 4–12.)
 
@@ -362,7 +363,7 @@ Sources: U for each unit's wording and its range diagram; R `unitData.js` and `U
 
 **9.9 Stone Golem.** Each unit in the area has +30 Armor for as long as the Golem focuses, and keeps it after moving away. The Golem may be in its own area. (U Stone Golem; S nBZJkeG51JU 16:38, "Armor : 8 +30".)
 
-**9.10 Dragonspeaker Mage, Dragonspeak.** Passive. While a team has a Dragonspeaker Mage and a Dragon Tyrant, the Dragon gives 12 Power to each Pyromancer and Dragonspeaker Mage on the team. If that would take more than the Dragon's 28, the Dragon's Power falls to 0 and the 28 is shared evenly, rounded to the nearest whole number. With one caster the Dragon has 16 and the caster 27; with two, 4 and 27 each; with three, 0 and 24 each. (U Dragonspeaker Mage; P, a player's chart; R `Unit/DragonspeakerMage.js` 36–93.) The bonus is worked out again whenever one of these units is destroyed. With two Dragonspeaker Mages and no Pyromancer the remake gives each Mage 14 and the Dragon 0; this spec follows the official wording, 12 to each caster, so the Mages have 27 each and the Dragon 4.
+**9.10 Dragonspeaker Mage, Dragonspeak.** Passive. While a team has a Dragonspeaker Mage and a Dragon Tyrant, the Dragon gives 12 Power to each Pyromancer and Dragonspeaker Mage on the team. If that would take more than the Dragon's 28, the Dragon's Power falls to 0 and the 28 is shared evenly, rounded to the nearest whole number, halves up. With one caster the Dragon has 16 and the caster 27; with two, 4 and 27 each; with three, 0 and 24 each; with eight, 0 and 19 each. (U Dragonspeaker Mage; P, two players' charts: the FAQ's, and Mnrogar's, which also gives 22, 21, 20, 19, and 19 for four to eight casters; R `Unit/DragonspeakerMage.js` 36–93.) The bonus is worked out again whenever one of these units is destroyed. With two Dragonspeaker Mages and no Pyromancer the remake gives each Mage 14 and the Dragon 0; this spec follows the official wording, 12 to each caster, so the Mages have 27 each and the Dragon 4.
 
 **9.11 Berserker.** A hit adds 1 turn to the target's wait. A blocked attack does not. (U Berserker; L 4.7.)
 
@@ -413,10 +414,11 @@ These are recorded from the original. What Spirecrown does about accounts, ratin
 | 2004-10-17 | Golem Ambusher released | N 58 |
 | 2004-11-01 | Poison Wisp released | N 59 |
 | 2004-11-15 | The Assassin's Desperation Attack | N 60 |
+| by 2005-03-02 | Blocking compensates, unseen: a block lowers the unit's next chance and a hit raises it | B; P t-15394 |
 | 2005-11-23 | The Furgon's Enraged Attack | N 64 |
 | 2005-12-02 | Berserker released | N 66 |
 | 2006-01-26 | Start-of-game waits (rules 3.12, 3.13); Poison Wisp to 30 Hit Points; Golem Ambusher range to 4–5 | N news 11, 12 |
-| 2006-03-29 | The blocking modifier is shown | N news 7 |
+| 2006-03-29 | The blocking modifier is shown, it fades each turn, and the side chance can no longer exceed the front | N news 7; B |
 
 ## 12. Where the two editions differ
 
@@ -435,8 +437,8 @@ This spec follows the Legends column.
 
 ## 13. What is unconfirmed
 
-Rules that rest on the fan remake alone, to be replaced if an original source turns up: the board's size as a stated number (1.1, supported by measurement); automatic facing after a move, an attack, or a block (4.7, 5.3, 5.16); the path preference (4.8); the geometry of front, side, and back (5.12, 5.13); the blocking modifier's amounts and decay (5.18, 5.19); the timer's curve and the 300-second first turn (3.15, 3.16); that waits count down on the owner's turns only (6.4); that poison ends a caster's focus (7.5); what counts as contact (8.6); and what the Furgon's Enraged Attack does (9.16).
+Rules that rest on the fan remake alone, to be replaced if an original source turns up: the board's size as a stated number (1.1, supported by measurement); automatic facing after a move or an attack (4.7, 5.3); the path preference (4.8); the geometry of front, side, and back (5.12, 5.13); the blocking modifier's amounts and its cut-off at 2 (5.18, 5.19), except a Knight's amounts after a block or a hit from the side, which the game's readings show; the timer's curve and the 300-second first turn (3.15, 3.16); that waits count down on the owner's turns only (6.4); that poison ends a caster's focus (7.5); what counts as contact (8.6); and what the Furgon's Enraged Attack does (9.16). Every one of those readings is of a Knight, whose Blocking of 80 gives the same 120 under `200 − Blocking` as under other forms of the side's fall, so they leave other units' amounts open; the developer's post gives what the amounts are for, not their size, and one player's reading of an Assassin fits the rise by Blocking.
 
 This spec's own choices, marked **guess** above: opposite seating only (1.7); the order of block draws within one attack (5.15); the timer's rounding, its limit when both teams start with one unit, and the limit set as the turn starts (3.15); the 300 seconds counted by turn number (3.16); a teleport's facing on a diagonal it does not already point along (4.7); the path's second and third preferences (4.8); line of sight on the grid (5.6); the side block rounded down, and the sum rounded down before it is halved (5.14); the order of the modifier's two steps (5.19); a focus spell that catches no unit (7.4); what counts as a pass (8.4); the Lightning Ward's own tile in its reach (section 9's attacks table); Summon as the Furgon's attack for its wait (9.13); and the readings of "able to move", the 6 exhausted turns, and the Furgon at the board's edge (9.16).
 
-The best lead for the blocking numbers is the developer's own post, "TAO Blocking System" (flashgamer.blogspot.com, March 2006), which the Legends news links and the archive does not yet hold.
+The one lead still open is Nad's pictures, `knightSIDES.bmp` above all, which would confirm or correct the regions of front, side, and back (5.12, 5.13). Common Crawl and Arquivo.pt do not hold them; the Wayback Machine has not been asked yet.

@@ -1342,5 +1342,303 @@
         ]
       }
     }
+  },
+  {
+    "name": "a knight at +48 blocks every attack from the front, and no number is drawn",
+    "rules": ["5.14", "5.15", "5.18"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "N",
+          "blockModifier": 48
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 50,
+          "blockModifier": 28
+        }
+      }
+    }
+  },
+  {
+    "name": "a knight at +48 blocks 64 in 100 from the side: a draw of 63 blocks",
+    "rules": ["5.14", "5.16", "5.18"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "E",
+          "blockModifier": 48
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        },
+        "rolls": [63]
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 50,
+          "blockModifier": -72,
+          "facing": "N"
+        }
+      }
+    }
+  },
+  {
+    "name": "a knight at +48 blocks 64 in 100 from the side: a draw of 64 hits",
+    "rules": ["5.14", "5.18"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "E",
+          "blockModifier": 48
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        },
+        "rolls": [64]
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 33,
+          "blockModifier": 128,
+          "facing": "E"
+        }
+      }
+    }
+  },
+  {
+    "name": "a unit hit during a turn has its new modifier decayed at that turn's end",
+    "rules": ["5.18", "5.19"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "assassin",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "n2": {
+          "x": 8,
+          "y": 0
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "N",
+          "blockModifier": -15
+        },
+        "s2": {
+          "x": 2,
+          "y": 10
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        },
+        "rolls": [99]
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 16,
+          "blockModifier": 49.5
+        }
+      }
+    }
   }
 ]

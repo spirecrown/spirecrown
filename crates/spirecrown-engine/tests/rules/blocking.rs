@@ -208,6 +208,23 @@ fn r5_14_the_chance_to_block_is_held_between_0_and_100() {
     );
 }
 
+/// 5.14: a Knight at +48 blocks every attack from the front and 64 in 100 from the side
+// Seed's reply below "TAO Blocking System" (B): from the front 80 + 48 = 128, and from the side
+// "you can just divided 128% by 2".
+#[test]
+fn r5_14_a_knight_at_plus_48_blocks_everything_from_the_front_and_64_in_100_from_the_side() {
+    assert_eq!(
+        knight_chance(json!({ "facing": "N", "blockModifier": 48 })),
+        0,
+        "from the front, 128 held at 100 (B)"
+    );
+    assert_eq!(
+        knight_chance(json!({ "facing": "E", "blockModifier": 48 })),
+        36,
+        "from the side, 128 halved to 64 (B)"
+    );
+}
+
 /// 5.15: the attack is blocked when the number drawn is below the chance to block
 #[test]
 fn r5_15_the_attack_is_blocked_when_the_number_drawn_is_below_the_chance_to_block() {
@@ -360,6 +377,32 @@ fn r5_18_a_block_from_the_side_lowers_the_modifier_by_200_less_the_targets_block
     assert_unit(&parried, "s1", json!({ "hp": 30, "blockModifier": -167 }));
 }
 
+/// 5.18: at a unit's own chance to block, a hit's rise and a block's fall cancel out on average
+// B: a Knight "should be constrained to blocking 8 out of every 10 consecutive attacks". A unit
+// that blocks p of attacks gains `rise` on the 1 − p it is hit and loses `fall` on the p it
+// blocks, so the modifier holds still when (1 − p) × rise = p × fall.
+#[test]
+fn r5_18_a_hits_rise_and_a_blocks_fall_cancel_out_at_the_units_own_chance() {
+    for (kind, _, _) in CHANCES {
+        let blocking = f64::from(kind.stats().blocking);
+        for (way, facing, share) in [("front", "N", 100.0), ("side", "E", 200.0)] {
+            let state = face_off(Knight, kind, json!({ "facing": facing }));
+            let rise = unit(&play_rolls(&state, strike(), &[99.0]), "s1").block_modifier;
+            let fall = -unit(&play_rolls(&state, strike(), &[0.0]), "s1").block_modifier;
+            let p = blocking / share;
+            assert_close_because(
+                (1.0 - p) * rise,
+                p * fall,
+                format_args!(
+                    "{} from the {way}: a hit adds {rise} and a block takes {fall}, which doesn't \
+                     keep {p} of attacks blocked on average",
+                    type_name(kind)
+                ),
+            );
+        }
+    }
+}
+
 /// 5.19: at the end of every turn, either player's, each modifier is multiplied by 0.9
 #[test]
 fn r5_19_at_the_end_of_every_turn_either_players_each_modifier_is_multiplied_by_0_9() {
@@ -375,6 +418,39 @@ fn r5_19_a_modifier_nearer_to_0_than_2_becomes_0() {
     assert_eq!(decayed(1.0, 1).abs(), 0.0);
     assert_eq!(decayed(-1.0, 1).abs(), 0.0);
     assert_eq!(decayed(2.0, 2).abs(), 0.0);
+}
+
+/// 5.18, 5.19: a Knight that blocks once from the side cannot block from the front until the fourth turn ends
+// A blog comment under B: "your knight blocks from the side once, and he can't block at all for
+// many turns". 80 − 200 = −120 decays to −108, −97.2, −87.48, and −78.732: 80 − 78.732 = 1.268.
+#[test]
+fn r5_18_a_knight_that_blocks_from_the_side_cannot_block_from_the_front_for_three_turns() {
+    for (turns, chance) in [(1, 100), (2, 100), (3, 100), (4, 99)] {
+        assert_eq!(
+            knight_chance(json!({ "facing": "N", "blockModifier": decayed(-120.0, turns) })),
+            chance,
+            "{turns} turn ends after a side block (P, a blog comment under B)"
+        );
+    }
+}
+
+/// 5.18, 5.19: a unit hit during a turn has its new modifier decayed at that turn's end
+// A player under B raised an Assassin's blocking "from -15 to +50" with one hit: −15 + 70 = 55,
+// and the turn's end makes it 49.5.
+#[test]
+fn r5_19_a_unit_hit_during_a_turn_has_its_new_modifier_decayed_at_that_turns_end() {
+    let state = face_off(
+        Knight,
+        Assassin,
+        json!({ "facing": "N", "blockModifier": -15 }),
+    );
+    let hit = play_rolls(&state, strike(), &[99.0]);
+    assert_eq!(
+        unit(&hit, "s1").block_modifier,
+        55.0,
+        "the Assassin hit at -15 (P, a blog comment under B)"
+    );
+    assert_close(unit(&play(&hit, [PASS]), "s1").block_modifier, 49.5);
 }
 
 /// 5.20: a %s that is not focusing blocks every blockable attack

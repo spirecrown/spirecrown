@@ -2,7 +2,7 @@ import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 import { Match } from "../src/match";
 import { createPanel, seatText, turnText } from "../src/panel";
-import { KNIGHT, newMatch } from "./helpers";
+import { KNIGHT, newMatch, unitOf } from "./helpers";
 
 describe("panel: the turn line", () => {
   // Plan: when the computer is to move, the turn line reads "South (computer) is thinking".
@@ -101,5 +101,37 @@ describe("panel: own side down", () => {
   it("panel: seatText names the side the board now shows nearest", () => {
     const { match } = newMatch(KNIGHT, KNIGHT, "south");
     expect(seatText(match)).toBe("The board turns so South's side is nearest you.");
+  });
+});
+
+describe("panel: the unit details", () => {
+  // Plan, what the player sees: "Block 80%" while the modifier is 0; after a hit from the front by a
+  // Knight, "Block 80%, modifier +80"; after the turn ends, "+72"; after a block from the side,
+  // "−120".
+  it("panel: a chosen unit's Block line shows its blocking modifier", () => {
+    const doc = new JSDOM("<!doctype html><body></body>").window.document;
+    const panel = createPanel(
+      doc,
+      () => {},
+      () => {},
+    );
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    match.activate({ x: 5, y: 6 });
+    const block = () => {
+      panel.update(match);
+      const term = [...panel.element.querySelectorAll("dt")].find(
+        (each) => each.textContent === "Block",
+      );
+      return term?.nextElementSibling?.textContent;
+    };
+    expect(block()).toBe("80%");
+    match.play({ type: "move", unit: "n1", to: { x: 5, y: 5 } });
+    match.play({ type: "attack", unit: "n1", target: { x: 5, y: 6 } });
+    expect(block()).toBe("80%, modifier +80");
+    match.play({ type: "pass" });
+    match.activate({ x: 5, y: 6 });
+    expect(block()).toBe("80%, modifier +72");
+    unitOf(match.state, "s1").blockModifier = -120;
+    expect(block()).toBe("80%, modifier −120");
   });
 });

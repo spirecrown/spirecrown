@@ -145,14 +145,14 @@ fn bonuses(state: &GameState, count: usize) -> Vec<i32> {
         .collect()
 }
 
-/// North's units side by side on row 2 (each with its Hit Points set, if given), a south Cleric
-/// s1, and a south knight s2 at (4,1).
+/// North's units on every other tile of row 2, five to a row and the rest on row 4 (each with
+/// its Hit Points set, if given), a south Cleric s1, and a south knight s2 at (4,1).
 fn dragonspeak(north: &[(UnitType, Option<i32>)]) -> GameState {
     let team: Vec<Piece> = north
         .iter()
         .enumerate()
         .map(|(index, &(kind, hp))| {
-            let piece = p(kind, 2 + 2 * index as i32, 2);
+            let piece = p(kind, 2 + 2 * (index % 5) as i32, 2 + 2 * (index / 5) as i32);
             match hp {
                 Some(hp) => piece.with(json!({ "hp": hp })),
                 None => piece,
@@ -735,6 +735,26 @@ fn r9_10_with_four_casters_the_28_is_shared_as_7_each() {
         (DragonTyrant, None),
     ]);
     assert_eq!(powers(&state, 5), [22, 22, 22, 22, 0]);
+}
+
+/// 9.10: with five, six, seven, and eight casters each has 21, 20, 19, and 19 Power
+// The 28 shared five to eight ways is 5.6, 4.67, 4, and 3.5, so 6, 5, 4, and 4 (P, Mnrogar's
+// chart): eight casters is the half, and it rounds up.
+#[test]
+fn r9_10_with_five_to_eight_casters_each_has_21_20_19_and_19() {
+    for (pyromancers, each) in [(4, 21), (5, 20), (6, 19), (7, 19)] {
+        let mut team = vec![(DragonspeakerMage, None)];
+        team.extend(vec![(Pyromancer, None); pyromancers]);
+        team.push((DragonTyrant, None));
+        let mut expected = vec![each; pyromancers + 1];
+        expected.push(0);
+        assert_eq!(
+            powers(&dragonspeak(&team), pyromancers + 2),
+            expected,
+            "{} casters (P, Mnrogar's chart)",
+            pyromancers + 1
+        );
+    }
 }
 
 /// 9.10: Dragonspeak needs a Dragonspeaker Mage and a Dragon Tyrant on the same team

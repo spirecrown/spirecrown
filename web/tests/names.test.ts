@@ -1,7 +1,7 @@
 import { UNITS } from "@spirecrown/engine";
 import type { UnitType } from "@spirecrown/engine";
 import { describe, expect, it } from "vitest";
-import { SIDE_NAMES, SPECIAL_NAMES, UNIT_NAMES } from "../src/names";
+import { blockingText, SIDE_NAMES, SPECIAL_NAMES, UNIT_NAMES } from "../src/names";
 
 const TYPES = Object.keys(UNITS) as UnitType[];
 
@@ -71,5 +71,15 @@ describe("names", () => {
       "mud-golem": "Quake",
       furgon: "Wild Growth",
     });
+  });
+
+  // Plan: the number shown is the modifier rounded down, and nothing is added when that is 0.
+  it("names: the Block line gives the modifier rounded down, and nothing when that is 0", () => {
+    expect(blockingText(80, 0)).toBe("80%");
+    expect(blockingText(80, 48)).toBe("80%, modifier +48");
+    expect(blockingText(80, 49.5)).toBe("80%, modifier +49");
+    expect(blockingText(80, -12.6)).toBe("80%, modifier −13");
+    expect(blockingText(0, 0)).toBe("0%");
+    expect(blockingText(80, undefined)).toBe("80%");
   });
 });

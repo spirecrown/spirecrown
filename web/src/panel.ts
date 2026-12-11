@@ -3,7 +3,14 @@ import type { Direction, GameState, Side } from "@spirecrown/engine";
 import { tokenBody, turned } from "./grid";
 import { html, setText, svg } from "./dom";
 import type { Match, MatchView, Mode } from "./match";
-import { DIRECTION_NAMES, SIDE_NAMES, SPECIAL_NAMES, statusMarks, unitName } from "./names";
+import {
+  blockingText,
+  DIRECTION_NAMES,
+  SIDE_NAMES,
+  SPECIAL_NAMES,
+  statusMarks,
+  unitName,
+} from "./names";
 import { describeForecast } from "./log";
 import { tileName } from "./notation";
 import type { OnlineGame } from "./online";
@@ -275,7 +282,7 @@ export function createPanel(
       ...(stats.hp > 0 ? row("Hit points", `${unit.hp} of ${stats.hp}`) : []),
       ...row("Power", String(stats.power)),
       ...row("Armor", String(stats.armor)),
-      ...row("Block", `${stats.blocking}%`),
+      ...row("Block", blockingText(stats.blocking, unit.blockModifier)),
       ...row("Movement", String(stats.movement)),
       ...row("Recovery", String(stats.recovery)),
       ...(unit.facing ? row("Facing", DIRECTION_NAMES[unit.facing]) : []),

@@ -1708,5 +1708,95 @@
         }
       }
     }
+  },
+  {
+    "name": "with eight casters each has 19 Power: the share's half rounds up",
+    "rules": ["9.10"],
+    "setup": {
+      "north": [
+        {
+          "type": "dragonspeaker-mage",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "pyromancer",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "pyromancer",
+          "x": 4,
+          "y": 0
+        },
+        {
+          "type": "pyromancer",
+          "x": 5,
+          "y": 0
+        },
+        {
+          "type": "pyromancer",
+          "x": 6,
+          "y": 0
+        },
+        {
+          "type": "pyromancer",
+          "x": 7,
+          "y": 0
+        },
+        {
+          "type": "pyromancer",
+          "x": 8,
+          "y": 0
+        },
+        {
+          "type": "pyromancer",
+          "x": 2,
+          "y": 1
+        },
+        {
+          "type": "dragon-tyrant",
+          "x": 3,
+          "y": 1
+        }
+      ],
+      "south": [
+        {
+          "type": "cleric",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n2": {
+          "x": 5,
+          "y": 4
+        },
+        "s1": {
+          "x": 5,
+          "y": 6
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [],
+    "expect": {
+      "forecast": {
+        "unit": "n2",
+        "aimed": {
+          "x": 5,
+          "y": 6
+        },
+        "reached": [
+          {
+            "unit": "s1",
+            "chance": 100,
+            "damage": 19,
+            "heal": 0
+          }
+        ]
+      }
+    }
   }
 ]

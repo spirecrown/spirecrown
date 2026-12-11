@@ -50,6 +50,47 @@ fn r5_22_a_kind_does_a_kind_damage_which_rounds_to_a_whole_number() {
     }
 }
 
+/// 5.22: the halves in Mnrogar's damage chart round up
+// 15 × 70 / 100 = 10.5, and the quake's 5 at distance 3 gives 5 × 70 / 100 = 3.5. The chart's
+// other halves, a Scout and a Knight on a Knight (13.5 and 16.5), are rows of `DAMAGE` above.
+// The Stone Golem faces away from the Pyromancer, so nothing is blocked.
+#[test]
+fn r5_22_the_damage_charts_halves_round_up() {
+    let fire = arena(
+        [p(Pyromancer, 5, 4), north_spare()],
+        [
+            p(StoneGolem, 5, 5).with(json!({ "facing": "S" })),
+            south_spare(),
+        ],
+    );
+    let quake = arena(
+        [p(MudGolem, 5, 2), north_spare()],
+        [p(StoneGolem, 5, 5), south_spare()],
+    );
+    let cases = [
+        (
+            "a Pyromancer on a Stone Golem",
+            fire,
+            attack("n1", 5, 5),
+            11,
+        ),
+        (
+            "the quake at distance 3 on a Stone Golem",
+            quake,
+            special("n1"),
+            4,
+        ),
+    ];
+    for (case, state, command, taken) in cases {
+        let after = play(&state, [command]);
+        assert_eq!(
+            unit(&state, "s1").hp - unit(&after, "s1").hp,
+            taken,
+            "{case} (P, Mnrogar's damage chart)"
+        );
+    }
+}
+
 /// 5.22: an Armor bonus is added to Armor
 // With +30 Armor a knight has 55: 22 × 45 / 100 = 9.9 and 15 × 45 / 100 = 6.75.
 // The Golem itself has 60: 22 × 40 / 100 = 8.8.
