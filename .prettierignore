@@ -4,7 +4,8 @@ docs/
 pnpm-lock.yaml
 **/dist/
 **/coverage/
-web/public/
+web/public/*
+!web/public/appearance.js
 web/src/showcase.html
 web/test-results/
 web/playwright-report/

@@ -16,6 +16,7 @@ import { Match } from "../src/match";
 import {
   aimedVolley,
   BLOCKS,
+  confirming,
   DEFAULT_TEAM,
   HITS,
   KNIGHT,
@@ -188,7 +189,7 @@ describe("match: the controller asks the engine", () => {
     const { match } = stepped();
     const before = match.state;
     match.activate(SOUTH_KNIGHT);
-    match.attack();
+    match.commit();
     const struck = apply(before, { type: "attack", unit: "n1", target: SOUTH_KNIGHT }, HITS);
     expect(match.state).toEqual(struck.state);
   });
@@ -381,7 +382,7 @@ describe("match: a result stops input", () => {
       () => match.activate(SOUTH_KNIGHT),
       () => match.activate(NORTH_KNIGHT),
       () => match.setMode("attack"),
-      () => match.attack(),
+      () => match.commit(),
       () => match.special(),
       () => match.face("N"),
       () => match.endTurn(),
@@ -493,7 +494,7 @@ describe("match: a computer opponent", () => {
       () => match.activate(SOUTH_KNIGHT),
       () => match.activate(NORTH_KNIGHT),
       () => match.setMode("attack"),
-      () => match.attack(),
+      () => match.commit(),
       () => match.special(),
       () => match.face("E"),
       () => match.endTurn(),
@@ -582,5 +583,92 @@ describe("match: the seat the board is drawn from", () => {
     expect(match.state.result).toEqual({ kind: "draw", by: "passes" });
     expect(match.state.toMove).toBe("north");
     expect(match.seat).toBe("south");
+  });
+});
+
+describe("match: settings", () => {
+  const F6 = BETWEEN;
+  const E5 = { x: 4, y: 4 };
+
+  // Settings plan, test 32: with the timer off, the game never times out (WCAG 2.2.1).
+  it("match: with no time limit the clock never runs out", () => {
+    const clock = { ms: 1_000_000 };
+    const match = new Match({
+      north: KNIGHT,
+      south: KNIGHT,
+      first: "north",
+      turnTime: "off",
+      now: () => clock.ms,
+    });
+    expect(match.timed).toBe(false);
+    const before = match.state;
+    clock.ms += 10_000 * 1000;
+    match.tick();
+    expect(match.state).toBe(before);
+    expect(match.log).toEqual([]);
+  });
+
+  it("match: Long turns at this screen are three times the rules' limit", () => {
+    const match = new Match({ north: KNIGHT, south: KNIGHT, first: "north", turnTime: "long" });
+    expect(match.timed).toBe(true);
+    expect(match.timeLeft()).toBe(900);
+  });
+
+  it("match: a remote match is always timed", () => {
+    const match = new Match({
+      north: KNIGHT,
+      south: KNIGHT,
+      first: "north",
+      humans: ["north"],
+      send: () => undefined,
+      turnTime: "off",
+    });
+    expect(match.timed).toBe(true);
+  });
+
+  it("activate: with confirm, a move is aimed first and made by choosing the tile again", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    match.activate(NORTH_KNIGHT);
+    const before = match.state;
+    match.activate(F6, true);
+    expect(match.state).toBe(before);
+    expect(match.view()).toMatchObject({ aimed: F6, mode: "move", area: [], previews: [] });
+    match.activate(F6, true);
+    expect(match.state).toEqual(apply(before, { type: "move", unit: "n1", to: F6 }).state);
+  });
+
+  it("activate: with confirm, another movable tile moves the aim", () => {
+    const { match } = confirming();
+    const before = match.state;
+    match.activate(E5, true);
+    expect(match.state).toBe(before);
+    expect(match.view().aimed).toEqual(E5);
+  });
+
+  it("activate: without confirm, a move is made at once", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    match.activate(NORTH_KNIGHT);
+    const before = match.state;
+    match.activate(F6);
+    expect(match.state).toEqual(apply(before, { type: "move", unit: "n1", to: F6 }).state);
+  });
+
+  it("match: commit moves to the confirmed tile, and attacks the aimed one", () => {
+    const { match } = confirming();
+    const before = match.state;
+    match.commit();
+    expect(match.state).toEqual(apply(before, { type: "move", unit: "n1", to: F6 }).state);
+    // Nothing aimed, nothing to commit.
+    const after = match.state;
+    match.commit();
+    expect(match.state).toBe(after);
+  });
+
+  it("cancel: Escape clears a move being confirmed, then the selection", () => {
+    const { match } = confirming();
+    match.cancel();
+    expect(match.view()).toMatchObject({ aimed: null, selected: "n1", mode: "move" });
+    match.cancel();
+    expect(match.view().selected).toBeNull();
   });
 });

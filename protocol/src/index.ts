@@ -33,3 +33,4 @@ export type {
   SeekView,
 } from "./lobby";
 export { applyPlayed, recordedRoll, replay } from "./record";
+export { turnLimit } from "./turns";

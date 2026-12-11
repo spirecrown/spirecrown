@@ -146,7 +146,7 @@ describe("match: remote mode, a command of the player's", () => {
     match.activate(BETWEEN);
     match.setMode("attack");
     match.activate(SOUTH_KNIGHT);
-    match.attack();
+    match.commit();
     expect(sent).toEqual([
       [STEP, 0],
       [STRIKE, 1],

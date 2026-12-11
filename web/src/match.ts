@@ -8,7 +8,6 @@ import {
   forecast,
   movableTiles,
   RuleError,
-  turnTimeLimit,
 } from "@spirecrown/engine";
 import type {
   Abilities,
@@ -23,11 +22,14 @@ import type {
   Tile,
   UnitState,
 } from "@spirecrown/engine";
-import { applyPlayed } from "@spirecrown/protocol";
-import type { Played, PlayerCommand, Setup } from "@spirecrown/protocol";
+import { applyPlayed, turnLimit } from "@spirecrown/protocol";
+import type { Played, PlayerCommand, Setup, TurnTime } from "@spirecrown/protocol";
 import { describeEvents, describeTimeout } from "./log";
 
 export type Mode = "move" | "attack";
+
+/** A turn time, or none: a game at this screen may have no time limit. */
+export type TurnTimer = TurnTime | "off";
 
 /** The engine's forecast for one unit the aimed attack reaches. */
 export type Preview = Forecast;
@@ -42,6 +44,7 @@ export interface MatchView {
   movable: Tile[];
   /** The engine's attackableTiles, when the mode is "attack". */
   attackable: Tile[];
+  /** The tile the attack is aimed at, or the move waiting to be confirmed goes to. */
   aimed: Tile | null;
   /** The tiles the aimed attack reaches. */
   area: Tile[];
@@ -142,6 +145,7 @@ export class Match {
    */
   private readonly humans: Side[];
   private readonly remote: Remote | null;
+  private readonly turnTime: TurnTimer;
 
   constructor(options: {
     north: Placement[];
@@ -151,12 +155,14 @@ export class Match {
     now?: () => number;
     humans?: Side[];
     send?: Send;
+    turnTime?: TurnTimer;
   }) {
     const { north, south, first } = options;
     this.current = createGame({ north, south, first });
     this.roll = options.roll ?? (() => Math.random() * 100);
     this.now = options.now ?? Date.now;
     this.humans = options.humans ?? ["north", "south"];
+    this.turnTime = options.turnTime ?? "standard";
     this.remote = options.send ? { send: options.send, played: 0, sent: null, ended: false } : null;
     this.deadline = this.turnDeadline();
   }
@@ -214,6 +220,14 @@ export class Match {
     return this.humans.length === 1 && human ? human : (this.finalSeat ?? this.current.toMove);
   }
 
+  /**
+   * Whether the turn has a time limit: always in a remote match, whose room sets it, and at this
+   * screen unless the game has none.
+   */
+  get timed(): boolean {
+    return this.remote !== null || this.turnTime !== "off";
+  }
+
   /** Whether the server holds the game and the other side is played elsewhere. */
   get online(): boolean {
     return this.remote !== null;
@@ -235,7 +249,8 @@ export class Match {
     const can = unit && !this.locked ? abilities(this.current, unit.id) : NONE;
     const commandable = can.move || can.attack || can.special || can.face;
     const mode = commandable ? this.mode : null;
-    const aimed = unit && mode === "attack" ? this.aimed : null;
+    const aimed = unit && mode ? this.aimed : null;
+    const aimedAttack = mode === "attack" ? aimed : null;
     return {
       selected: unit?.id ?? null,
       commandable,
@@ -243,8 +258,8 @@ export class Match {
       movable: unit && mode === "move" ? movableTiles(state, unit.id) : [],
       attackable: unit && mode === "attack" ? attackableTiles(state, unit.id) : [],
       aimed,
-      area: unit && aimed ? attackArea(state, unit.id, aimed) : [],
-      previews: unit && aimed ? forecast(state, unit.id, aimed) : [],
+      area: unit && aimedAttack ? attackArea(state, unit.id, aimedAttack) : [],
+      previews: unit && aimedAttack ? forecast(state, unit.id, aimedAttack) : [],
       canMove: can.move,
       canAttack: can.attack,
       canSpecial: can.special,
@@ -254,21 +269,24 @@ export class Match {
   }
 
   /**
-   * A click, or Enter or Space, on a tile. Another unit that could be commanded is selected
-   * rather than aimed at; any other unit in reach, the attacker included, can be aimed at.
+   * A click, or Enter or Space, on a tile. The aimed tile, chosen again, commits it. Another unit
+   * that could be commanded is selected rather than aimed at; any other unit in reach, the
+   * attacker included, can be aimed at. A tile to move to is moved to at once, or with `confirm`
+   * aimed first, so that choosing it again or pressing Move makes the move.
    */
-  activate(tile: Tile): void {
+  activate(tile: Tile, confirm = false): void {
     if (this.current.result || this.locked) return;
     const view = this.view();
     const unit = this.current.units.find((each) => sameTile(each, tile));
-    if (view.mode === "attack" && view.aimed && sameTile(tile, view.aimed)) {
-      this.attack();
+    if (view.aimed && sameTile(tile, view.aimed)) {
+      this.commit();
     } else if (unit && unit.id !== view.selected && this.commandable(unit)) {
       this.select(unit);
     } else if (view.mode === "attack" && includes(view.attackable, tile)) {
       this.aimed = { x: tile.x, y: tile.y };
     } else if (view.mode === "move" && view.selected && includes(view.movable, tile)) {
-      this.order({ type: "move", unit: view.selected, to: { x: tile.x, y: tile.y } });
+      if (confirm) this.aimed = { x: tile.x, y: tile.y };
+      else this.orderAt(tile);
     } else if (unit) {
       this.select(unit);
     } else {
@@ -281,10 +299,10 @@ export class Match {
     if (unit && abilities(this.current, unit.id)[mode]) this.enter(unit, mode);
   }
 
-  /** Commits the aimed tile. */
-  attack(): void {
-    const unit = this.unit();
-    if (unit && this.aimed) this.order({ type: "attack", unit: unit.id, target: this.aimed });
+  /** Commits the aimed tile: the attack aimed, or the move being confirmed. */
+  commit(): void {
+    const { aimed } = this.view();
+    if (aimed) this.orderAt(aimed);
   }
 
   special(): void {
@@ -347,7 +365,7 @@ export class Match {
     const remote = this.expectRemote();
     const before = this.current;
     const applied = applyPlayed(before, entry);
-    this.commit(before, applied, entry.by === "clock" ? describeTimeout(before.toMove) : undefined);
+    this.take(before, applied, entry.by === "clock" ? describeTimeout(before.toMove) : undefined);
     remote.played += 1;
     // The player's own command is the answer to the one sent; the clock's or the opponent's
     // leaves it waiting for its own answer.
@@ -387,7 +405,8 @@ export class Match {
   }
 
   private turnDeadline(): number {
-    return this.now() + turnTimeLimit(this.current) * 1000;
+    if (this.turnTime === "off") return Infinity;
+    return this.now() + turnLimit(this.current, this.turnTime) * 1000;
   }
 
   private unit(): UnitState | undefined {
@@ -428,6 +447,15 @@ export class Match {
     this.aimed = null;
   }
 
+  /** Moves the selected unit to the tile, or attacks it, by the mode it is in. */
+  private orderAt(tile: Tile): void {
+    const { selected, mode } = this.view();
+    if (!selected || !mode) return;
+    const at = { x: tile.x, y: tile.y };
+    if (mode === "move") this.order({ type: "move", unit: selected, to: at });
+    else this.order({ type: "attack", unit: selected, target: at });
+  }
+
   /** A command from the screen, which the computer's turn ignores. */
   private order(command: Command): void {
     if (!this.locked) this.show(command, this.run(command));
@@ -460,13 +488,13 @@ export class Match {
       this.remote.send(sent, this.remote.played);
       return null;
     }
-    this.commit(before, outcome, reason);
+    this.take(before, outcome, reason);
     if (outcome.state.turn !== before.turn) this.deadline = this.turnDeadline();
     return null;
   }
 
   /** Takes an applied command into the game and its log, with a reason given before what it does. */
-  private commit(before: GameState, applied: Applied, reason?: string): void {
+  private take(before: GameState, applied: Applied, reason?: string): void {
     const { state: after, events } = applied;
     const lines = describeEvents(events, before, after);
     if (reason) lines.unshift(reason);

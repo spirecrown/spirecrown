@@ -6,34 +6,19 @@
 :root {
   --north: #0072b2;
   --south: #d55e00;
-  --token-line: #ffffff;
+  --token-line: light-dark(#1c0d3a, #ffffff);
   --north-ink: #ffffff;
   --south-ink: #1c0d3a;
-  --tile-even: #3a2170;
-  --tile-odd: #321b63;
-  --tile-line: #5b3d99;
-  --tile-side: #170a31;
+  --tile-even: light-dark(#efe7d6, #3a2170);
+  --tile-odd: light-dark(#e3d7bf, #321b63);
+  --tile-line: light-dark(#c4b18a, #5b3d99);
+  --tile-side: light-dark(#a8946b, #170a31);
   --move: var(--accent);
-  --target: #c9a7ff;
-  --area: #ffffff;
-  --ring: #d4af37;
-  --panel: rgb(255 255 255 / 0.06);
-  --line: rgb(255 255 255 / 0.25);
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    --token-line: #1c0d3a;
-    --tile-even: #efe7d6;
-    --tile-odd: #e3d7bf;
-    --tile-line: #c4b18a;
-    --tile-side: #a8946b;
-    --target: #6b21a8;
-    --area: #3b0f6b;
-    --ring: #6b21a8;
-    --panel: rgb(59 15 107 / 0.05);
-    --line: rgb(59 15 107 / 0.3);
-  }
+  --target: light-dark(#6b21a8, #c9a7ff);
+  --area: light-dark(#3b0f6b, #ffffff);
+  --ring: light-dark(#6b21a8, #d4af37);
+  --panel: light-dark(rgb(59 15 107 / 0.05), rgb(255 255 255 / 0.06));
+  --line: light-dark(rgb(59 15 107 / 0.3), rgb(255 255 255 / 0.25));
 }
 
 /* The board */
@@ -85,6 +70,8 @@
   stroke-width: 3;
 }
 
+/* Aimed is dashed and selected is solid, on an empty tile as on a unit's halo. */
+.cell.is-aimed .tile,
 .cell.is-aimed .halo {
   stroke-dasharray: 5 3;
 }

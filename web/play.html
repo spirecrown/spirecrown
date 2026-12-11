@@ -93,7 +93,12 @@
       <p id="announcer" class="visually-hidden" aria-live="polite"></p>
     </main>
     <!-- footer -->
-    <dialog id="setup" class="setup" aria-labelledby="setup-heading" aria-describedby="setup-note">
+    <dialog
+      id="setup"
+      class="setup form-dialog"
+      aria-labelledby="setup-heading"
+      aria-describedby="setup-note"
+    >
       <form method="dialog">
         <h2 id="setup-heading">New game</h2>
         <p id="setup-note" class="setup-note" hidden></p>
@@ -103,11 +108,14 @@
           <label><input type="radio" name="opponent" value="human" /> Another player here</label>
           <label><input type="radio" name="opponent" value="online" /> A friend online</label>
         </fieldset>
-        <fieldset data-for="online">
+        <fieldset>
           <legend>Turn time</legend>
           <label><input type="radio" name="turn-time" value="standard" /> Standard turns</label>
           <label>
             <input type="radio" name="turn-time" value="long" /> Long turns, three times as long
+          </label>
+          <label data-opponent="human computer">
+            <input type="radio" name="turn-time" value="off" /> No time limit
           </label>
         </fieldset>
         <fieldset data-for="online" class="join-link">
@@ -157,7 +165,7 @@
           </div>
           <p class="edit-teams"><a href="/team.html">Edit teams</a></p>
         </fieldset>
-        <p class="start-row">
+        <p class="dialog-foot">
           <button type="submit" class="primary">Start</button>
           <span class="setup-status" role="status"></span>
         </p>

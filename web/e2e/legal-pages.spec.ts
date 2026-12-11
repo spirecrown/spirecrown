@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { fontsReady, noViolations } from "./axe";
+import { closeSetup } from "./setup";
 
 const PAGES = ["/", "/play.html", "/team.html", "/privacy.html", "/terms.html"];
 const LEGAL = ["/privacy.html", "/terms.html"];
@@ -9,11 +10,7 @@ const LEGAL = ["/privacy.html", "/terms.html"];
 /** Opens a page and waits until its footer can be used: the play page's new-game dialog is modal. */
 async function open(page: Page, path: string): Promise<void> {
   await page.goto(path);
-  if (path === "/play.html") {
-    await expect(page.locator("dialog#setup")).toHaveAttribute("open");
-    await page.keyboard.press("Escape");
-    await expect(page.locator("dialog#setup")).not.toHaveAttribute("open");
-  }
+  if (path === "/play.html") await closeSetup(page);
 }
 
 test("legal pages: the footer's Privacy and Terms open their pages from every page", async ({

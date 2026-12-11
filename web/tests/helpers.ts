@@ -1,6 +1,7 @@
 import { formationTiles } from "@spirecrown/engine";
 import type { GameState, Placement, Side, Tile, UnitState, UnitType } from "@spirecrown/engine";
 import { Match } from "../src/match";
+import type { Store } from "../src/storage";
 
 export { DEFAULT_TEAM } from "@spirecrown/engine";
 
@@ -53,6 +54,14 @@ export function aimedVolley() {
   return made;
 }
 
+/** The match in which North's knight is selected in Move mode and f6 is aimed by the confirm step. */
+export function confirming() {
+  const made = newMatch(KNIGHT, KNIGHT);
+  made.match.activate({ x: 5, y: 4 });
+  made.match.activate({ x: 5, y: 5 }, true);
+  return made;
+}
+
 /** The tiles (or the placements on them) in a fixed order, so that two lists can be compared as sets. */
 export function sorted<T extends Tile>(list: T[]): T[] {
   return [...list].sort((a, b) => a.y - b.y || a.x - b.x);
@@ -70,6 +79,16 @@ export function memory() {
   return {
     getItem: (key: string) => items.get(key) ?? null,
     setItem: (key: string, value: string) => void items.set(key, value),
+  };
+}
+
+/** A store that reads from `base` and refuses every write, as a full or blocked browser store does. */
+export function refusing(base: Pick<Store, "getItem"> = memory()): Store {
+  return {
+    getItem: base.getItem,
+    setItem: () => {
+      throw new Error("QuotaExceededError");
+    },
   };
 }
 

@@ -4,16 +4,31 @@ import { describe, expect, it } from "vitest";
 const css = (file: string) => readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
 const SHEETS = css("style.css") + css("board.css") + css("play.css");
 
-/** The custom properties a scheme sets: the top-level ones, then the light scheme's over them. */
+/** The `:root` blocks' declarations, in order: not the blocks for a chosen scheme or motion. */
+const ROOT = [...SHEETS.matchAll(/(?:^|\n):root\s*\{([^}]*)\}/g)].map(([, block]) => block ?? "");
+
+/** `light-dark(a, b)`'s two colors, split at its top-level comma; null for any other value. */
+function lightDark(value: string): [string, string] | null {
+  const inner = /^light-dark\((.*)\)$/.exec(value)?.[1];
+  if (inner === undefined) return null;
+  let depth = 0;
+  for (const [at, char] of [...inner].entries()) {
+    if (char === "(") depth += 1;
+    else if (char === ")") depth -= 1;
+    else if (char === "," && depth === 0)
+      return [inner.slice(0, at).trim(), inner.slice(at + 1).trim()];
+  }
+  return null;
+}
+
+/** The custom properties as a scheme sees them, `light-dark()` resolved to its color. */
 function tokens(scheme: "dark" | "light"): Map<string, string> {
   const set = new Map<string, string>();
-  const blocks = [...SHEETS.matchAll(/(?:^|\n):root\s*\{([^}]*)\}/g)];
-  if (scheme === "light") {
-    blocks.push(...SHEETS.matchAll(/prefers-color-scheme: light\)\s*\{\s*:root\s*\{([^}]*)\}/g));
-  }
-  for (const [, block] of blocks) {
-    for (const [, name, value] of (block ?? "").matchAll(/(--[\w-]+):\s*([^;]+);/g)) {
-      if (name && value) set.set(name, value.trim());
+  for (const block of ROOT) {
+    for (const [, name, value] of block.matchAll(/(--[\w-]+):\s*([^;]+);/g)) {
+      if (!name || !value) continue;
+      const pair = lightDark(value.trim());
+      set.set(name, pair ? pair[scheme === "light" ? 0 : 1] : value.trim());
     }
   }
   return set;
@@ -115,4 +130,44 @@ describe("contrast: the turn switch", () => {
       expect(ratio(c(property(".notify button", "border")), c("--bg"))).toBeGreaterThanOrEqual(3);
     });
   }
+});
+
+describe("contrast: the schemes in CSS", () => {
+  it("contrast: every color that differs by scheme is one light-dark() token, and only the logo asks the device's scheme", () => {
+    // light-dark() chooses a color, not a file, so the home page's logo alone needs a media query.
+    expect(SHEETS.match(/prefers-color-scheme[^{]*\{[^{]*/g)).toEqual([
+      'prefers-color-scheme: light) {\n  :root:not([data-scheme="dark"]) .hero .mark ',
+    ]);
+    const paired = ROOT.flatMap((block) =>
+      [...block.matchAll(/(--[\w-]+):\s*(light-dark\([^;]+\));/g)].map(([, name]) => name ?? ""),
+    );
+    expect(paired.length).toBeGreaterThan(0);
+    for (const scheme of ["dark", "light"] as const) {
+      const set = tokens(scheme);
+      for (const name of paired) {
+        // Corrected: the panel and line tokens are rgb() with an alpha, not hex.
+        expect(set.get(name), `${scheme} ${name}`).toMatch(/^(#[0-9a-f]{6}|rgb\([\d\s./]+\))$/);
+      }
+    }
+    // The two schemes differ in every paired token, and agree on the rest.
+    const [dark, light] = [tokens("dark"), tokens("light")];
+    for (const [name, value] of dark) {
+      expect(light.get(name) !== value, name).toBe(paired.includes(name));
+    }
+  });
+
+  it("contrast: a chosen scheme only sets color-scheme", () => {
+    for (const scheme of ["light", "dark"]) {
+      const blocks = [
+        ...SHEETS.matchAll(new RegExp(`:root\\[data-scheme="${scheme}"\\]\\s*\\{([^}]*)\\}`, "g")),
+      ];
+      expect(blocks, scheme).toHaveLength(1);
+      const declarations = (blocks[0]?.[1] ?? "")
+        .split(";")
+        .map((each) => each.trim())
+        .filter(Boolean);
+      expect(declarations).toEqual([`color-scheme: ${scheme}`]);
+    }
+    expect(css("style.css")).toMatch(/:root\s*\{[^}]*color-scheme:\s*dark light;/);
+  });
 });

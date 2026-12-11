@@ -1,8 +1,30 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 import { Match } from "../src/match";
-import { createPanel, seatText, turnText } from "../src/panel";
-import { KNIGHT, newMatch, unitOf } from "./helpers";
+import { choose, createPanel, seatText, turnText } from "../src/panel";
+import { confirming, KNIGHT, newMatch, unitOf } from "./helpers";
+
+/**
+ * A panel in a fresh document, with its window, a part by selector, a button by its first words,
+ * its rose of facing buttons, and the letters on them in order.
+ */
+function drawnPanel() {
+  const { window } = new JSDOM("<!doctype html><body></body>");
+  const panel = createPanel(
+    window.document,
+    () => {},
+    () => {},
+  );
+  const part = (selector: string) => panel.element.querySelector<HTMLElement>(selector);
+  const named = (words: string) =>
+    [...panel.element.querySelectorAll("button")].find((each) =>
+      each.textContent?.startsWith(words),
+    );
+  const rose = part(".rose");
+  if (!rose) throw new Error("the panel has no rose");
+  const letters = () => [...rose.querySelectorAll("button")].map((each) => each.textContent);
+  return { window, panel, part, named, rose, letters };
+}
 
 describe("panel: the turn line", () => {
   // Plan: when the computer is to move, the turn line reads "South (computer) is thinking".
@@ -18,14 +40,8 @@ describe("panel: the turn line", () => {
 describe("panel: the computer's turn", () => {
   // Review: End turn stays focusable on the computer's turn, so the keyboard focus is not dropped.
   it("panel: End turn is marked unavailable, not disabled, while the computer plays", () => {
-    const doc = new JSDOM("<!doctype html><body></body>").window.document;
-    const panel = createPanel(
-      doc,
-      () => {},
-      () => {},
-    );
-    const endTurn = () =>
-      [...panel.element.querySelectorAll("button")].find((each) => each.textContent === "End turn");
+    const { panel, named } = drawnPanel();
+    const endTurn = () => named("End turn");
     const { match } = newMatch(KNIGHT, KNIGHT, "south", undefined, ["north"]);
     panel.update(match);
     expect(endTurn()?.disabled).toBe(false);
@@ -54,25 +70,11 @@ describe("panel: an online game", () => {
 });
 
 describe("panel: own side down", () => {
-  /** A panel in a fresh document, its rose of facing buttons, and the letters on them in order. */
-  function withRose() {
-    const { window } = new JSDOM("<!doctype html><body></body>");
-    const panel = createPanel(
-      window.document,
-      () => {},
-      () => {},
-    );
-    const rose = panel.element.querySelector(".rose");
-    if (!rose) throw new Error("the panel has no rose");
-    const letters = () => [...rose.querySelectorAll("button")].map((each) => each.textContent);
-    return { window, panel, rose, letters };
-  }
-
   // Own-side-down plan, test 13. Decision: "The facing buttons in the panel follow the rose. From
   // South's seat they run W, N, S, E (top left, top right, bottom left, bottom right), as today.
   // From North's seat they run E, S, N, W. The buttons are reordered in the DOM".
   it("panel: the facing buttons sit in the rose's order from the seat", () => {
-    const { panel, letters } = withRose();
+    const { panel, letters } = drawnPanel();
     const { match } = newMatch(KNIGHT, KNIGHT, "south");
     panel.update(match);
     expect(letters()).toEqual(["W", "N", "S", "E"]);
@@ -85,7 +87,7 @@ describe("panel: own side down", () => {
   // [...] Reordering only on a change of seat keeps the focus on a facing button across ordinary
   // redraws."
   it("panel: an update that keeps the seat leaves the facing buttons in place", () => {
-    const { window, panel, rose } = withRose();
+    const { window, panel, rose } = drawnPanel();
     // North's seat, so that the first update is one that reorders.
     const { match } = newMatch(KNIGHT, KNIGHT, "north");
     panel.update(match);
@@ -99,8 +101,55 @@ describe("panel: own side down", () => {
   // Own-side-down plan, test 15. Decision: "At one screen, the live region says the board turned,
   // after the turn line: "South to move. The board turns so South's side is nearest you.""
   it("panel: seatText names the side the board now shows nearest", () => {
+    expect(seatText("south")).toBe("The board turns so South's side is nearest you.");
+  });
+});
+
+describe("panel: settings", () => {
+  const F6 = { x: 5, y: 5 };
+
+  it("panel: a move being confirmed is named on Move and read out", () => {
+    const { panel, part, named } = drawnPanel();
+    const { match } = confirming();
+    panel.update(match);
+    expect(named("Move")?.textContent).toBe("Move to f6");
+    expect(named("Attack")?.textContent).toBe("Attack");
+    expect(part(".message")?.textContent).toBe("Move to f6? Choose f6 again, or press Move.");
+    expect(part(".message")?.getAttribute("role")).toBe("status");
+    expect(part(".details")?.textContent).not.toContain("Aimed at");
+  });
+
+  it("panel: Move commits a confirmed move, and Attack only an aimed attack", () => {
+    const moved = confirming();
+    choose(moved.match, "move");
+    expect(moved.match.state.units.find((unit) => unit.id === "n1")).toMatchObject(F6);
+
+    const switched = confirming();
+    const before = switched.match.state;
+    choose(switched.match, "attack");
+    expect(switched.match.state).toBe(before);
+    expect(switched.match.view()).toMatchObject({ mode: "attack", aimed: null });
+  });
+
+  it("panel: an untimed game shows no clock", () => {
+    const { panel, part } = drawnPanel();
+    const untimed = new Match({ north: KNIGHT, south: KNIGHT, first: "north", turnTime: "off" });
+    panel.update(untimed);
+    expect(part(".clock")?.hidden).toBe(true);
+    panel.clock(untimed);
+    expect(part(".clock time")?.textContent).toBe("5:00");
+    panel.update(newMatch(KNIGHT, KNIGHT).match);
+    expect(part(".clock")?.hidden).toBe(false);
+  });
+
+  it("panel: the rose follows the seat given", () => {
+    const { panel, letters } = drawnPanel();
     const { match } = newMatch(KNIGHT, KNIGHT, "south");
-    expect(seatText(match)).toBe("The board turns so South's side is nearest you.");
+    panel.update(match, null, "south");
+    expect(letters()).toEqual(["W", "N", "S", "E"]);
+    match.endTurn();
+    panel.update(match, null, "south");
+    expect(letters()).toEqual(["W", "N", "S", "E"]);
   });
 });
 
@@ -109,12 +158,7 @@ describe("panel: the unit details", () => {
   // Knight, "Block 80%, modifier +80"; after the turn ends, "+72"; after a block from the side,
   // "−120".
   it("panel: a chosen unit's Block line shows its blocking modifier", () => {
-    const doc = new JSDOM("<!doctype html><body></body>").window.document;
-    const panel = createPanel(
-      doc,
-      () => {},
-      () => {},
-    );
+    const { panel } = drawnPanel();
     const { match } = newMatch(KNIGHT, KNIGHT);
     match.activate({ x: 5, y: 6 });
     const block = () => {

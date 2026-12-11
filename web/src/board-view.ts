@@ -6,6 +6,7 @@ import type { Match, MatchView } from "./match";
 import { DIRECTION_NAMES, marking, SIDE_NAMES, statusMarks, unitName } from "./names";
 import { describeForecast } from "./log";
 import { tileName } from "./notation";
+import type { Settings } from "./settings";
 
 const HIGHLIGHTS = [
   {
@@ -115,13 +116,24 @@ function label(name: string, state: GameState, unit: UnitState | undefined, note
 }
 
 /**
- * The isometric board, an ARIA grid of 109 focusable cells, drawn from the match's seat. `update`
- * says whether it turned the same match's board, as at one screen when the turn passes.
+ * The seat to draw the board from: South when both sides are played at this screen and the board
+ * is set to stay, and otherwise the match's.
+ */
+export function boardSeat(match: Match, orientation: Settings["orientation"]): Side {
+  return orientation === "fixed" && match.plays("north") && match.plays("south")
+    ? "south"
+    : match.seat;
+}
+
+/**
+ * The isometric board, an ARIA grid of 109 focusable cells, drawn from `seat`, the match's own
+ * unless given. `update` says whether it turned the same match's board, as at one screen when the
+ * turn passes.
  */
 export function createBoard(
   doc: Document,
   onActivate: (tile: Tile) => void,
-): { element: SVGSVGElement; update(match: Match): boolean; focus(): void } {
+): { element: SVGSVGElement; update(match: Match, seat?: Side): boolean; focus(): void } {
   const tiles = boardTiles();
   const grid = createGrid(doc, {
     tiles,
@@ -137,8 +149,7 @@ export function createBoard(
   let before = new Map<string, Before>();
   let shown: Match | undefined;
 
-  function update(match: Match): boolean {
-    const { seat } = match;
+  function update(match: Match, seat = match.seat): boolean {
     // A new game is drawn from its own seat at once, whichever seat the last game had.
     const swung = match === shown && seat !== grid.seat;
     grid.turn(seat);
@@ -169,16 +180,18 @@ export function createBoard(
       );
 
       const isSelected = !!selected && unit === selected;
+      const isAimed = name === aimed;
       cell.element.classList.toggle("is-selected", isSelected);
-      cell.element.classList.toggle("is-aimed", name === aimed);
+      cell.element.classList.toggle("is-aimed", isAimed);
       if (isSelected) cell.element.setAttribute("aria-selected", "true");
       else cell.element.removeAttribute("aria-selected");
 
       const notes = isSelected ? ["selected"] : [];
-      if (name === aimed) notes.push("aimed at");
+      if (isAimed && view.mode === "attack") notes.push("aimed at");
       const preview = unit && previews.get(unit.id);
       if (preview && selected) notes.push(describeForecast(selected, preview));
       notes.push(...on.map((highlight) => highlight.note));
+      if (isAimed && view.mode === "move") notes.push("chosen, choose again to move here");
       cell.element.setAttribute("aria-label", label(name, state, unit, notes));
     }
     before = new Map(

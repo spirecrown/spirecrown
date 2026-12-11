@@ -251,9 +251,11 @@ describe("How to play", () => {
     await how.open();
     const note = document.getElementById(dialog()?.getAttribute("aria-describedby") ?? "");
     expect(note?.textContent).toBe(
-      "The game behind this stays as it is, and its turn timer keeps running.",
+      "The game behind this stays as it is, and its turn timer, if it has one, keeps running.",
     );
-    expect(shownText(dialog() ?? undefined)).toContain("its turn timer keeps running");
+    expect(shownText(dialog() ?? undefined)).toContain(
+      "its turn timer, if it has one, keeps running",
+    );
 
     showPage("team");
     const fetchPage = server();
@@ -264,7 +266,7 @@ describe("How to play", () => {
     expect(fetchPage).toHaveBeenCalledTimes(1);
     expect(dialog()?.hasAttribute("aria-describedby")).toBe(false);
     expect(dialog()?.querySelector(".how-to-play-note")).toBeNull();
-    expect(dialog()?.textContent).not.toContain("turn timer keeps running");
+    expect(dialog()?.textContent).not.toContain("keeps running");
   });
 
   it("How to play: the play page with the dialog open passes axe-core", async () => {

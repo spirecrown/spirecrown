@@ -289,5 +289,5 @@ export function strike(match: Match, from: Tile, target: Tile): void {
   match.activate(from);
   match.setMode("attack");
   match.activate(target);
-  match.attack();
+  match.commit();
 }

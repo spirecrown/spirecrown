@@ -25,6 +25,20 @@ body.play {
   border-bottom: 1px solid var(--line);
 }
 
+/* The links and Settings sit together at the header's end. */
+.play-header .home {
+  margin-inline-end: auto;
+}
+
+/* Settings, outlined so that it reads as a button. */
+.settings-open {
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
 .play-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 20rem;
@@ -267,7 +281,7 @@ body.play {
 
 .panel button,
 .result button,
-.setup button,
+.form-dialog button,
 .lobby button,
 .loading button,
 .how-to-play button {
@@ -284,7 +298,7 @@ body.play {
 .panel button[aria-pressed="true"],
 .result .primary,
 .lobby .primary,
-.setup .primary {
+.form-dialog .primary {
   background: var(--accent);
   color: var(--bg-deep);
 }
@@ -306,10 +320,10 @@ body.play {
 .lobby a:focus-visible,
 .panel button:focus-visible,
 .result button:focus-visible,
-.setup button:focus-visible,
-.setup input:focus-visible,
-.setup select:focus-visible,
-.setup a:focus-visible,
+.form-dialog button:focus-visible,
+.form-dialog input:focus-visible,
+.form-dialog select:focus-visible,
+.form-dialog a:focus-visible,
 .how-to-play button:focus-visible,
 .how-to-play a:focus-visible,
 .how-to-play :is(h2, h3):focus-visible,
@@ -322,7 +336,7 @@ body.play {
 }
 
 .facing,
-.setup fieldset {
+.form-dialog fieldset {
   margin: 0.5rem 0;
   padding: 0.25rem 0.75rem 0.75rem;
   border: 1px solid var(--line);
@@ -330,7 +344,7 @@ body.play {
 }
 
 .facing legend,
-.setup legend {
+.form-dialog legend {
   padding: 0 0.25rem;
   font-size: 0.9rem;
 }
@@ -411,7 +425,7 @@ body.play {
 }
 
 .result,
-.setup,
+.form-dialog,
 .how-to-play {
   /* A modal dialog keeps clear of the system's bars as the page does. */
   inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
@@ -424,39 +438,39 @@ body.play {
 }
 
 .result,
-.setup {
+.form-dialog {
   max-width: 24rem;
   padding: 1.5rem;
   text-align: center;
 }
 
 .result::backdrop,
-.setup::backdrop,
+.form-dialog::backdrop,
 .how-to-play::backdrop {
   background: rgb(0 0 0 / 0.55);
 }
 
 .result h2,
-.setup h2 {
+.form-dialog h2 {
   margin: 0 0 0.5rem;
   font-family: var(--display);
   font-size: 2rem;
   color: var(--wordmark);
 }
 
-/* The new-game dialog */
+/* The new-game and Settings dialogs */
 
-.setup {
+.form-dialog {
   text-align: left;
-  /* A control given focus scrolls clear of the Start row below it (WCAG 2.4.11). */
+  /* A control given focus scrolls clear of the row at the foot (WCAG 2.4.11). */
   scroll-padding-bottom: 5rem;
 }
 
-.setup h2 {
+.form-dialog h2 {
   text-align: center;
 }
 
-.setup label {
+.form-dialog label:not([hidden]) {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -464,24 +478,24 @@ body.play {
   cursor: pointer;
 }
 
-.setup input {
+.form-dialog input {
   width: 1.1rem;
   height: 1.1rem;
   margin: 0;
   accent-color: var(--accent);
 }
 
-.setup fieldset:disabled {
+.form-dialog fieldset:disabled {
   opacity: 0.5;
 }
 
-.setup fieldset:disabled label {
+.form-dialog fieldset:disabled label {
   cursor: not-allowed;
 }
 
-/* Start stays in view at the dialog's foot while the choices above it scroll, flush with the
-   dialog's edge, so that nothing shows below it. */
-.setup .start-row {
+/* Start or Done stays in view at the dialog's foot while the choices above it scroll, flush with
+   the dialog's edge, so that nothing shows below it. */
+.form-dialog .dialog-foot {
   position: sticky;
   bottom: -1.5rem;
   margin: 1rem -1.5rem -1.5rem;
@@ -531,7 +545,9 @@ body.play {
   font-weight: 700;
 }
 
-.setup-note {
+.setup-note,
+.settings .setting-note,
+.settings-storage {
   margin: 0.25rem 0;
   font-size: 0.9rem;
 }
@@ -952,46 +968,49 @@ body.play {
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
+/* Motion runs only when Settings or the device allows it; appearance.js always sets data-motion.
+   The spinner and the surrender hold keep their pace: the hold's fill shows the real hold time
+   (rule 8.7). */
+:root:is([data-motion="normal"], [data-motion="fast"]) {
   .spinner {
     animation: spin 1s linear infinite;
   }
 
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
   .token.is-arriving {
-    animation: arrive 280ms ease-out;
+    animation: arrive calc(280ms * var(--pace)) ease-out;
   }
 
   .token.is-hit {
-    animation: struck 360ms ease-out;
+    animation: struck calc(360ms * var(--pace)) ease-out;
   }
 
   .hold.is-holding::after {
     transition: transform 1s linear;
   }
+}
 
-  @keyframes arrive {
-    from {
-      transform: var(--from);
-    }
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes arrive {
+  from {
+    transform: var(--from);
+  }
+}
+
+@keyframes struck {
+  25% {
+    transform: translateX(-3px);
   }
 
-  @keyframes struck {
-    25% {
-      transform: translateX(-3px);
-    }
+  50% {
+    transform: translateX(3px);
+  }
 
-    50% {
-      transform: translateX(3px);
-    }
-
-    75% {
-      transform: translateX(-2px);
-    }
+  75% {
+    transform: translateX(-2px);
   }
 }

@@ -3,17 +3,19 @@ import type { GameState, Level, Placement, Side } from "@spirecrown/engine";
 import { isRoomId } from "@spirecrown/protocol";
 import { setAddress } from "./address";
 import { createAwake } from "./awake";
-import { createBoard } from "./board-view";
+import { boardSeat, createBoard } from "./board-view";
 import { playTurn } from "./computer";
 import { Connection } from "./connection";
 import { announce, anyDialogOpen, html } from "./dom";
 import { KEEPS_RUNNING, wireHowToPlay } from "./how-to-play";
 import { createLobby } from "./lobby-view";
 import { Match } from "./match";
+import type { TurnTimer } from "./match";
 import { OnlineGame } from "./online";
 import type { Screen } from "./online";
 import { choose, createPanel, seatText, turnText } from "./panel";
 import { phone } from "./phone";
+import { deviceSettings, onSettings } from "./settings";
 import {
   createSetup,
   linkedSetup,
@@ -22,9 +24,9 @@ import {
   offeredTeams,
   resolveSetup,
   saveSetup,
-  siteStorage,
 } from "./setup";
 import type { Setup } from "./setup";
+import { siteStorage } from "./storage";
 import { findTeam, loadTeams } from "./team-store";
 import { createThinker } from "./thinker";
 import { wireZoom } from "./zoom";
@@ -45,13 +47,19 @@ const ON_THE_BOARD: Screen["kind"][] = ["playing", "over", "outdated", "replaced
 
 const BAD_LINK = "That game link isn't complete. Ask for it again, or start a new game here.";
 
-function newMatch(north: Placement[], south: Placement[], humans: Side[]): Match {
+function newMatch(
+  north: Placement[],
+  south: Placement[],
+  humans: Side[],
+  turnTime: TurnTimer,
+): Match {
   return new Match({
     north,
     south,
     first: Math.random() < 0.5 ? "north" : "south",
     now: clock(),
     humans,
+    turnTime,
   });
 }
 
@@ -85,6 +93,7 @@ const thinker = createThinker(
 );
 
 const storage = siteStorage();
+const settings = deviceSettings();
 // "Play with this team" on the team page hands the team over in the link, not through storage.
 const linked = linkedTeam(location.hash, loadTeams(storage));
 const offered = () => offeredTeams(loadTeams(storage), linked);
@@ -143,12 +152,14 @@ function start(setup: Setup, room: string | null): void {
   begun = true;
   computer = game.computer;
   level = game.level;
-  show(newMatch(game.north, game.south, game.humans));
+  show(newMatch(game.north, game.south, game.humans, game.turnTime));
   render();
 }
 
 const setup = createSetup(setupDialog, storage, start, linked);
-const board = createBoard(document, (tile) => act((current) => current.activate(tile)));
+const board = createBoard(document, (tile) =>
+  act((current) => current.activate(tile, settings.get().moves === "confirm")),
+);
 const panel = createPanel(
   document,
   act,
@@ -156,11 +167,7 @@ const panel = createPanel(
   () => online?.game.rematch(),
 );
 mount("#board .board-scroll").append(board.element);
-wireZoom(
-  mount<HTMLButtonElement>("#zoom-board"),
-  mount<HTMLElement>("#board"),
-  siteStorage(() => sessionStorage),
-);
+wireZoom(mount<HTMLButtonElement>("#zoom-board"), mount<HTMLElement>("#board"), settings);
 mount("#panel").append(panel.element);
 document.body.append(panel.dialog);
 
@@ -211,8 +218,9 @@ function render(): void {
 
 /** Draws the game and appends the log; the live region reads the new lines and any turn change. */
 function draw(game: Match): void {
-  const swung = board.update(game);
-  panel.update(game, online?.game ?? null);
+  const seat = boardSeat(game, settings.get().orientation);
+  const swung = board.update(game, seat);
+  panel.update(game, online?.game ?? null, seat);
   const { state } = game;
   const fresh = game.log.slice(shown);
   shown += fresh.length;
@@ -221,7 +229,7 @@ function draw(game: Match): void {
 
   const turned = !seen || seen.turn !== state.turn;
   // At one screen the board turns with the turn, and the arrow keys with it, so the player is told.
-  const seated = swung ? [seatText(game)] : [];
+  const seated = swung ? [seatText(seat)] : [];
   const said = turned && !state.result ? [...fresh, `${turnText(game)}.`, ...seated] : fresh;
   if (said.length > 0) announce(announcer, said.join(" "));
   // A button disabled under the focus drops it to the page; the player's turn picks it up again.
@@ -232,6 +240,8 @@ function draw(game: Match): void {
 }
 
 wireHowToPlay(document, { note: KEEPS_RUNNING });
+// A change in Settings shows at once.
+onSettings(window, render);
 
 document.addEventListener("keydown", (event) => {
   // A held key repeats, and a repeated A would commit the attack its first press aimed.
@@ -244,7 +254,8 @@ document.addEventListener("keydown", (event) => {
 });
 
 setInterval(() => {
-  // The game behind the setup dialog waits for it.
+  // The game behind the setup dialog waits for it. Settings doesn't stop the clock: the player
+  // chose the time limit with the game, and a pause would stretch a turn already running.
   if (setupDialog.open || !match) return;
   const before = match.state;
   match.tick();
@@ -267,7 +278,7 @@ if (joining) {
   if (chosen?.start && room === null) {
     start(chosen.setup, null);
   } else {
-    show(newMatch(DEFAULT_TEAM, DEFAULT_TEAM, ["north", "south"]));
+    show(newMatch(DEFAULT_TEAM, DEFAULT_TEAM, ["north", "south"], "off"));
     render();
     setup.open(true, room === null ? undefined : BAD_LINK);
   }

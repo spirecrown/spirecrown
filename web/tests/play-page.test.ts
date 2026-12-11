@@ -96,6 +96,16 @@ describe("play.html", () => {
     expect(question(long)).toBe(question(standard));
   });
 
+  // Settings plan: the turn time is chosen per game, and only at this screen can it be none.
+  it("play.html: the new-game dialog offers the three turn times, No time limit not online", () => {
+    const radios = [...doc.querySelectorAll('dialog#setup input[name="turn-time"]')];
+    expect(radios.map((radio) => radio.getAttribute("value"))).toEqual(["standard", "long", "off"]);
+    const off = doc.querySelector('dialog#setup input[name="turn-time"][value="off"]');
+    expect(off?.closest("label")?.getAttribute("data-opponent")).toBe("human computer");
+    expect(off?.closest("label")?.textContent?.trim()).toBe("No time limit");
+    expect(off?.closest("fieldset")?.hasAttribute("data-for")).toBe(false);
+  });
+
   // Plan: the new-game dialog gains two team choices, each with the default team, and "Edit teams".
   it("play.html: the new-game dialog has the two team choices and a link to /team.html", () => {
     const selects = [...doc.querySelectorAll("dialog#setup form select")];
@@ -175,12 +185,15 @@ describe("what changes, file by file", () => {
 describe("play.html: accessibility review", () => {
   // Review: Start fell below the fold; it sits in a row kept at the dialog's foot.
   it("play.html: Start sits in a row that play.css keeps in view at the dialog's foot", () => {
-    expect(doc.querySelector("dialog#setup .start-row button[type=submit]")).not.toBeNull();
+    expect(doc.querySelector("dialog#setup .dialog-foot button[type=submit]")).not.toBeNull();
     const css = read("src/play.css");
     // Corrected in review: the row sits flush with the dialog's edge, its padding undone, and the
-    // dialog scrolls a focused control clear of it (WCAG 2.4.11).
-    expect(css).toMatch(/\.setup \.start-row\s*\{[^}]*position:\s*sticky;[^}]*bottom:\s*-1\.5rem/);
-    expect(css).toMatch(/\.setup\s*\{[^}]*scroll-padding-bottom:\s*5rem/);
+    // dialog scrolls a focused control clear of it (WCAG 2.4.11). Settings plan: the rules are
+    // shared by every form dialog, the Settings dialog's Done row included.
+    expect(css).toMatch(
+      /\.form-dialog \.dialog-foot\s*\{[^}]*position:\s*sticky;[^}]*bottom:\s*-1\.5rem/,
+    );
+    expect(css).toMatch(/\.form-dialog\s*\{[^}]*scroll-padding-bottom:\s*5rem/);
   });
 
   // Review (2.5.8): a phone gets a toggle for a board large enough to tap.
@@ -190,14 +203,26 @@ describe("play.html: accessibility review", () => {
     expect(toggle?.nextElementSibling?.classList.contains("board-scroll")).toBe(true);
   });
 
-  // Online plan: the lobby's spinner is "stopped under prefers-reduced-motion" (WCAG 2.3.3).
-  it("play.html: the spinner turns only inside the no-preference motion query", () => {
+  // Settings plan: motion is gated by data-motion, which appearance.js always sets, so that Off
+  // stops it whatever the device says (WCAG 2.3.3).
+  it("play.html: motion runs only when data-motion allows it", () => {
     const css = read("src/play.css");
-    const [still, moving] = css.split("@media (prefers-reduced-motion: no-preference)");
+    expect(css).not.toMatch(/prefers-reduced-motion/);
+    const gate = ':root:is([data-motion="normal"], [data-motion="fast"]) {';
+    const [still = "", rest = ""] = css.split(gate);
+    // The gate's block ends at the first line that closes it.
+    const [moving = ""] = rest.split("\n}\n");
     expect(doc.querySelector("#lobby .spinner")).not.toBeNull();
-    expect(still).toMatch(/\.spinner\s*\{/);
-    expect(still).not.toMatch(/\.spinner\s*\{[^}]*animation/);
-    expect(moving).toMatch(/\.spinner\s*\{[^}]*animation/);
+    for (const selector of [".spinner", ".token.is-arriving", ".token.is-hit"]) {
+      const rule = new RegExp(`${selector.replaceAll(".", "\\.")}\\s*\\{[^}]*animation:`);
+      expect(still, selector).not.toMatch(rule);
+      expect(moving, selector).toMatch(rule);
+    }
+    expect(moving).toMatch(/animation: arrive calc\(280ms \* var\(--pace\)\)/);
+    expect(moving).toMatch(/animation: struck calc\(360ms \* var\(--pace\)\)/);
+    expect(moving).toMatch(
+      /\.hold\.is-holding::after\s*\{\s*transition: transform 1s linear;\s*\}/,
+    );
   });
 
   // Online plan, Decision, Accessibility: "The invite link is a labelled read-only field".

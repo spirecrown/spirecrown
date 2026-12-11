@@ -3,9 +3,9 @@
 //   loadSetup(storage: Pick<Storage, "getItem">): Setup
 //   saveSetup(storage: Pick<Storage, "setItem">, setup: Setup): void
 //   Setup = { opponent: "human" | "computer"; level: Level; side: "north" | "south" | "random";
-//             teams: [string, string] }
+//             teams: [string, string]; turnTimes: TurnTimes }
 // A missing or malformed stored choice loads as the default, { computer, normal, random } with
-// the default team on both sides.
+// the default team on both sides and no time limit at this screen.
 import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 import { encodeTeam, teamLink } from "../src/team-code";
@@ -14,22 +14,24 @@ import type { SavedTeam } from "../src/team-store";
 import { describe, expect, it } from "vitest";
 import {
   createSetup,
-  lasts,
   linkedSetup,
   linkedTeam,
   loadSetup,
   resolveSetup,
   saveSetup,
-  siteStorage,
 } from "../src/setup";
-import type { Setup } from "../src/setup";
+import type { Setup, TurnTimes } from "../src/setup";
+import { lasts, siteStorage } from "../src/storage";
 import { DEFAULT_TEAM, fakeStorage, memory, sorted, team } from "./helpers";
+
+const TURN_TIMES: TurnTimes = { computer: "off", human: "off", online: "standard" };
 
 const DEFAULT: Setup = {
   opponent: "computer",
   level: "normal",
   side: "random",
   teams: ["default", "default"],
+  turnTimes: TURN_TIMES,
 };
 
 describe("setup: the new-game dialog's stored choice", () => {
@@ -37,8 +39,20 @@ describe("setup: the new-game dialog's stored choice", () => {
   it("setup: a saved choice loads back as it was saved", () => {
     const storage = memory();
     for (const setup of [
-      { opponent: "human", level: "hard", side: "north", teams: ["default", "default"] },
-      { opponent: "computer", level: "easy", side: "south", teams: ["a1", "b2"] },
+      {
+        opponent: "human",
+        level: "hard",
+        side: "north",
+        teams: ["default", "default"],
+        turnTimes: { computer: "long", human: "standard", online: "long" },
+      },
+      {
+        opponent: "computer",
+        level: "easy",
+        side: "south",
+        teams: ["a1", "b2"],
+        turnTimes: TURN_TIMES,
+      },
     ] satisfies Setup[]) {
       saveSetup(storage, setup);
       expect(loadSetup(storage)).toEqual(setup);
@@ -66,6 +80,7 @@ describe("setup: the teams a choice names", () => {
       level: "hard",
       side: "north",
       teams: ["default", "default"],
+      turnTimes: TURN_TIMES,
     });
   });
 
@@ -78,6 +93,7 @@ describe("setup: the teams a choice names", () => {
         level: "easy",
         side: "south",
         teams: ["default", "default"],
+        turnTimes: TURN_TIMES,
       });
     }
   });
@@ -182,12 +198,19 @@ describe("setup: the formations a choice starts", () => {
 });
 
 describe("setup: a link's choice", () => {
-  const stored: Setup = { opponent: "human", level: "hard", side: "north", teams: ["a1", "b2"] };
+  const stored: Setup = {
+    opponent: "human",
+    level: "hard",
+    side: "north",
+    teams: ["a1", "b2"],
+    turnTimes: { computer: "long", human: "standard", online: "long" },
+  };
 
-  // Storefront plan: the address's opponent, level, and side fill in the dialog.
+  // Storefront plan: the address's opponent, level, and side fill in the dialog. Settings plan:
+  // the turn time stays out of the address, so each opponent keeps its remembered one.
   it("setup: a link's opponent, level, and side lay over the stored choice", () => {
     expect(linkedSetup("?opponent=computer&level=easy&side=south", stored)).toEqual({
-      setup: { opponent: "computer", level: "easy", side: "south", teams: ["a1", "b2"] },
+      setup: { ...stored, opponent: "computer", level: "easy", side: "south" },
       start: false,
     });
   });
@@ -232,13 +255,18 @@ describe("setup: storage", () => {
   });
 });
 
-/** play.html's new-game dialog, with showModal as jsdom lacks it. */
+/** play.html's new-game dialog, with showModal and close as jsdom lacks them. */
 function setupDialog(storage: ReturnType<typeof memory>, linked: SavedTeam | null = null) {
   const html = readFileSync(new URL("../play.html", import.meta.url), "utf8");
-  const doc = new JSDOM(html).window.document;
+  const { window } = new JSDOM(html);
+  const doc = window.document;
   const dialog = doc.querySelector<HTMLDialogElement>("dialog#setup");
   if (!dialog) throw new Error("play.html has no setup dialog");
   dialog.showModal = () => dialog.setAttribute("open", "");
+  dialog.close = () => {
+    dialog.removeAttribute("open");
+    dialog.dispatchEvent(new window.Event("close"));
+  };
   const setup = createSetup(dialog, storage, () => undefined, linked);
   const options = (id: string) =>
     [...doc.querySelectorAll(`#${id} option`)].map((option) => option.textContent);
@@ -303,5 +331,106 @@ describe("setup: review fixes", () => {
       linked ? [linked] : [],
     );
     expect(sorted(game.north)).toEqual(sorted(formation));
+  });
+});
+
+describe("setup: turn times", () => {
+  it("setup: turn times default to none at this screen and Standard online", () => {
+    expect(loadSetup(memory()).turnTimes).toEqual({
+      computer: "off",
+      human: "off",
+      online: "standard",
+    });
+  });
+
+  it("setup: an old stored turn time becomes the online one", () => {
+    const stored = JSON.stringify({ ...DEFAULT, turnTimes: undefined, turnTime: "long" });
+    expect(loadSetup({ getItem: () => stored }).turnTimes).toEqual({
+      ...TURN_TIMES,
+      online: "long",
+    });
+  });
+
+  it("setup: No time limit is never kept for online", () => {
+    const stored = JSON.stringify({ ...DEFAULT, turnTimes: { ...TURN_TIMES, online: "off" } });
+    expect(loadSetup({ getItem: () => stored }).turnTimes.online).toBe("standard");
+  });
+
+  it("setup: the game a choice starts carries its opponent's turn time", () => {
+    const computer: Setup = { ...DEFAULT, side: "north" };
+    expect(resolveSetup(computer, () => 0, []).turnTime).toBe("off");
+    const human: Setup = {
+      ...DEFAULT,
+      opponent: "human",
+      turnTimes: { ...TURN_TIMES, human: "long" },
+    };
+    expect(resolveSetup(human, () => 0, []).turnTime).toBe("long");
+  });
+
+  it("setup: the turn time shown follows the opponent chosen", () => {
+    const storage = memory();
+    const { doc, dialog, setup } = setupDialog(storage);
+    setup.open(true);
+    const radio = (name: string, value: string) => {
+      const found = doc.querySelector<HTMLInputElement>(`input[name="${name}"][value="${value}"]`);
+      if (!found) throw new Error(`no ${name} ${value}`);
+      return found;
+    };
+    const pick = (name: string, value: string) => radio(name, value).click();
+    const checked = () =>
+      doc.querySelector<HTMLInputElement>('input[name="turn-time"]:checked')?.value;
+    const offLabel = radio("turn-time", "off").closest("label");
+
+    expect(checked()).toBe("off");
+    pick("opponent", "online");
+    expect(checked()).toBe("standard");
+    expect(offLabel?.hidden).toBe(true);
+    pick("opponent", "human");
+    expect(offLabel?.hidden).toBe(false);
+    pick("turn-time", "long");
+    pick("opponent", "computer");
+    expect(checked()).toBe("off");
+    pick("opponent", "human");
+    expect(checked()).toBe("long");
+
+    // Start, then the close that a form with method="dialog" makes.
+    dialog.querySelector("form")?.requestSubmit();
+    dialog.close();
+    expect(loadSetup(storage).turnTimes).toEqual({
+      computer: "off",
+      human: "long",
+      online: "standard",
+    });
+  });
+
+  // Review: `.form-dialog label { display: flex }` beat the browser's own `[hidden]` rule, so No
+  // time limit stayed drawn and clickable for A friend online. jsdom draws nothing, so the test
+  // asks the stylesheets whether any rule that matches the hidden label gives it a display.
+  it("setup: no stylesheet draws the turn time hidden for A friend online", () => {
+    const { doc, setup } = setupDialog(memory());
+    const style = doc.createElement("style");
+    style.textContent = ["style.css", "play.css"]
+      .map((file) => readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8"))
+      .join("\n");
+    doc.head.append(style);
+    setup.open(true);
+    doc.querySelector<HTMLInputElement>('input[name="opponent"][value="online"]')?.click();
+    const off = doc.querySelector('input[name="turn-time"][value="off"]')?.closest("label");
+    if (!off?.hidden) throw new Error("No time limit is not hidden for A friend online");
+
+    const rules = (list: CSSRuleList): CSSStyleRule[] =>
+      [...list].flatMap((rule) =>
+        "selectorText" in rule
+          ? [rule as CSSStyleRule]
+          : "cssRules" in rule
+            ? rules((rule as CSSGroupingRule).cssRules)
+            : [],
+      );
+    const drawing = [...doc.styleSheets]
+      .flatMap((sheet) => rules(sheet.cssRules))
+      .filter((rule) => rule.style.display && rule.style.display !== "none")
+      .filter((rule) => off.matches(rule.selectorText))
+      .map((rule) => rule.selectorText);
+    expect(drawing).toEqual([]);
   });
 });

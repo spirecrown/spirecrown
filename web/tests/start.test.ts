@@ -129,3 +129,17 @@ describe("start: loading the page", () => {
     },
   );
 });
+
+describe("start: settings", () => {
+  // Settings plan: the Settings button and dialog are built by start.ts, before the page's rules
+  // load, so they work on a slow connection and even when the page fails to start.
+  it.each(["play", "team"] as const)(
+    "start: %s.html has Settings at the end of its header while its module still loads",
+    async (page) => {
+      await open(page, () => new Promise<void>(() => undefined));
+      const header = document.querySelector("header.play-header");
+      expect(header?.lastElementChild?.textContent).toBe("Settings");
+      expect(document.querySelector("dialog.settings")).not.toBeNull();
+    },
+  );
+});

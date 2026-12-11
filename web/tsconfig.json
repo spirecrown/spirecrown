@@ -3,7 +3,16 @@
   "compilerOptions": {
     "types": ["vite/client", "node"],
     // Vite loads its config natively, where a local import needs its extension.
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "allowJs": true
   },
-  "include": ["src", "tests", "scripts", "e2e", "vite.config.ts", "playwright.config.ts"]
+  "include": [
+    "src",
+    "tests",
+    "scripts",
+    "e2e",
+    "public/appearance.js",
+    "vite.config.ts",
+    "playwright.config.ts"
+  ]
 }

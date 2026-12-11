@@ -21,7 +21,7 @@ const IN_NEW_TAB = ", in a new tab";
 const NOT_DRAWN = "This picture couldn't be drawn. The words beside it say the same.";
 /** The dialog's note on the play page. */
 export const KEEPS_RUNNING =
-  "The game behind this stays as it is, and its turn timer keeps running.";
+  "The game behind this stays as it is, and its turn timer, if it has one, keeps running.";
 
 const loadDiagrams: Load = () => import("./rules-diagrams");
 

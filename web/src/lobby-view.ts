@@ -8,9 +8,10 @@ import type { OnlineGame, Screen } from "./online";
 import { turnText } from "./panel";
 import { phone } from "./phone";
 import type { NotificationState, Phone } from "./phone";
-import { siteStorage, teamOptions } from "./setup";
-import type { SiteStore } from "./setup";
+import { teamOptions } from "./setup";
 import { shell } from "./site";
+import { siteStorage } from "./storage";
+import type { SiteStore } from "./storage";
 import { findTeam } from "./team-store";
 import type { SavedTeam } from "./team-store";
 

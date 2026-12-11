@@ -2,44 +2,51 @@ import type { Level, Placement, Side } from "@spirecrown/engine";
 import type { TurnTime } from "@spirecrown/protocol";
 import { setAddress } from "./address";
 import { html, setText } from "./dom";
+import type { TurnTimer } from "./match";
 import { createRoom, roomFromLink } from "./online";
+import type { Store } from "./storage";
 import { decodeTeam, encodeTeam, readLink } from "./team-code";
 import { cleanName, findTeam, loadTeams, playable, shownName } from "./team-store";
 import type { SavedTeam } from "./team-store";
 
 /**
  * The new-game dialog's answers: who plays the other side, how well, the player's side, the two
- * teams by id ("default" for rule 2.7's), and an online game's turn time, Standard when none was
- * chosen. The first team is North's in local play and the player's against the computer or
- * online.
+ * teams by id ("default" for rule 2.7's), and the turn time chosen for each opponent; only the
+ * computer and a game at one screen may have none. The first team is North's in local play and
+ * the player's against the computer or online.
  */
 export interface Setup {
   opponent: "human" | "computer" | "online";
   level: Level;
   side: Side | "random";
   teams: [string, string];
-  turnTime?: TurnTime;
+  turnTimes: TurnTimes;
 }
 
-/** The game a setup describes: the sides played at the screen, the computer's, and the teams. */
+/** The turn time remembered for each opponent. */
+export interface TurnTimes {
+  computer: TurnTimer;
+  human: TurnTimer;
+  online: TurnTime;
+}
+
+/**
+ * The game a setup describes: the sides played at the screen, the computer's, the teams, and the
+ * turn time.
+ */
 export interface Game {
   humans: Side[];
   computer: Side | null;
   level: Level;
   north: Placement[];
   south: Placement[];
+  turnTime: TurnTimer;
 }
-
-/** The part of `localStorage` the dialog uses. */
-export type Store = Pick<Storage, "getItem" | "setItem">;
-
-/** The page's storage as siteStorage gives it, which can also forget a key. */
-export type SiteStore = Store & Pick<Storage, "removeItem">;
 
 const KEY = "spirecrown.setup";
 
 /** The radio groups every stored choice has. */
-type Choice = Exclude<keyof Setup, "teams" | "turnTime">;
+type Choice = Exclude<keyof Setup, "teams" | "turnTimes">;
 
 const CHOICES: { [Name in Choice]: readonly Setup[Name][] } = {
   opponent: ["human", "computer", "online"],
@@ -47,9 +54,17 @@ const CHOICES: { [Name in Choice]: readonly Setup[Name][] } = {
   side: ["north", "south", "random"],
 };
 
-const TURN_TIMES: readonly TurnTime[] = ["standard", "long"];
+/** The turn times each opponent allows. Online, the room's timer is what stops a stalled player. */
+const TURN_TIMES: { [Opponent in keyof TurnTimes]: readonly TurnTimes[Opponent][] } = {
+  computer: ["standard", "long", "off"],
+  human: ["standard", "long", "off"],
+  online: ["standard", "long"],
+};
 
-/** The turn-time radio group, which only an online game uses. */
+/** Untimed at this screen, as WCAG 2.2.1 allows, and Standard online. */
+const DEFAULT_TURN_TIMES: TurnTimes = { computer: "off", human: "off", online: "standard" };
+
+/** The turn-time radio group. */
 const TURN_TIME = "turn-time";
 
 const NAMES = Object.keys(CHOICES) as Choice[];
@@ -59,14 +74,14 @@ const TEAM_SELECTS = ["first-team", "second-team"] as const;
 
 const DEFAULT_TEAMS: Setup["teams"] = ["default", "default"];
 
-const DEFAULT: Setup = {
+const DEFAULT: Omit<Setup, "turnTimes"> = {
   opponent: "computer",
   level: "normal",
   side: "random",
   teams: DEFAULT_TEAMS,
 };
 
-function isChoice(value: unknown): value is Omit<Setup, "teams"> {
+function isChoice(value: unknown): value is Omit<Setup, "teams" | "turnTimes"> {
   if (typeof value !== "object" || value === null) return false;
   const record = value as Record<string, unknown>;
   return NAMES.every((name) => (CHOICES[name] as readonly unknown[]).includes(record[name]));
@@ -76,24 +91,35 @@ function isTeams(value: unknown): value is Setup["teams"] {
   return Array.isArray(value) && value.length === 2 && value.every((id) => typeof id === "string");
 }
 
-function isTurnTime(value: unknown): value is TurnTime {
-  return (TURN_TIMES as readonly unknown[]).includes(value);
+/**
+ * Each opponent's turn time, where it is one that opponent allows, and otherwise the default. A
+ * choice stored before each opponent had its own carries one turn time, `online`'s.
+ */
+function toTurnTimes(value: unknown, online?: unknown): TurnTimes {
+  const stored: Record<string, unknown> = {
+    online,
+    ...(typeof value === "object" && value !== null ? value : {}),
+  };
+  const pick = <Opponent extends keyof TurnTimes>(opponent: Opponent): TurnTimes[Opponent] =>
+    TURN_TIMES[opponent].find((allowed) => allowed === stored[opponent]) ??
+    DEFAULT_TURN_TIMES[opponent];
+  return { computer: pick("computer"), human: pick("human"), online: pick("online") };
 }
 
 /**
  * A setup from stored or entered answers: bad teams fall back to the default team on both sides,
- * and a bad turn time to none.
+ * and a bad turn time to the default for its opponent.
  */
 function toSetup(value: unknown): Setup {
-  if (!isChoice(value)) return { ...DEFAULT };
+  if (!isChoice(value)) return { ...DEFAULT, turnTimes: { ...DEFAULT_TURN_TIMES } };
   const { opponent, level, side } = value;
-  const { teams, turnTime } = value as { teams?: unknown; turnTime?: unknown };
+  const { teams, turnTimes, turnTime } = value as Record<string, unknown>;
   return {
     opponent,
     level,
     side,
     teams: isTeams(teams) ? [teams[0], teams[1]] : DEFAULT_TEAMS,
-    ...(isTurnTime(turnTime) && { turnTime }),
+    turnTimes: toTurnTimes(turnTimes, turnTime),
   };
 }
 
@@ -103,7 +129,7 @@ export function loadSetup(storage: Pick<Storage, "getItem">): Setup {
     return toSetup(JSON.parse(storage.getItem(KEY) ?? "null"));
   } catch {
     // A choice that cannot be read is no choice.
-    return { ...DEFAULT };
+    return toSetup(null);
   }
 }
 
@@ -133,33 +159,6 @@ export function linkedSetup(
   ).map((name) => [name, params.get(name)]);
   const setup = toSetup({ ...stored, ...Object.fromEntries(chosen) });
   return { setup, start: params.has("start") && setup.opponent !== "online" };
-}
-
-/** The stand-ins siteStorage made, which keep nothing past the visit. */
-const standIns = new WeakSet<Store>();
-
-/**
- * The page's storage, or a stand-in that forgets on reload when the browser blocks site data:
- * reading `localStorage` then throws.
- */
-export function siteStorage(read: () => SiteStore = () => localStorage): SiteStore {
-  try {
-    return read();
-  } catch {
-    const items = new Map<string, string>();
-    const standIn: SiteStore = {
-      getItem: (key) => items.get(key) ?? null,
-      setItem: (key, value) => void items.set(key, value),
-      removeItem: (key) => void items.delete(key),
-    };
-    standIns.add(standIn);
-    return standIn;
-  }
-}
-
-/** Whether what is stored outlasts the visit: false for siteStorage's stand-in. */
-export function lasts(storage: Store): boolean {
-  return !standIns.has(storage);
 }
 
 /** The id a team opened from a link takes in the dialog when it isn't one of the saved teams. */
@@ -208,12 +207,21 @@ export function resolveSetup(setup: Setup, random: () => number, saved: SavedTea
   const { opponent, level, side } = setup;
   const first = findTeam(setup.teams[0], saved);
   const second = findTeam(setup.teams[1], saved);
+  const turnTime = setup.turnTimes[opponent];
   if (opponent === "human") {
-    return { humans: ["north", "south"], computer: null, level, north: first, south: second };
+    return {
+      humans: ["north", "south"],
+      computer: null,
+      level,
+      north: first,
+      south: second,
+      turnTime,
+    };
   }
   const human = side === "random" ? (random() < 0.5 ? "north" : "south") : side;
   const [north, south] = human === "north" ? [first, second] : [second, first];
-  return { humans: [human], computer: human === "north" ? "south" : "north", level, north, south };
+  const computer = human === "north" ? "south" : "north";
+  return { humans: [human], computer, level, north, south, turnTime };
 }
 
 /**
@@ -265,18 +273,22 @@ export function createSetup(
     startButton?.setAttribute("aria-disabled", String(on));
     if (status) setText(status, on ? "Creating your game…" : "");
   };
+  /** The turn time each opponent had last, so that choosing an opponent brings its own back. */
+  let remembered = toTurnTimes(null);
+  const opponent = () => group("opponent").value as Setup["opponent"];
   const chosen = (): Setup =>
     toSetup({
       ...Object.fromEntries(NAMES.map((name) => [name, group(name).value])),
       teams: selects.map((select) => select.value),
-      turnTime: group(TURN_TIME).value,
+      turnTimes: remembered,
     });
 
   const open = (mustStart: boolean, problem?: string) => {
     starts = mustStart;
     const setup = loadSetup(storage);
     for (const name of NAMES) group(name).value = setup[name];
-    group(TURN_TIME).value = setup.turnTime ?? "standard";
+    remembered = setup.turnTimes;
+    group(TURN_TIME).value = remembered[setup.opponent];
     if (first && linked) setup.teams = [linked.id, setup.teams[1]];
     first = false;
     const offered = offeredTeams(loadTeams(storage), linked);
@@ -310,7 +322,7 @@ export function createSetup(
     creating += 1;
     const ticket = creating;
     setBusy(true);
-    createRoom({ turnTime: setup.turnTime ?? "standard" }).then(
+    createRoom({ turnTime: setup.turnTimes.online }).then(
       (room) => {
         if (ticket !== creating) return;
         setBusy(false);
@@ -330,7 +342,12 @@ export function createSetup(
   };
 
   wireJoinLink(form, go);
-  form.addEventListener("change", showChoices);
+  form.addEventListener("change", (event) => {
+    const { name, value } = event.target as HTMLInputElement;
+    if (name === TURN_TIME) remembered = toTurnTimes({ ...remembered, [opponent()]: value });
+    if (name === "opponent") group(TURN_TIME).value = remembered[opponent()];
+    showChoices();
+  });
   form.addEventListener("submit", (event) => {
     if (busy) return event.preventDefault();
     const setup = chosen();

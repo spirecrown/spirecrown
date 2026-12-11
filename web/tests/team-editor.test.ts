@@ -2,13 +2,15 @@ import { readFileSync } from "node:fs";
 import type { Placement } from "@spirecrown/engine";
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
-import { siteStorage } from "../src/setup";
-import type { Store } from "../src/setup";
+import { siteStorage } from "../src/storage";
+import type { Store } from "../src/storage";
 import { encodeTeam, teamLink } from "../src/team-code";
 import { createTeamPage } from "../src/team-page";
 import { loadTeams, saveTeams, TEAMS_KEY } from "../src/team-store";
 import type { SavedTeam } from "../src/team-store";
-import { DEFAULT_TEAM, memory, team } from "./helpers";
+import { createSettings } from "../src/settings";
+import { wireSettings } from "../src/settings-dialog";
+import { DEFAULT_TEAM, memory, refusing, team } from "./helpers";
 
 const HTML = readFileSync(new URL("../team.html", import.meta.url), "utf8");
 
@@ -62,15 +64,6 @@ function storedWith(...teams: SavedTeam[]) {
   const storage = memory();
   saveTeams(storage, teams);
   return storage;
-}
-
-function refusing(base = memory()): Store {
-  return {
-    getItem: base.getItem,
-    setItem: () => {
-      throw new Error("QuotaExceededError");
-    },
-  };
 }
 
 const MINE: SavedTeam = { id: "t1", name: "Mine", code: encodeTeam(DEFAULT_TEAM) };
@@ -318,4 +311,26 @@ describe("team page: in the desktop app", () => {
       expect(view.left).toEqual([teamLink(code, "Team 1", "play")]);
     },
   );
+});
+
+describe("team page: settings", () => {
+  // Settings plan, test 50: the keys are ignored while any dialog is open.
+  it("team page: Ctrl Z does nothing while the Settings dialog is open", () => {
+    const view = page(memory());
+    view.start("knight");
+    const code = view.get<HTMLInputElement>("#share-code").value;
+    const settings = createSettings(memory(), view.win as unknown as typeof window);
+    wireSettings(view.doc, settings);
+    view.get(".settings-open").click();
+    expect(view.get<HTMLDialogElement>("dialog.settings").open).toBe(true);
+    const undo = () =>
+      view.doc.body.dispatchEvent(
+        new view.win.KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }),
+      );
+    undo();
+    expect(view.get<HTMLInputElement>("#share-code").value).toBe(code);
+    view.get<HTMLDialogElement>("dialog.settings").close();
+    undo();
+    expect(view.get<HTMLInputElement>("#share-code").value).not.toBe(code);
+  });
 });

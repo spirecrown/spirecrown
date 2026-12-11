@@ -2,11 +2,12 @@ import { attackableTiles, boardTiles, isTile, movableTiles, UNITS } from "@spire
 import type { Direction, Placement, Side, Tile } from "@spirecrown/engine";
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
-import { createBoard } from "../src/board-view";
+import { boardSeat, createBoard } from "../src/board-view";
 import type { Match } from "../src/match";
 import { SIDE_NAMES, UNIT_NAMES } from "../src/names";
 import { parseTile, tileName } from "../src/notation";
-import { aimedVolley, DEFAULT_TEAM, HITS, KNIGHT, newMatch, placeOf } from "./helpers";
+import { read } from "./dom-helpers";
+import { aimedVolley, confirming, DEFAULT_TEAM, HITS, KNIGHT, newMatch, placeOf } from "./helpers";
 
 const CELL = '[role="gridcell"]';
 const ROW = '[role="row"]';
@@ -447,5 +448,46 @@ describe("board-view: own side down", () => {
     board.update(match);
     expect(roses()).toEqual([rose]);
     expect(rose?.querySelectorAll("line")).toHaveLength(4);
+  });
+});
+
+describe("board-view: settings", () => {
+  it("board-view: a fixed board at one screen stays from South's seat", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT, "north");
+    expect(boardSeat(match, "fixed")).toBe("south");
+    expect(boardSeat(match, "turns")).toBe("north");
+    const computer = newMatch(KNIGHT, KNIGHT, "south", HITS, ["north"]).match;
+    expect(boardSeat(computer, "fixed")).toBe("north");
+
+    const { board, gridName } = blank();
+    board.update(match, "south");
+    expect(gridName()).toBe("Board, seen from South's side");
+    match.endTurn();
+    expect(board.update(match, "south")).toBe(false);
+    expect(gridName()).toBe("Board, seen from South's side");
+  });
+
+  it("board-view: a move being confirmed is ringed and named", () => {
+    const { match } = confirming();
+    const { cell } = drawn(match);
+    expect(cell("f6").classList.contains("is-aimed")).toBe(true);
+    expect(cell("f6").getAttribute("aria-label")).toMatch(/chosen, choose again to move here$/);
+    expect(cell("f6").getAttribute("aria-label")).not.toContain("aimed at");
+  });
+
+  // A move's empty tile had the selected unit's solid ring, so the two looked alike.
+  it("board-view: a move being confirmed has the dashed ring of an aimed attack, the unit a solid one", () => {
+    const { match } = confirming();
+    const { doc, cell } = drawn(match);
+    const style = doc.createElement("style");
+    style.textContent = read("src/board.css");
+    doc.head.append(style);
+    const dashes = (tile: string) =>
+      doc.defaultView
+        ?.getComputedStyle(cell(tile).querySelector(".tile") as Element)
+        .getPropertyValue("stroke-dasharray");
+    expect(dashes("f6")).toBe("5 3");
+    expect(cell("f5").classList.contains("is-selected")).toBe(true);
+    expect(dashes("f5")).toBe("none");
   });
 });

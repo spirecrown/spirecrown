@@ -1,6 +1,6 @@
-import { apply, createGame, RuleError, turnTimeLimit, validateTeam } from "@spirecrown/engine";
+import { apply, createGame, RuleError, validateTeam } from "@spirecrown/engine";
 import type { Command, GameState, Placement, Side } from "@spirecrown/engine";
-import { commitTo, newSeed, rollAt } from "@spirecrown/protocol";
+import { commitTo, newSeed, rollAt, turnLimit } from "@spirecrown/protocol";
 import type {
   ClientMessage,
   Phase,
@@ -22,9 +22,6 @@ const HOUR = 60 * 60 * SECOND;
 
 /** How late a command may arrive and still count, to forgive network lag (a guess). */
 const GRACE = SECOND;
-
-/** Long turns are this many times the rules' limit (a guess). */
-const LONG_TURNS = 3;
 
 /** A room whose game never began is deleted this long after it was created (a guess). */
 export const WAITING_LIFE = 24 * HOUR;
@@ -379,8 +376,8 @@ export class Room {
 
   /** Rules 3.14 to 3.16, times three on Long turns. */
   #deadline(state: GameState): number {
-    const factor = this.#record.options.turnTime === "long" ? LONG_TURNS : 1;
-    const limit = (turnTimeLimit(state) * SECOND * factor) / this.#context.timeScale;
+    const limit =
+      (turnLimit(state, this.#record.options.turnTime) * SECOND) / this.#context.timeScale;
     return this.#context.now() + limit;
   }
 

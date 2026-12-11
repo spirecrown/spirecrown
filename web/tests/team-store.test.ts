@@ -11,7 +11,7 @@ import {
   updateTeams,
 } from "../src/team-store";
 import type { SavedTeam } from "../src/team-store";
-import { memory, sorted, team } from "./helpers";
+import { memory, refusing, sorted, team } from "./helpers";
 
 const FIRST: SavedTeam = { id: "t1", name: "First", code: encodeTeam(DEFAULT_TEAM) };
 const SECOND: SavedTeam = {
@@ -63,12 +63,7 @@ describe("team-store", () => {
   });
 
   it("team-store: saveTeams returns false when setItem throws", () => {
-    const refusing = {
-      setItem: () => {
-        throw new Error("QuotaExceededError");
-      },
-    };
-    expect(saveTeams(refusing, [FIRST])).toBe(false);
+    expect(saveTeams(refusing(), [FIRST])).toBe(false);
   });
 });
 
@@ -111,13 +106,7 @@ describe("team-store: review fixes", () => {
   });
 
   it("team-store: updateTeams gives null when the browser refuses the write", () => {
-    const refusing = {
-      getItem: () => null,
-      setItem: () => {
-        throw new Error("QuotaExceededError");
-      },
-    };
-    expect(updateTeams(refusing, () => [FIRST])).toBeNull();
+    expect(updateTeams(refusing(), () => [FIRST])).toBeNull();
   });
 
   // Review: names are trimmed and at most 40 characters on every path; an empty one is shown

@@ -7,24 +7,30 @@
 }
 
 :root {
-  --bg: #2a1452;
-  --bg-deep: #1c0d3a;
-  --text: #ffffff;
-  --wordmark: #d4af37;
-  --accent: #d4af37;
+  color-scheme: dark light;
+  --bg: light-dark(#f6f1e7, #2a1452);
+  --bg-deep: light-dark(#ece4d4, #1c0d3a);
+  --text: light-dark(#3b0f6b, #ffffff);
+  --wordmark: light-dark(#6b21a8, #d4af37);
+  /* Light: dark enough for --bg-deep text on it (4.6:1) and for it as text or ink on the light
+     tiles. */
+  --accent: light-dark(#80600c, #d4af37);
   --display: "Cormorant SC", "Trajan Pro", Georgia, serif;
   --body: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --pace: 1;
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
-    --bg: #f6f1e7;
-    --bg-deep: #ece4d4;
-    --text: #3b0f6b;
-    --wordmark: #6b21a8;
-    /* Dark enough for --bg-deep text on it (4.6:1) and for it as text or ink on the light tiles. */
-    --accent: #80600c;
-  }
+/* A scheme chosen in Settings, which appearance.js marks on the page. */
+:root[data-scheme="light"] {
+  color-scheme: light;
+}
+
+:root[data-scheme="dark"] {
+  color-scheme: dark;
+}
+
+:root[data-motion="fast"] {
+  --pace: 0.5;
 }
 
 *,
@@ -49,9 +55,10 @@ body {
   text-align: center;
 }
 
-/* The pages' header and footer links, each at least 44 pixels tall. */
+/* The pages' header and footer links, and Settings, each at least 44 pixels tall. */
 .play-header nav a,
 .site-header nav a,
+.settings-open,
 footer a {
   display: inline-flex;
   align-items: center;
@@ -60,15 +67,17 @@ footer a {
 
 .play-header nav a,
 .site-header nav a,
+.settings-open,
 footer nav a {
   padding: 0 0.5rem;
   color: var(--text);
   font-size: 1.05rem;
 }
 
-/* The game pages' focus ring, on the header links and the links in Ways to play. */
+/* The game pages' focus ring, on the header links, Settings, and the links in Ways to play. */
 .play-header nav a:focus-visible,
 .site-header nav a:focus-visible,
+.settings-open:focus-visible,
 .ways a:focus-visible {
   outline: 3px solid var(--ring);
   outline-offset: 2px;
@@ -122,6 +131,23 @@ footer nav a {
   display: block;
   width: min(40vw, 10rem);
   height: auto;
+}
+
+/* The home page's logo is drawn as a background, so that only the file for the scheme in use is
+   fetched: a <picture> fetches the device's file before appearance.js can mark a chosen scheme. */
+.hero .mark {
+  aspect-ratio: 1;
+  background: url("/spirecrown-mark.svg") center / contain no-repeat;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-scheme="dark"]) .hero .mark {
+    background-image: url("/spirecrown-mark-light.svg");
+  }
+}
+
+:root[data-scheme="light"] .hero .mark {
+  background-image: url("/spirecrown-mark-light.svg");
 }
 
 .wordmark {
@@ -383,15 +409,16 @@ footer p {
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
+/* Motion runs only when Settings or the device allows it; appearance.js always sets data-motion. */
+:root:is([data-motion="normal"], [data-motion="fast"]) {
   .mark {
-    animation: rise 900ms ease-out both;
+    animation: rise calc(900ms * var(--pace)) ease-out both;
   }
+}
 
-  @keyframes rise {
-    from {
-      opacity: 0;
-      transform: translateY(0.75rem);
-    }
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
   }
 }

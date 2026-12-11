@@ -4,6 +4,8 @@
 // can't load, or the page's own module throws as it runs. The footer's year is written first, so
 // it is right even when the game can't start.
 import { failureAlert } from "./dom";
+import { deviceSettings } from "./settings";
+import { wireSettings } from "./settings-dialog";
 import { writeYears } from "./year";
 
 writeYears(document);
@@ -20,6 +22,10 @@ const FAILED =
 const line = document.querySelector('[role="status"]');
 const page = document.querySelector<HTMLElement>("[data-page]")?.dataset["page"] ?? "";
 const load = PAGES[page] ?? (() => Promise.reject(new Error(`No page is named "${page}".`)));
+
+// Settings is built here, not by the page's module, so that it works while the rules load and
+// even when they can't.
+wireSettings(document, deviceSettings());
 
 if (line) line.textContent = "Loading the game…";
 try {

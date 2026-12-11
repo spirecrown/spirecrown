@@ -68,15 +68,15 @@ describe("index.html", () => {
     expect(attr('link[rel="apple-touch-icon"]', "href")).toBe("/apple-touch-icon.png");
   });
 
-  it("3: the logo is a picture with a light source and an img with a descriptive alt", () => {
-    const picture = page().querySelector("picture");
-    expect(picture).not.toBeNull();
-    const source = picture?.querySelector("source");
-    expect(source?.getAttribute("srcset")).toBe("/spirecrown-mark-light.svg");
-    expect(source?.getAttribute("media")).toBe("(prefers-color-scheme: light)");
-    const img = picture?.querySelector("img");
-    expect(img?.getAttribute("src")).toBe("/spirecrown-mark.svg");
-    const alt = img?.getAttribute("alt") ?? "";
+  // Settings: a <picture> fetched the device's logo before a chosen scheme could be marked, so the
+  // stylesheet draws the logo, and e2e/settings.spec.ts checks that only one file is fetched.
+  it("3: the logo is an image with a descriptive name, drawn from a file per scheme", () => {
+    const mark = page().querySelector(".hero .mark");
+    expect(mark?.getAttribute("role")).toBe("img");
+    const css = read("src/style.css");
+    expect(css).toContain('url("/spirecrown-mark.svg")');
+    expect(css).toContain('url("/spirecrown-mark-light.svg")');
+    const alt = mark?.getAttribute("aria-label") ?? "";
     expect(alt.trim()).not.toBe("");
     expect(alt).toMatch(/spire/i);
     expect(alt).toMatch(/board/i);
@@ -415,13 +415,25 @@ describe("public files", () => {
 });
 
 describe("style.css", () => {
-  it("11: declares the Cormorant SC @font-face and a light color-scheme media block", () => {
+  it("11: declares the Cormorant SC @font-face and both color schemes on :root", () => {
     const css = read("src/style.css");
     const faces = css.match(/@font-face\s*\{[^}]*\}/g) ?? [];
     const cormorant = faces.find((face) => /font-family:\s*["']?Cormorant SC["']?/.test(face));
     expect(cormorant).toBeDefined();
     expect(cormorant).toMatch(/url\(\s*["']?\/fonts\/cormorant-sc-600-latin\.woff2["']?\s*\)/);
-    expect(css).toMatch(/@media\s*\(\s*prefers-color-scheme:\s*light\s*\)/);
+    // Settings plan: the light block gives way to light-dark() under color-scheme: dark light.
+    expect(css).toMatch(/:root\s*\{[^}]*color-scheme:\s*dark light;/);
+  });
+
+  // Settings plan: the logo rises only when data-motion allows it, at the pace Settings sets.
+  it("14: the logo's rise runs only when data-motion allows it, at --pace", () => {
+    const css = read("src/style.css");
+    expect(css).not.toMatch(/prefers-reduced-motion/);
+    expect(css).toMatch(
+      /:root:is\(\[data-motion="normal"\], \[data-motion="fast"\]\) \{\s*\.mark \{\s*animation: rise calc\(900ms \* var\(--pace\)\) ease-out both;/,
+    );
+    expect(css).toMatch(/:root\s*\{[^}]*--pace: 1;/);
+    expect(css).toMatch(/:root\[data-motion="fast"\] \{\s*--pace: 0\.5;\s*\}/);
   });
 });
 

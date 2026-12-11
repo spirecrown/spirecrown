@@ -43,14 +43,23 @@ export function turnText(match: Match): string {
 }
 
 /** What the live region adds when the board turns at one screen. */
-export function seatText(match: Match): string {
-  return `The board turns so ${SIDE_NAMES[match.seat]}'s side is nearest you.`;
+export function seatText(seat: Side): string {
+  return `The board turns so ${SIDE_NAMES[seat]}'s side is nearest you.`;
 }
 
-/** The Move and Attack buttons and their keys: Attack commits an aimed attack, or aims. */
+/**
+ * The Move and Attack buttons and their keys: each commits what is aimed in its own mode, or
+ * switches to it.
+ */
 export function choose(match: Match, mode: Mode): void {
-  if (mode === "attack" && match.view().aimed) match.attack();
+  const view = match.view();
+  if (view.mode === mode && view.aimed) match.commit();
   else match.setMode(mode);
+}
+
+/** The status line's prompt while a move waits to be confirmed. */
+function confirmText(tile: string): string {
+  return `Move to ${tile}? Choose ${tile} again, or press Move.`;
 }
 
 function clockText(seconds: number): string {
@@ -186,7 +195,7 @@ export function createPanel(
   ) as Record<Direction, HTMLButtonElement>;
   const rose = html(doc, "div", { class: "rose" }, ...ROSE_CORNERS.map((way) => faces[way]));
   /** The seat the buttons are ordered for, so that they move only when it changes. */
-  let seat: Side = "south";
+  let ordered: Side = "south";
   const pass = button("End turn", (match) => match.endTurn());
   const surrenderNow = () => act((match) => match.surrender());
   const surrender = holdButton(doc, "Hold to surrender", surrenderNow, () => confirming(true));
@@ -262,7 +271,7 @@ export function createPanel(
   dialog.addEventListener("cancel", (event) => event.preventDefault());
 
   function showClock(match: Match): void {
-    time.textContent = clockText(match.timeLeft());
+    if (match.timed) time.textContent = clockText(match.timeLeft());
   }
 
   function showDetails(state: GameState, view: MatchView): void {
@@ -305,7 +314,7 @@ export function createPanel(
     details.replaceChildren(
       html(doc, "h2", {}, swatch(doc, unit.side), unitName(unit)),
       html(doc, "dl", {}, ...facts),
-      ...(view.aimed
+      ...(view.aimed && view.mode === "attack"
         ? [
             html(doc, "h3", {}, `Aimed at ${tileName(view.aimed)}`),
             reach.length > 0
@@ -329,27 +338,31 @@ export function createPanel(
     rematchButton.setAttribute("aria-disabled", String(!canRematch(online)));
   }
 
-  function update(match: Match, online: OnlineGame | null = null): void {
+  /** Shows the match, with the rose's corners as seen from `seat`, the board's. */
+  function update(match: Match, online: OnlineGame | null = null, seat = match.seat): void {
     const view = match.view();
     const { state } = match;
     const over = state.result !== null;
     turn.replaceChildren(swatch(doc, state.toMove), turnText(match));
     showClock(match);
-    clock.hidden = over;
+    clock.hidden = over || !match.timed;
 
+    const aimed = view.aimed && tileName(view.aimed);
+    const moveTo = view.mode === "move" ? aimed : null;
     move.disabled = !view.canMove;
     move.setAttribute("aria-pressed", String(view.mode === "move"));
+    move.textContent = moveTo ? `Move to ${moveTo}` : "Move";
     attack.disabled = !view.canAttack;
     attack.setAttribute("aria-pressed", String(view.mode === "attack"));
-    attack.textContent = view.aimed ? `Attack ${tileName(view.aimed)}` : "Attack";
+    attack.textContent = aimed && view.mode === "attack" ? `Attack ${aimed}` : "Attack";
     const type = state.units.find((unit) => unit.id === view.selected)?.type;
     const name = type && SPECIAL_NAMES[type];
     special.hidden = !name || !view.commandable;
     special.textContent = name ?? "Special";
     special.disabled = !view.canSpecial;
     for (const face of Object.values(faces)) face.disabled = !view.canFace;
-    if (match.seat !== seat) {
-      seat = match.seat;
+    if (seat !== ordered) {
+      ordered = seat;
       rose.replaceChildren(...ROSE_CORNERS.map((way) => faces[turned(way, seat)]));
     }
     pass.disabled = over;
@@ -357,7 +370,7 @@ export function createPanel(
     pass.setAttribute("aria-disabled", String(match.locked));
     surrender.disabled = over || match.ended;
     if (surrender.disabled) confirming(false);
-    setText(message, view.message ?? "");
+    setText(message, view.message ?? (moveTo ? confirmText(moveTo) : ""));
     showDetails(state, view);
     showOnline(online);
 
