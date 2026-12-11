@@ -4,12 +4,12 @@
 // tauri.conf.json, where the app checks every update's signature against it. Neither secret is
 // printed. The README's Releasing section says where they go next.
 import { run as tauri } from "@tauri-apps/cli";
-import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { steps } from "../../../scripts/steps.ts";
+import { newPassword, writeSecret } from "./secrets.ts";
 
 /** The configuration's text with this public key in `plugins.updater.pubkey`, the rest as it was. */
 export function withPubkey(config: string, pubkey: string): string {
@@ -30,8 +30,7 @@ export async function makeKey(key: string, password: string): Promise<void> {
 if (import.meta.main) {
   const app = fileURLToPath(new URL("../", import.meta.url));
   const config = join(app, "tauri.conf.json");
-  const folder = join(homedir(), ".tauri");
-  const key = join(folder, "spirecrown.key");
+  const key = join(homedir(), ".tauri", "spirecrown.key");
   const passwordFile = `${key}.password`;
   const { say, run } = steps("updater-key");
 
@@ -42,9 +41,8 @@ if (import.meta.main) {
     process.exit(1);
   }
   say("writing a password of 32 random bytes to ~/.tauri/spirecrown.key.password (mode 600)");
-  mkdirSync(folder, { recursive: true, mode: 0o700 });
-  const password = randomBytes(32).toString("base64");
-  writeFileSync(passwordFile, password, { mode: 0o600 });
+  const password = newPassword();
+  writeSecret(passwordFile, password);
 
   say("making the key with tauri signer generate");
   await makeKey(key, password);

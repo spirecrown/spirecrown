@@ -17,13 +17,13 @@ function words(element: Element): string {
 }
 
 /** play.html's new-game dialog, wired and open, with a `fetch` that answers as the server does. */
-function openDialog() {
+function openDialog(go: (address: string) => void = () => undefined) {
   const fetcher = vi.fn<Fetch>(async () => Response.json({ room: ROOM }, { status: 201 }));
   vi.stubGlobal("fetch", fetcher);
   const dialog = document.querySelector<HTMLDialogElement>("dialog#setup");
   const form = dialog?.querySelector("form");
   if (!dialog || !form) throw new Error("play.html has no setup dialog");
-  createSetup(dialog, memory(), () => undefined).open(false);
+  createSetup(dialog, memory(), () => undefined, null, go).open(false);
   // As a browser does for a form with method="dialog": submitting it closes the dialog, unless the
   // page cancelled the submit. Corrected in review: the stand-in closed it even then, and it now
   // listens after the page, so that it sees whether the page did.
@@ -235,5 +235,87 @@ describe("setup: what the reviews found", () => {
     const query = new URLSearchParams(location.search);
     expect(query.get("room")).toBe(ROOM);
     expect(query.get("speed")).toBe("30");
+  });
+});
+
+describe("setup: a friend's invite link", () => {
+  const NOT_AN_INVITE =
+    "That isn't a Spirecrown invite link. It looks like https://spirecrown.com/play.html?room=k7m2q9xr4t.";
+
+  function pasteField(go: (address: string) => void) {
+    const { form, choose, fetcher } = openDialog(go);
+    choose("A friend online");
+    const label = [...form.querySelectorAll("label")].find(
+      (each) => words(each) === "Their invite link",
+    );
+    const input = label?.control;
+    const join = [...form.querySelectorAll("button")].find(
+      (each) => words(each) === "Join their game",
+    );
+    if (!(input instanceof HTMLInputElement) || !join) throw new Error("no invite link field");
+    const paste = (text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    return { form, choose, input, join, paste, fetcher };
+  }
+
+  it("setup: a pasted invite link joins its room", () => {
+    const go = vi.fn();
+    const { input, join, paste, fetcher } = pasteField(go);
+    expect(input.closest("fieldset")?.disabled).toBe(false);
+    expect(words(input.closest("fieldset")?.querySelector("legend") ?? input)).toBe(
+      "Or join a friend's game",
+    );
+    paste(`https://spirecrown.com/play.html?room=${ROOM}`);
+    join.click();
+    expect(go).toHaveBeenCalledWith(`${location.origin}/play.html?room=${ROOM}`);
+
+    // Enter in the field joins too, rather than starting a game of the player's own.
+    paste(` ${ROOM} `);
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    input.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+    expect(go).toHaveBeenCalledTimes(2);
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+    expect(go).toHaveBeenCalledTimes(2);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  // Review: the field was type="url", so a bare room id, which it accepts, or anything else left in
+  // it failed the form's validation, and the browser blocked Start for a game of the player's own.
+  it("setup: whatever is left in the link field doesn't stop Start", async () => {
+    const { form, paste, fetcher } = pasteField(() => undefined);
+    for (const text of [ROOM, "not a link"]) {
+      paste(text);
+      expect(form.checkValidity(), text).toBe(true);
+    }
+    form.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+    await settled();
+    expect(fetcher).toHaveBeenCalled();
+  });
+
+  it("setup: a pasted link that isn't an invite is explained", () => {
+    const go = vi.fn();
+    const { input, join, paste } = pasteField(go);
+    paste("https://example.com/play.html?room=k7m2q9xr4t");
+    join.click();
+    expect(go).not.toHaveBeenCalled();
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(input);
+    const error = document.getElementById(input.getAttribute("aria-describedby") ?? "");
+    expect(error?.hidden).toBe(false);
+    expect(error?.textContent).toBe(NOT_AN_INVITE);
+
+    // Editing the link clears the error until the next try.
+    paste("https://spirecrown.com/play.html?room=");
+    expect(input.hasAttribute("aria-invalid")).toBe(false);
+    expect(error?.hidden).toBe(true);
+  });
+
+  it("setup: the invite link field is offered only with A friend online", () => {
+    const { input, choose } = pasteField(vi.fn());
+    choose("The computer");
+    expect(input.closest("fieldset")?.disabled).toBe(true);
   });
 });

@@ -1,0 +1,62 @@
+# The store uploads, which release.yml and store.yml run once the owner's account keys are among
+# the repository's secrets. Nothing here submits for review or releases to the public: a person
+# does that in each store's console (README, Releasing).
+
+platform :ios do
+  # The App Store Connect API key, from the secrets release.yml and store.yml pass in.
+  private_lane :api_key do
+    app_store_connect_api_key(
+      key_id: ENV.fetch("APPLE_API_KEY"),
+      issuer_id: ENV.fetch("APPLE_API_ISSUER"),
+      key_content: ENV.fetch("APPLE_API_PRIVATE_KEY")
+    )
+  end
+
+  desc "Uploads the signed build to TestFlight, for internal testers only."
+  lane :beta do
+    api_key
+    upload_to_testflight(
+      ipa: Dir["../gen/apple/build/arm64/*.ipa"].first,
+      changelog: ENV["RELEASE_NOTES"],
+      skip_waiting_for_build_processing: true,
+      distribute_external: false
+    )
+  end
+
+  desc "Uploads the listing's texts and screenshots, without a build or a review."
+  lane :listing do
+    api_key
+    deliver(
+      skip_binary_upload: true,
+      overwrite_screenshots: true,
+      submit_for_review: false,
+      force: true,
+      metadata_path: "fastlane/metadata/ios",
+      screenshots_path: "fastlane/screenshots/ios"
+    )
+  end
+end
+
+platform :android do
+  desc "Uploads the signed bundle to Play's internal track."
+  lane :internal do
+    upload_to_play_store(
+      json_key_data: ENV.fetch("PLAY_SERVICE_ACCOUNT"),
+      track: "internal",
+      aab: Dir["../gen/android/app/build/outputs/bundle/universalRelease/*.aab"].first,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+  end
+
+  desc "Uploads the listing's texts and screenshots, without a bundle."
+  lane :listing do
+    upload_to_play_store(
+      json_key_data: ENV.fetch("PLAY_SERVICE_ACCOUNT"),
+      skip_upload_aab: true,
+      skip_upload_changelogs: true,
+      metadata_path: "fastlane/metadata/android"
+    )
+  end
+end

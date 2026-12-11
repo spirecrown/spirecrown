@@ -3,16 +3,20 @@ import { checkDice, isRoomId, newSeatToken, PROTOCOL_VERSION } from "@spirecrown
 import type {
   Played,
   PlayerCommand,
+  PushSender,
+  PushTarget,
   Refusal,
   RoomOptions,
   ServerMessage,
   Setup,
   TurnTime,
 } from "@spirecrown/protocol";
+import { SITE } from "@spirecrown/protocol/downloads";
 import type { Connection, ConnectionOptions, Status } from "./connection";
 import { Match } from "./match";
 import { loadToken, saveToken } from "./seats";
-import { inApp, siteOrigin } from "./site";
+import { onPhone, shell, siteOrigin } from "./site";
+import type { Shell } from "./site";
 
 /** What the player sees of an online game. */
 export type Screen =
@@ -76,14 +80,26 @@ function apiAddress(path: string): URL {
   return address;
 }
 
-/** How the desktop app is brought up to date. */
-export const REOPEN = "Quit Spirecrown and open it again to install the update.";
+/**
+ * How an app is brought up to date: the desktop app offers the update as it opens, and the phone
+ * apps update only through their store.
+ */
+export function updateAdvice(where: Exclude<Shell, "site">): string {
+  switch (where) {
+    case "desktop":
+      return "Quit Spirecrown and open it again to install the update.";
+    case "ios":
+      return "Update Spirecrown in the App Store, then open it again.";
+    case "android":
+      return "Update Spirecrown in Google Play, then open it again.";
+  }
+}
 
 /** What starting an online game says when the server no longer serves this page's version. */
-export function outdatedText(where: Pick<Location, "protocol" | "hostname"> = location): string {
-  return inApp(where)
-    ? `This copy of Spirecrown is too old to play online. ${REOPEN}`
-    : "Spirecrown has been updated. Reload the page to play online.";
+export function outdatedText(where: Shell = shell()): string {
+  return where === "site"
+    ? "Spirecrown has been updated. Reload the page to play online."
+    : `This copy of Spirecrown is too old to play online. ${updateAdvice(where)}`;
 }
 
 /** The room's WebSocket address: wss: on an https page, ws: on an http one. */
@@ -104,6 +120,29 @@ export function addressRoom(room: string | null): void {
 /** The invite link: the play page with the room in it. It never carries the seat token. */
 export function inviteLink(room: string): string {
   return new URL(`/play.html?room=${room}`, siteOrigin()).href;
+}
+
+/**
+ * The room an invite link names, on the site's origin, the one this page plays online through, or
+ * this page's own, or a bare room id; null for anything else.
+ */
+export function roomFromLink(
+  text: string,
+  where: Pick<Location, "protocol" | "hostname" | "origin"> = location,
+): string | null {
+  const trimmed = text.trim();
+  if (isRoomId(trimmed)) return trimmed;
+  let link: URL;
+  try {
+    link = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  const origins = [SITE, siteOrigin(where), where.origin];
+  const room = link.searchParams.get("room");
+  return origins.includes(link.origin) && link.pathname === "/play.html" && room && isRoomId(room)
+    ? room
+    : null;
 }
 
 /** The game whose server answers have been checked, and what the dice check needs. */
@@ -144,6 +183,10 @@ export class OnlineGame {
   #rematchAsked = false;
   /** What the room refused when there was no game to say it in. */
   #problem: string | null = null;
+  /** Where this seat is notified on its turn, once the player chose; undefined until then. */
+  #push: PushTarget | null | undefined;
+  /** The socket hasn't been seated since it opened, so the room is to be given the target again. */
+  #pushOwed = false;
   #status: { connection: Status; attempt: number } = { connection: "connecting", attempt: 0 };
 
   constructor(options: {
@@ -168,6 +211,8 @@ export class OnlineGame {
       hello: () => ({ type: "hello", token: this.#token }),
       onMessage: (message) => this.#hear(message),
       onStatus: (connection, attempt) => this.#onStatus(connection, attempt),
+      // A phone's system freezes a page in the background, socket and all.
+      pauseWhenHidden: onPhone(),
     });
     // The host takes the free seat as soon as the room is heard, unless it already holds one.
     if (this.#host) this.#joinWith = this.#team;
@@ -199,6 +244,11 @@ export class OnlineGame {
   /** The player's side, once seated. */
   get side(): Side | null {
     return this.#seen?.you ?? null;
+  }
+
+  /** The services the room's server notifies through, once the room is heard. */
+  get notifies(): PushSender[] {
+    return this.#seen?.push ?? [];
   }
 
   /** The side the server drew to move first in this game (rule 3.1), once it has begun. */
@@ -243,6 +293,19 @@ export class OnlineGame {
     this.#changed();
   }
 
+  /**
+   * Gives the room where this seat is notified on its turn, or null to stop: at once if seated,
+   * and again each time the room seats this page, as after a reconnection.
+   */
+  setPush(target: PushTarget | null): void {
+    this.#push = target;
+    if (this.side) this.#sendPush();
+  }
+
+  #sendPush(): void {
+    if (this.#push !== undefined) this.#connection.send({ type: "push", target: this.#push });
+  }
+
   /** Leaves the room for another game; the seat stays the player's until its turns run out. */
   leave(): void {
     this.#connection.close();
@@ -264,7 +327,10 @@ export class OnlineGame {
   #onStatus(connection: Status, attempt: number): void {
     this.#status = { connection, attempt };
     if (connection === "replaced" || connection === "outdated") this.#halt(connection);
-    if (connection === "open") this.#synced = false;
+    if (connection === "open") {
+      this.#synced = false;
+      this.#pushOwed = true;
+    }
     this.#changed();
   }
 
@@ -319,6 +385,10 @@ export class OnlineGame {
   }
 
   #seat(room: RoomMessage): void {
+    if (room.you && this.#pushOwed) {
+      this.#pushOwed = false;
+      this.#sendPush();
+    }
     if (room.you) this.#joinWith = null;
     // The room says the seat is in a game before the game itself comes, in the next message, so
     // the screen stays as it was until then: waiting, joining, or connecting after a reload.

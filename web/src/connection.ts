@@ -20,6 +20,11 @@ export interface ConnectionOptions {
   hello: () => ClientMessage;
   onMessage: (message: ServerMessage) => void;
   onStatus: (status: Status, attempt: number) => void;
+  /**
+   * Lets the socket go while the page is hidden, as the phone apps need: their system freezes a
+   * hidden app with its socket open, and the room would count a frozen player as there.
+   */
+  pauseWhenHidden?: boolean;
   /** Injected in tests. */
   socket?: (url: string) => WebSocket;
   random?: () => number;
@@ -50,7 +55,8 @@ export function backoff(attempt: number, random: () => number): number {
 
 /**
  * One WebSocket to a room that says hello on every open, keeps a heartbeat, and comes back after
- * a drop: at once when the network or the tab does, else after a backoff. It stops for good when
+ * a drop: at once when the network or the tab does, else after a backoff. With `pauseWhenHidden`,
+ * a hidden page closes its socket and tries nothing until it is shown. It stops for good when
  * closed, when the room gives its seat to a newer connection, or when the server refuses this
  * page's version.
  */
@@ -71,11 +77,13 @@ export class Connection {
    * pinged at once, so that one that died meanwhile is found within PONG_WITHIN.
    */
   readonly #back = () => {
+    if (this.#paused()) return;
     if (this.#open && this.#socket) this.#beat(this.#socket);
     else this.#connect();
   };
   readonly #shown = () => {
     if (document.visibilityState === "visible") this.#back();
+    else if (this.#paused()) this.#pause();
   };
 
   constructor(options: ConnectionOptions) {
@@ -98,6 +106,19 @@ export class Connection {
   /** Stops for good: the room is gone, or the page is out of date. */
   close(): void {
     this.#stop("closed");
+  }
+
+  #paused(): boolean {
+    return this.#options.pauseWhenHidden === true && document.visibilityState === "hidden";
+  }
+
+  /** Closes the socket as a hidden page, tells the room so at once, and waits to be shown. */
+  #pause(): void {
+    this.#timers.clearTimeout(this.#retry);
+    this.#retry = undefined;
+    this.#drop(1000, "In the background");
+    this.#attempt = 0;
+    this.#options.onStatus("reconnecting", 0);
   }
 
   #connect(): void {
@@ -170,13 +191,13 @@ export class Connection {
     this.#options.onStatus(offline ? "offline" : "reconnecting", this.#attempt);
   }
 
-  #drop(): void {
+  #drop(code?: number, reason?: string): void {
     this.#timers.clearInterval(this.#ping);
     this.#timers.clearTimeout(this.#pong);
     this.#ping = undefined;
     this.#pong = undefined;
     this.#open = false;
-    this.#socket?.close();
+    this.#socket?.close(code, reason);
     this.#socket = null;
   }
 

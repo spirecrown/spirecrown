@@ -25,7 +25,14 @@ import type { Played, SeatView, Setup } from "@spirecrown/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DUEL, TEAM } from "../../protocol/tests/helpers";
 import type { Game } from "../../server/src/room";
-import { addressRoom, createRoom, inviteLink, outdatedText, roomSocket } from "../src/online";
+import {
+  addressRoom,
+  createRoom,
+  inviteLink,
+  outdatedText,
+  roomFromLink,
+  roomSocket,
+} from "../src/online";
 import { loadToken } from "../src/seats";
 import { requestOf } from "./dom-helpers";
 import { ROOM, unitOf } from "./helpers";
@@ -102,6 +109,7 @@ function shown(game: Game, record: Played[], live: boolean) {
     options: { turnTime: "standard" },
     you: "south",
     seats: { north: TAKEN, south: TAKEN },
+    push: [],
   });
   if (live) {
     const state = createGame(setup);
@@ -237,6 +245,7 @@ describe("online: taking a seat", () => {
       options: { turnTime: "standard" },
       you: null,
       seats: { north: TAKEN, south: FREE },
+      push: [],
     });
     expect(visitor.game.screen).toEqual({ kind: "join", turnTime: "standard" });
 
@@ -840,7 +849,7 @@ describe("online: the protocol's version", () => {
     await expect(createRoom({ turnTime: "standard" }, gone)).rejects.toThrow(
       "This copy of Spirecrown is too old to play online. Quit Spirecrown and open it again to install the update.",
     );
-    expect(outdatedText(new URL("http://tauri.localhost/play.html"))).toBe(
+    expect(outdatedText("desktop")).toBe(
       "This copy of Spirecrown is too old to play online. Quit Spirecrown and open it again to install the update.",
     );
   });
@@ -850,5 +859,108 @@ describe("online: the protocol's version", () => {
     host.wire.status("outdated");
     expect(host.game.screen).toEqual({ kind: "outdated" });
     expect(matchOf(host).locked).toBe(true);
+  });
+});
+
+describe("online: in the phone apps", () => {
+  const TARGET = { service: "fcm", token: "abc:DEF_1-2" } as const;
+  const ANDROID = { userAgent: "Mozilla/5.0 (Linux; Android 16; wv)", maxTouchPoints: 5 };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("online: a seated phone sends its push target after every hello", () => {
+    const { table, host } = started();
+    host.game.setPush(TARGET);
+    expect(host.wire.sent.at(-1)).toEqual({ type: "push", target: TARGET });
+    table.settle();
+    expect(table.room.record.seats.north?.push).toEqual(TARGET);
+
+    host.wire.drop();
+    const before = host.wire.sent.length;
+    host.wire.open();
+    table.settle();
+    expect(host.wire.sent.slice(before).map(({ type }) => type)).toEqual(["hello", "push"]);
+    expect(host.wire.sent.at(-1)).toEqual({ type: "push", target: TARGET });
+  });
+
+  it("online: a target chosen before the seat goes once the room seats the player", () => {
+    const { table, host } = hosted();
+    const guest = table.player({ host: false });
+    guest.game.setPush(TARGET);
+    guest.wire.open();
+    table.settle();
+    expect(guest.wire.sent.map(({ type }) => type)).toEqual(["hello"]);
+    guest.game.join();
+    table.settle();
+    expect(guest.wire.sent.map(({ type }) => type)).toEqual(["hello", "join", "push"]);
+    expect(table.room.record.seats.south?.push).toEqual(TARGET);
+    expect(host.wire.sent.some(({ type }) => type === "push")).toBe(false);
+  });
+
+  it("online: turning notifications off sends null", () => {
+    const { table, host } = started();
+    host.game.setPush(TARGET);
+    host.game.setPush(null);
+    expect(host.wire.sent.at(-1)).toEqual({ type: "push", target: null });
+    table.settle();
+    expect(table.room.record.seats.north?.push).toBeNull();
+  });
+
+  it("online: the room's notification services are the game's", () => {
+    const { host } = started({ push: ["fcm"] });
+    expect(host.game.notifies).toEqual(["fcm"]);
+    expect(playerOn(loneLink(), { host: false }).game.notifies).toEqual([]);
+  });
+
+  it("online: the phone apps let the connection go in the background, and only they", () => {
+    vi.stubGlobal("location", new URL("http://tauri.localhost/play.html"));
+    vi.stubGlobal("navigator", ANDROID);
+    expect(hosted().host.wire.options.pauseWhenHidden).toBe(true);
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Windows NT 10.0)", maxTouchPoints: 0 });
+    expect(hosted().host.wire.options.pauseWhenHidden).toBe(false);
+    vi.stubGlobal("location", new URL("https://spirecrown.com/play.html"));
+    vi.stubGlobal("navigator", ANDROID);
+    expect(hosted().host.wire.options.pauseWhenHidden).toBe(false);
+  });
+
+  it("online: phones are told to update from their store", () => {
+    expect(outdatedText("ios")).toBe(
+      "This copy of Spirecrown is too old to play online. Update Spirecrown in the App Store, then open it again.",
+    );
+    expect(outdatedText("android")).toBe(
+      "This copy of Spirecrown is too old to play online. Update Spirecrown in Google Play, then open it again.",
+    );
+    expect(outdatedText("desktop")).toBe(
+      "This copy of Spirecrown is too old to play online. Quit Spirecrown and open it again to install the update.",
+    );
+    expect(outdatedText("site")).toBe(
+      "Spirecrown has been updated. Reload the page to play online.",
+    );
+  });
+
+  it("online: roomFromLink reads invite links and bare ids", () => {
+    const here = new URL("http://tauri.localhost/play.html");
+    for (const text of [
+      `https://spirecrown.com/play.html?room=${ROOM}`,
+      `  https://spirecrown.com/play.html?room=${ROOM}\n`,
+      `http://tauri.localhost/play.html?room=${ROOM}`,
+      `https://spirecrown.com/play.html?speed=2&room=${ROOM}#t=ABC`,
+      ROOM,
+    ]) {
+      expect(roomFromLink(text, here), text).toBe(ROOM);
+    }
+    for (const text of [
+      `https://example.com/play.html?room=${ROOM}`,
+      `https://spirecrown.com/team.html?room=${ROOM}`,
+      `https://spirecrown.com/play.html?room=${ROOM.toUpperCase()}`,
+      `https://spirecrown.com/play.html`,
+      ROOM.slice(1),
+      "not a link",
+      "",
+    ]) {
+      expect(roomFromLink(text, here), text).toBeNull();
+    }
   });
 });

@@ -1,0 +1,2 @@
+# The Tauri API the native projects build against, copied in by the build.
+/.tauri

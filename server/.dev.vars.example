@@ -1,2 +1,6 @@
 ORIGINS=http://localhost:5173,http://localhost:8787
 TIME_SCALE=30
+# Notifications to the phone apps need the two secrets, which development leaves empty, so the
+# turn switch stays hidden: the APNs key's .p8, and FCM's service-account JSON on one line.
+APNS_KEY=
+FCM_SERVICE_ACCOUNT=

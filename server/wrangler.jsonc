@@ -3,8 +3,11 @@
   "name": "spirecrown",
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-01",
-  // The site's files; only the API and the downloads reach the Worker.
-  "assets": { "directory": "../web/dist", "run_worker_first": ["/api/*", "/download/*"] },
+  // The site's files; only the API, the downloads, and the phone apps' link files reach the Worker.
+  "assets": {
+    "directory": "../web/dist",
+    "run_worker_first": ["/api/*", "/download/*", "/.well-known/*"],
+  },
   // One Durable Object per game room, on the SQLite backend (the only one on the Free plan).
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }],
@@ -21,7 +24,19 @@
     "ORIGINS": "https://spirecrown.com,tauri://localhost,http://tauri.localhost",
     // The turn timer runs this many times as fast; 30 in development to try a timeout.
     "TIME_SCALE": "1",
+    // The owner's Apple team ID, ten capitals and digits: it names the iOS app in
+    // /.well-known/apple-app-site-association and signs APNs tokens. Empty until the team exists,
+    // and the file answers 404 until then.
+    "APPLE_TEAM_ID": "",
+    // The id of the APNs key whose .p8 is the secret APNS_KEY.
+    "APNS_KEY_ID": "",
+    // The SHA-256 fingerprints of the Android app's upload and app-signing certificates, separated
+    // by commas, for /.well-known/assetlinks.json, which answers 404 until they are set.
+    "ANDROID_CERT_SHA256": "",
   },
+  // Two secrets, set with `wrangler secret put`, turn on notifications to the phone apps:
+  // APNS_KEY, the APNs auth key's .p8, and FCM_SERVICE_ACCOUNT, the JSON key of a service account
+  // with only the Firebase Cloud Messaging role. Without them the room offers no notifications.
   // No request logs: errors are read live with `wrangler tail`.
   "observability": { "enabled": false },
 }

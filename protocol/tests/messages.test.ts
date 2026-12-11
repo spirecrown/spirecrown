@@ -6,6 +6,7 @@ import {
   parseClientMessage,
   parseRoomOptions,
   PROTOCOL_VERSION,
+  PUSH_SERVICES,
 } from "../src/index";
 import type { ClientMessage, PlayerCommand } from "../src/index";
 import { TEAM, TOKEN } from "./helpers";
@@ -118,6 +119,32 @@ describe("the messages a client may send", () => {
   it("PlayerCommand is assignable to the engine's Command", () => {
     expectTypeOf<Exclude<PlayerCommand, { type: "surrender" }>>().toExtend<Command>();
     expectTypeOf<Extract<PlayerCommand, { type: "timeout" }>>().toBeNever();
+  });
+});
+
+describe("push messages", () => {
+  const target = { service: "fcm", token: "abc:DEF_1-2" };
+
+  it("push messages carry one target or none", () => {
+    for (const service of ["fcm", "apns", "apns-sandbox"]) {
+      const message = { type: "push", target: { ...target, service } };
+      expect(parseClientMessage(sent(message))).toEqual(message);
+    }
+    expect(parseClientMessage(sent({ type: "push", target: null }))).toEqual({
+      type: "push",
+      target: null,
+    });
+    for (const refused of [
+      { ...target, token: "" },
+      { ...target, token: "a".repeat(1025) },
+      { ...target, token: "abc DEF" },
+      { ...target, service: "webpush" },
+      { ...target, loud: true },
+    ]) {
+      expect(parseClientMessage(sent({ type: "push", target: refused })), sent(refused)).toBeNull();
+    }
+    expect(parseClientMessage(sent({ type: "push", target: null, loud: true }))).toBeNull();
+    expect(PUSH_SERVICES).toEqual(["apns", "apns-sandbox", "fcm"]);
   });
 });
 

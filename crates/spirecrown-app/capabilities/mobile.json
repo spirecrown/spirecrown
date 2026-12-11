@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "mobile",
+  "description": "The phone plugin's commands: turn notifications, the screen kept on, and sharing.",
+  "platforms": ["iOS", "android"],
+  "windows": ["main"],
+  "permissions": ["phone:default"]
+}

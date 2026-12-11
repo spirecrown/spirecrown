@@ -4,7 +4,7 @@
 // links per system, and latest.json, for the updater.
 import { isPlatform, PLATFORMS, SITE } from "@spirecrown/protocol/downloads";
 import type { Asset, Downloads, Platform } from "@spirecrown/protocol/downloads";
-import { status } from "./status.ts";
+import { methodNotAllowed, status } from "./status.ts";
 
 /** The type each file of a release is served as, by the end of its name. */
 export const CONTENT_TYPES: Record<string, string> = {
@@ -208,9 +208,8 @@ async function redirect(env: Env, platform: Platform): Promise<Response> {
 
 /** The routes under /download/, for GET and HEAD. */
 export async function serveDownload(request: Request, env: Env): Promise<Response> {
-  if (request.method !== "GET" && request.method !== "HEAD") {
-    return status(405, "Only GET and HEAD.", { Allow: "GET, HEAD" });
-  }
+  const refused = methodNotAllowed(request);
+  if (refused) return refused;
   const { pathname } = new URL(request.url);
   const name = pathname.slice("/download/".length);
   if (name === "latest.json" || name === "downloads.json") {

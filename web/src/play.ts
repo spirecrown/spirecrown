@@ -1,6 +1,7 @@
 import { DEFAULT_TEAM } from "@spirecrown/engine";
 import type { GameState, Level, Placement, Side } from "@spirecrown/engine";
 import { isRoomId } from "@spirecrown/protocol";
+import { createAwake } from "./awake";
 import { createBoard } from "./board-view";
 import { playTurn } from "./computer";
 import { Connection } from "./connection";
@@ -10,6 +11,7 @@ import { Match } from "./match";
 import { addressRoom, OnlineGame } from "./online";
 import type { Screen } from "./online";
 import { choose, createPanel, turnText } from "./panel";
+import { phone } from "./phone";
 import {
   createSetup,
   linkedTeam,
@@ -68,6 +70,11 @@ let shown = 0;
 let seen: GameState | null = null;
 /** The online game this page is in, and its screens. */
 let online: { game: OnlineGame; lobby: ReturnType<typeof createLobby> } | null = null;
+/** Whether the player has started a game, not just the one behind the dialog the page opens on. */
+let begun = false;
+
+const device = phone();
+const stayAwake = createAwake(device);
 
 const thinker = createThinker(
   () => new Worker(new URL("./opponent-worker.ts", import.meta.url), { type: "module" }),
@@ -96,6 +103,7 @@ function leaveOnline(): void {
 
 /** Takes a seat in the room: at once as its host, or from the join screen as a guest. */
 function enterRoom(room: string, team: Placement[], host: boolean): void {
+  begun = true;
   computer = null;
   show(null);
   const game = new OnlineGame({
@@ -105,10 +113,14 @@ function enterRoom(room: string, team: Placement[], host: boolean): void {
     storage,
     connect: (options) => new Connection(options),
   });
-  const lobby = createLobby(document, game, board, {
-    offered: offered(),
-    chosen: loadSetup(storage).teams[0],
-  });
+  const lobby = createLobby(
+    document,
+    game,
+    board,
+    { offered: offered(), chosen: loadSetup(storage).teams[0] },
+    device,
+    storage,
+  );
   online = { game, lobby };
   game.onChange(render);
   render();
@@ -124,6 +136,7 @@ function start(setup: Setup, room: string | null): void {
   // A game at this screen: the address no longer names a room.
   addressRoom(null);
   const game = resolveSetup(setup, Math.random, offered());
+  begun = true;
   computer = game.computer;
   level = game.level;
   show(newMatch(game.north, game.south, game.humans));
@@ -188,6 +201,8 @@ function render(): void {
   else if (panel.dialog.open) panel.dialog.close();
   // After the board, so that what the lobby says as the game begins is what is read.
   online?.lobby.update();
+  // The screen stays on while a game is played, and only then.
+  stayAwake(begun && !!match && !match.state.result && (!screen || screen.kind === "playing"));
 }
 
 /** Draws the game and appends the log; the live region reads the new lines and any turn change. */

@@ -21,11 +21,13 @@ jobs:
       # checksum database.
       - run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
       - run: cargo fmt --all --check
-      # The desktop app needs WebKitGTK, so the app job checks it.
-      - run: cargo clippy --workspace --exclude spirecrown-app --all-targets --locked -- -D warnings
+      # The apps need WebKitGTK, so the app job checks them.
+      - run: >-
+          cargo clippy --workspace --exclude spirecrown-app --exclude spirecrown-phone --all-targets
+          --locked -- -D warnings
       # The engine alone first, which proves its native build needs nothing the workspace adds.
       - run: cargo test -p spirecrown-engine --locked
-      - run: cargo test --workspace --exclude spirecrown-app --locked
+      - run: cargo test --workspace --exclude spirecrown-app --exclude spirecrown-phone --locked
       - run: cargo deny check
       # pnpm typecheck builds the WebAssembly first, and the steps after it reuse that build.
       - run: pnpm typecheck
@@ -46,5 +48,26 @@ jobs:
       # tauri build runs beforeBuildCommand, which builds the site the app carries, so the steps
       # after it find web/dist.
       - run: xvfb-run --auto-servernum pnpm app:e2e
-      - run: cargo clippy -p spirecrown-app --all-targets --all-features --locked -- -D warnings
-      - run: cargo test -p spirecrown-app --features custom-protocol --locked
+      - run: >-
+          cargo clippy -p spirecrown-app -p spirecrown-phone --all-targets --all-features --locked --
+          -D warnings
+      - run: cargo test -p spirecrown-app -p spirecrown-phone --features spirecrown-app/custom-protocol --locked
+
+  # The Android app: its Rust for the phone, and a debug build, which compiles the phone plugin's
+  # Kotlin and the Gradle project.
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          android: true
+      # The build runs beforeBuildCommand, which builds the site, so clippy after it finds web/dist.
+      - run: pnpm --filter @spirecrown/app tauri android build --debug --apk --target x86_64
+      - run: >-
+          cargo clippy -p spirecrown-app -p spirecrown-phone --target aarch64-linux-android --locked
+          -- -D warnings
+      # Android Lint on the phone plugin, whose NewApi check stops a call above API 24, the app's
+      # minimum, that no version check guards.
+      - working-directory: crates/spirecrown-app/gen/android
+        run: ./gradlew :tauri-plugin-phone:lintDebug

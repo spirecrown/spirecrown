@@ -1,0 +1,12 @@
+"$schema" = "schemas/schema.json"
+
+[default]
+description = "Lets the phone apps' page use every command of the phone plugin."
+permissions = [
+  "allow-notification-state",
+  "allow-request-notifications",
+  "allow-notification-target",
+  "allow-open-settings",
+  "allow-keep-awake",
+  "allow-share",
+]

@@ -1,0 +1,4 @@
+# fastlane, which uploads the phone apps and their listings (fastlane/Fastfile).
+source "https://rubygems.org"
+
+gem "fastlane", "2.242.0"

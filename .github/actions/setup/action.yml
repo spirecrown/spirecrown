@@ -1,7 +1,8 @@
 name: Setup
 description: >-
   The Rust toolchain, the wasm-bindgen CLI at Cargo.lock's version, pnpm, Node from .nvmrc, and
-  the locked packages, for a job that has checked out the repository.
+  the locked packages, for a job that has checked out the repository; and, as its inputs ask,
+  what the desktop and phone apps build, test, and upload with.
 
 inputs:
   tools:
@@ -9,6 +10,18 @@ inputs:
     default: ""
   linux-app:
     description: On Linux, also install what the desktop app builds and runs its tests with.
+    default: "false"
+  android:
+    description: Also set up the Android app's build, with the runner's NDK and Java 21.
+    default: "false"
+  ios:
+    description: On macOS, also set up the iOS app's build.
+    default: "false"
+  emulator:
+    description: On Linux, also open KVM to the runner's user, which the Android emulator needs.
+    default: "false"
+  fastlane:
+    description: Also install Ruby and fastlane from crates/spirecrown-app/Gemfile.lock, as locked.
     default: "false"
 
 runs:
@@ -22,6 +35,36 @@ runs:
       run: >-
         sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential file
         libxdo-dev libssl-dev librsvg2-dev patchelf xdg-utils xvfb
+    # The Rust targets of the phones Tauri builds for, and their native tools.
+    - if: inputs.android == 'true'
+      shell: bash
+      run: |
+        rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+        echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+        echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+    - if: inputs.ios == 'true' && runner.os == 'macOS'
+      shell: bash
+      run: |
+        rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+        brew install xcodegen cocoapods
+    # The runner has KVM but doesn't open it to its user.
+    - if: inputs.emulator == 'true' && runner.os == 'Linux'
+      shell: bash
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+          | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+    # Bundler installs exactly what Gemfile.lock names, and stops if the lock would change.
+    - if: inputs.fastlane == 'true'
+      shell: bash
+      run: echo "BUNDLE_FROZEN=true" >> "$GITHUB_ENV"
+    - if: inputs.fastlane == 'true'
+      uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+      with:
+        ruby-version: "3.4"
+        bundler-cache: true
+        working-directory: crates/spirecrown-app
     # The wasm-bindgen CLI must be the version of the crate in Cargo.lock.
     - id: wasm-bindgen
       shell: bash

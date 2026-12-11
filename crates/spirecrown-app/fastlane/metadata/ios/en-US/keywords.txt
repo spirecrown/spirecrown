@@ -1,0 +1,1 @@
+tactics,strategy,turn-based,board game,wargame,fantasy,multiplayer,offline,chess,units

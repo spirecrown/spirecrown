@@ -1,6 +1,12 @@
+import { generateKeyPairSync } from "node:crypto";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 import { DEPLOYED_VARS } from "./deployed-vars";
+
+/** An APNs key made for these tests only, so that a room has a service to notify through. */
+const APNS_KEY = generateKeyPairSync("ec", { namedCurve: "P-256" })
+  .privateKey.export({ type: "pkcs8", format: "pem" })
+  .toString();
 
 export default defineConfig({
   test: {
@@ -9,15 +15,28 @@ export default defineConfig({
         test: {
           name: "room",
           environment: "node",
-          include: ["tests/room.test.ts", "tests/downloads.test.ts"],
+          include: [
+            "tests/room.test.ts",
+            "tests/downloads.test.ts",
+            "tests/push.test.ts",
+            "tests/app-links.test.ts",
+          ],
         },
       },
       {
         plugins: [
           cloudflareTest({
             wrangler: { configPath: "./wrangler.jsonc" },
-            // The deployed values, whatever a developer's .dev.vars says.
-            miniflare: { bindings: DEPLOYED_VARS },
+            // The deployed values, whatever a developer's .dev.vars says, and a test APNs key.
+            miniflare: {
+              bindings: {
+                ...DEPLOYED_VARS,
+                APNS_KEY,
+                APNS_KEY_ID: "TESTKEY123",
+                APPLE_TEAM_ID: "ABCDE12345",
+                FCM_SERVICE_ACCOUNT: "",
+              },
+            },
           }),
         ],
         test: { name: "worker", include: ["tests/worker.test.ts"] },

@@ -1,6 +1,6 @@
 import type { Placement, Side } from "@spirecrown/engine";
 import { newSeatToken } from "@spirecrown/protocol";
-import type { PlayerCommand, RoomOptions, ServerMessage } from "@spirecrown/protocol";
+import type { PlayerCommand, PushSender, RoomOptions, ServerMessage } from "@spirecrown/protocol";
 import { candidate, other, TEAM } from "../../protocol/tests/helpers";
 import { Room } from "../src/room";
 import type { Game, Outgoing, Reply, RoomContext } from "../src/room";
@@ -51,10 +51,12 @@ interface TableOptions {
   options?: RoomOptions;
   random?: (bytes: number) => Uint8Array;
   teams?: [Placement[], Placement[]];
+  /** The services the server can notify through: none by default, as in development. */
+  push?: PushSender[];
 }
 
 /** A room with an injected clock, random source, and set of connected seats, and nobody in it. */
-export function openRoom({ options, random }: TableOptions = {}) {
+export function openRoom({ options, random, push = [] }: TableOptions = {}) {
   const clock = { now: START };
   const online = new Set<Side>();
   const context: RoomContext = {
@@ -62,6 +64,7 @@ export function openRoom({ options, random }: TableOptions = {}) {
     random: random ?? counting(),
     connected: (side) => online.has(side),
     timeScale: 1,
+    push,
   };
   const room = new Room(Room.create(ID, options ?? { turnTime: "standard" }, START), context);
   return { room, context, clock, online };
@@ -122,10 +125,11 @@ export function join(room: Room, team: Placement[] = TEAM): { reply: Reply; play
 }
 
 /** A room with both seats taken and the game begun. */
-export function start({ options, random, teams = [TEAM, TEAM] }: TableOptions = {}): Table {
+export function start({ options, random, teams = [TEAM, TEAM], push }: TableOptions = {}): Table {
   const { room, context, clock, online } = openRoom({
     ...(options && { options }),
     ...(random && { random }),
+    ...(push && { push }),
   });
   const north = join(room, teams[0]);
   online.add("north");

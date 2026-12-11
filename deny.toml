@@ -6,13 +6,17 @@
 
 [graph]
 all-features = true
-# The targets built: the desktop app's three systems and the engine's WebAssembly. Crates only
-# phones need are left out until the app is built for them.
+# The targets built: the desktop app's three systems, the phones', and the engine's WebAssembly.
 targets = [
   "aarch64-apple-darwin",
   "x86_64-apple-darwin",
   "x86_64-pc-windows-msvc",
   "x86_64-unknown-linux-gnu",
+  "aarch64-apple-ios",
+  "aarch64-apple-ios-sim",
+  "aarch64-linux-android",
+  "armv7-linux-androideabi",
+  "x86_64-linux-android",
   "wasm32-unknown-unknown",
 ]
 
@@ -21,6 +25,16 @@ targets = [
 # does a yanked version, as a vulnerability does.
 unmaintained = "all"
 yanked = "deny"
+# zbus's crates, which tauri-plugin-opener brings on Linux. The app uses the opener only on the
+# phones, where zbus isn't built, but the graph follows the opener's Linux dependencies too.
+ignore = [
+  { id = "RUSTSEC-2026-0370", reason = "zvariant, through zbus in tauri-plugin-opener (Linux)" },
+  { id = "RUSTSEC-2026-0371", reason = "zbus_names, through zbus in tauri-plugin-opener (Linux)" },
+  {
+    id = "RUSTSEC-2026-0372",
+    reason = "zvariant_derive, through zbus in tauri-plugin-opener (Linux)",
+  },
+]
 
 [licenses]
 # Each license a dependency in the tree uses, named; a new one needs a deliberate line here.
@@ -58,6 +72,8 @@ exceptions = [
   { crate = "subtle", allow = ["BSD-3-Clause"] },
   # The root certificates rustls checks the updater's server against.
   { crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] },
+  # Compile-time hashing in const-random, through rust-ini in tauri-plugin-deep-link (Linux).
+  { crate = "tiny-keccak", allow = ["CC0-1.0"] },
 ]
 
 [licenses.private]
@@ -84,6 +100,16 @@ skip = [
   { crate = "system-deps@7.0.8", reason = "soup3-sys (Linux)" },
   { crate = "windows-sys@0.61.2", reason = "tao and dbus (Windows)" },
   { crate = "windows-link@0.2.1", reason = "the 0.61 windows-sys line (Windows)" },
+  { crate = "windows-sys@0.45.0", reason = "jni 0.21, through tao (Android)" },
+  { crate = "windows-registry@0.6.1", reason = "tauri-plugin-deep-link (Windows)" },
+  { crate = "jni@0.21.1", reason = "tao (Android)" },
+  { crate = "jni-sys@0.3.1", reason = "jni 0.21, through tao (Android)" },
+  { crate = "thiserror@1.0.69", reason = "jni 0.21, through tao (Android)" },
+  { crate = "thiserror-impl@1.0.69", reason = "thiserror 1, through jni 0.21 in tao (Android)" },
+  {
+    crate = "hashbrown@0.14.5",
+    reason = "ordered-multimap, through rust-ini in tauri-plugin-deep-link",
+  },
   {
     crate = "windows-result@0.101.0",
     reason = "windows-registry, through hyper-util in tauri-plugin-updater (Windows)",

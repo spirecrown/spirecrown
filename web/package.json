@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "@spirecrown/engine": "workspace:*",
-    "@spirecrown/protocol": "workspace:*"
+    "@spirecrown/protocol": "workspace:*",
+    "@tauri-apps/api": "2.13.0"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.72.1",

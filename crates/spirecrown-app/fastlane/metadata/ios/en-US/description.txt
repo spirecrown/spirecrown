@@ -1,0 +1,11 @@
+Spirecrown is turn-based tactics for two players. Each side fields up to ten units from nineteen kinds, sets its formation, and takes turns to move, face, and attack until one side wins.
+
+• Play the computer at Easy, Normal, or Hard, with no connection needed.
+• Pass the phone to play someone at the same screen.
+• Invite a friend online with a link, with standard or long turns. Spirecrown can notify you when it's your turn.
+• Build teams from all nineteen units, set their formation, and share them by code or link.
+• See each attack's chance to hit before you commit, and read every event in the game's log.
+
+Facing matters: an attack from the side or the back is blocked less often. Units wait to recover after they act, and every turn has a clock.
+
+Free, with no ads, no purchases, and no account.

@@ -226,3 +226,40 @@ describe("style.css", () => {
     expect(css).toMatch(/@media\s*\(\s*prefers-color-scheme:\s*light\s*\)/);
   });
 });
+
+describe("the phone apps", () => {
+  const read = (name: string) =>
+    new JSDOM(readFileSync(new URL(`../${name}`, import.meta.url), "utf8")).window.document;
+
+  it("the three pages draw under the system bars", () => {
+    for (const name of ["index.html", "play.html", "team.html"]) {
+      const viewport = read(name).querySelector('meta[name="viewport"]')?.getAttribute("content");
+      expect(viewport?.split(/,\s*/), name).toContain("viewport-fit=cover");
+    }
+    const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
+    for (const side of ["top", "right", "bottom", "left"]) {
+      expect(css).toContain(`env(safe-area-inset-${side})`);
+    }
+  });
+
+  it("play.html has the turn switch, hidden", () => {
+    const doc = read("play.html");
+    const notify = doc.querySelector("#online .notify");
+    const toggle = notify?.querySelector("button.notify-toggle");
+    const words = (element: Element | null | undefined) =>
+      element?.textContent?.replace(/\s+/g, " ").trim();
+    expect(notify?.hasAttribute("hidden")).toBe(true);
+    expect(notify?.previousElementSibling?.id).toBe("opponent");
+    expect(toggle?.getAttribute("type")).toBe("button");
+    expect(toggle?.getAttribute("aria-pressed")).toBe("false");
+    expect(toggle?.getAttribute("aria-describedby")).toBe("notify-hint");
+    expect(words(toggle)).toBe("Notify me on my turn");
+    expect(words(doc.getElementById("notify-hint"))).toBe(
+      "While Spirecrown is in the background, you get a notification when your turn starts, and another with 30 seconds left if you haven't moved.",
+    );
+    expect(notify?.querySelector(".notify-status")?.getAttribute("role")).toBe("status");
+    const settings = notify?.querySelector("button.notify-settings");
+    expect(words(settings)).toBe("Open Settings");
+    expect(settings?.hasAttribute("hidden")).toBe(true);
+  });
+});

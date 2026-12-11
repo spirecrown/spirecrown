@@ -9,6 +9,11 @@ fn config() -> Config {
     spirecrown_app::context::<MockRuntime>().config().clone()
 }
 
+/// A JSON file of the crate's, parsed.
+fn read(text: &str) -> serde_json::Value {
+    serde_json::from_str(text).expect("JSON")
+}
+
 fn main_window() -> WindowConfig {
     config().app.windows.into_iter().next().expect("a window")
 }
@@ -141,14 +146,98 @@ fn configures_the_updater() {
 #[test]
 fn only_the_release_build_checks_for_updates() {
     // The CLI reads these from the files; the context built into the app leaves them out.
-    let read =
-        |text: &str| serde_json::from_str::<serde_json::Value>(text).expect("a configuration");
     let base = read(include_str!("../tauri.conf.json"));
     let release = read(include_str!("../tauri.release.json"));
     assert!(base["bundle"].get("createUpdaterArtifacts").is_none());
     assert!(base["build"].get("features").is_none());
     assert_eq!(release["bundle"]["createUpdaterArtifacts"], json!(true));
     assert_eq!(release["build"]["features"], json!(["updater"]));
+}
+
+#[test]
+fn configures_the_phones() {
+    // The context built into the app leaves out each system's bundle settings, so this reads the
+    // file, as the CLI does.
+    let config: Config =
+        serde_json::from_value(read(include_str!("../tauri.conf.json"))).expect("a configuration");
+    assert_eq!(config.bundle.ios.minimum_system_version, "16.4");
+    assert_eq!(config.bundle.android.min_sdk_version, 24);
+    assert_eq!(
+        config.plugins.0["deep-link"]["mobile"],
+        json!([{
+            "scheme": ["https"],
+            "host": "spirecrown.com",
+            "pathPrefix": ["/play.html", "/team.html"],
+            "appLink": true
+        }])
+    );
+}
+
+// Review: gen/android wasn't committed, so nothing stopped Firebase from making a notification
+// token at launch, before the player turned notifications on.
+#[test]
+fn android_makes_no_token_before_the_switch() {
+    let manifest = include_str!("../gen/android/app/src/main/AndroidManifest.xml")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    for entry in [
+        r#"android:name="firebase_messaging_auto_init_enabled" android:value="false""#,
+        r#"android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="turns""#,
+        r#"android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_spirecrown""#,
+    ] {
+        assert!(manifest.contains(entry), "{entry}");
+    }
+    assert!(
+        include_str!("../gen/android/app/src/main/res/drawable/ic_stat_spirecrown.xml")
+            .contains("<vector")
+    );
+}
+
+// Review: gen/apple was missing, so no iOS build could run, and nothing held the push and
+// associated-domain entitlements the plan asks of the Xcode project.
+#[test]
+fn the_ios_project_is_committed_with_its_entitlements() {
+    let entitlements =
+        include_str!("../gen/apple/spirecrown-app_iOS/spirecrown-app_iOS.entitlements")
+            .split_whitespace()
+            .collect::<String>();
+    for entry in [
+        "<key>aps-environment</key><string>development</string>",
+        "<key>com.apple.developer.associated-domains</key><array><string>applinks:spirecrown.com</string></array>",
+    ] {
+        assert!(entitlements.contains(entry), "{entry}");
+    }
+}
+
+#[test]
+fn phones_may_only_use_the_phone_plugin() {
+    let mobile = read(include_str!("../capabilities/mobile.json"));
+    assert_eq!(mobile["platforms"], json!(["iOS", "android"]));
+    assert_eq!(mobile["windows"], json!(["main"]));
+    assert_eq!(mobile["permissions"], json!(["phone:default"]));
+    // The plan also read capabilities/main.json, which the desktop app's review removed: the
+    // desktop pages call nothing in Rust. So every capability is checked instead, and any that
+    // names a phone permission must be for the phones alone.
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
+    for file in std::fs::read_dir(folder).expect("capabilities/") {
+        let path = file.expect("a capability").path();
+        let capability = read(&std::fs::read_to_string(&path).expect("a capability's text"));
+        let names_phone = capability["permissions"]
+            .as_array()
+            .expect("permissions")
+            .iter()
+            .filter_map(|each| each.as_str().or_else(|| each["identifier"].as_str()))
+            .any(|permission| permission.starts_with("phone:"));
+        if names_phone {
+            assert_eq!(
+                capability["platforms"],
+                json!(["iOS", "android"]),
+                "{}",
+                path.display()
+            );
+        }
+    }
 }
 
 #[test]

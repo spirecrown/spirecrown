@@ -522,6 +522,7 @@ body.play {
 }
 
 .zoom:focus-visible,
+.notify button:focus-visible,
 .loading button:focus-visible,
 .lobby button:focus-visible,
 .lobby input:focus-visible,
@@ -631,6 +632,10 @@ body.play {
 
 .result,
 .setup {
+  /* A modal dialog keeps clear of the system's bars as the page does. */
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 2rem);
   max-width: 24rem;
   padding: 1.5rem;
   border: 1px solid var(--accent);
@@ -717,6 +722,29 @@ body.play {
   min-height: 1.75rem;
 }
 
+/* A friend's invite link, pasted in the new-game dialog. */
+.setup .join-link input {
+  width: 100%;
+  height: auto;
+  min-height: 2.75rem;
+  margin-bottom: 0.5rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--bg-deep);
+  color: var(--text);
+  font: inherit;
+}
+
+.setup .join-link input[aria-invalid="true"] {
+  border-width: 2px;
+}
+
+.field-error {
+  margin: 0.5rem 0 0;
+  font-weight: 700;
+}
+
 .setup-note {
   margin: 0.25rem 0;
   font-size: 0.9rem;
@@ -756,6 +784,42 @@ body.play {
 
 .opponent {
   font-weight: 700;
+}
+
+/* The turn switch, in the phone apps: its state shows as a check mark and in the status line's
+   words, not by the fill alone. */
+.notify:not([hidden]) {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+.notify button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.notify-toggle[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--bg-deep);
+}
+
+.notify-toggle[aria-pressed="true"]::before {
+  content: "✓ ";
+}
+
+.online .notify-hint {
+  flex-basis: 100%;
+  font-size: 0.9rem;
 }
 
 .lobby {

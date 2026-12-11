@@ -3,7 +3,13 @@
 // connections, wired as its Durable Object wires it (server/src/room-object.ts). The games
 // under test are real; only the socket between them and the room is missing.
 import type { Placement, Side, Tile } from "@spirecrown/engine";
-import type { ClientMessage, RoomOptions, ServerMessage, TurnTime } from "@spirecrown/protocol";
+import type {
+  ClientMessage,
+  PushSender,
+  RoomOptions,
+  ServerMessage,
+  TurnTime,
+} from "@spirecrown/protocol";
 import { DUEL } from "../../protocol/tests/helpers";
 import { Room } from "../../server/src/room";
 import type { Game, Outgoing } from "../../server/src/room";
@@ -144,13 +150,19 @@ export interface TableOptions {
   turnTime?: TurnTime;
   /** The side the room draws to move first (rule 3.1). */
   first?: Side;
+  /** The services the room notifies through: none, as in development. */
+  push?: PushSender[];
 }
 
 /**
  * A room with nobody in it yet. Messages from the games wait until `settle`, since a socket
  * never answers inside `send`; the room's answers then reach the games at once.
  */
-export function openTable({ turnTime = "standard", first = "north" }: TableOptions = {}) {
+export function openTable({
+  turnTime = "standard",
+  first = "north",
+  push = [],
+}: TableOptions = {}) {
   const clock = { now: START };
   const wires: Wire[] = [];
   const inbox: { wire: Wire; message: ClientMessage }[] = [];
@@ -165,6 +177,7 @@ export function openTable({ turnTime = "standard", first = "north" }: TableOptio
     connected: (side) =>
       wires.some((wire) => wire !== caller && wire.isOpen && room.seatOf(wire.token) === side),
     timeScale: 1,
+    push,
   });
 
   function route(out: Outgoing[], from: Wire | null): void {

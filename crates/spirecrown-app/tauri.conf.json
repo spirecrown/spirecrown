@@ -26,7 +26,7 @@
       "csp": {
         "default-src": "'self'",
         "script-src": "'self' 'wasm-unsafe-eval'",
-        "connect-src": "'self' https://spirecrown.com wss://spirecrown.com",
+        "connect-src": "'self' ipc: http://ipc.localhost https://spirecrown.com wss://spirecrown.com",
         "img-src": "'self' data:",
         "object-src": "'none'",
         "base-uri": "'none'",
@@ -48,13 +48,25 @@
     "category": "StrategyGame",
     "homepage": "https://spirecrown.com",
     "license": "LicenseRef-Proprietary",
-    "macOS": { "minimumSystemVersion": "11.0" }
+    "macOS": { "minimumSystemVersion": "11.0" },
+    "iOS": { "minimumSystemVersion": "16.4" },
+    "android": { "minSdkVersion": 24 }
   },
   "plugins": {
     "updater": {
       "pubkey": "",
       "endpoints": ["https://spirecrown.com/download/latest.json"],
       "requireSignedVersion": true
+    },
+    "deep-link": {
+      "mobile": [
+        {
+          "scheme": ["https"],
+          "host": "spirecrown.com",
+          "pathPrefix": ["/play.html", "/team.html"],
+          "appLink": true
+        }
+      ]
     }
   }
 }

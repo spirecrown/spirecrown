@@ -6,6 +6,12 @@ declare namespace Cloudflare {
     DOWNLOADS: R2Bucket;
     ORIGINS: string;
     TIME_SCALE: string;
+    APPLE_TEAM_ID: string;
+    APNS_KEY_ID: string;
+    ANDROID_CERT_SHA256: string;
+    /** Secrets, set with `wrangler secret put`: the APNs key (.p8) and FCM's service account. */
+    APNS_KEY?: string;
+    FCM_SERVICE_ACCOUNT?: string;
   }
   interface GlobalProps {
     mainModule: typeof import("./worker");

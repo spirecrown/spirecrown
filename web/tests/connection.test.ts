@@ -34,6 +34,7 @@ const ROOM_MESSAGE: ServerMessage = {
     north: { taken: true, connected: true, rematch: false },
     south: { taken: false, connected: false, rematch: false },
   },
+  push: [],
 };
 
 type Listener = (event: Event) => void;
@@ -51,8 +52,9 @@ class FakeSocket {
   readyState = 0;
   /** What the page sent, first to last. */
   readonly sent: string[] = [];
-  /** How many times the page closed it. */
+  /** How many times the page closed it, and the code and reason it last gave. */
   closes = 0;
+  closedWith: [number | undefined, string | undefined] = [undefined, undefined];
   onopen: Listener | null = null;
   onmessage: Listener | null = null;
   onerror: Listener | null = null;
@@ -80,8 +82,9 @@ class FakeSocket {
     if (this.readyState === this.OPEN) this.sent.push(data);
   }
 
-  close(): void {
+  close(code?: number, reason?: string): void {
     this.closes += 1;
+    this.closedWith = [code, reason];
     if (this.readyState < this.CLOSING) this.readyState = this.CLOSING;
   }
 
@@ -150,7 +153,7 @@ function fakeTimers() {
 const opened: Connection[] = [];
 
 /** A connection over fake sockets and timers, with what it reported and the tokens it greets with. */
-function connect(random: () => number = () => 0.5) {
+function connect(random: () => number = () => 0.5, pauseWhenHidden?: boolean) {
   const { clock, timers, advance } = fakeTimers();
   const sockets: FakeSocket[] = [];
   const statuses: [Status, number][] = [];
@@ -169,6 +172,7 @@ function connect(random: () => number = () => 0.5) {
     },
     random,
     timers,
+    ...(pauseWhenHidden !== undefined && { pauseWhenHidden }),
   });
   opened.push(connection);
 
@@ -579,6 +583,57 @@ describe("connection: one WebSocket with hello, heartbeat, and backoff", () => {
     advance(10 * CAP);
     browser({ online: true });
     expect(sockets).toHaveLength(1);
+  });
+
+  it("connection: in the phone apps a hidden page lets its socket go and comes back when shown", () => {
+    const { sockets, advance, latest, status, greeting } = connect(() => 0.5, true);
+    const first = latest();
+    first.accept();
+    first.say(JSON.stringify(ROOM_MESSAGE));
+    browser({ visible: false });
+    expect(first.closes).toBe(1);
+    expect(first.closedWith).toEqual([1000, "In the background"]);
+    expect(status()).toEqual(["reconnecting", 0]);
+    advance(10 * CAP);
+    expect(sockets).toHaveLength(1);
+    expect(pings(first)).toBe(0);
+
+    greeting.token = "seat-token";
+    browser({ visible: true });
+    expect(sockets).toHaveLength(2);
+    latest().accept();
+    expect(sentOn(latest())).toEqual([{ type: "hello", token: "seat-token" }]);
+    expect(status()).toEqual(["open", 0]);
+  });
+
+  it("connection: a page hidden while a retry waits gives the retry up until it is shown", () => {
+    const { sockets, advance, latest } = connect(() => 0.5, true);
+    latest().accept();
+    latest().drop();
+    browser({ visible: false });
+    advance(10 * CAP);
+    expect(sockets).toHaveLength(1);
+    browser({ visible: true });
+    expect(sockets).toHaveLength(2);
+  });
+
+  it("connection: a hidden page in the phone apps ignores the network coming back", () => {
+    const { sockets, latest } = connect(() => 0.5, true);
+    latest().accept();
+    browser({ visible: false });
+    browser({ online: true });
+    expect(sockets).toHaveLength(1);
+  });
+
+  it("connection: elsewhere a hidden page keeps its socket", () => {
+    const { latest, advance } = connect();
+    const socket = latest();
+    socket.accept();
+    socket.say(JSON.stringify(ROOM_MESSAGE));
+    browser({ visible: false });
+    expect(socket.closes).toBe(0);
+    advance(PING_EVERY);
+    expect(pings(socket)).toBe(1);
   });
 
   it("connection: close() while a retry waits cancels the retry", () => {

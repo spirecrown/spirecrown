@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark inside the adaptive icon's safe zone: 58% of the 108 dp layer, so it stays within the
+     central 66 dp whatever shape the launcher cuts. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_stat_spirecrown"
+    android:inset="21%" />

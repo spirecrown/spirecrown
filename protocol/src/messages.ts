@@ -60,6 +60,22 @@ const placement = z
 
 const unit = z.string().regex(/^[ns]\d{1,2}$/);
 
+/**
+ * The services a phone's notification address belongs to: Apple's, its sandbox for builds Xcode
+ * installs, and Firebase Cloud Messaging on Android.
+ */
+export const PUSH_SERVICES = ["apns", "apns-sandbox", "fcm"] as const;
+
+const pushTarget = z.strictObject({
+  service: z.enum(PUSH_SERVICES),
+  token: z.string().regex(/^[\w:-]{1,1024}$/),
+});
+/** Where a phone app is told it's the player's turn while it is in the background. */
+export type PushTarget = z.infer<typeof pushTarget>;
+
+/** The services the server can send to, as the room tells the page: the sandbox is Apple's too. */
+export type PushSender = Exclude<PushTarget["service"], "apns-sandbox">;
+
 /** What a player may send as a command: no `timeout`, and `surrender` names no side. */
 const playerCommand = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("move"), unit, to: tile }),
@@ -84,6 +100,8 @@ const clientMessage = z.discriminatedUnion("type", [
   // `at` is the length of the record the player saw.
   z.strictObject({ type: z.literal("command"), command: playerCommand, at: z.int().nonnegative() }),
   z.strictObject({ type: z.literal("rematch") }),
+  // The seat's notification address in a phone app, or null to stop notifications.
+  z.strictObject({ type: z.literal("push"), target: pushTarget.nullable() }),
 ]);
 export type ClientMessage = z.infer<typeof clientMessage>;
 
@@ -149,6 +167,8 @@ export type ServerMessage =
       options: RoomOptions;
       you: Side | null;
       seats: Record<Side, SeatView>;
+      /** The services the server has the credentials to notify through. */
+      push: PushSender[];
     }
   | {
       type: "sync";

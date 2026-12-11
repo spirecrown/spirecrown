@@ -1,0 +1,21 @@
+[package]
+name = "spirecrown-phone"
+version = "0.1.0"
+description = "The phone apps' native side: turn notifications, the screen kept on, and sharing."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+links = "tauri-plugin-phone"
+
+[dependencies]
+tauri = { version = "2.13.0", features = [] }
+serde.workspace = true
+
+[dev-dependencies]
+tauri = { version = "2.13.0", features = ["test"] }
+
+[build-dependencies]
+tauri-plugin = { version = "2.8.0", features = ["build"] }
+
+[lints]
+workspace = true

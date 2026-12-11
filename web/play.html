@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Play Spirecrown</title>
     <meta
       name="description"
@@ -38,6 +38,22 @@
         <p id="seat" class="seat"></p>
         <p id="connection" class="connection" role="status"></p>
         <p id="opponent" class="opponent" role="status"></p>
+        <div class="notify" hidden>
+          <button
+            type="button"
+            class="notify-toggle"
+            aria-pressed="false"
+            aria-describedby="notify-hint"
+          >
+            Notify me on my turn
+          </button>
+          <p id="notify-hint" class="notify-hint">
+            While Spirecrown is in the background, you get a notification when your turn starts, and
+            another with 30 seconds left if you haven't moved.
+          </p>
+          <p class="notify-status" role="status"></p>
+          <button type="button" class="notify-settings" hidden>Open Settings</button>
+        </div>
       </div>
       <section id="lobby" class="lobby" aria-labelledby="lobby-heading" hidden>
         <h2 id="lobby-heading" tabindex="-1"></h2>
@@ -103,6 +119,21 @@
           <label>
             <input type="radio" name="turn-time" value="long" /> Long turns, three times as long
           </label>
+        </fieldset>
+        <fieldset data-for="online" class="join-link">
+          <legend>Or join a friend's game</legend>
+          <label for="join-link">Their invite link</label>
+          <input
+            id="join-link"
+            type="text"
+            inputmode="url"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            aria-describedby="join-link-error"
+          />
+          <button type="button" class="join-link-go">Join their game</button>
+          <p id="join-link-error" class="field-error" hidden></p>
         </fieldset>
         <fieldset data-for="computer">
           <legend>Level</legend>

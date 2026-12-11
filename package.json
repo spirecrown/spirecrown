@@ -18,7 +18,15 @@
     "app:dev": "pnpm --filter @spirecrown/app tauri dev",
     "app:build": "pnpm --filter @spirecrown/app tauri build --no-sign",
     "app:e2e": "pnpm --filter @spirecrown/app tauri build --debug --no-bundle --features webdriver --config e2e/tauri.e2e.json && pnpm --filter @spirecrown/app e2e",
-    "app:updater-key": "pnpm --filter @spirecrown/app updater-key"
+    "app:updater-key": "pnpm --filter @spirecrown/app updater-key",
+    "app:ios": "pnpm --filter @spirecrown/app tauri ios dev",
+    "app:android": "pnpm --filter @spirecrown/app tauri android dev",
+    "app:ios:e2e": "pnpm app:ios:e2e:build && pnpm --filter @spirecrown/app ios-e2e",
+    "app:ios:e2e:build": "VITE_SITE=http://127.0.0.1:8787 pnpm --filter @spirecrown/app tauri ios build --debug --target aarch64-sim --config e2e/tauri.e2e.json",
+    "app:android:e2e": "pnpm app:android:e2e:build && pnpm --filter @spirecrown/app android-e2e",
+    "app:android:e2e:build": "VITE_SITE=http://127.0.0.1:8787 pnpm --filter @spirecrown/app tauri android build --debug --apk --target aarch64 --target x86_64 --config e2e/tauri.e2e.json",
+    "app:store-shots": "pnpm --filter @spirecrown/app store-shots",
+    "app:android-key": "pnpm --filter @spirecrown/app android-key"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

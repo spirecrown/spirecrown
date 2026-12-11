@@ -1,9 +1,12 @@
-// The desktop app's downloads as the site lists them in /download/downloads.json, and the site's
-// address. It imports nothing, so the home page that reads the list stays small, and Node runs
+// The desktop app's downloads as the site lists them in /download/downloads.json, the site's
+// address, and the apps' id. It imports nothing, so the home page that reads the list stays small, and Node runs
 // server/scripts/publish-downloads.ts on it as it is.
 
 /** The site: it serves the downloads and updates, runs the game server, and opens shared links. */
 export const SITE = "https://spirecrown.com";
+
+/** The apps' bundle id and package name: `identifier` in crates/spirecrown-app/tauri.conf.json. */
+export const APP_ID = "com.spirecrown.game";
 
 /** Each system's download of the desktop app, found in a release by the end of its file's name. */
 export const PLATFORMS = {

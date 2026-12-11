@@ -13,9 +13,15 @@ coverage/
 .DS_Store
 target/
 engine/wasm/
-# The desktop app: Tauri's generated capability schemas, and the icon generator's output beyond the
-# five files the bundle lists.
-crates/spirecrown-app/gen/
+# The apps: Tauri's generated capability schemas, and the icon generator's output beyond the five
+# files the desktop bundle lists. The phones' projects under gen/ are committed, and their own
+# .gitignore files keep out their builds and the Android upload key's settings. The store
+# screenshots, Play's release notes, and fastlane's report are not committed.
+crates/spirecrown-app/gen/schemas/
+crates/spirecrown-app/fastlane/screenshots/
+crates/spirecrown-app/fastlane/metadata/android/*/images/
+crates/spirecrown-app/fastlane/metadata/android/*/changelogs/
+crates/spirecrown-app/fastlane/report.xml
 # The third-party notices, written by crates/spirecrown-app/scripts/notices.ts for each release.
 crates/spirecrown-app/THIRD-PARTY-NOTICES.txt
 crates/spirecrown-app/icons/*

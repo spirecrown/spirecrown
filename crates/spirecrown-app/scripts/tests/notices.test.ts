@@ -1,8 +1,8 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { javascriptPackages, noticesText, rustPackages } from "../notices.ts";
+import { androidPackages, javascriptPackages, noticesText, rustPackages } from "../notices.ts";
 
 const MIT = "MIT License\n\nPermission is hereby granted...";
 const MPL = "Mozilla Public License Version 2.0\n...";
@@ -101,5 +101,78 @@ describe("the third-party notices", () => {
     expect(text.split(MPL)).toHaveLength(2);
     expect(text.indexOf("serde 1.0.0 (MIT)")).toBeLessThan(text.indexOf("zod 4.6.7 (MIT)"));
     expect(text.endsWith(`zod 4.6.7 (MIT): ${NPM}/zod/v/4.6.7\n\n${MIT}\n`)).toBe(true);
+    expect(text).not.toContain("Android libraries");
+  });
+
+  it("reads each Android library Licensee lists, with a license text the others give", () => {
+    const APACHE = "Apache License\nVersion 2.0, January 2004...";
+    const known = [{ ...SELECTORS, license: "Apache-2.0", text: APACHE }];
+    const artifacts = [
+      {
+        groupId: "com.google.firebase",
+        artifactId: "firebase-messaging",
+        version: "25.0.1",
+        spdxLicenses: [
+          { identifier: "Apache-2.0", url: "https://www.apache.org/licenses/LICENSE-2.0" },
+        ],
+      },
+      {
+        groupId: "com.example",
+        artifactId: "odd",
+        version: "1.0",
+        unknownLicenses: [{ name: "Odd License", url: "https://example.com/license" }],
+      },
+    ];
+    const android = androidPackages(artifacts, known);
+    expect(android).toEqual([
+      {
+        name: "com.google.firebase:firebase-messaging",
+        version: "25.0.1",
+        license: "Apache-2.0",
+        source: "https://mvnrepository.com/artifact/com.google.firebase/firebase-messaging/25.0.1",
+        text: APACHE,
+      },
+      {
+        name: "com.example:odd",
+        version: "1.0",
+        license: "Odd License",
+        source: "https://mvnrepository.com/artifact/com.example/odd/1.0",
+        text: "The Odd License license: https://example.com/license",
+      },
+    ]);
+    const text = noticesText(known, [{ ...ZOD, text: MIT }], android);
+    expect(text.indexOf("JavaScript packages")).toBeLessThan(text.indexOf("Android libraries"));
+    expect(text).toContain(
+      "com.google.firebase:firebase-messaging 25.0.1 (Apache-2.0): https://mvnrepository.com/artifact/com.google.firebase/firebase-messaging/25.0.1",
+    );
+  });
+});
+
+/** Each job of release.yml, by name. */
+function releaseJobs(): Map<string, string> {
+  const workflow = readFileSync(
+    new URL("../../../../.github/workflows/release.yml", import.meta.url),
+    "utf8",
+  );
+  const jobs = workflow.slice(workflow.indexOf("\njobs:\n")).split(/\n(?= {2}[\w-]+:\n)/);
+  return new Map(jobs.slice(1).map((job) => [job.trim().split(":")[0] ?? "", job]));
+}
+
+describe("the release workflow's notices", () => {
+  // Review: the phone jobs wrote the notices without cargo about, so they failed on every tag; and
+  // the Android job wrote them before Licensee's report existed, so they left out its libraries.
+  it("installs cargo about in every job that writes the notices", () => {
+    const writers = [...releaseJobs()].filter(([, job]) => job.includes("scripts/notices.ts"));
+    expect(writers.map(([name]) => name)).toEqual(["build", "android", "ios"]);
+    for (const [name, job] of writers) expect(job, name).toContain("cargo-about@");
+  });
+
+  it("writes the Android notices after Licensee's report and before the release build", () => {
+    const job = releaseJobs().get("android") ?? "";
+    const steps = ["licenseeUniversalRelease", "scripts/notices.ts", "android build --aab"].map(
+      (step) => job.indexOf(step),
+    );
+    expect(steps.every((at) => at >= 0)).toBe(true);
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
   });
 });

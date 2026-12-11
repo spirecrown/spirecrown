@@ -3,11 +3,14 @@ import type { TurnTime } from "@spirecrown/protocol";
 import type { Status } from "./connection";
 import { announce, html, nextFrame, setText } from "./dom";
 import { SIDE_NAMES } from "./names";
-import { REOPEN } from "./online";
+import { updateAdvice } from "./online";
 import type { OnlineGame, Screen } from "./online";
 import { turnText } from "./panel";
-import { teamOptions } from "./setup";
-import { inApp } from "./site";
+import { phone } from "./phone";
+import type { NotificationState, Phone } from "./phone";
+import { siteStorage, teamOptions } from "./setup";
+import type { SiteStore } from "./setup";
+import { shell } from "./site";
 import { findTeam } from "./team-store";
 import type { SavedTeam } from "./team-store";
 
@@ -33,11 +36,16 @@ const NOTICES: Partial<Record<Screen["kind"], string>> = {
 /** The notices a reload mends; the rest need a new game. */
 const RELOADED: Screen["kind"][] = ["outdated", "replaced"];
 
-/**
- * The out-of-date notice in the desktop app, where a reload shows the same old pages: reopening
- * the app offers the update as it opens.
- */
-const APP_OUTDATED = `This copy of Spirecrown is too old to play this game online. ${REOPEN}`;
+/** The player's choice to be notified on their turn, kept on the device: "on", or nothing. */
+const NOTIFY_KEY = "spirecrown.turn-notifications";
+
+/** What the turn switch's status line says. */
+const NOTIFY_TEXT = {
+  on: "On. Spirecrown will notify you on your turn while it's in the background.",
+  off: "Off. You won't get notifications on your turn.",
+  denied: "Notifications for Spirecrown are off in your phone's settings.",
+  failed: "Notifications couldn't be turned on. Check your connection and try again.",
+} as const;
 
 function connectionText(connection: Status, attempt: number): string {
   switch (connection) {
@@ -46,7 +54,8 @@ function connectionText(connection: Status, attempt: number): string {
     case "open":
       return "Connected";
     case "reconnecting":
-      return `Reconnecting, try ${attempt}`;
+      // Attempt 0 is a phone app coming back from the background.
+      return attempt > 0 ? `Reconnecting, try ${attempt}` : "Reconnecting…";
     case "offline":
       return "Offline: waiting for the network";
     case "closed":
@@ -71,13 +80,17 @@ function find<E extends Element>(root: ParentNode, selector: string): E {
  * the opponent's; the waiting, joining, and connecting panels; and the notices. `update` shows the
  * game as it is now. When the game starts, focus moves to the board and the announcer says who
  * the player is and who moves first. The join panel offers the default team and `offered`, with
- * `chosen` first. `leave` unwires the screens, for the page's next game.
+ * `chosen` first. In a phone app whose server can notify it, the online bar has the turn switch,
+ * whose choice is kept in `storage`, and Share opens the system's share sheet. `leave` unwires the
+ * screens, for the page's next game.
  */
 export function createLobby(
   doc: Document,
   game: OnlineGame,
   board: { focus(): void },
   teams: { offered: SavedTeam[]; chosen: string } = { offered: [], chosen: "default" },
+  device: Phone | null = phone(),
+  storage: SiteStore = siteStorage(),
 ): { update(): void; leave(): void } {
   const main = find<HTMLElement>(doc, ".play-main");
   const bar = find<HTMLElement>(doc, "#online");
@@ -104,15 +117,23 @@ export function createLobby(
   const reload = find<HTMLButtonElement>(lobby, ".reload");
   const newGame = find<HTMLElement>(lobby, ".new-game");
   const announcer = find(doc, "#announcer");
-  const app = inApp();
-  const notices = app ? { ...NOTICES, outdated: APP_OUTDATED } : NOTICES;
-  const reloaded = app ? RELOADED.filter((kind) => kind !== "outdated") : RELOADED;
+  const where = shell();
+  // In an app a reload shows the same old pages, so the notice says how to update instead.
+  const notices =
+    where === "site"
+      ? NOTICES
+      : {
+          ...NOTICES,
+          outdated: `This copy of Spirecrown is too old to play this game online. ${updateAdvice(where)}`,
+        };
+  const reloaded = where === "site" ? RELOADED : RELOADED.filter((kind) => kind !== "outdated");
+  const notify = createSwitch(bar, game, device, storage);
 
   // The last room's "Link copied" is not this one's.
   copied.textContent = "";
   team.replaceChildren(...teamOptions(doc, teams.offered));
   team.value = teams.offered.some(({ id }) => id === teams.chosen) ? teams.chosen : "default";
-  share.hidden = typeof navigator.share !== "function";
+  share.hidden = !device && typeof navigator.share !== "function";
 
   const wiring = new AbortController();
   const { signal } = wiring;
@@ -134,7 +155,7 @@ export function createLobby(
     () => {
       const shared = { title: "Spirecrown", text: "Play Spirecrown with me.", url: invite.value };
       // Closing the share sheet rejects, which needs no answer.
-      navigator.share(shared).catch(() => undefined);
+      (device ? device.share(shared) : navigator.share(shared)).catch(() => undefined);
     },
     { signal },
   );
@@ -217,6 +238,8 @@ export function createLobby(
         : "";
     setText(away, gone && kind === "playing" ? `${gone} Their turn timer keeps running.` : gone);
 
+    notify.update();
+
     lobby.hidden = board;
     const title = HEADINGS[kind];
     const time = "turnTime" in screen ? screen.turnTime : "standard";
@@ -243,9 +266,116 @@ export function createLobby(
 
   function leave(): void {
     wiring.abort();
+    notify.leave();
     bar.hidden = true;
     lobby.hidden = true;
   }
 
   return { update, leave };
+}
+
+/**
+ * The turn switch in the online bar, "Notify me on my turn". It is shown to a seated player in a
+ * phone app that has a push service, when the room's server notifies through it. Turning it on
+ * asks the system only if it hasn't been asked, then gives the room this phone's address; a
+ * refusal offers the phone's settings. A yes kept from an earlier game applies without asking.
+ */
+function createSwitch(
+  bar: ParentNode,
+  game: OnlineGame,
+  device: Phone | null,
+  storage: SiteStore,
+): { update(): void; leave(): void } {
+  const block = find<HTMLElement>(bar, ".notify");
+  const toggle = find<HTMLButtonElement>(block, ".notify-toggle");
+  const status = find(block, ".notify-status");
+  const settings = find<HTMLButtonElement>(block, ".notify-settings");
+  const wiring = new AbortController();
+  const { signal } = wiring;
+  let state: NotificationState | null = null;
+  let applied = false;
+  let busy = false;
+
+  const show = (on: boolean, words: string, refused = false) => {
+    toggle.setAttribute("aria-pressed", String(on));
+    setText(status, words);
+    settings.hidden = !refused;
+  };
+  const remember = (on: boolean) => {
+    try {
+      if (on) storage.setItem(NOTIFY_KEY, "on");
+      else storage.removeItem(NOTIFY_KEY);
+    } catch {
+      // Storage full or blocked: the choice holds for this game only.
+    }
+  };
+  /** Gives the room this phone's address, or says it couldn't be had. */
+  const give = async (on: Phone): Promise<boolean> => {
+    try {
+      game.setPush(await on.notificationTarget());
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  async function turnOn(on: Phone): Promise<void> {
+    let answer = await on.notificationState();
+    if (answer === "prompt") answer = await on.requestNotifications();
+    state = answer;
+    if (answer !== "granted") return show(false, NOTIFY_TEXT.denied, true);
+    if (!(await give(on))) return show(false, NOTIFY_TEXT.failed);
+    remember(true);
+    show(true, NOTIFY_TEXT.on);
+  }
+
+  function update(): void {
+    const offered = device && state !== null && state !== "unavailable" && game.side !== null;
+    block.hidden = !(offered && game.notifies.includes(device.sender));
+    if (block.hidden || !device || applied) return;
+    applied = true;
+    if (state === "granted" && storage.getItem(NOTIFY_KEY) === "on") {
+      void give(device).then((given) => given && show(true, ""));
+    }
+  }
+
+  show(false, "");
+  if (device) {
+    device.notificationState().then(
+      (found) => {
+        state = found;
+        update();
+      },
+      () => undefined,
+    );
+    toggle.addEventListener(
+      "click",
+      () => {
+        if (busy) return;
+        busy = true;
+        if (toggle.getAttribute("aria-pressed") === "true") {
+          game.setPush(null);
+          remember(false);
+          show(false, NOTIFY_TEXT.off);
+          busy = false;
+        } else {
+          turnOn(device)
+            .catch(() => show(false, NOTIFY_TEXT.failed))
+            .finally(() => (busy = false));
+        }
+      },
+      { signal },
+    );
+    settings.addEventListener("click", () => void device.openSettings().catch(() => undefined), {
+      signal,
+    });
+  }
+
+  return {
+    update,
+    leave() {
+      wiring.abort();
+      block.hidden = true;
+    },
+  };
 }

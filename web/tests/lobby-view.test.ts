@@ -14,11 +14,12 @@ import { createBoard } from "../src/board-view";
 import { createLobby } from "../src/lobby-view";
 import { loadToken } from "../src/seats";
 import type { OnlineGame } from "../src/online";
+import type { NotificationState, Phone } from "../src/phone";
 import { encodeTeam } from "../src/team-code";
 import type { SavedTeam } from "../src/team-store";
 import { TEAM } from "../../protocol/tests/helpers";
 import { button, isShown, polyfillDialogs, showPage, shownText } from "./dom-helpers";
-import { ROOM, unitOf } from "./helpers";
+import { fakeStorage, ROOM, unitOf } from "./helpers";
 import { hosted, loneLink, MIDDLE, playerOn, started } from "./online-helpers";
 
 /** play.html with its board in place and the lobby wired to the game, as play.ts would have them. */
@@ -510,4 +511,204 @@ describe("lobby-view: out of date, on the site and in the app", () => {
     expect(onward?.closest(".notice-actions")).not.toBeNull();
     expect(onward?.textContent).toBe("Start a new game");
   });
+});
+
+describe("lobby-view: in the phone apps", () => {
+  const TARGET = { service: "fcm", token: "abc:DEF_1-2" } as const;
+  const ON = "On. Spirecrown will notify you on your turn while it's in the background.";
+  const OFF = "Off. You won't get notifications on your turn.";
+  const DENIED = "Notifications for Spirecrown are off in your phone's settings.";
+  const FAILED = "Notifications couldn't be turned on. Check your connection and try again.";
+
+  /** An Android phone whose system is in `state`, answers a request with `answer`. */
+  function fakePhone(state: NotificationState, answer: NotificationState = "granted") {
+    return {
+      sender: "fcm" as const,
+      notificationState: vi.fn(async () => state),
+      requestNotifications: vi.fn(async () => answer),
+      notificationTarget: vi.fn(async () => TARGET),
+      openSettings: vi.fn(async () => undefined),
+      keepAwake: vi.fn(async () => undefined),
+      share: vi.fn(async () => undefined),
+    } satisfies Phone;
+  }
+
+  /** A started game in a phone app whose server sends to `push`, with its switch. */
+  async function phoneGame(device: Phone | null, push: ("apns" | "fcm")[] = ["fcm"]) {
+    const { table, host } = started({ push });
+    const storage = fakeStorage();
+    const board = createBoard(document, () => undefined);
+    document.querySelector("#board .board-scroll")?.append(board.element);
+    const lobby = createLobby(document, host.game, board, undefined, device, storage);
+    lobby.update();
+    // The phone's state comes back after the lobby is made.
+    await Promise.resolve();
+    lobby.update();
+    const block = document.querySelector<HTMLElement>(".notify");
+    const toggle = block?.querySelector<HTMLButtonElement>(".notify-toggle");
+    if (!block || !toggle) throw new Error("play.html has no turn switch");
+    const status = () => words(block.querySelector('[role="status"]') ?? block);
+    const pushed = () => host.wire.sent.filter((message) => message.type === "push");
+    return { table, host, lobby, storage, block, toggle, status, pushed };
+  }
+
+  it("lobby-view: the turn switch shows only in a phone app whose server sends to it", async () => {
+    expect((await phoneGame(null)).block.hidden).toBe(true);
+    showPage("play");
+    expect((await phoneGame(fakePhone("granted"), ["apns"])).block.hidden).toBe(true);
+    showPage("play");
+    expect((await phoneGame(fakePhone("unavailable"))).block.hidden).toBe(true);
+    showPage("play");
+    const { block, toggle, lobby } = await phoneGame(fakePhone("prompt"));
+    expect(block.hidden).toBe(false);
+    expect(isShown(toggle)).toBe(true);
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    lobby.leave();
+    expect(block.hidden).toBe(true);
+  });
+
+  it("lobby-view: turning it on asks, then gives the room the target", async () => {
+    const device = fakePhone("prompt", "granted");
+    const { toggle, status, storage, pushed, table } = await phoneGame(device);
+    toggle.click();
+    await vi.waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("true"));
+    expect(device.requestNotifications).toHaveBeenCalledOnce();
+    expect(device.notificationTarget).toHaveBeenCalledOnce();
+    expect(device.requestNotifications.mock.invocationCallOrder[0]).toBeLessThan(
+      device.notificationTarget.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(pushed()).toEqual([{ type: "push", target: TARGET }]);
+    table.settle();
+    expect(table.room.record.seats.north?.push).toEqual(TARGET);
+    expect(status()).toBe(ON);
+    expect(storage.getItem("spirecrown.turn-notifications")).toBe("on");
+  });
+
+  it("lobby-view: a refusal offers the phone's settings", async () => {
+    for (const device of [fakePhone("prompt", "denied"), fakePhone("denied")]) {
+      showPage("play");
+      const { toggle, status, pushed, storage } = await phoneGame(device);
+      toggle.click();
+      await vi.waitFor(() => expect(status()).toBe(DENIED));
+      expect(toggle.getAttribute("aria-pressed")).toBe("false");
+      expect(pushed()).toEqual([]);
+      expect(storage.getItem("spirecrown.turn-notifications")).toBeNull();
+      const settings = button("Open Settings");
+      expect(isShown(settings)).toBe(true);
+      settings?.click();
+      expect(device.openSettings).toHaveBeenCalledOnce();
+    }
+    // Asked before and refused, the system is not asked again.
+    expect(fakePhone("denied").requestNotifications).not.toHaveBeenCalled();
+  });
+
+  it("lobby-view: a failed token says to try again", async () => {
+    const device = fakePhone("granted");
+    device.notificationTarget.mockRejectedValueOnce(new Error("SERVICE_NOT_AVAILABLE"));
+    const { toggle, status, pushed } = await phoneGame(device);
+    toggle.click();
+    await vi.waitFor(() => expect(status()).toBe(FAILED));
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(isShown(button("Open Settings"))).toBe(false);
+    expect(pushed()).toEqual([]);
+
+    // A second press tries again; a press while one is under way does nothing more.
+    toggle.click();
+    toggle.click();
+    await vi.waitFor(() => expect(status()).toBe(ON));
+    expect(device.notificationTarget).toHaveBeenCalledTimes(2);
+  });
+
+  it("lobby-view: turning it off sends null and forgets", async () => {
+    const { toggle, status, storage, pushed } = await phoneGame(fakePhone("granted"));
+    toggle.click();
+    await vi.waitFor(() => expect(status()).toBe(ON));
+    toggle.click();
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(status()).toBe(OFF);
+    expect(pushed().at(-1)).toEqual({ type: "push", target: null });
+    expect(storage.getItem("spirecrown.turn-notifications")).toBeNull();
+  });
+
+  it("lobby-view: a stored yes applies in the next game without asking", async () => {
+    const device = fakePhone("granted");
+    const { table, host } = started({ push: ["fcm"] });
+    const storage = fakeStorage();
+    storage.setItem("spirecrown.turn-notifications", "on");
+    const board = createBoard(document, () => undefined);
+    const lobby = createLobby(document, host.game, board, undefined, device, storage);
+    await vi.waitFor(() => {
+      lobby.update();
+      expect(button("Notify me on my turn")?.getAttribute("aria-pressed")).toBe("true");
+    });
+    expect(device.requestNotifications).not.toHaveBeenCalled();
+    expect(host.wire.sent.at(-1)).toEqual({ type: "push", target: TARGET });
+    expect(document.querySelector(".notify-status")?.textContent).toBe("");
+    table.settle();
+    expect(table.room.record.seats.north?.push).toEqual(TARGET);
+  });
+
+  it("lobby-view: a phone that can't say its state offers no switch", async () => {
+    const device = fakePhone("granted");
+    device.notificationState.mockRejectedValueOnce(new Error("no plugin"));
+    expect((await phoneGame(device)).block.hidden).toBe(true);
+  });
+
+  it("lobby-view: Share uses the phone's share sheet in the phone apps", () => {
+    const device = { ...fakePhone("granted"), sender: "apns" as const };
+    const { host } = hosted();
+    createLobby(
+      document,
+      host.game,
+      createBoard(document, () => undefined),
+      undefined,
+      device,
+    ).update();
+    const share = button("Share");
+    expect(isShown(share)).toBe(true);
+    share?.click();
+    expect(device.share).toHaveBeenCalledWith({
+      title: "Spirecrown",
+      text: "Play Spirecrown with me.",
+      url: linkOf(host.game),
+    });
+  });
+
+  it("lobby-view: coming back from the background reads Reconnecting", () => {
+    const { host } = started();
+    const lobby = page(host.game);
+    host.wire.status("reconnecting", 0);
+    lobby.update();
+    expect(document.querySelector("#connection")?.textContent).toBe("Reconnecting…");
+  });
+
+  it.each([
+    ["ios", "Update Spirecrown in the App Store, then open it again."],
+    ["android", "Update Spirecrown in Google Play, then open it again."],
+  ] as const)(
+    "lobby-view: the outdated notice in the %s app names its store",
+    async (_os, advice) => {
+      vi.stubGlobal(
+        "location",
+        new URL(_os === "ios" ? "tauri://localhost/" : "http://tauri.localhost/"),
+      );
+      vi.stubGlobal("navigator", {
+        userAgent: _os === "ios" ? "iPhone" : "Linux; Android 16; wv",
+        maxTouchPoints: 5,
+      });
+      try {
+        const { host } = started();
+        const lobby = page(host.game);
+        host.wire.status("outdated");
+        lobby.update();
+        await frame();
+        expect(alerts()).toBe(
+          `This copy of Spirecrown is too old to play this game online. ${advice}`,
+        );
+        expect(isShown(document.querySelector(".reload"))).toBe(false);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 });

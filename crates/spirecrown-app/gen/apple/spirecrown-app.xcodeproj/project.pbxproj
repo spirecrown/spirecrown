@@ -1,0 +1,464 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		05B85DD6363669ACA3129C2E /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 56570099B379670D75E3ABA3 /* MetalKit.framework */; };
+		125455ACB98D1D9A68629B38 /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = B2EBA6C882D3DC34D339F90B /* main.mm */; };
+		18C829983D3A321AF53834F3 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A211C21206E82BB2D9E0DCA6 /* QuartzCore.framework */; };
+		301AD64FBD93D1C02F136E7D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D572DF401F783C38E7818507 /* Assets.xcassets */; };
+		3272C688FBFCA7F77F5DC5D8 /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 0AC320E783D73FAF2ED0209B /* libapp.a */; };
+		5E85CE8B47FF4879C506AE10 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 0746B42E2837747BFA659262 /* LaunchScreen.storyboard */; };
+		AB656A9F5A1488E324D5584F /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D5F058A31D9897DD3159E2E5 /* WebKit.framework */; };
+		B5104FA63A9932CA5A690418 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 255EB22BBECCCE7830F1F24A /* CoreGraphics.framework */; };
+		C4FCA3184239966B29F2BB89 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6AC890540DD155C0A8D6E401 /* Metal.framework */; };
+		CEBB798E9AF5873B242DEB9E /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8A64C4FB8F47B7AB3E003EAF /* UIKit.framework */; };
+		EC3A96EBAF98D523C5F6D772 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = AD1FFBF0A1E5B6A5B1A0A0DC /* assets */; };
+		F6F4E66F3C8E69C4E9FD2D6E /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2D9CFCE8B2E46194B0584CC9 /* Security.framework */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		03584D1629144E855BE1D946 /* main.rs */ = {isa = PBXFileReference; path = main.rs; sourceTree = "<group>"; };
+		0746B42E2837747BFA659262 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
+		0AC320E783D73FAF2ED0209B /* libapp.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libapp.a; sourceTree = "<group>"; };
+		255EB22BBECCCE7830F1F24A /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
+		2D9CFCE8B2E46194B0584CC9 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
+		34C717E52C185B73DD5D76C5 /* zoom.rs */ = {isa = PBXFileReference; path = zoom.rs; sourceTree = "<group>"; };
+		5528E7A031809F8B06ABF6FB /* spirecrown-app_iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "spirecrown-app_iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		56570099B379670D75E3ABA3 /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
+		6AC890540DD155C0A8D6E401 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
+		7A18A9660F05FA41B0E65B05 /* spirecrown-app_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "spirecrown-app_iOS.entitlements"; sourceTree = "<group>"; };
+		8A64C4FB8F47B7AB3E003EAF /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
+		94D736B1AC81CA115B1DBE92 /* lib.rs */ = {isa = PBXFileReference; path = lib.rs; sourceTree = "<group>"; };
+		96B47834EF010DD7EEFB4676 /* update.rs */ = {isa = PBXFileReference; path = update.rs; sourceTree = "<group>"; };
+		A211C21206E82BB2D9E0DCA6 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
+		AD1FFBF0A1E5B6A5B1A0A0DC /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = assets; sourceTree = SOURCE_ROOT; };
+		B2EBA6C882D3DC34D339F90B /* main.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = main.mm; sourceTree = "<group>"; };
+		D572DF401F783C38E7818507 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		D5F058A31D9897DD3159E2E5 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
+		F4240E5EC380C1614C448B05 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		FD2A81F959680D3BFCB5DC49 /* bindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bindings.h; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		4022BA9B4ACF8204F7030943 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3272C688FBFCA7F77F5DC5D8 /* libapp.a in Frameworks */,
+				B5104FA63A9932CA5A690418 /* CoreGraphics.framework in Frameworks */,
+				C4FCA3184239966B29F2BB89 /* Metal.framework in Frameworks */,
+				05B85DD6363669ACA3129C2E /* MetalKit.framework in Frameworks */,
+				18C829983D3A321AF53834F3 /* QuartzCore.framework in Frameworks */,
+				F6F4E66F3C8E69C4E9FD2D6E /* Security.framework in Frameworks */,
+				CEBB798E9AF5873B242DEB9E /* UIKit.framework in Frameworks */,
+				AB656A9F5A1488E324D5584F /* WebKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		070A72E932538D31C4235D76 = {
+			isa = PBXGroup;
+			children = (
+				AD1FFBF0A1E5B6A5B1A0A0DC /* assets */,
+				D572DF401F783C38E7818507 /* Assets.xcassets */,
+				0746B42E2837747BFA659262 /* LaunchScreen.storyboard */,
+				108A3D92DFA472F5F7AC48A0 /* Externals */,
+				8DBFD08A589CA29FD3C35C4E /* Sources */,
+				DE32031A1E40AFD8BED60887 /* spirecrown-app_iOS */,
+				C637CC5070AD4411579B8B83 /* src */,
+				724EF9C1FE128CB3C6ACF1A1 /* Frameworks */,
+				BB489F5E99F6D0BBBABDDBBA /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		108A3D92DFA472F5F7AC48A0 /* Externals */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = Externals;
+			sourceTree = "<group>";
+		};
+		63C3C142C7A9AC2845FD3EA7 /* bindings */ = {
+			isa = PBXGroup;
+			children = (
+				FD2A81F959680D3BFCB5DC49 /* bindings.h */,
+			);
+			path = bindings;
+			sourceTree = "<group>";
+		};
+		724EF9C1FE128CB3C6ACF1A1 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				255EB22BBECCCE7830F1F24A /* CoreGraphics.framework */,
+				0AC320E783D73FAF2ED0209B /* libapp.a */,
+				6AC890540DD155C0A8D6E401 /* Metal.framework */,
+				56570099B379670D75E3ABA3 /* MetalKit.framework */,
+				A211C21206E82BB2D9E0DCA6 /* QuartzCore.framework */,
+				2D9CFCE8B2E46194B0584CC9 /* Security.framework */,
+				8A64C4FB8F47B7AB3E003EAF /* UIKit.framework */,
+				D5F058A31D9897DD3159E2E5 /* WebKit.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		8DBFD08A589CA29FD3C35C4E /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				BB69EF60268C3AA49CD19E66 /* spirecrown-app */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		BB489F5E99F6D0BBBABDDBBA /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				5528E7A031809F8B06ABF6FB /* spirecrown-app_iOS.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		BB69EF60268C3AA49CD19E66 /* spirecrown-app */ = {
+			isa = PBXGroup;
+			children = (
+				B2EBA6C882D3DC34D339F90B /* main.mm */,
+				63C3C142C7A9AC2845FD3EA7 /* bindings */,
+			);
+			path = "spirecrown-app";
+			sourceTree = "<group>";
+		};
+		C637CC5070AD4411579B8B83 /* src */ = {
+			isa = PBXGroup;
+			children = (
+				94D736B1AC81CA115B1DBE92 /* lib.rs */,
+				03584D1629144E855BE1D946 /* main.rs */,
+				96B47834EF010DD7EEFB4676 /* update.rs */,
+				34C717E52C185B73DD5D76C5 /* zoom.rs */,
+			);
+			name = src;
+			path = ../../src;
+			sourceTree = "<group>";
+		};
+		DE32031A1E40AFD8BED60887 /* spirecrown-app_iOS */ = {
+			isa = PBXGroup;
+			children = (
+				F4240E5EC380C1614C448B05 /* Info.plist */,
+				7A18A9660F05FA41B0E65B05 /* spirecrown-app_iOS.entitlements */,
+			);
+			path = "spirecrown-app_iOS";
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		DC6295D2EFBEB55581E6D74F /* spirecrown-app_iOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DE9BAACF6273C2267153A524 /* Build configuration list for PBXNativeTarget "spirecrown-app_iOS" */;
+			buildPhases = (
+				C2AE8A7E5FEC611F6C21D078 /* Build Rust Code */,
+				FE49714B2015098CBBAA631B /* Sources */,
+				5A8CC549E2EFCF7F5A29FC18 /* Resources */,
+				4022BA9B4ACF8204F7030943 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "spirecrown-app_iOS";
+			packageProductDependencies = (
+			);
+			productName = "spirecrown-app_iOS";
+			productReference = 5528E7A031809F8B06ABF6FB /* spirecrown-app_iOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		36E560F4E560022C92920E23 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+				};
+			};
+			buildConfigurationList = 0EA2BDD6FF36CD3AC7795C7F /* Build configuration list for PBXProject "spirecrown-app" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 070A72E932538D31C4235D76;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = BB489F5E99F6D0BBBABDDBBA /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				DC6295D2EFBEB55581E6D74F /* spirecrown-app_iOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		5A8CC549E2EFCF7F5A29FC18 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				301AD64FBD93D1C02F136E7D /* Assets.xcassets in Resources */,
+				5E85CE8B47FF4879C506AE10 /* LaunchScreen.storyboard in Resources */,
+				EC3A96EBAF98D523C5F6D772 /* assets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		C2AE8A7E5FEC611F6C21D078 /* Build Rust Code */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build Rust Code";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libapp.a",
+				"$(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "pnpm tauri ios xcode-script -v --platform \"${PLATFORM_DISPLAY_NAME:?}\" --sdk-root \"${SDKROOT:?}\" --framework-search-paths \"${FRAMEWORK_SEARCH_PATHS:?}\" --header-search-paths \"${HEADER_SEARCH_PATHS:?}\" --gcc-preprocessor-definitions \"${GCC_PREPROCESSOR_DEFINITIONS:-}\" --configuration \"${CONFIGURATION:?}\" ${FORCE_COLOR} ${ARCHS:?}\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		FE49714B2015098CBBAA631B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				125455ACB98D1D9A68629B38 /* main.mm in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		4FE6E2881BE00D0B765F6ECE /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = release;
+		};
+		6C3CCA7EADA54168B60F54F8 /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				ARCHS = (
+					arm64,
+				);
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = "spirecrown-app_iOS/spirecrown-app_iOS.entitlements";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_BITCODE = NO;
+				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\".\"",
+				);
+				INFOPLIST_FILE = "spirecrown-app_iOS/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.spirecrown.game;
+				PRODUCT_NAME = "Spirecrown";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALID_ARCHS = arm64;
+			};
+			name = release;
+		};
+		95F36496E865F50CCE3AF1B3 /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				ARCHS = (
+					arm64,
+				);
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = "spirecrown-app_iOS/spirecrown-app_iOS.entitlements";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_BITCODE = NO;
+				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\".\"",
+				);
+				INFOPLIST_FILE = "spirecrown-app_iOS/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.spirecrown.game;
+				PRODUCT_NAME = "Spirecrown";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALID_ARCHS = arm64;
+			};
+			name = debug;
+		};
+		D8EF8A972B24E0C799423E39 /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		0EA2BDD6FF36CD3AC7795C7F /* Build configuration list for PBXProject "spirecrown-app" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D8EF8A972B24E0C799423E39 /* debug */,
+				4FE6E2881BE00D0B765F6ECE /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
+		DE9BAACF6273C2267153A524 /* Build configuration list for PBXNativeTarget "spirecrown-app_iOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				95F36496E865F50CCE3AF1B3 /* debug */,
+				6C3CCA7EADA54168B60F54F8 /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 36E560F4E560022C92920E23 /* Project object */;
+}

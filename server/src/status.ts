@@ -6,3 +6,9 @@ export function status(
 ): Response {
   return new Response(text, { status: code, headers });
 }
+
+/** The 405 for a method other than GET and HEAD, the two a read-only path answers; null for those. */
+export function methodNotAllowed(request: Request): Response | null {
+  if (request.method === "GET" || request.method === "HEAD") return null;
+  return status(405, "Only GET and HEAD.", { Allow: "GET, HEAD" });
+}

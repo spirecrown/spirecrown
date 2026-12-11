@@ -1,7 +1,7 @@
 import type { Level, Placement, Side } from "@spirecrown/engine";
 import type { TurnTime } from "@spirecrown/protocol";
 import { html, setText } from "./dom";
-import { addressRoom, createRoom } from "./online";
+import { addressRoom, createRoom, roomFromLink } from "./online";
 import { decodeTeam, encodeTeam, readLink } from "./team-code";
 import { cleanName, findTeam, loadTeams, playable, shownName } from "./team-store";
 import type { SavedTeam } from "./team-store";
@@ -31,6 +31,9 @@ export interface Game {
 
 /** The part of `localStorage` the dialog uses. */
 export type Store = Pick<Storage, "getItem" | "setItem">;
+
+/** The page's storage as siteStorage gives it, which can also forget a key. */
+export type SiteStore = Store & Pick<Storage, "removeItem">;
 
 const KEY = "spirecrown.setup";
 
@@ -119,14 +122,15 @@ const standIns = new WeakSet<Store>();
  * The page's storage, or a stand-in that forgets on reload when the browser blocks site data:
  * reading `localStorage` then throws.
  */
-export function siteStorage(read: () => Store = () => localStorage): Store {
+export function siteStorage(read: () => SiteStore = () => localStorage): SiteStore {
   try {
     return read();
   } catch {
     const items = new Map<string, string>();
-    const standIn: Store = {
+    const standIn: SiteStore = {
       getItem: (key) => items.get(key) ?? null,
       setItem: (key, value) => void items.set(key, value),
+      removeItem: (key) => void items.delete(key),
     };
     standIns.add(standIn);
     return standIn;
@@ -203,12 +207,16 @@ export function resolveSetup(setup: Setup, random: () => number, saved: SavedTea
  * creates a room with the turn time chosen; then it puts the room in the page's address and hands
  * `start` the room's id too. If the room can't be created, the dialog opens again saying why, and
  * Escape then goes back to the game behind it; `open` takes such a `problem` too.
+ *
+ * "Join their game" `go`es to the room a pasted invite link names, on this page's origin, or says
+ * under the field that the link isn't one.
  */
 export function createSetup(
   dialog: HTMLDialogElement,
   storage: Store,
   start: (setup: Setup, room: string | null) => void,
   linked: SavedTeam | null = null,
+  go: (address: string) => void = (address) => location.assign(address),
 ): { open(required: boolean, problem?: string): void } {
   const form = dialog.querySelector("form");
   if (!form) throw new Error("the setup dialog has no form");
@@ -301,6 +309,7 @@ export function createSetup(
     );
   };
 
+  wireJoinLink(form, go);
   form.addEventListener("change", showChoices);
   form.addEventListener("submit", (event) => {
     if (busy) return event.preventDefault();
@@ -327,4 +336,38 @@ export function createSetup(
   });
 
   return { open };
+}
+
+const NOT_AN_INVITE =
+  "That isn't a Spirecrown invite link. It looks like https://spirecrown.com/play.html?room=k7m2q9xr4t.";
+
+/**
+ * The field for a friend's invite link: "Join their game", or Enter in the field, goes to its
+ * room. A link that isn't one is marked invalid, said under the field, and given the focus.
+ */
+function wireJoinLink(form: HTMLFormElement, go: (address: string) => void): void {
+  const input = form.querySelector<HTMLInputElement>("#join-link");
+  const button = form.querySelector<HTMLButtonElement>(".join-link-go");
+  const error = form.querySelector<HTMLElement>("#join-link-error");
+  if (!input || !button || !error) throw new Error("the setup dialog has no invite link field");
+  const showError = (words: string) => {
+    error.textContent = words;
+    error.hidden = words === "";
+    if (words) input.setAttribute("aria-invalid", "true");
+    else input.removeAttribute("aria-invalid");
+  };
+  const join = () => {
+    const room = roomFromLink(input.value);
+    if (room) return go(new URL(`/play.html?room=${room}`, location.origin).href);
+    showError(NOT_AN_INVITE);
+    input.focus();
+  };
+  button.addEventListener("click", join);
+  input.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    // Enter would otherwise submit the dialog's form, starting a new game.
+    event.preventDefault();
+    join();
+  });
+  input.addEventListener("input", () => showError(""));
 }

@@ -22,7 +22,7 @@ import {
   siteStorage,
 } from "../src/setup";
 import type { Setup } from "../src/setup";
-import { DEFAULT_TEAM, memory, sorted, team } from "./helpers";
+import { DEFAULT_TEAM, fakeStorage, memory, sorted, team } from "./helpers";
 
 const DEFAULT: Setup = {
   opponent: "computer",
@@ -208,11 +208,15 @@ function setupDialog(storage: ReturnType<typeof memory>, linked: SavedTeam | nul
 describe("setup: review fixes", () => {
   // Review: the page must know when the browser blocked storage, so it can say nothing lasts.
   it("setup: siteStorage's stand-in for blocked storage is known not to last", () => {
-    expect(lasts(siteStorage(() => memory()))).toBe(true);
+    expect(lasts(siteStorage(() => fakeStorage()))).toBe(true);
     const blocked = siteStorage(() => {
       throw new Error("SecurityError: site data is blocked");
     });
     expect(lasts(blocked)).toBe(false);
+    blocked.setItem("spirecrown.turn-notifications", "on");
+    expect(blocked.getItem("spirecrown.turn-notifications")).toBe("on");
+    blocked.removeItem("spirecrown.turn-notifications");
+    expect(blocked.getItem("spirecrown.turn-notifications")).toBeNull();
   });
 
   // Review: an empty name made a blank option.

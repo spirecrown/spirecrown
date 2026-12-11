@@ -1,0 +1,72 @@
+name: Store
+
+# The stores' listings: run by hand once the listing's texts or screenshots change (README,
+# Releasing). It takes the screenshots from the end-to-end builds and uploads them with the texts
+# in crates/spirecrown-app/fastlane/metadata/. Without the account keys, it keeps the screenshots
+# as the run's artifacts.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-latest
+    # App Store Connect's key is the release environment's, which lets this run on main.
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          ios: true
+          fastlane: true
+      - run: pnpm app:ios:e2e:build
+      - run: pnpm app:store-shots ios
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-screenshots
+          path: crates/spirecrown-app/fastlane/screenshots/
+      - env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        working-directory: crates/spirecrown-app
+        run: |
+          if [ -n "$APPLE_API_KEY" ]; then
+            bundle exec fastlane ios listing
+          else
+            echo "No App Store Connect key: the screenshots are kept as an artifact."
+          fi
+
+  android:
+    runs-on: ubuntu-latest
+    # Play's account key is the release environment's, which lets this run on main.
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          android: true
+          emulator: true
+          fastlane: true
+      - run: pnpm app:android:e2e:build
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          script: pnpm app:store-shots android
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-screenshots
+          path: crates/spirecrown-app/fastlane/metadata/android/en-US/images/
+      - env:
+          PLAY_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT }}
+        working-directory: crates/spirecrown-app
+        run: |
+          if [ -n "$PLAY_SERVICE_ACCOUNT" ]; then
+            bundle exec fastlane android listing
+          else
+            echo "No Play account key: the screenshots are kept as an artifact."
+          fi

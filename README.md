@@ -71,13 +71,35 @@ Local builds aren't signed and never check for updates. Only `release.yml` build
 
 In the app the pages come from `tauri://localhost` (`http://tauri.localhost` on Windows), and `web/src/site.ts` tells them apart from the site's by that address: in the app, online play and every shared link go to spirecrown.com, so an invite link opens in any browser. A link to another site opens in the default browser. The icons in `crates/spirecrown-app/icons/` are made from `brand/spirecrown-icon.svg` with `pnpm --filter @spirecrown/app tauri icon ../../brand/spirecrown-icon.svg`; only the five the bundle lists are kept.
 
+### The phone apps
+
+The same crate builds Spirecrown for iPhone, iPad, and Android, with Tauri's mobile targets. The phones' native side is `crates/spirecrown-phone`, a Tauri plugin in Kotlin (`android/`) and Swift (`ios/`): turn notifications, the screen kept on during a game, and the system's share sheet. Links to `https://spirecrown.com/play.html` and `/team.html` open in the app once the site serves the app-link files (`server/README.md`), and an invite link can also be pasted into the new-game dialog. The Gradle project is `crates/spirecrown-app/gen/android/`, made by `tauri android init` and committed with its edits: the release signing from `keystore.properties`, Google's plugin once `google-services.json` exists, the Licensee license check, Firebase kept from making a token before the player's yes, and the icons. The Xcode project is `crates/spirecrown-app/gen/apple/`, made by `tauri ios init` and committed with its edits; its own `.gitignore` keeps out the builds, the Rust libraries, and Xcode's per-user state. Its entitlements name the push service (`aps-environment`, `development`; an App Store build takes `production` from its profile) and the associated domain `applinks:spirecrown.com`, which `crates/spirecrown-phone/build.rs` and `tauri-plugin-deep-link` also write at each build. Its icons come from `pnpm --filter @spirecrown/app tauri icon ../../brand/spirecrown-icon.svg --ios-color "#2A1452" -o icons/store`: copy `crates/spirecrown-app/icons/store/ios/*` into `gen/apple/Assets.xcassets/AppIcon.appiconset/`, so that the App Store icon has no transparent corners, then drop their alpha channel, which App Store Connect refuses even when every pixel is opaque: `magick mogrify -background "#2A1452" -alpha remove -alpha off -define png:color-type=2 gen/apple/Assets.xcassets/AppIcon.appiconset/*.png`. The `-o` keeps the command from replacing the Android icons.
+
+The tools ([Tauri, prerequisites](https://v2.tauri.app/start/prerequisites/)):
+
+- For iOS, on a Mac: Xcode, and `brew install xcodegen cocoapods`.
+- For Android: the Android SDK with `platform-tools`, `platforms;android-37.0`, `build-tools;37.0.0`, the newest NDK, and the emulator; JDK 21; `ANDROID_HOME`, `NDK_HOME`, and `JAVA_HOME` set to them. The app and the plugin compile against and target API 37, Android 17, which Tauri 2.13's `tauri android init` template sets. Google Play has required API 36 or higher of new apps and updates since 31 August 2026 ([Play, target API level](https://developer.android.com/google/play/requirements/target-sdk)), so 37 meets it, and keeping the template's value lets a fresh `tauri android init` match the committed project.
+- For fastlane: Ruby 3.2 or later; `bundle install` in `crates/spirecrown-app` installs the versions `Gemfile.lock` names.
+- The Rust targets: `rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`.
+
+```sh
+pnpm app:ios            # the app on an iPhone simulator, on the dev server
+pnpm app:android        # the app on the running Android emulator, on the dev server
+pnpm app:ios:e2e        # builds the simulator app against the local server, then runs e2e/shared.e2e.ts and e2e/mobile.e2e.ts through Appium
+pnpm app:android:e2e    # the same on the running emulator
+pnpm app:store-shots ios       # the stores' screenshots, from the end-to-end build, into crates/spirecrown-app/fastlane/
+pnpm app:android-key    # makes the Android upload key, once (Releasing, below)
+```
+
+Turn notifications need the server's credentials (`server/README.md`, Notifications) and, on Android, Firebase's `gen/android/app/google-services.json`. Without them the app builds and plays, and the turn switch isn't shown. The stores' listings are in `crates/spirecrown-app/fastlane/metadata/`, and the answers for the stores' privacy, data safety, age-rating, and export forms in `fastlane/store-forms.md`. `pnpm --filter @spirecrown/app test` checks the texts against each store's limits.
+
 ## Releasing
 
 A release is a tag, a draft, and a publish. The Release workflow (`.github/workflows/release.yml`) builds a tag into a draft GitHub release; a person tries the draft and publishes it; the Publish workflow (`publish.yml`) then copies its files to the `spirecrown-downloads` R2 bucket, which the site's Worker serves at `https://spirecrown.com/download/`, and switches `latest.json`, which installed copies check, and `downloads.json`, which the home page reads.
 
 Once, before the first release (Brandon):
 
-1. Create the `release` environment (Settings, Environments, New environment). Under "Deployment branches and tags", choose "Selected branches and tags" and add the tag rule `v*`, so only a release tag's build can read its secrets; add yourself as a required reviewer if the plan offers it, so each release waits for your approval before it signs. Every signing secret below is an environment secret of `release`, not a repository secret: a dry run, which names no environment, never holds one.
+1. Create the `release` environment (Settings, Environments, New environment). Under "Deployment branches and tags", choose "Selected branches and tags" and add the tag rule `v*` and the branch rule `main`, so only a release tag's build and the Store workflow run on `main` can read its secrets; add yourself as a required reviewer if the plan offers it, so each release waits for your approval before it signs. Every signing secret below is an environment secret of `release`, not a repository secret: a dry run, which names no environment, never holds one.
 2. Run `pnpm app:updater-key`. Commit the public key it writes into `crates/spirecrown-app/tauri.conf.json`.
 3. Put `~/.tauri/spirecrown.key` and its password, from `~/.tauri/spirecrown.key.password`, into 1Password. Set the `release` environment's secrets `TAURI_SIGNING_PRIVATE_KEY` (the key file's text) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Then delete the password file.
 
@@ -92,9 +114,22 @@ Each release:
 
 **Rolling back.** To roll back to an earlier version, run the Publish workflow by hand with its tag. Downloads go back to it at once. Copies already on the newer version stay there, because the updater never installs a lower version, so fix forward with a new patch version.
 
-**A raised protocol version.** A change that raises `PROTOCOL_VERSION` (`protocol/README.md`, Versions) makes every installed copy unable to play online until it updates. Release the app on the day that change deploys.
+**The phone apps.** Once (Brandon), before the first phone release:
 
-**A dry run.** A dry run builds everything without a release: in Actions, open Release and choose "Run workflow" on a branch. The builds are kept as the run's artifacts. It never reads the `release` environment, so it signs with none of the release's keys: it makes no updater artifacts (`crates/spirecrown-app/tauri.dry-run.json`), the Mac build is signed ad hoc, and the Windows installer is unsigned.
+1. Apple: register the App ID `com.spirecrown.game` with Push Notifications and Associated Domains, and create the app in App Store Connect. Make an App Store Connect API key with the App Manager role, set the `release` environment's secrets `APPLE_API_ISSUER`, `APPLE_API_KEY`, and `APPLE_API_PRIVATE_KEY`, and the repository variable `APPLE_TEAM_ID`. Make an APNs key and give it to the Worker (`server/README.md`, Notifications).
+2. Google Play: create the app `com.spirecrown.game` with Play App Signing. Run `pnpm app:android-key`; put the keystore and its password in 1Password and in the `release` environment's secrets `ANDROID_KEY_BASE64` (`base64 -i ~/.android/spirecrown-upload.jks`) and `ANDROID_KEY_PASSWORD`, then delete the password file. Upload the first bundle by hand from a release run's artifact, and set the `release` environment's secret `PLAY_SERVICE_ACCOUNT` to a service account's key with release rights. Put the upload certificate's and Play's app-signing certificate's SHA-256 fingerprints in the Worker's `ANDROID_CERT_SHA256`.
+3. Firebase: create a project with the Android app `com.spirecrown.game`, commit `crates/spirecrown-app/gen/android/app/google-services.json`, and give the Worker a service account's key with only the Firebase Cloud Messaging role.
+
+Each release, after the desktop steps:
+
+1. The tag's Release run tests both phone apps and builds them. The iOS build goes to TestFlight for internal testers, and the Android bundle to Play's internal track. Each job prints whether it signed and uploaded, or kept an artifact.
+2. Install from TestFlight and from the Play Store's internal test, and play a game on each.
+3. In App Store Connect, add the build to the version and submit it for review. In the Play Console, promote the internal release to production (to the closed test first, while its 14 days run).
+4. To change the listing or the screenshots, edit `crates/spirecrown-app/fastlane/metadata/`, ship it to `main`, and run the Store workflow.
+
+**A raised protocol version.** A change that raises `PROTOCOL_VERSION` (`protocol/README.md`, Versions) makes every installed copy unable to play online until it updates. Release the app on the day that change deploys; the phone apps stay unable until store review passes.
+
+**A dry run.** A dry run builds everything without a release: in Actions, open Release and choose "Run workflow" on a branch. The builds are kept as the run's artifacts. It never reads the `release` environment, so it signs with none of the release's keys: it makes no updater artifacts (`crates/spirecrown-app/tauri.dry-run.json`), the Mac build is signed ad hoc, the Windows installer and the Android bundle are unsigned, iOS makes only a simulator build, and nothing goes to the stores.
 
 **Signing.** With no Apple or Azure secrets, the Mac build is signed ad hoc and the Windows installer is unsigned, and the build's log says so; the home page's download section warns about it. With the `release` environment's secrets `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_API_ISSUER`, `APPLE_API_KEY`, and `APPLE_API_PRIVATE_KEY`, the Mac build is signed with Developer ID and notarized. `APPLE_CERTIFICATE` is the exported .p12 as base64 on one line: `openssl base64 -A -in certificate.p12 | pbcopy`. With `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, and `AZURE_TENANT_ID` and the variables `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, and `AZURE_SIGNING_PROFILE`, the Windows installer is signed with Artifact Signing. The Publish workflow needs the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; without them the release stays on GitHub only.
 

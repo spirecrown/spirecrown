@@ -93,6 +93,7 @@ describe("result dialog: an online game", () => {
       options: { turnTime: "standard" },
       you: "south",
       seats: { north: taken, south: taken },
+      push: [],
     });
     link.wire.deliver({ type: "sync", setup, commitment, record, state, timeLeftMs: 0 });
     link.wire.deliver({ type: "reveal", seed: "00".repeat(32) });

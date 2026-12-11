@@ -7,6 +7,7 @@ import { Room } from "../src/room";
 import {
   command,
   constant,
+  ID,
   drawToken,
   drive,
   gameOf,
@@ -435,6 +436,127 @@ describe("rematch", () => {
         record: [],
       });
     }
+  });
+});
+
+describe("turn notifications", () => {
+  const FCM = { service: "fcm", token: "abc:DEF_1-2" } as const;
+  const HURRY = 30 * SECOND;
+
+  /** A game with South to move, whose seat has a target and no socket. */
+  function awaySouth(push: ("apns" | "fcm")[] = ["fcm"]) {
+    const table = start({ random: constant(255), push });
+    expect(gameOf(table.room).state.toMove).toBe("south");
+    table.room.receive("south", { type: "push", target: FCM });
+    table.online.delete("south");
+    return table;
+  }
+
+  it("an away seat gets one turn notification per turn", () => {
+    const { room, clock } = awaySouth();
+    clock.now += 15 * SECOND;
+    const { deadline } = gameOf(room);
+    expect(room.nudges()).toEqual([
+      { side: "south", target: FCM, kind: "turn", room: ID, deadline },
+    ]);
+    expect(deadline - clock.now).toBe(turnTimeLimit(gameOf(room).state) * SECOND - 15 * SECOND);
+    expect(room.nudges()).toEqual([]);
+
+    command(room, "south", { type: "pass" });
+    expect(room.nudges()).toEqual([]);
+    command(room, "north", { type: "pass" });
+    expect(room.nudges()).toMatchObject([{ side: "south", kind: "turn" }]);
+  });
+
+  it("a seat that is there, or has no target, gets none", () => {
+    const { room, online } = awaySouth();
+    online.add("south");
+    expect(room.nudges()).toEqual([]);
+    online.delete("south");
+    room.receive("south", { type: "push", target: null });
+    expect(room.nudges()).toEqual([]);
+  });
+
+  it("no notification without the service", () => {
+    expect(awaySouth(["apns"]).room.nudges()).toEqual([]);
+    const { room } = awaySouth(["apns"]);
+    room.receive("south", { type: "push", target: { service: "apns-sandbox", token: "a1b2" } });
+    expect(room.nudges()).toMatchObject([{ side: "south", kind: "turn" }]);
+  });
+
+  it("30 seconds before the deadline, an away seat that hasn't moved is hurried", () => {
+    const { room, clock } = awaySouth();
+    const { deadline } = gameOf(room);
+    expect(room.nextWake()).toBe(deadline - HURRY);
+    room.nudges();
+    clock.now = deadline - HURRY - 1;
+    expect(room.nudges()).toEqual([]);
+    clock.now = deadline - HURRY;
+    expect(room.nudges()).toEqual([
+      { side: "south", target: FCM, kind: "hurry", room: ID, deadline },
+    ]);
+    expect(room.nudges()).toEqual([]);
+    expect(room.nextWake()).toBe(deadline + SECOND);
+
+    const moved = awaySouth();
+    command(moved.room, "south", opening("south"));
+    expect(moved.room.nextWake()).toBe(gameOf(moved.room).deadline + SECOND);
+    moved.clock.now = gameOf(moved.room).deadline - HURRY;
+    expect(moved.room.nudges()).toMatchObject([{ kind: "turn" }]);
+    expect(moved.room.nudges()).toEqual([]);
+  });
+
+  it("a seat that leaves in the last 30 seconds is hurried, which says the turn has come too", () => {
+    const { room, clock } = awaySouth();
+    clock.now = gameOf(room).deadline - HURRY / 2;
+    expect(room.nudges()).toMatchObject([{ kind: "hurry" }]);
+    expect(room.nudges()).toEqual([]);
+  });
+
+  it("push targets are kept per seat and only from a seat", () => {
+    const { room } = start({ push: ["fcm"] });
+    expect(room.receive("south", { type: "push", target: FCM })).toEqual({
+      seat: "south",
+      out: [],
+    });
+    expect(room.record.seats.south?.push).toEqual(FCM);
+    expect(room.record.seats.north?.push).toBeNull();
+    room.receive("south", { type: "push", target: null });
+    expect(room.record.seats.south?.push).toBeNull();
+
+    const refused = room.receive(null, { type: "push", target: FCM });
+    expect(refusal(refused)).toMatchObject({ reason: "not-seated" });
+
+    room.receive("south", { type: "push", target: FCM });
+    room.forget("south", { ...FCM, token: "another" });
+    expect(room.record.seats.south?.push).toEqual(FCM);
+    room.forget("north", FCM);
+    expect(room.record.seats.south?.push).toEqual(FCM);
+    room.forget("south", FCM);
+    expect(room.record.seats.south?.push).toBeNull();
+  });
+
+  it("the room message lists the services the server sends to", () => {
+    const { room, joins } = start({ push: ["fcm"] });
+    const rooms = [...joins, room.connect(null)].flatMap((reply) =>
+      ofType(
+        reply.out.map(({ message }) => message),
+        "room",
+      ),
+    );
+    expect(rooms.length).toBeGreaterThan(2);
+    for (const message of rooms) expect(message.push).toEqual(["fcm"]);
+  });
+
+  it("a room stored before notifications has no targets and sends none", () => {
+    const { room, context, online } = start({ push: ["fcm"] });
+    const record = JSON.parse(JSON.stringify(room.record));
+    for (const seat of Object.values(record.seats)) delete (seat as { push?: unknown }).push;
+    delete record.game.nudged;
+    online.clear();
+    const old = new Room(record, context);
+    expect(old.nudges()).toEqual([]);
+    expect(old.nextWake()).toBe(gameOf(old).deadline + SECOND);
   });
 });
 

@@ -6,12 +6,16 @@ import type {
   Phase,
   Played,
   PlayerCommand,
+  PushSender,
+  PushTarget,
   Refusal,
   RoomOptions,
   SeatView,
   ServerMessage,
   Setup,
 } from "@spirecrown/protocol";
+import { senderOf } from "./push";
+import type { Nudge } from "./push";
 
 const SECOND = 1000;
 const HOUR = 60 * 60 * SECOND;
@@ -28,12 +32,17 @@ const WAITING_LIFE = 24 * HOUR;
 /** A finished game's room is kept this long, to read the end or rematch (a guess). */
 const FINISHED_LIFE = HOUR;
 
+/** An away seat that hasn't moved is hurried this long before its turn's deadline. */
+const HURRY_BEFORE = 30 * SECOND;
+
 const SIDES: Side[] = ["north", "south"];
 
 export interface Seat {
   token: string;
   team: Placement[];
   rematch: boolean;
+  /** Where the seat's phone app is notified on its turn; absent in rooms stored before. */
+  push?: PushTarget | null;
 }
 
 export interface Game {
@@ -44,6 +53,8 @@ export interface Game {
   state: GameState;
   deadline: number;
   endedAt: number | null;
+  /** The notifications sent for the turn in progress; absent in rooms stored before. */
+  nudged?: { turn: number; sent: Nudge["kind"][] } | null;
 }
 
 /** Everything a room keeps. Plain data: it is what the Durable Object stores. */
@@ -62,6 +73,14 @@ export interface RoomContext {
   connected(side: Side): boolean;
   /** The turn timer runs this many times as fast, to try a timeout in development. */
   timeScale: number;
+  /** The services the server can notify through. */
+  push: PushSender[];
+}
+
+/** A notification the room owes a seat that is away on its turn. */
+export interface SeatNudge extends Nudge {
+  side: Side;
+  target: PushTarget;
 }
 
 /** A message for the sockets in one seat, in both seats, or for the sender's. */
@@ -153,6 +172,10 @@ export class Room {
         return this.#command(seat, message.command, message.at);
       case "rematch":
         return this.#rematch(seat);
+      case "push":
+        if (!seat) return this.#refuse(seat, [], "not-seated");
+        this.#seat(seat).push = message.target;
+        return { seat, out: [] };
     }
   }
 
@@ -179,7 +202,60 @@ export class Room {
     const { game, createdAt } = this.#record;
     if (!game) return createdAt + WAITING_LIFE;
     if (game.endedAt !== null) return game.endedAt + FINISHED_LIFE;
-    return game.deadline + GRACE;
+    const hurry = this.#hurryAt(game);
+    return hurry !== null && hurry > this.#context.now() ? hurry : game.deadline + GRACE;
+  }
+
+  /**
+   * The notifications owed now, each recorded so that it goes once. While the game is played, the
+   * side to move, if it isn't connected and has a target the server can send to, is told once a
+   * turn that its turn has come; from 30 seconds before the deadline, if it has given no command
+   * this turn, it is told instead that time is running out.
+   */
+  nudges(): SeatNudge[] {
+    const { game, id: room } = this.#record;
+    if (!game || game.state.result) return [];
+    const side = game.state.toMove;
+    const target = this.#target(side);
+    if (!target || this.#context.connected(side)) return [];
+    const { turn } = game.state;
+    const sent = game.nudged?.turn === turn ? game.nudged.sent : [];
+    const hurry = this.#hurryAt(game);
+    const kind =
+      hurry !== null && this.#context.now() >= hurry
+        ? "hurry"
+        : sent.includes("turn")
+          ? null
+          : "turn";
+    if (!kind) return [];
+    // A hurry says the turn has come too, so a seat that left late gets the one notification.
+    game.nudged = { turn, sent: kind === "hurry" ? ["turn", "hurry"] : ["turn"] };
+    return [{ side, target, kind, room, deadline: game.deadline }];
+  }
+
+  /** Clears the seat's target if it is still this one, which its service said is gone. */
+  forget(side: Side, target: PushTarget): void {
+    const seat = this.#record.seats[side];
+    if (seat?.push?.service === target.service && seat.push.token === target.token) {
+      seat.push = null;
+    }
+  }
+
+  /** The seat's target, if the server can send to its service. */
+  #target(side: Side): PushTarget | null {
+    const target = this.#record.seats[side]?.push ?? null;
+    return target && this.#context.push.includes(senderOf(target)) ? target : null;
+  }
+
+  /**
+   * When the side to move is to be hurried, while that is still owed: it has a target the server
+   * sends to, hasn't been hurried this turn, and has given no command.
+   */
+  #hurryAt(game: Game): number | null {
+    const { state, nudged, deadline } = game;
+    const hurried = nudged?.turn === state.turn && nudged.sent.includes("hurry");
+    if (hurried || state.acted || !this.#target(state.toMove)) return null;
+    return deadline - HURRY_BEFORE / this.#context.timeScale;
   }
 
   /**
@@ -192,7 +268,7 @@ export class Room {
     const rules = validateTeam(team);
     if (rules.length > 0) return this.#refuse(seat, [], "team", rules);
     const side: Side = this.#record.seats.north ? "south" : "north";
-    this.#record.seats[side] = { token, team, rematch: false };
+    this.#record.seats[side] = { token, team, rematch: false, push: null };
     const sync = side === "south" ? this.#begin() : [];
     return { seat: side, out: [...this.#announce(side), ...sync] };
   }
@@ -248,6 +324,7 @@ export class Room {
       state,
       deadline: this.#deadline(state),
       endedAt: null,
+      nudged: null,
     };
     this.#record.game = game;
     return [{ to: "both", message: this.#sync(game) }];
@@ -320,6 +397,7 @@ export class Room {
       options,
       you,
       seats: { north: view("north"), south: view("south") },
+      push: this.#context.push,
     };
   }
 

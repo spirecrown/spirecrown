@@ -5,6 +5,7 @@ import {
   parseRoomOptions,
   PROTOCOL_VERSION,
 } from "@spirecrown/protocol";
+import { serveAppLinks } from "./app-links";
 import { serveDownload } from "./downloads";
 import { CREATE_BYTES } from "./limits";
 import { status } from "./status";
@@ -146,6 +147,7 @@ export default {
     const url = new URL(request.url);
     const { pathname } = url;
     if (pathname.startsWith("/download/")) return serveDownload(request, env);
+    if (pathname.startsWith("/.well-known/")) return serveAppLinks(request, env);
     // Every API route serves one version of the protocol; a preflight is answered whatever its
     // version, so that the page can read the refusal.
     const api = pathname.startsWith("/api/");

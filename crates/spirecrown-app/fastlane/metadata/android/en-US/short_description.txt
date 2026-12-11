@@ -1,0 +1,1 @@
+Turn-based tactics, one on one: the computer offline, or a friend online.

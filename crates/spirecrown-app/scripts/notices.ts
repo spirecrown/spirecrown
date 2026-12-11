@@ -1,8 +1,10 @@
 // Writes crates/spirecrown-app/THIRD-PARTY-NOTICES.txt: the licenses of the open-source code the
 // app is built from, which release.yml bundles with the app and publish.yml uploads beside the
-// downloads. The Rust crates come from cargo about (about.toml), the pages' JavaScript from pnpm.
+// downloads. The Rust crates come from cargo about (about.toml), the pages' JavaScript from pnpm,
+// and, once Gradle has run `licenseeUniversalRelease`, the Android app's libraries from the
+// Licensee plugin.
 //   node crates/spirecrown-app/scripts/notices.ts
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { steps } from "../../../scripts/steps.ts";
@@ -25,6 +27,15 @@ interface About {
   }[];
 }
 
+/** What the Licensee Gradle plugin's artifacts.json gives for each library, as far as read here. */
+export interface Licensee {
+  groupId: string;
+  artifactId: string;
+  version: string;
+  spdxLicenses?: { identifier: string; url: string }[];
+  unknownLicenses?: { name?: string; url?: string }[];
+}
+
 /** What `pnpm licenses list --json` gives: the packages under each license. */
 type PnpmLicenses = Record<string, { name: string; versions: string[]; paths: string[] }[]>;
 
@@ -39,6 +50,27 @@ export function rustPackages(about: About): Package[] {
       text,
     })),
   );
+}
+
+/**
+ * Each Android library with its license. Licensee names the license but carries no text, so the
+ * text is the one another package already gives for that license, or else the license's address.
+ */
+export function androidPackages(artifacts: Licensee[], known: Package[]): Package[] {
+  const texts = new Map(known.map(({ license, text }) => [license, text]));
+  return artifacts.map(({ groupId, artifactId, version, spdxLicenses, unknownLicenses }) => {
+    const [spdx] = spdxLicenses ?? [];
+    const [unknown] = unknownLicenses ?? [];
+    const license = spdx?.identifier ?? unknown?.name ?? "unknown";
+    const url = spdx?.url ?? unknown?.url ?? "";
+    return {
+      name: `${groupId}:${artifactId}`,
+      version,
+      license,
+      source: `https://mvnrepository.com/artifact/${groupId}/${artifactId}/${version}`,
+      text: texts.get(license) ?? `The ${license} license: ${url}`,
+    };
+  });
 }
 
 /** A package folder's license file: LICENSE, LICENCE, or COPYING, with any extension. */
@@ -87,13 +119,18 @@ function section(title: string, packages: Package[]): string {
   return `${title}\n${"=".repeat(title.length)}\n\n${groups.join(`\n\n${RULE}\n\n`)}`;
 }
 
-/** The notices file: the Rust crates first, then the JavaScript packages. */
-export function noticesText(rust: Package[], javascript: Package[]): string {
+/** The notices file: the Rust crates first, then the JavaScript packages, then any Android ones. */
+export function noticesText(
+  rust: Package[],
+  javascript: Package[],
+  android: Package[] = [],
+): string {
   const opening =
     "Spirecrown is built from the open-source software below. Each package is listed with its\n" +
     "version, its license, and the address of its source code, and each license's text follows the\n" +
     "packages it covers.";
   const sections = [section("Rust crates", rust), section("JavaScript packages", javascript)];
+  if (android.length > 0) sections.push(section("Android libraries", android));
   return `Third-party notices\n\n${opening}\n\n${sections.join("\n\n\n")}\n`;
 }
 
@@ -125,6 +162,20 @@ if (import.meta.main) {
 
   const rust = rustPackages(JSON.parse(about) as About);
   const javascript = javascriptPackages(JSON.parse(pnpm) as PnpmLicenses);
-  writeFileSync(out, noticesText(rust, javascript));
-  say(`wrote ${out}: ${rust.length} Rust crates and ${javascript.length} JavaScript packages`);
+  const licensee = fileURLToPath(
+    new URL(
+      "../gen/android/app/build/reports/licensee/universalRelease/artifacts.json",
+      import.meta.url,
+    ),
+  );
+  const android = existsSync(licensee)
+    ? androidPackages(JSON.parse(readFileSync(licensee, "utf8")) as Licensee[], [
+        ...rust,
+        ...javascript,
+      ])
+    : [];
+  writeFileSync(out, noticesText(rust, javascript, android));
+  say(
+    `wrote ${out}: ${rust.length} Rust crates, ${javascript.length} JavaScript packages, and ${android.length} Android libraries`,
+  );
 }

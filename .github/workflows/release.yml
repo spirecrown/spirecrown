@@ -2,9 +2,10 @@ name: Release
 
 # A tag, v<version>, tests the desktop app and builds it for macOS, Windows, and Linux into a draft
 # release, which a person tries and then publishes; publishing runs publish.yml (README,
-# Releasing). Run by hand on a branch, it is a dry run: the builds are kept as the run's artifacts,
-# no release is made, and nothing is signed with the release's keys, which only a tag's build
-# can read, from the release environment.
+# Releasing). It also tests the phone apps and sends them to TestFlight and Play's internal track,
+# when the owner's keys are among the release environment's secrets. Run by hand on a branch, it
+# is a dry run: the builds are kept as the run's artifacts, no release is made, nothing is
+# uploaded, and nothing is signed with the release's keys, which only a tag's build can read.
 on:
   push:
     tags: ["v*"]
@@ -175,3 +176,136 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.tauri.outputs.appVersion }}
         run: gh release upload "v$VERSION" crates/spirecrown-app/THIRD-PARTY-NOTICES.txt --clobber
+
+  # The phone apps' end-to-end tests: on the Android emulator and on an iPhone simulator.
+  mobile-e2e:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: android
+          - os: macos-latest
+            platform: ios
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          android: ${{ matrix.platform == 'android' }}
+          emulator: ${{ matrix.platform == 'android' }}
+          ios: ${{ matrix.platform == 'ios' }}
+      - if: matrix.platform == 'android'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          script: pnpm app:android:e2e
+      - if: matrix.platform == 'ios'
+        run: pnpm app:ios:e2e
+
+  android:
+    needs: [verify, mobile-e2e]
+    runs-on: ubuntu-latest
+    # The upload key and Play's account key are the release environment's, like the desktop's.
+    environment: ${{ github.event_name == 'push' && 'release' || '' }}
+    env:
+      DRY_RUN: ${{ github.event_name != 'push' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          android: true
+          fastlane: true
+          tools: cargo-about@0.9.3
+      - env:
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEY_BASE64" ]; then
+            base64 -d <<< "$ANDROID_KEY_BASE64" > "$RUNNER_TEMP/upload.jks"
+            node crates/spirecrown-app/scripts/android-key.ts --properties "$RUNNER_TEMP/upload.jks"
+            echo "Android: signed with the upload key."
+          else
+            echo "Android: no upload key, so the bundle is unsigned and kept as an artifact."
+          fi
+      # The notices list the Android libraries from the Licensee plugin's report, which Gradle can
+      # make only once a Tauri build has written its generated files: a quick debug build first.
+      - run: pnpm --filter @spirecrown/app tauri android build --debug --apk --target x86_64
+      - working-directory: crates/spirecrown-app/gen/android
+        run: ./gradlew :app:licenseeUniversalRelease
+      - run: node crates/spirecrown-app/scripts/notices.ts
+      # Play takes only a build number higher than the last, so the run's number is it.
+      - run: >-
+          pnpm --filter @spirecrown/app tauri android build --aab --target aarch64 --target armv7
+          --target x86_64 --config tauri.release.json
+          --config '{"bundle":{"android":{"versionCode":${{ github.run_number }}}}}'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-bundle
+          path: crates/spirecrown-app/gen/android/app/build/outputs/bundle/
+      - env:
+          NOTES: ${{ needs.verify.outputs.notes }}
+          PLAY_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT }}
+        working-directory: crates/spirecrown-app
+        run: |
+          if [ -n "$PLAY_SERVICE_ACCOUNT" ] && [ "$DRY_RUN" != true ]; then
+            printf '%s' "$NOTES" > "$RUNNER_TEMP/notes.md"
+            node scripts/play-notes.ts "$RUNNER_TEMP/notes.md"
+            bundle exec fastlane android internal
+          else
+            echo "Android: no Play account key, so the bundle is kept as an artifact."
+          fi
+
+  ios:
+    needs: [verify, mobile-e2e]
+    runs-on: macos-latest
+    # App Store Connect's key is the release environment's, like the desktop's.
+    environment: ${{ github.event_name == 'push' && 'release' || '' }}
+    env:
+      DRY_RUN: ${{ github.event_name != 'push' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          ios: true
+          fastlane: true
+          tools: cargo-about@0.9.3
+      - id: signing
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          if [ -n "$APPLE_API_KEY" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            printf '%s' "$APPLE_API_PRIVATE_KEY" > "$RUNNER_TEMP/AuthKey.p8"
+            export APPLE_API_KEY_PATH="$RUNNER_TEMP/AuthKey.p8" APPLE_DEVELOPMENT_TEAM="$APPLE_TEAM_ID"
+            node scripts/github-env.ts APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_PATH \
+              APPLE_DEVELOPMENT_TEAM
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "iOS: signed for the App Store."
+          else
+            echo "iOS: no Apple team, so only a simulator build is kept."
+          fi
+      - run: node crates/spirecrown-app/scripts/notices.ts
+      - if: steps.signing.outputs.signed == 'true'
+        run: >-
+          pnpm --filter @spirecrown/app tauri ios build --export-method app-store-connect
+          --build-number ${{ github.run_number }} --config tauri.release.json
+      - if: steps.signing.outputs.signed != 'true'
+        run: pnpm --filter @spirecrown/app tauri ios build --debug --target aarch64-sim
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-build
+          path: |
+            crates/spirecrown-app/gen/apple/build/arm64/*.ipa
+            crates/spirecrown-app/gen/apple/build/arm64-sim/*.app
+      - if: steps.signing.outputs.signed == 'true' && env.DRY_RUN != 'true'
+        env:
+          RELEASE_NOTES: ${{ needs.verify.outputs.notes }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        working-directory: crates/spirecrown-app
+        run: bundle exec fastlane ios beta

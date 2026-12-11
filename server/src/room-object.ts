@@ -10,8 +10,9 @@ import {
   RATE_WINDOW_MS,
   SOCKETS_PER_ROOM,
 } from "./limits";
+import { pushServices, sendNudge } from "./push";
 import { Room } from "./room";
-import type { Outgoing, RoomContext, RoomRecord } from "./room";
+import type { Outgoing, RoomContext, RoomRecord, SeatNudge } from "./room";
 
 const KEY = "room";
 
@@ -65,6 +66,7 @@ export class RoomObject extends DurableObject<Env> {
       now: () => Date.now(),
       random: (bytes) => crypto.getRandomValues(new Uint8Array(bytes)),
       timeScale: Number(env.TIME_SCALE) || 1,
+      push: pushServices(env),
     };
     // The client's heartbeat, answered without waking the object.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
@@ -137,6 +139,7 @@ export class RoomObject extends DurableObject<Env> {
     if (reply.seat) this.#replace(room, ws, reply.seat);
     await this.#save(room, before);
     this.#deliver(room, reply.out, ws);
+    await this.#nudge(room.record);
 
     const parting = reply.out.some(
       ({ to, message }) =>
@@ -156,6 +159,7 @@ export class RoomObject extends DurableObject<Env> {
     const out = room.disconnect(seat);
     await this.#save(room, before);
     this.#deliver(room, out, null);
+    await this.#nudge(room.record);
   }
 
   override async alarm(): Promise<void> {
@@ -173,6 +177,7 @@ export class RoomObject extends DurableObject<Env> {
     // The alarm that ran is spent, so the next is set even when nothing changed.
     await this.ctx.storage.setAlarm(room.nextWake());
     this.#deliver(room, out, null);
+    await this.#nudge(room.record);
   }
 
   /** A room whose seats count as connected while a socket other than the caller's holds them. */
@@ -197,6 +202,28 @@ export class RoomObject extends DurableObject<Env> {
     if (JSON.stringify(room.record) === before) return;
     await this.ctx.storage.put(KEY, room.record);
     await this.ctx.storage.setAlarm(room.nextWake());
+  }
+
+  /**
+   * Sends the notifications the room owes, once it has stored that they were sent, so that none
+   * goes twice. Every open socket counts, the caller's too. They are sent after the response, and
+   * an address its service says is gone is forgotten.
+   */
+  async #nudge(record: RoomRecord): Promise<void> {
+    const room = this.#room(record, null);
+    const before = JSON.stringify(room.record);
+    const owed = room.nudges();
+    await this.#save(room, before);
+    for (const nudge of owed) this.ctx.waitUntil(this.#send(nudge));
+  }
+
+  async #send({ side, target, ...nudge }: SeatNudge): Promise<void> {
+    if ((await sendNudge(this.env, target, nudge)) !== "gone") return;
+    const room = await this.#load(null);
+    if (!room) return;
+    const before = JSON.stringify(room.record);
+    room.forget(side, target);
+    await this.#save(room, before);
   }
 
   /** Closes the sockets that have not said hello in time, so that idle sockets cannot fill the room. */

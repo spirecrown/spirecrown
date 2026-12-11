@@ -677,6 +677,98 @@ describe("who is in a room", () => {
   });
 });
 
+describe("the phone apps", () => {
+  const UPLOAD = Array.from({ length: 32 }, () => "AB").join(":");
+  const PATHS = ["/.well-known/apple-app-site-association", "/.well-known/assetlinks.json"];
+
+  function appLinks(path: string, vars: Partial<Env>, method = "GET") {
+    const configured = { ...env, ...vars } as unknown as Parameters<typeof worker.fetch>[1];
+    return worker.fetch(new Request(`${ORIGIN}${path}`, { method }), configured);
+  }
+
+  it("app links are served once configured", async () => {
+    const vars = { APPLE_TEAM_ID: "ABCDE12345", ANDROID_CERT_SHA256: UPLOAD };
+    const [apple, android] = await Promise.all(PATHS.map((path) => appLinks(path, vars)));
+    for (const response of [apple, android]) {
+      expect(response?.status).toBe(200);
+      expect(response?.headers.get("Content-Type")).toBe("application/json");
+      expect(response?.headers.get("Cache-Control")).toBe("public, max-age=3600");
+    }
+    expect(await apple?.json()).toEqual({
+      applinks: {
+        details: [
+          {
+            appIDs: ["ABCDE12345.com.spirecrown.game"],
+            components: [{ "/": "/play.html" }, { "/": "/team.html" }],
+          },
+        ],
+      },
+    });
+    expect(await android?.json()).toEqual([
+      {
+        relation: ["delegate_permission/common.handle_all_urls"],
+        target: {
+          namespace: "android_app",
+          package_name: "com.spirecrown.game",
+          sha256_cert_fingerprints: [UPLOAD],
+        },
+      },
+    ]);
+    const head = await appLinks(PATHS[1] ?? "", vars, "HEAD");
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe("");
+
+    for (const unset of [
+      { APPLE_TEAM_ID: "", ANDROID_CERT_SHA256: "" },
+      { APPLE_TEAM_ID: "abc", ANDROID_CERT_SHA256: `${UPLOAD}:AB` },
+    ]) {
+      for (const path of PATHS) expect((await appLinks(path, unset)).status).toBe(404);
+    }
+    expect((await appLinks("/.well-known/security.txt", vars)).status).toBe(404);
+    expect((await appLinks(PATHS[0] ?? "", vars, "POST")).status).toBe(405);
+  });
+
+  it("a room notifies an away seat when its turn starts", async () => {
+    const pushed: Request[] = [];
+    const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      pushed.push(new Request(input, init));
+      return new Response(null, { status: 410 });
+    });
+    try {
+      const { room, players, syncs } = await startedGame();
+      const first = syncs[0]?.state.toMove;
+      if (!first) throw new Error("no sync");
+      const target = { service: "apns-sandbox", token: "a1b2c3d4" } as const;
+      players[first].send({ type: "push", target });
+      expect(await heardNothing(players[first])).toBe(true);
+      const seat = () =>
+        runInDurableObject(stubOf(room), async (_instance, state) => {
+          const record = await state.storage.get<{ seats: Record<string, { push: unknown }> }>(
+            "room",
+          );
+          return record?.seats[first]?.push;
+        });
+      expect(await seat()).toEqual(target);
+
+      players[first].socket.close(1000);
+      await vi.waitFor(() => expect(pushed).toHaveLength(1));
+      expect(pushed[0]?.method).toBe("POST");
+      expect(pushed[0]?.url).toBe("https://api.sandbox.push.apple.com/3/device/a1b2c3d4");
+      await vi.waitFor(async () => expect(await seat()).toBeNull());
+      expect(pushed).toHaveLength(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("the room tells the page which services it notifies through", async () => {
+    const room = await createRoom();
+    const client = await open(room);
+    client.send({ type: "hello", token: null });
+    expect((await client.nextOfType("room")).push).toEqual(["apns"]);
+  });
+});
+
 describe("a room's object", () => {
   it("3.17: runDurableObjectAlarm applies the timeout", async () => {
     const { room, clients, syncs } = await startedGame();
