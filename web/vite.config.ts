@@ -1,6 +1,8 @@
+import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vitest/config";
+import { withShowcase } from "./scripts/showcase.ts";
 
 const page = (name: string) => fileURLToPath(new URL(name, import.meta.url));
 
@@ -11,7 +13,15 @@ export default defineConfig({
   // The site and the online server together: Vite serves the pages and runs the Worker in
   // workerd on the same port, in `vite` and `vite preview` alike, and the build writes the Worker
   // beside the pages. The Worker lets pages on its own origin open rooms, whatever the port.
-  plugins: [cloudflare({ configPath: "../server/wrangler.jsonc" })],
+  plugins: [
+    cloudflare({ configPath: "../server/wrangler.jsonc" }),
+    // Puts the picture of the board, src/showcase.html, into the home page.
+    {
+      name: "spirecrown-showcase",
+      transformIndexHtml: (html, ctx) =>
+        basename(ctx.filename) === "index.html" ? withShowcase(html) : html,
+    },
+  ],
   // Under `tauri dev` the app's window loads port 5173, so Vite fails rather than move to another
   // port, where another worktree's server could be answering. Tauri's CLI sets TAURI_ENV_PLATFORM
   // for the commands it runs first.

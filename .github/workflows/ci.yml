@@ -35,6 +35,9 @@ jobs:
       - run: pnpm format:check
       - run: pnpm test
       - run: pnpm build
+      # The browser tests and Lighthouse, on the built site, in the Google Chrome the runner has.
+      - run: pnpm --filter @spirecrown/web e2e
+      - run: pnpm --filter @spirecrown/web lighthouse
 
   # The desktop app on Linux: the end-to-end tests on the real app in WebKitGTK, its lints, and its
   # Rust tests, on an Ubuntu with WebKitGTK 4.1, which Tauri 2 builds against.

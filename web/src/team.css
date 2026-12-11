@@ -1,4 +1,4 @@
-/* The team builder. The field is the board's own grid, drawn by play.css. */
+/* The team builder. The field is the board's own grid, drawn by board.css. */
 
 .team-main {
   display: grid;

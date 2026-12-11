@@ -163,6 +163,14 @@ describe("pnpm dev: the site and the Worker together", () => {
     expect(module.headers.get("content-type")).toMatch(/javascript/);
   });
 
+  // Storefront build: in dev the Cloudflare plugin hands Vite a doubled file name, so the picture
+  // is put in by the page's name, not its path.
+  it("dev: the home page has its picture of the board, as in the build", async () => {
+    const page = await fetch(`${dev.origin}/`);
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('<figure class="showcase"><svg class="board"');
+  });
+
   it("dev: the Worker answers on the same port, so #wasm resolved to the workerd loader and the engine ran", async () => {
     const response = await fetch(`${dev.origin}/api/rooms/not-a-room`);
     // The Worker's own answer (server/src/worker.ts), from the protocol's isRoomId.

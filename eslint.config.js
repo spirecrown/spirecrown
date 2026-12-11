@@ -4,7 +4,19 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  { ignores: ["**/dist/", "**/coverage/", "**/.wrangler/", "brand/", "engine/wasm/", "target/"] },
+  {
+    ignores: [
+      "**/dist/",
+      "**/coverage/",
+      "**/.wrangler/",
+      "brand/",
+      "engine/wasm/",
+      "target/",
+      "web/test-results/",
+      "web/playwright-report/",
+      "web/.lighthouseci/",
+    ],
+  },
   js.configs.recommended,
   tseslint.configs.strict,
   { languageOptions: { globals: { ...globals.browser, ...globals.node } } },

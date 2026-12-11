@@ -41,11 +41,43 @@ body {
     env(safe-area-inset-left);
   min-height: 100dvh;
   display: grid;
-  grid-template-rows: 1fr auto;
+  /* The home page: the header, the main landmark, then the footer at the foot. */
+  grid-template-rows: auto 1fr auto;
   background: radial-gradient(ellipse at top, var(--bg) 55%, var(--bg-deep));
   color: var(--text);
   font-family: var(--body);
   text-align: center;
+}
+
+/* The pages' header links: the home page's and the game pages'. */
+.play-header nav a,
+.site-header nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  color: var(--text);
+  font-size: 1.05rem;
+}
+
+/* The game pages' focus ring, on the header links and the links in Ways to play. */
+.play-header nav a:focus-visible,
+.site-header nav a:focus-visible,
+.ways a:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.site-header {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0.5rem 1.25rem 0;
+}
+
+/* The home page's main landmark: the hero, the picture, the ways to play, then the downloads. */
+.home-main {
+  display: grid;
+  align-content: start;
 }
 
 .hero {
@@ -56,12 +88,13 @@ body {
   gap: 0.75rem;
   max-width: 36rem;
   margin: 0 auto;
-  padding: 2.5rem 1rem 1rem;
+  padding: 0.5rem 1rem 1.5rem;
 }
 
+/* Small enough that Play now is in view on a 360 by 640 phone. */
 .mark {
   display: block;
-  width: min(60vw, 16rem);
+  width: min(40vw, 10rem);
   height: auto;
 }
 
@@ -89,19 +122,111 @@ body {
   line-height: 1.6;
 }
 
-.status {
+.start {
+  margin: 0.75rem 0 0;
+}
+
+.play-now {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
+  padding: 0 2rem;
+  border-radius: 0.5rem;
+  background: var(--accent);
+  color: var(--bg-deep);
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 1.5rem;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+}
+
+.play-now:hover {
+  text-decoration: underline;
+}
+
+.play-now:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 3px;
+}
+
+.start-note,
+.free {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+/* The picture of a game: the board's own drawing, its viewBox setting its height. */
+.showcase {
+  width: 100%;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+.showcase figcaption {
+  margin-top: 0.5rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.ways {
+  width: 100%;
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 0;
+  text-align: left;
+  line-height: 1.6;
+}
+
+.ways h2 {
+  margin: 0 0 0.75rem;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 1.6rem;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+
+.ways ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ways p {
   margin: 1rem 0 0;
-  padding: 0.3rem 0.9rem;
-  border: 1px solid var(--accent);
-  border-radius: 999px;
-  font-size: 0.85rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+}
+
+/* Underlined, since color alone can't mark a link (WCAG 1.4.1). */
+.ways a {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+/* On a wide screen the hero and the picture sit side by side, from the width at which the
+   hero, its wordmark at full size, fits half of it. */
+@media (min-width: 72rem) {
+  .home-main {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+  }
+
+  .ways,
+  .download {
+    grid-column: 1 / -1;
+    align-self: start;
+  }
 }
 
 .download {
-  margin: 2rem 0 0;
-  max-width: 32rem;
+  width: 100%;
+  max-width: 34rem;
+  margin: 2rem auto 0;
+  padding: 0 1rem;
   line-height: 1.6;
 }
 

@@ -1,6 +1,7 @@
 import { DEFAULT_TEAM } from "@spirecrown/engine";
 import type { GameState, Level, Placement, Side } from "@spirecrown/engine";
 import { isRoomId } from "@spirecrown/protocol";
+import { setAddress } from "./address";
 import { createAwake } from "./awake";
 import { createBoard } from "./board-view";
 import { playTurn } from "./computer";
@@ -8,16 +9,18 @@ import { Connection } from "./connection";
 import { announce, html } from "./dom";
 import { createLobby } from "./lobby-view";
 import { Match } from "./match";
-import { addressRoom, OnlineGame } from "./online";
+import { OnlineGame } from "./online";
 import type { Screen } from "./online";
 import { choose, createPanel, turnText } from "./panel";
 import { phone } from "./phone";
 import {
   createSetup,
+  linkedSetup,
   linkedTeam,
   loadSetup,
   offeredTeams,
   resolveSetup,
+  saveSetup,
   siteStorage,
 } from "./setup";
 import type { Setup } from "./setup";
@@ -134,7 +137,7 @@ function start(setup: Setup, room: string | null): void {
     return;
   }
   // A game at this screen: the address no longer names a room.
-  addressRoom(null);
+  setAddress({ room: null });
   const game = resolveSetup(setup, Math.random, offered());
   begun = true;
   computer = game.computer;
@@ -244,13 +247,23 @@ setInterval(() => {
   else render();
 }, 250);
 
-// A link to an online game opens its room; any other visit starts with the new-game dialog.
+// A link to an online game opens its room. Any other visit starts with the new-game dialog, on
+// the choice the link made, if any, which is remembered as Start remembers it; a link with
+// `start` starts the game at once, unless its room was bad, which the dialog has to say. The
+// address keeps only a good room, which a reload rejoins, so a reload never replays the link.
 const room = new URLSearchParams(location.search).get("room");
-if (room !== null && isRoomId(room)) {
+const joining = room !== null && isRoomId(room);
+const chosen = joining ? null : linkedSetup(location.search, loadSetup(storage));
+setAddress({ room: joining ? room : null, opponent: null, level: null, side: null, start: null });
+if (joining) {
   enterRoom(room, findTeam(loadSetup(storage).teams[0], offered()), false);
 } else {
-  addressRoom(null);
-  show(newMatch(DEFAULT_TEAM, DEFAULT_TEAM, ["north", "south"]));
-  render();
-  setup.open(true, room === null ? undefined : BAD_LINK);
+  if (chosen) saveSetup(storage, chosen.setup);
+  if (chosen?.start && room === null) {
+    start(chosen.setup, null);
+  } else {
+    show(newMatch(DEFAULT_TEAM, DEFAULT_TEAM, ["north", "south"]));
+    render();
+    setup.open(true, room === null ? undefined : BAD_LINK);
+  }
 }

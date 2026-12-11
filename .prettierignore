@@ -5,6 +5,10 @@ pnpm-lock.yaml
 **/dist/
 **/coverage/
 web/public/
+web/src/showcase.html
+web/test-results/
+web/playwright-report/
+web/.lighthouseci/
 crates/*/tests/data/
 engine/wasm/
 crates/spirecrown-app/gen/

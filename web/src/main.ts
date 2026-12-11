@@ -3,8 +3,8 @@ import { inApp } from "./site";
 import { copyrightYear } from "./year";
 
 /**
- * In the desktop app, goes from the home page to the board: the home page has no way into the
- * game, so in the app it would be a dead end.
+ * In the desktop app, goes from the home page to the board: the home page is where the site
+ * introduces the game, so in the app it would stand between the player and the board.
  */
 export function enterApp(
   where: Pick<Location, "protocol" | "hostname">,

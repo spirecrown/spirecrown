@@ -15,6 +15,7 @@ import { describe, expect, it } from "vitest";
 import {
   createSetup,
   lasts,
+  linkedSetup,
   linkedTeam,
   loadSetup,
   resolveSetup,
@@ -177,6 +178,45 @@ describe("setup: the formations a choice starts", () => {
     const both = resolveSetup(mixed, () => 0.5, [broken, MINE]);
     expect(sorted(both.north)).toEqual(sorted(DEFAULT_TEAM));
     expect(sorted(both.south)).toEqual(mine);
+  });
+});
+
+describe("setup: a link's choice", () => {
+  const stored: Setup = { opponent: "human", level: "hard", side: "north", teams: ["a1", "b2"] };
+
+  // Storefront plan: the address's opponent, level, and side fill in the dialog.
+  it("setup: a link's opponent, level, and side lay over the stored choice", () => {
+    expect(linkedSetup("?opponent=computer&level=easy&side=south", stored)).toEqual({
+      setup: { opponent: "computer", level: "easy", side: "south", teams: ["a1", "b2"] },
+      start: false,
+    });
+  });
+
+  // Storefront plan: each fills in the dialog only when it is one of the dialog's own values.
+  it("setup: a link's unknown names and values are ignored", () => {
+    expect(linkedSetup("?level=impossible&side=south", stored)).toEqual({
+      setup: { ...stored, side: "south" },
+      start: false,
+    });
+    expect(linkedSetup("?colour=red", stored)).toBeNull();
+    expect(linkedSetup("", stored)).toBeNull();
+  });
+
+  // Storefront plan: `start` never starts an online game, which needs Start to make the room.
+  it("setup: start starts a game at the computer or at one screen, never online", () => {
+    expect(linkedSetup("?opponent=computer&start", stored)).toMatchObject({
+      setup: { opponent: "computer" },
+      start: true,
+    });
+    expect(linkedSetup("?opponent=human&start", stored)).toMatchObject({
+      setup: { opponent: "human" },
+      start: true,
+    });
+    expect(linkedSetup("?opponent=online&start", stored)).toMatchObject({
+      setup: { opponent: "online" },
+      start: false,
+    });
+    expect(linkedSetup("?start", stored)).toEqual({ setup: stored, start: true });
   });
 });
 

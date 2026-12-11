@@ -1,12 +1,8 @@
-import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
+import { read, words } from "./dom-helpers";
 
-function read(path: string): string {
-  return readFileSync(new URL(path, import.meta.url), "utf8");
-}
-
-const html = read("../play.html");
+const html = read("play.html");
 const doc = new JSDOM(html).window.document;
 
 function attr(selector: string, name: string): string | null | undefined {
@@ -23,7 +19,7 @@ describe("play.html", () => {
   });
 
   it("play.html: a noscript line says Spirecrown needs JavaScript to play", () => {
-    const text = doc.querySelector("noscript")?.textContent?.replace(/\s+/g, " ").trim();
+    const text = words(doc.querySelector("noscript"));
     expect(text).toContain("Spirecrown needs JavaScript to play.");
   });
 
@@ -74,7 +70,6 @@ describe("play.html", () => {
   // Online plan, tests (row 2), play-page: "the dialog offers "A friend online" and the two
   // turn-time choices." Decision, Long turns: "Standard turns ... or Long turns".
   it('play.html: the new-game dialog offers "A friend online" and the two turn-time choices', () => {
-    const words = (element: Element) => (element.textContent ?? "").replace(/\s+/g, " ").trim();
     /** The radio button or the option with these words on it. */
     const choice = (label: string): Element | null => {
       const named = [...doc.querySelectorAll("dialog#setup label, dialog#setup option")].find(
@@ -131,22 +126,38 @@ describe("play.html", () => {
 
 describe("what changes, file by file", () => {
   it("web/package.json: the web package depends on the engine through the workspace", () => {
-    const pkg = JSON.parse(read("../package.json")) as {
+    const pkg = JSON.parse(read("package.json")) as {
       dependencies?: Record<string, string>;
     };
     expect(pkg.dependencies?.["@spirecrown/engine"]).toBe("workspace:*");
   });
 
   it("web/vite.config.ts: the build has index.html, play.html, and team.html as entries", () => {
-    const config = read("../vite.config.ts");
+    const config = read("vite.config.ts");
     expect(config).toMatch(/index\.html/);
     expect(config).toMatch(/play\.html/);
     expect(config).toMatch(/team\.html/);
   });
 
-  // Plan: neither page is linked from the home page; linking is a release.
-  it("decisions: neither /play.html nor /team.html is linked from the home page", () => {
-    expect(read("../index.html")).not.toMatch(/play\.html|\/play|team\.html|\/team/);
+  // Storefront plan: the home page links the game pages; merging it is the release.
+  it("decisions: the home page links /play.html and /team.html", () => {
+    const home = new JSDOM(read("index.html")).window.document;
+    const paths = [...home.querySelectorAll("a[href]")].map(
+      (link) => new URL(link.getAttribute("href") ?? "", "https://spirecrown.com").pathname,
+    );
+    expect(paths).toContain("/play.html");
+    expect(paths).toContain("/team.html");
+  });
+
+  // Storefront plan: one copy of how the board is drawn, in board.css, before what playing adds.
+  it("play.html and team.html: load style.css, board.css, then play.css, in that order", () => {
+    for (const file of ["play.html", "team.html"]) {
+      const page = new JSDOM(read(file)).window.document;
+      const sheets = [...page.querySelectorAll('link[rel="stylesheet"]')]
+        .map((link) => link.getAttribute("href"))
+        .filter((href) => /\/src\/(style|board|play)\.css$/.test(href ?? ""));
+      expect(sheets, file).toEqual(["/src/style.css", "/src/board.css", "/src/play.css"]);
+    }
   });
 });
 
@@ -154,7 +165,7 @@ describe("play.html: accessibility review", () => {
   // Review: Start fell below the fold; it sits in a row kept at the dialog's foot.
   it("play.html: Start sits in a row that play.css keeps in view at the dialog's foot", () => {
     expect(doc.querySelector("dialog#setup .start-row button[type=submit]")).not.toBeNull();
-    const css = read("../src/play.css");
+    const css = read("src/play.css");
     // Corrected in review: the row sits flush with the dialog's edge, its padding undone, and the
     // dialog scrolls a focused control clear of it (WCAG 2.4.11).
     expect(css).toMatch(/\.setup \.start-row\s*\{[^}]*position:\s*sticky;[^}]*bottom:\s*-1\.5rem/);
@@ -170,7 +181,7 @@ describe("play.html: accessibility review", () => {
 
   // Online plan: the lobby's spinner is "stopped under prefers-reduced-motion" (WCAG 2.3.3).
   it("play.html: the spinner turns only inside the no-preference motion query", () => {
-    const css = read("../src/play.css");
+    const css = read("src/play.css");
     const [still, moving] = css.split("@media (prefers-reduced-motion: no-preference)");
     expect(doc.querySelector("#lobby .spinner")).not.toBeNull();
     expect(still).toMatch(/\.spinner\s*\{/);

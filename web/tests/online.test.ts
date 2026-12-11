@@ -25,14 +25,7 @@ import type { Played, SeatView, Setup } from "@spirecrown/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DUEL, TEAM } from "../../protocol/tests/helpers";
 import type { Game } from "../../server/src/room";
-import {
-  addressRoom,
-  createRoom,
-  inviteLink,
-  outdatedText,
-  roomFromLink,
-  roomSocket,
-} from "../src/online";
+import { createRoom, inviteLink, outdatedText, roomFromLink, roomSocket } from "../src/online";
 import { loadToken } from "../src/seats";
 import { requestOf } from "./dom-helpers";
 import { ROOM, unitOf } from "./helpers";
@@ -786,16 +779,6 @@ describe("online: what the reviews found", () => {
     expect(table.game.state.result).toMatchObject({ kind: "win", winner: "north" });
     expect(matchOf(guest).state.result).toMatchObject({ kind: "win", winner: "north" });
     expect(matchOf(guest).waiting).toBe(false);
-  });
-
-  // Review: a game at this screen, or a broken link, dropped ?speed=30 with the room.
-  it("online: taking the room out of the address keeps the rest of it", () => {
-    history.replaceState(null, "", `/play.html?speed=30&room=${ROOM}#team=x`);
-    addressRoom(null);
-    expect(`${location.pathname}${location.search}${location.hash}`).toBe(
-      "/play.html?speed=30#team=x",
-    );
-    history.replaceState(null, "", "/");
   });
 
   it("online: a join refused for its team says so on the join screen, and Join can be pressed again", () => {

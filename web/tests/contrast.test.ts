@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const css = (file: string) => readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
-const SHEETS = css("style.css") + css("play.css");
+const SHEETS = css("style.css") + css("board.css") + css("play.css");
 
 /** The custom properties a scheme sets: the top-level ones, then the light scheme's over them. */
 function tokens(scheme: "dark" | "light"): Map<string, string> {

@@ -109,14 +109,6 @@ export function roomSocket(room: string): string {
   return address.href;
 }
 
-/** Puts the room in this page's address, or takes it out, keeping the rest, such as `?speed`. */
-export function addressRoom(room: string | null): void {
-  const address = new URL(location.href);
-  if (room) address.searchParams.set("room", room);
-  else address.searchParams.delete("room");
-  if (address.href !== location.href) history.replaceState(null, "", address);
-}
-
 /** The invite link: the play page with the room in it. It never carries the seat token. */
 export function inviteLink(room: string): string {
   return new URL(`/play.html?room=${room}`, siteOrigin()).href;

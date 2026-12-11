@@ -1,0 +1,215 @@
+/*
+ * The board as the game draws it: on the play page, in the team builder, and in the home page's
+ * picture. What playing on it adds is in play.css.
+ */
+
+:root {
+  --north: #0072b2;
+  --south: #d55e00;
+  --token-line: #ffffff;
+  --north-ink: #ffffff;
+  --south-ink: #1c0d3a;
+  --tile-even: #3a2170;
+  --tile-odd: #321b63;
+  --tile-line: #5b3d99;
+  --tile-side: #170a31;
+  --move: var(--accent);
+  --target: #c9a7ff;
+  --area: #ffffff;
+  --ring: #d4af37;
+  --panel: rgb(255 255 255 / 0.06);
+  --line: rgb(255 255 255 / 0.25);
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --token-line: #1c0d3a;
+    --tile-even: #efe7d6;
+    --tile-odd: #e3d7bf;
+    --tile-line: #c4b18a;
+    --tile-side: #a8946b;
+    --target: #6b21a8;
+    --area: #3b0f6b;
+    --ring: #6b21a8;
+    --panel: rgb(59 15 107 / 0.05);
+    --line: rgb(59 15 107 / 0.3);
+  }
+}
+
+/* The board */
+
+.board {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--body);
+  user-select: none;
+}
+
+.cell .tile {
+  stroke: var(--tile-line);
+  stroke-width: 1;
+}
+
+.tile-even .tile {
+  fill: var(--tile-even);
+}
+
+.tile-odd .tile {
+  fill: var(--tile-odd);
+}
+
+.cell .side {
+  fill: var(--tile-side);
+}
+
+.cell .side-right {
+  filter: brightness(0.8);
+}
+
+.cell.is-selected .tile,
+.cell.is-aimed .tile {
+  stroke: var(--ring);
+  stroke-width: 2.5;
+}
+
+/* The ring is drawn around the token too, so a unit on the tile doesn't hide it. */
+.token .halo {
+  fill: none;
+  stroke: none;
+}
+
+.cell.is-selected .halo,
+.cell.is-aimed .halo {
+  stroke: var(--ring);
+  stroke-width: 3;
+}
+
+.cell.is-aimed .halo {
+  stroke-dasharray: 5 3;
+}
+
+.highlight {
+  pointer-events: none;
+}
+
+#pattern-dots .wash {
+  fill: var(--move);
+  opacity: 0.18;
+}
+
+#pattern-dots .ink {
+  fill: var(--move);
+}
+
+#pattern-stripes .wash {
+  fill: var(--target);
+  opacity: 0.15;
+}
+
+#pattern-stripes .ink {
+  fill: var(--target);
+  opacity: 0.75;
+}
+
+#pattern-hatch .wash {
+  fill: var(--area);
+  opacity: 0.2;
+}
+
+#pattern-hatch .ink {
+  fill: var(--area);
+  opacity: 0.85;
+}
+
+.compass line {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.compass text {
+  fill: var(--text);
+  font-family: var(--display);
+  font-size: 13px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+
+.compass .way-N {
+  stroke: var(--accent);
+  fill: var(--accent);
+  stroke-width: 2.5;
+}
+
+.compass text.way-N {
+  stroke: none;
+}
+
+/* Tokens: North round and blue, South shield-shaped and vermillion */
+
+.token {
+  pointer-events: none;
+}
+
+.token .shadow {
+  fill: #000000;
+  opacity: 0.3;
+}
+
+.token .body {
+  stroke: var(--token-line);
+  stroke-width: 1.5;
+}
+
+.side-north .body {
+  fill: var(--north);
+}
+
+.side-south .body {
+  fill: var(--south);
+}
+
+.token .glyph {
+  font-size: 12px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.side-north .glyph {
+  fill: var(--north-ink);
+}
+
+.side-south .glyph {
+  fill: var(--south-ink);
+}
+
+.token .facing {
+  fill: var(--text);
+  stroke: var(--bg-deep);
+  stroke-width: 0.75;
+}
+
+.hp-track {
+  fill: var(--bg-deep);
+  stroke: var(--token-line);
+  stroke-width: 0.5;
+}
+
+.hp-fill {
+  fill: var(--text);
+}
+
+.token .wait circle,
+.token .status circle {
+  fill: var(--bg-deep);
+  stroke: var(--accent);
+  stroke-width: 1;
+}
+
+.token .wait text,
+.token .status text {
+  fill: var(--text);
+  font-size: 8.5px;
+  font-weight: 700;
+  text-anchor: middle;
+}

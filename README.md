@@ -1,12 +1,12 @@
 # Spirecrown
 
-A turn-based tactics game for the browser. Two players bring ten units each onto an isometric board; a unit moves, attacks, and turns to face, and hits from the side or back get past its block. Play the computer, or log on and get matched with someone near your rating, climb the leaderboard, enter tournaments, and earn units from daily drops.
+A turn-based tactics game for the browser. Two players bring ten units each onto an isometric board; a unit moves, attacks, and turns to face, and hits from the side or back get past its block. Play the computer at Easy, Normal, or Hard, a second player at the same screen, or a friend online through an invite link, with the default team or one you build. Every unit is open to every player. Still to come: lessons that teach the game, drawn figures and sound, replays, a lobby for finding an opponent, accounts with ratings and a leaderboard, and tournaments.
 
 The rules follow Tactics Arena Online (Digital Seed Entertainment, 2003), which shut down with Flash. The art, sound, text, and name are original.
 
 ## Status
 
-The coming-soon page is built (`web/`), the rules spec is written (`docs/rules.md`), the engine plays it (`crates/spirecrown-engine`, run in the browser and the server as WebAssembly through `engine/`, checked against `fixtures/`), a full game can be played on the board at `/play.html`, against the computer at one of three levels, against a second player at the same screen, or against a friend online through an invite link, and teams can be built at `/team.html`, kept on the device, shared by a code or a link, and played with. The game also builds as a desktop app for Mac, Windows, and Linux (`crates/spirecrown-app`), which can be downloaded from the home page once the first release is published. Neither page is linked from the home page yet, and the game server isn't deployed.
+The home page is built (`web/index.html`), the rules spec is written (`docs/rules.md`), the engine plays it (`crates/spirecrown-engine`, run in the browser and the server as WebAssembly through `engine/`, checked against `fixtures/`), a full game can be played on the board at `/play.html`, against the computer at one of three levels, against a second player at the same screen, or against a friend online through an invite link, and teams can be built at `/team.html`, kept on the device, shared by a code or a link, and played with. The home page links both, with Play now starting a game against the computer on Easy. The game also builds as a desktop app for Mac, Windows, and Linux (`crates/spirecrown-app`), which can be downloaded from the home page once the first release is published. The game server isn't deployed yet.
 
 ## Layout
 
@@ -36,9 +36,13 @@ pnpm wasm         # builds the rules' WebAssembly into engine/wasm/; dev, test, 
 pnpm dev          # the site and the game server at http://localhost:5173: the board at /play.html, the team builder at /team.html
 pnpm test         # every package's tests
 pnpm typecheck && pnpm lint && pnpm format:check && pnpm build
+pnpm --filter @spirecrown/web e2e         # the browser tests and axe-core, on the built site, in your installed Google Chrome
+pnpm --filter @spirecrown/web lighthouse  # Lighthouse's SEO and accessibility scores for the home page
 cargo test        # the rules' tests
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
 ```
+
+The home page's picture of the board is drawn by `web/tests/showcase.test.ts` into `web/src/showcase.html`. When the board's look or the engine changes, that test fails; redraw it with `pnpm --filter @spirecrown/web exec vitest run tests/showcase.test.ts -u`, then redraw the share card with `pnpm --filter @spirecrown/web share-image`.
 
 After changing the Rust while `pnpm dev` runs, run `pnpm wasm` again and reload. In development, `/play.html?speed=30` runs the turn timer 30 times as fast, to try a timeout.
 

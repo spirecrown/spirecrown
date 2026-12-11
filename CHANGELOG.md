@@ -8,6 +8,7 @@
 
 ### Changed
 
+- The README promises only what exists or is planned: matchmaking by rating and unit drops are gone, and every unit stays open to every player. The home page no longer says In development.
 - An online game in the phone app lets go of its connection while the app is in the background, and picks the game up again as soon as you return.
 - Online games say when the page or the app is too old for the server: the site asks you to reload, and the app asks you to quit and reopen it to update.
 - The game server accepts room requests from the desktop app's pages.
@@ -18,6 +19,7 @@
 
 ### Added
 
+- The home page is now where the game starts. Play now opens a game against the computer on Easy, playing South, with no questions first. Each way to play (the computer, two players at one screen, a friend online) opens the new-game dialog with that choice made, and Build a team opens the team builder. A picture of the board, drawn by the game from a game the computer played against itself, shows an attack being aimed. A link to the site shared in a chat app or on social media shows a card with that board, and search engines get a canonical address, a sitemap, `robots.txt`, and a description of the game as structured data. A link to `/play.html` can fill in the new-game dialog with `opponent`, `level`, and `side`, and `start` starts the game at once.
 - Every rule of sections 1 to 9 of the spec now has a test of its own and a case in `fixtures/`, and `cargo test` fails when a rule is missing one of them, or when a test or case cites a rule the spec doesn't have. Rules 1.4 and 1.7 are the two exceptions, each with its reason. The fixtures gain three checks: a turn's time limit, the chance and damage the game shows before an attack, and a team refused when the game is created. A case that expected a refusal and had no steps now means the third of these; before, the Rust runner let it pass unchecked.
 - Spirecrown for iPhone, iPad, and Android, with every way to play. In an online game, the app can notify you when it's your turn while it's in the background. Invite and team links open in the app when it's installed, and an invite link can also be pasted into the new-game dialog. The screen stays on during a game.
 - Downloads of the desktop app on the home page, for Mac (one download for Apple silicon and Intel), Windows, and Linux (AppImage, .deb, and .rpm). The page offers the download for your system first, lists the others, and gives each file's size. The app checks for a new version when it opens and asks before installing it. It installs only versions signed for Spirecrown and newer than the one you have. The app carries the licenses of the open-source code it is built from.

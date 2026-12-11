@@ -1,7 +1,8 @@
 import type { Level, Placement, Side } from "@spirecrown/engine";
 import type { TurnTime } from "@spirecrown/protocol";
+import { setAddress } from "./address";
 import { html, setText } from "./dom";
-import { addressRoom, createRoom, roomFromLink } from "./online";
+import { createRoom, roomFromLink } from "./online";
 import { decodeTeam, encodeTeam, readLink } from "./team-code";
 import { cleanName, findTeam, loadTeams, playable, shownName } from "./team-store";
 import type { SavedTeam } from "./team-store";
@@ -113,6 +114,25 @@ export function saveSetup(storage: Pick<Storage, "setItem">, setup: Setup): void
   } catch {
     // Storage full or blocked: the dialog just starts from the default next time.
   }
+}
+
+/**
+ * The choice a link to /play.html makes, laid over the stored one. The link can carry `opponent`,
+ * `level`, and `side`, each kept only when it is one of the dialog's values, and `start`, which
+ * presses Start for the player unless the game is online, since only Start makes a room. Teams and
+ * turn time come from the stored choice. Null when the link carries none of the four.
+ */
+export function linkedSetup(
+  search: string,
+  stored: Setup,
+): { setup: Setup; start: boolean } | null {
+  const params = new URLSearchParams(search);
+  if (![...NAMES, "start"].some((name) => params.has(name))) return null;
+  const chosen = NAMES.filter((name) =>
+    (CHOICES[name] as readonly (string | null)[]).includes(params.get(name)),
+  ).map((name) => [name, params.get(name)]);
+  const setup = toSetup({ ...stored, ...Object.fromEntries(chosen) });
+  return { setup, start: params.has("start") && setup.opponent !== "online" };
 }
 
 /** The stand-ins siteStorage made, which keep nothing past the visit. */
@@ -296,7 +316,7 @@ export function createSetup(
         setBusy(false);
         starts = false;
         dialog.close();
-        addressRoom(room);
+        setAddress({ room });
         start(setup, room);
       },
       (error: unknown) => {

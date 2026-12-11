@@ -2,14 +2,18 @@ import { existsSync, readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DOWNLOADS } from "../../server/tests/release";
+import { withShowcase } from "../scripts/showcase";
+import { read, words } from "./dom-helpers";
+
+const ORIGIN = "https://spirecrown.com/";
+const DESCRIPTION =
+  "Turn-based tactics for the browser, one on one, ten units a side. Play free against the computer, a second player at the same screen, or a friend online.";
 
 let cached: Document | undefined;
 
+/** index.html as written, with the marker where the build puts the picture. */
 function page(): Document {
-  if (!cached) {
-    const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-    cached = new JSDOM(html).window.document;
-  }
+  cached ??= new JSDOM(read("index.html")).window.document;
   return cached;
 }
 
@@ -27,25 +31,32 @@ function loadMain() {
   return loaded;
 }
 
+/** index.html as the build serves it, with the picture of the board. */
+function built(): Document {
+  return new JSDOM(withShowcase(read("index.html"))).window.document;
+}
+
 function bodyText(): string {
-  return page().body.textContent?.replace(/\s+/g, " ").trim() ?? "";
+  return words(page().body);
 }
 
 function attr(selector: string, name: string): string | null | undefined {
   return page().querySelector(selector)?.getAttribute(name);
 }
 
+function jsonLd(): Record<string, unknown> {
+  const script = page().querySelector('script[type="application/ld+json"]');
+  return JSON.parse(script?.textContent ?? "null") as Record<string, unknown>;
+}
+
 describe("index.html", () => {
-  it("1: the document has lang, title, viewport, description, color-scheme, and theme-colors", () => {
+  // Storefront plan: the title and description change; the rest is as it was.
+  it("1: the document has lang, the title, a viewport, the description, color-scheme, and theme-colors", () => {
     const doc = page();
     expect(doc.documentElement.getAttribute("lang")).toBe("en");
-    expect(doc.title).toBe("Spirecrown");
+    expect(doc.title).toBe("Spirecrown: turn-based tactics in your browser");
     expect(attr('meta[name="viewport"]', "content")).toBeTruthy();
-
-    const description = attr('meta[name="description"]', "content") ?? "";
-    expect(description).toMatch(/Spirecrown/);
-    expect(description).toMatch(/turn-based tactics/i);
-    expect(description).toMatch(/browser/i);
+    expect(attr('meta[name="description"]', "content")).toBe(DESCRIPTION);
 
     expect(attr('meta[name="color-scheme"]', "content")).toBe("dark light");
 
@@ -90,7 +101,7 @@ describe("index.html", () => {
 
   it("6: one sentence on the game mentions tactics and ten units", () => {
     const paragraphs = [...page().querySelectorAll("p")]
-      .map((p) => p.textContent?.replace(/\s+/g, " ").trim() ?? "")
+      .map(words)
       .filter((text) => /tactics|ten units/i.test(text));
     const text = paragraphs.join(" ");
     expect(text).toMatch(/tactics/i);
@@ -99,8 +110,10 @@ describe("index.html", () => {
     expect(sentences.length).toBe(1);
   });
 
-  it("7: the status is In development", () => {
-    expect(bodyText()).toContain("In development");
+  // Storefront plan: "In development" goes; the game is playable end to end.
+  it("7: the page says the game is free, with no account and nothing to install, and no longer says In development", () => {
+    expect(bodyText()).toContain("Free, with no account and nothing to install.");
+    expect(bodyText()).not.toContain("In development");
   });
 
   it("8: the footer has ©, a data-year element, and Spirecrown", () => {
@@ -113,8 +126,7 @@ describe("index.html", () => {
   });
 
   it("9: the page never mentions Tactics Arena", () => {
-    const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-    expect(html.toLowerCase()).not.toContain("tactics arena");
+    expect(read("index.html").toLowerCase()).not.toContain("tactics arena");
   });
 
   it("12: the page loads main.ts, which writes the UTC year into [data-year]", async () => {
@@ -130,7 +142,176 @@ describe("index.html", () => {
     expect(year).toBe(String(new Date().getUTCFullYear()));
   });
 
-  it("14: in the desktop app, the home page goes to the board; on the site it stays", async () => {
+  // Storefront plan: Play now starts a game at once, against the computer on Easy, as South.
+  it("14: Play now is a link to a game against the computer on Easy as South, with its note below", () => {
+    const links = page().querySelectorAll("a.play-now");
+    expect(links).toHaveLength(1);
+    const link = links[0];
+    expect(words(link)).toBe("Play now");
+    expect(link?.getAttribute("href")).toBe(
+      "/play.html?opponent=computer&level=easy&side=south&start",
+    );
+    expect(words(link?.closest("p")?.nextElementSibling)).toBe(
+      "Starts a game against the computer on Easy.",
+    );
+  });
+
+  // Storefront plan: each way to play opens the new-game dialog with its opponent chosen.
+  it("15: Ways to play is an h2 over three links, one per opponent", () => {
+    const heading = [...page().querySelectorAll("h2")].find((h2) => words(h2) === "Ways to play");
+    expect(heading).toBeDefined();
+    const section = page().querySelector(`[aria-labelledby="${heading?.id}"]`);
+    expect(section?.contains(heading ?? null)).toBe(true);
+    const items = [...(section?.querySelectorAll("ul > li") ?? [])];
+    expect(
+      items.map((item) => {
+        const link = item.querySelector("a");
+        return [words(link), link?.getAttribute("href"), words(item)];
+      }),
+    ).toEqual([
+      [
+        "Against the computer",
+        "/play.html?opponent=computer",
+        "Against the computer, at Easy, Normal, or Hard, as North or South.",
+      ],
+      [
+        "Two players at one screen",
+        "/play.html?opponent=human",
+        "Two players at one screen, taking turns.",
+      ],
+      [
+        "A friend online",
+        "/play.html?opponent=online",
+        "A friend online: send a link, and the game starts when they join.",
+      ],
+    ]);
+  });
+
+  // Storefront plan: the home page gets the game pages' nav (WCAG 3.2.3, Consistent Navigation).
+  it("16: Build a team links to the team builder, and the header's Pages nav links Play then Teams", () => {
+    const build = [...page().querySelectorAll("a")].find((a) => words(a) === "Build a team");
+    expect(build?.getAttribute("href")).toBe("/team.html");
+    const nav = [...page().querySelectorAll('header nav[aria-label="Pages"] a')];
+    expect(nav.map((a) => [words(a), a.getAttribute("href")])).toEqual([
+      ["Play", "/play.html"],
+      ["Teams", "/team.html"],
+    ]);
+  });
+
+  it("17: the canonical link, og:url, and the JSON-LD url are all https://spirecrown.com/", () => {
+    expect(attr('link[rel="canonical"]', "href")).toBe(ORIGIN);
+    expect(attr('meta[property="og:url"]', "content")).toBe(ORIGIN);
+    expect(jsonLd()["url"]).toBe(ORIGIN);
+  });
+
+  it("18: the Open Graph tags describe the page and its 1200 by 630 PNG", () => {
+    const og = (name: string) => attr(`meta[property="og:${name}"]`, "content");
+    expect(og("type")).toBe("website");
+    expect(og("site_name")).toBe("Spirecrown");
+    expect(og("title")).toBe("Spirecrown");
+    expect(og("description")).toBe(attr('meta[name="description"]', "content"));
+    expect(og("image")).toBe("https://spirecrown.com/spirecrown-share.png");
+    expect(og("image:type")).toBe("image/png");
+    expect(og("image:width")).toBe("1200");
+    expect(og("image:height")).toBe("630");
+    expect(og("image:alt")?.trim()).toBeTruthy();
+    const path = new URL(og("image") ?? "").pathname;
+    expect(existsSync(new URL(`../public${path}`, import.meta.url))).toBe(true);
+  });
+
+  it("19: the X card is summary_large_image, with the same alt as og:image:alt, and no other twitter tags", () => {
+    const twitter = [...page().querySelectorAll('meta[name^="twitter:"]')];
+    expect(twitter.map((meta) => meta.getAttribute("name"))).toEqual([
+      "twitter:card",
+      "twitter:image:alt",
+    ]);
+    expect(attr('meta[name="twitter:card"]', "content")).toBe("summary_large_image");
+    expect(attr('meta[name="twitter:image:alt"]', "content")).toBe(
+      attr('meta[property="og:image:alt"]', "content"),
+    );
+  });
+
+  it("20: the JSON-LD is one VideoGame matching the page", () => {
+    expect(page().querySelectorAll('script[type="application/ld+json"]')).toHaveLength(1);
+    const data = jsonLd();
+    expect(data).toEqual({
+      "@context": "https://schema.org",
+      "@type": "VideoGame",
+      name: "Spirecrown",
+      description: attr('meta[name="description"]', "content"),
+      url: ORIGIN,
+      image: attr('meta[property="og:image"]', "content"),
+      genre: ["Strategy", "Turn-based tactics"],
+      gamePlatform: "Web browser",
+      playMode: ["SinglePlayer", "MultiPlayer"],
+      numberOfPlayers: { "@type": "QuantitativeValue", minValue: 1, maxValue: 2 },
+      applicationCategory: "GameApplication",
+      operatingSystem: "Any",
+      inLanguage: "en",
+      isAccessibleForFree: true,
+      offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
+      accessibilityControl: ["fullKeyboardControl", "fullMouseControl"],
+      accessibilityAPI: "ARIA",
+    });
+    expect(data).not.toHaveProperty("aggregateRating");
+    expect(data).not.toHaveProperty("review");
+  });
+
+  // Storefront plan: static files can't import a constant, so this keeps the origin one value.
+  it("21: every absolute address in the page, robots.txt, and sitemap.xml is on https://spirecrown.com", () => {
+    const sources = [page().head.outerHTML, read("public/robots.txt"), read("public/sitemap.xml")];
+    const allowed = ["https://schema.org", "http://www.sitemaps.org/schemas/sitemap/0.9"];
+    const addresses = sources.flatMap((source) => source.match(/https?:\/\/[^\s"'<>]+/g) ?? []);
+    expect(addresses.length).toBeGreaterThan(0);
+    for (const address of addresses.filter((each) => !allowed.includes(each))) {
+      expect(address.startsWith(ORIGIN), address).toBe(true);
+    }
+  });
+
+  // Storefront plan: a picture must not put 109 focusable cells in front of a keyboard.
+  it("22: the built page shows the board in a figure as one image, with nothing in it to focus", () => {
+    const figure = built().querySelector("figure.showcase");
+    const svgs = figure?.querySelectorAll("svg") ?? [];
+    expect(svgs).toHaveLength(1);
+    const svg = svgs[0];
+    expect(svg?.getAttribute("role")).toBe("img");
+    expect(svg?.getAttribute("aria-label")).toBe("A Spirecrown board in the middle of a game");
+    expect(svg?.getAttribute("focusable")).toBe("false");
+    const caption = svg?.nextElementSibling;
+    expect(caption?.tagName).toBe("FIGCAPTION");
+    expect(words(caption)).toMatch(
+      /^Turn \d+: (North|South) .+ aims at [a-k]\d+\. Striped tiles are where it can aim, and hatched tiles are what the attack reaches\.$/,
+    );
+    for (const element of svg?.querySelectorAll("*") ?? []) {
+      const names = element.getAttributeNames();
+      expect(names.filter((name) => /^(tabindex|role|data-tile|aria-.*)$/.test(name))).toEqual([]);
+      expect(element.classList.contains("focus-ring")).toBe(false);
+    }
+    expect(svg?.querySelector("title")).toBeNull();
+  });
+
+  it("23: withShowcase throws when index.html has no marker", () => {
+    expect(() => withShowcase("<p></p>")).toThrow("index.html has no <!-- showcase --> marker");
+  });
+
+  // Review: a screen reader that jumps to the main landmark must not skip the board and the ways.
+  it("24: the built page's body is the header, one main holding the hero, the picture, the ways, and the downloads, and the footer", () => {
+    const { body } = built();
+    expect([...body.children].map((element) => element.tagName)).toEqual([
+      "HEADER",
+      "MAIN",
+      "FOOTER",
+    ]);
+    const main = body.querySelector("main");
+    expect([...(main?.children ?? [])].map((element) => element.className)).toEqual([
+      "hero",
+      "showcase",
+      "ways",
+      "download",
+    ]);
+  });
+
+  it("25: in the desktop app, the home page goes to the board; on the site it stays", async () => {
     const { enterApp } = (await loadMain()).main;
     const went: string[] = [];
     enterApp(new URL("tauri://localhost/"), (url) => went.push(url));
@@ -204,13 +385,41 @@ describe("public files", () => {
     for (const file of files) {
       expect(existsSync(new URL(`../public/${file}`, import.meta.url)), file).toBe(true);
     }
-    const license = readFileSync(new URL("../public/fonts/OFL.txt", import.meta.url), "utf8");
+    const license = read("public/fonts/OFL.txt");
     expect(license).toMatch(/Open Font License/i);
+  });
+
+  it("robots.txt: allows the site, keeps crawlers out of /api/, and names the sitemap", () => {
+    expect(read("public/robots.txt")).toBe(
+      "User-agent: *\nDisallow: /api/\n\nSitemap: https://spirecrown.com/sitemap.xml\n",
+    );
+  });
+
+  it("sitemap.xml: lists only the home page, in the sitemaps namespace, with no lastmod", () => {
+    const xml = new JSDOM(read("public/sitemap.xml"), { contentType: "application/xml" }).window
+      .document;
+    const root = xml.documentElement;
+    expect(root.localName).toBe("urlset");
+    expect(root.namespaceURI).toBe("http://www.sitemaps.org/schemas/sitemap/0.9");
+    const urls = root.getElementsByTagName("url");
+    expect(urls).toHaveLength(1);
+    expect(urls[0]?.getElementsByTagName("loc")[0]?.textContent?.trim()).toBe(ORIGIN);
+    for (const name of ["lastmod", "priority", "changefreq"]) {
+      expect(root.getElementsByTagName(name), name).toHaveLength(0);
+    }
+  });
+
+  it("share image: spirecrown-share.png is a PNG of 1200 by 630 pixels, under 300 KB", () => {
+    const png = readFileSync(new URL("../public/spirecrown-share.png", import.meta.url));
+    expect([...png.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    expect(png.readUInt32BE(16)).toBe(1200);
+    expect(png.readUInt32BE(20)).toBe(630);
+    expect(png.length).toBeLessThan(300 * 1024);
   });
 
   it("13: the marks and the favicon draw without masks, which Safari can skip", () => {
     for (const file of ["spirecrown-mark.svg", "spirecrown-mark-light.svg", "favicon.svg"]) {
-      const svg = readFileSync(new URL(`../public/${file}`, import.meta.url), "utf8");
+      const svg = read(`public/${file}`);
       expect(svg, file).not.toMatch(/<mask|mask=/);
     }
   });
@@ -218,7 +427,7 @@ describe("public files", () => {
 
 describe("style.css", () => {
   it("11: declares the Cormorant SC @font-face and a light color-scheme media block", () => {
-    const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
+    const css = read("src/style.css");
     const faces = css.match(/@font-face\s*\{[^}]*\}/g) ?? [];
     const cormorant = faces.find((face) => /font-family:\s*["']?Cormorant SC["']?/.test(face));
     expect(cormorant).toBeDefined();
@@ -228,26 +437,23 @@ describe("style.css", () => {
 });
 
 describe("the phone apps", () => {
-  const read = (name: string) =>
-    new JSDOM(readFileSync(new URL(`../${name}`, import.meta.url), "utf8")).window.document;
+  const load = (name: string) => new JSDOM(read(name)).window.document;
 
   it("the three pages draw under the system bars", () => {
     for (const name of ["index.html", "play.html", "team.html"]) {
-      const viewport = read(name).querySelector('meta[name="viewport"]')?.getAttribute("content");
+      const viewport = load(name).querySelector('meta[name="viewport"]')?.getAttribute("content");
       expect(viewport?.split(/,\s*/), name).toContain("viewport-fit=cover");
     }
-    const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
+    const css = read("src/style.css");
     for (const side of ["top", "right", "bottom", "left"]) {
       expect(css).toContain(`env(safe-area-inset-${side})`);
     }
   });
 
   it("play.html has the turn switch, hidden", () => {
-    const doc = read("play.html");
+    const doc = load("play.html");
     const notify = doc.querySelector("#online .notify");
     const toggle = notify?.querySelector("button.notify-toggle");
-    const words = (element: Element | null | undefined) =>
-      element?.textContent?.replace(/\s+/g, " ").trim();
     expect(notify?.hasAttribute("hidden")).toBe(true);
     expect(notify?.previousElementSibling?.id).toBe("opponent");
     expect(toggle?.getAttribute("type")).toBe("button");

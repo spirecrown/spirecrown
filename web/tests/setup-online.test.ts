@@ -7,14 +7,10 @@
 // has replaced with `history.replaceState`.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSetup, loadSetup, saveSetup } from "../src/setup";
-import { polyfillDialogs, requestOf, showPage, shownText } from "./dom-helpers";
+import { polyfillDialogs, requestOf, showPage, shownText, words } from "./dom-helpers";
 import { memory, ROOM } from "./helpers";
 
 type Fetch = (...call: Parameters<typeof fetch>) => Promise<Response>;
-
-function words(element: Element): string {
-  return (element.textContent ?? "").replace(/\s+/g, " ").trim();
-}
 
 /** play.html's new-game dialog, wired and open, with a `fetch` that answers as the server does. */
 function openDialog(go: (address: string) => void = () => undefined) {

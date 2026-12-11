@@ -1,12 +1,23 @@
-// Helpers for the tests that run in Vitest's jsdom environment, against a page of the site.
+// Helpers for the tests of the site's pages: their files, their text, and, in Vitest's jsdom
+// environment, the page itself.
 import { readFileSync } from "node:fs";
 
 export type Page = "index" | "play" | "team";
 
+/** A file of the web package, by its path from web/. */
+export function read(path: string): string {
+  // From the folder: under jsdom, Vite rewrites `new URL(…, import.meta.url)` into a page address.
+  return readFileSync(`${import.meta.dirname}/../${path}`, "utf8");
+}
+
+/** The element's text with each run of whitespace one space, trimmed. */
+export function words(element: Element | null | undefined): string {
+  return element?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+}
+
 /** Makes the page's HTML the document. jsdom runs no module script, so none of the page's has run. */
 export function showPage(page: Page): void {
-  // From the folder: under jsdom, Vite rewrites `new URL(…, import.meta.url)` into a page address.
-  const html = readFileSync(`${import.meta.dirname}/../${page}.html`, "utf8");
+  const html = read(`${page}.html`);
   const parsed = new DOMParser().parseFromString(html, "text/html");
   document.replaceChild(document.adoptNode(parsed.documentElement), document.documentElement);
 }
@@ -29,13 +40,13 @@ const UNSHOWN = "[hidden], dialog:not([open]), noscript, template, script, style
 
 /** The text under `root` that is shown: nothing hidden, and nothing in a dialog that is closed. */
 export function shownText(root: Element = document.body): string {
-  const read = (element: Element): string =>
+  const shown = (element: Element): string =>
     element.matches(UNSHOWN)
       ? ""
       : [...element.childNodes]
-          .map((node) => (node instanceof Element ? ` ${read(node)} ` : (node.textContent ?? "")))
+          .map((node) => (node instanceof Element ? ` ${shown(node)} ` : (node.textContent ?? "")))
           .join("");
-  return read(root).replace(/\s+/g, " ").trim();
+  return shown(root).replace(/\s+/g, " ").trim();
 }
 
 /** Whether the element is shown: neither it nor anything around it is hidden or in a closed dialog. */
@@ -44,9 +55,9 @@ export function isShown(element: Element | null | undefined): element is Element
 }
 
 /** The shown button with these words on it. */
-export function button(words: string): HTMLButtonElement | undefined {
+export function button(label: string): HTMLButtonElement | undefined {
   return [...document.querySelectorAll("button")].find(
-    (each) => isShown(each) && each.textContent?.replace(/\s+/g, " ").trim() === words,
+    (each) => isShown(each) && words(each) === label,
   );
 }
 
