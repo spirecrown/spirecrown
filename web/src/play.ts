@@ -332,9 +332,10 @@ function showWaiting({ lobby, view }: NonNullable<typeof arenas>): void {
 
 /** Draws the game and appends the log; the live region reads the new lines and any turn change. */
 function draw(game: Match): void {
-  const seat = boardSeat(game, settings.get().orientation);
-  const swung = board.update(game, seat);
-  panel.update(game, online?.game ?? null, seat, fielded);
+  const { orientation, look } = settings.get();
+  const seat = boardSeat(game, orientation);
+  const swung = board.update(game, seat, look);
+  panel.update(game, online?.game ?? null, seat, fielded, look);
   const { state } = game;
   const fresh = game.log.slice(shown);
   shown += fresh.length;

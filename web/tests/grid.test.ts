@@ -21,8 +21,10 @@ function blank(): Document {
 }
 
 describe("grid", () => {
-  // How-to-play plan: the board and the diagrams share one document, and ids may not repeat.
-  it("grid: one pattern sprite per document, however many boards and diagrams are drawn", () => {
+  // How-to-play plan: the board and the diagrams share one document, and ids may not repeat. The
+  // unit-figures plan: the figures are added to the same hidden svg, hidden from screen readers
+  // and the keyboard.
+  it("grid: one shared sprite of patterns and figures per document, however many boards and diagrams are drawn", () => {
     const doc = blank();
     doc.body.append(
       createBoard(doc, () => undefined).element,
@@ -30,13 +32,17 @@ describe("grid", () => {
       drawDiagram(doc, "moving"),
       drawDiagram(doc, "attacking"),
     );
-    expect(doc.querySelectorAll("svg.patterns")).toHaveLength(1);
-    expect(doc.querySelector("svg.patterns")?.getAttribute("aria-hidden")).toBe("true");
-    for (const id of ["pattern-dots", "pattern-stripes", "pattern-hatch"]) {
+    const shared = doc.querySelectorAll("svg.shared");
+    expect(shared).toHaveLength(1);
+    expect(shared[0]?.getAttribute("aria-hidden")).toBe("true");
+    expect(shared[0]?.getAttribute("focusable")).toBe("false");
+    expect(shared[0]?.querySelector("[tabindex]")).toBeNull();
+    for (const id of ["pattern-dots", "pattern-stripes", "pattern-hatch", "figure-knight-front"]) {
       expect(doc.querySelectorAll(`[id="${id}"]`), id).toHaveLength(1);
     }
-    expect(doc.querySelectorAll("svg:not(.patterns) defs")).toHaveLength(0);
-    expect(doc.querySelectorAll("svg:not(.patterns)")).toHaveLength(4);
+    expect(doc.getElementById("figure-knight-front")?.tagName).toBe("symbol");
+    expect(doc.querySelectorAll("svg:not(.shared) defs")).toHaveLength(0);
+    expect(doc.querySelectorAll("svg:not(.shared)")).toHaveLength(4);
   });
 
   it("grid: drawTiles draws the cells with no roles, and createGrid adds the grid's roles and one tab stop", () => {
@@ -64,10 +70,11 @@ describe("grid", () => {
     expect(stops[0]?.getAttribute("data-tile")).toBe("f3");
   });
 
-  // The board's box and rose are worked out by viewBoxFor now, and come out as they were.
+  // The board's box and rose are worked out by viewBoxFor now, and come out as they were, with the
+  // box's room above for a figure's badges (unit-figures plan).
   it("grid: viewBoxFor gives the whole board the box and the rose it had", () => {
     expect(viewBoxFor(boardTiles())).toEqual({
-      viewBox: "-300 -36 600 348",
+      viewBox: "-300 -40 600 352",
       compass: { left: -228, top: 26 },
     });
   });

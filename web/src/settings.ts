@@ -32,6 +32,13 @@ export const SETTINGS = {
     ],
     note: "Matching this device turns animation off when the device is set to reduce motion.",
   },
+  look: {
+    legend: "Units on the board",
+    options: [
+      ["figures", "Drawn figures"],
+      ["letters", "Two-letter marks, such as Va for the Vanguard"],
+    ],
+  },
   orientation: {
     legend: "The board at one screen",
     options: [
@@ -60,6 +67,9 @@ export const SETTINGS = {
 export type Settings = {
   -readonly [Name in keyof typeof SETTINGS]: (typeof SETTINGS)[Name]["options"][number][0];
 };
+
+/** How the units are drawn: as figures, or as two-letter marks. */
+export type Look = Settings["look"];
 
 /** The event on `window` that carries the whole settings after each change. */
 export const SETTINGS_EVENT = "spirecrown:settings";

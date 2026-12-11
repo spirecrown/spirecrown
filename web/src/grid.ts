@@ -1,7 +1,10 @@
 import type { Direction, Side, Tile, UnitType } from "@spirecrown/engine";
 import { fill, svg } from "./dom";
+import { figureId } from "./figures";
+import sprite from "./figures.svg?raw";
 import { UNIT_NAMES } from "./names";
 import { tileName } from "./notation";
+import type { Look } from "./settings";
 
 /** Half a tile's width and height on screen. */
 const HALF_W = 32;
@@ -9,7 +12,7 @@ const HALF_H = 16;
 /** How thick the board looks along its front edges. */
 const DEPTH = 6;
 /** Room above a tile's center for a token standing on it, its badges included. */
-const RISE = 68;
+const RISE = 72;
 /** How far the compass rose reaches up from its center, and toward the tiles, its letters included. */
 const ROSE_UP = 32;
 const ROSE_REACH = 54;
@@ -37,6 +40,20 @@ const ARROWS: Record<string, Direction> = {
 };
 
 const CELL = '[role="gridcell"]';
+
+/**
+ * Where each look's drawing tops out above the tile's center, which the marks over a token keep
+ * their spacing from, and the halo that rings it.
+ */
+const LOOKS: Record<Look, { top: number; halo: { cy: number; rx: number; ry: number } }> = {
+  figures: { top: -42, halo: { cy: -19, rx: 23, ry: 26 } },
+  letters: { top: -32, halo: { cy: -15, rx: 20, ry: 21 } },
+};
+
+/** How far above the tile's center a token in this look is drawn. */
+export function tokenTop(look: Look): number {
+  return LOOKS[look].top;
+}
 
 /**
  * The direction that points the way `way` does on screen, seen from `seat`. A half-turn is its own
@@ -92,8 +109,45 @@ function facingArrow(doc: Document, facing: Direction, seat: Side): SVGElement {
 }
 
 /**
- * A unit's token with its halo, shadow, facing arrow, side's shape, and glyph. The halo, a ring
- * around the token, shows when its tile is selected or aimed at.
+ * The side's shape lying on the floor under a figure: round for North, a shield for South, so color
+ * is never the only sign. The shield is wider than the ellipse and comes to a point in front of the
+ * figure's feet, where no figure covers it.
+ */
+function base(doc: Document, side: Side): SVGElement {
+  return side === "north"
+    ? svg(doc, "ellipse", { class: "base", cx: 0, cy: 0, rx: 14, ry: 7 })
+    : svg(doc, "path", {
+        class: "base",
+        d: "M -16 -5 H 16 V 0 Q 15 6 0 11 Q -15 6 -16 0 Z",
+      });
+}
+
+/** A unit's figure, its front or back, mirrored when it looks left on screen. */
+function figureUse(
+  doc: Document,
+  type: UnitType,
+  facing: Direction | null,
+  seat: Side,
+): SVGUseElement {
+  useShared(doc);
+  const way = facing && turned(facing, seat);
+  const view = way === "N" || way === "W" ? "back" : "front";
+  const use = svg(doc, "use", {
+    class: "figure",
+    href: `#${figureId(type, view)}`,
+    x: -20,
+    y: -42,
+    width: 40,
+    height: 44,
+  });
+  if (way === "S" || way === "W") use.setAttribute("transform", "scale(-1 1)");
+  return use;
+}
+
+/**
+ * A unit's token: its figure on its side's base, or, as two-letter marks, its side's shape and
+ * glyph; with its halo, a ring that shows when its tile is selected or aimed at, and its facing
+ * arrow, drawn last so a figure never hides it.
  */
 export function unitToken(
   doc: Document,
@@ -101,24 +155,45 @@ export function unitToken(
   side: Side,
   facing: Direction | null,
   seat: Side,
+  look: Look = "figures",
 ): SVGGElement {
   const group = svg(doc, "g", { class: `token side-${side}` });
-  group.append(svg(doc, "ellipse", { class: "halo", cx: 0, cy: -15, rx: 20, ry: 21 }));
-  group.append(svg(doc, "ellipse", { class: "shadow", cx: 0, cy: 3, rx: 15, ry: 7 }));
-  if (facing) group.append(facingArrow(doc, facing, seat));
-  group.append(tokenBody(doc, side));
-  group.append(svg(doc, "text", { class: "glyph", x: 0, y: -14 }, UNIT_NAMES[type].glyph));
+  group.append(svg(doc, "ellipse", { class: "halo", cx: 0, ...LOOKS[look].halo }));
+  const arrow = facing ? [facingArrow(doc, facing, seat)] : [];
+  if (look === "figures") {
+    group.append(base(doc, side), figureUse(doc, type, facing, seat), ...arrow);
+  } else {
+    group.append(
+      svg(doc, "ellipse", { class: "shadow", cx: 0, cy: 3, rx: 15, ry: 7 }),
+      ...arrow,
+      tokenBody(doc, side),
+      svg(doc, "text", { class: "glyph", x: 0, y: -14 }, UNIT_NAMES[type].glyph),
+    );
+  }
   return group;
 }
 
-/** A unit's token, North's and facing no way, as a small picture hidden from screen readers. */
-export function unitSwatch(doc: Document, type: UnitType): SVGSVGElement {
+/**
+ * A token drawn on its own, in a heading, a roster row, or under the pointer, in a box that holds
+ * either look whole. It is hidden from assistive technology, since words name the unit.
+ */
+export function tokenImage(doc: Document, className: string, token: SVGGElement): SVGSVGElement {
   return svg(
     doc,
     "svg",
-    { class: "swatch", viewBox: "-16 -34 32 34", "aria-hidden": "true" },
-    unitToken(doc, type, "north", null, "north"),
+    { class: className, viewBox: "-22 -46 44 59", "aria-hidden": "true" },
+    token,
   );
+}
+
+/** A unit's token, facing no way, as a small picture beside its name. */
+export function unitSwatch(
+  doc: Document,
+  type: UnitType,
+  look: Look = "figures",
+  side: Side = "north",
+): SVGSVGElement {
+  return tokenImage(doc, "swatch figure-swatch", unitToken(doc, type, side, null, "north", look));
 }
 
 function defs(doc: Document): SVGElement {
@@ -170,13 +245,16 @@ function spokes(doc: Document, seat: Side): SVGElement[] {
 }
 
 /**
- * Adds the highlight patterns to the document once, in a hidden svg every board and diagram in it
- * shares: ids may not repeat in a document, and a pattern defined inside a closed dialog isn't
- * painted in some browsers.
+ * Adds the highlight patterns and the figures to the document once, in a hidden svg every board,
+ * diagram, and token in it shares: ids may not repeat in a document, and a pattern defined inside a
+ * closed dialog isn't painted in some browsers.
  */
-export function usePatterns(doc: Document): void {
-  if (doc.querySelector("svg.patterns")) return;
-  doc.body.append(svg(doc, "svg", { class: "patterns", "aria-hidden": "true" }, defs(doc)));
+export function useShared(doc: Document): void {
+  if (doc.querySelector("svg.shared")) return;
+  const template = doc.createElement("template");
+  template.innerHTML = sprite;
+  template.content.querySelector("svg")?.prepend(defs(doc));
+  doc.body.append(template.content);
 }
 
 export type Pattern = "pattern-dots" | "pattern-stripes" | "pattern-hatch";
@@ -210,7 +288,7 @@ export function viewBoxFor(tiles: Tile[]): {
   // letters short of that line, and the box grows upward if a short window leaves too little room.
   const edge = Math.min(...places.map((spot) => spot.top + spot.left / 2)) - HALF_H;
   const roseLeft = left + 72;
-  const roseTop = Math.min(rise + 62, edge - roseLeft / 2 - ROSE_REACH);
+  const roseTop = Math.min(rise + 66, edge - roseLeft / 2 - ROSE_REACH);
   const top = Math.min(rise, roseTop - ROSE_UP);
   return {
     viewBox: `${left} ${top} ${right - left} ${bottom - top}`,
@@ -261,7 +339,7 @@ export interface Grid extends Drawn {
 
 /** The tiles drawn with their rose, not yet laid out, and the way to lay them out from a seat. */
 function lay(doc: Document, options: TileOptions): Drawn & { layout(seat: Side): void } {
-  usePatterns(doc);
+  useShared(doc);
   const rows = new Map<number, { element: SVGGElement; cells: GridCell[] }>();
   const cells = new Map<string, GridCell>();
   for (const { x, y } of options.tiles) {

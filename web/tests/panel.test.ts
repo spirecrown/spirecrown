@@ -208,3 +208,24 @@ describe("panel: the selected unit", () => {
     expect(panel.element.querySelector(".about-unit a")?.textContent).toBe("About the Thornbush");
   });
 });
+
+describe("panel: figures", () => {
+  // Unit-figures plan, test 25.
+  it("panel: the selected unit's heading shows its figure", () => {
+    const { panel, part } = drawnPanel();
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    match.activate({ x: 5, y: 4 });
+    panel.update(match);
+    const heading = part(".details h2");
+    expect(heading?.textContent).toBe("North Vanguard");
+    const swatch = heading?.querySelector("svg.figure-swatch");
+    expect(swatch?.getAttribute("aria-hidden")).toBe("true");
+    expect(swatch?.querySelector("use")?.getAttribute("href")).toBe("#figure-knight-front");
+
+    panel.update(match, null, match.seat, null, "letters");
+    expect(part(".details h2 .figure-swatch .glyph")?.textContent).toBe("Va");
+    const turn = part(".turn svg.swatch");
+    expect(turn?.querySelector(".body")).not.toBeNull();
+    expect(turn?.classList.contains("figure-swatch")).toBe(false);
+  });
+});

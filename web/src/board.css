@@ -19,6 +19,11 @@
   --ring: light-dark(#6b21a8, #d4af37);
   --panel: light-dark(rgb(59 15 107 / 0.05), rgb(255 255 255 / 0.06));
   --line: light-dark(rgb(59 15 107 / 0.3), rgb(255 255 255 / 0.25));
+  /* A figure's two tones and its inner lines, the same in both schemes: on the light board its
+     outline draws the shape, on the dark board its tone does. */
+  --figure-tone: #d2c9de;
+  --figure-shade: #968aac;
+  --figure-detail: #1c0d3a;
 }
 
 /* The board */
@@ -132,28 +137,55 @@
   stroke: none;
 }
 
-/* Tokens: North round and blue, South shield-shaped and vermillion */
+/* Tokens: a figure on its side's base, North round and blue, South a shield and vermillion */
 
 .token {
   pointer-events: none;
 }
 
-.token .shadow {
-  fill: #000000;
-  opacity: 0.3;
+.side-north {
+  --trim: var(--north);
 }
 
-.token .body {
+.side-south {
+  --trim: var(--south);
+}
+
+.body,
+.base {
+  fill: var(--trim);
   stroke: var(--token-line);
   stroke-width: 1.5;
 }
 
-.side-north .body {
-  fill: var(--north);
+/* These reach the drawings inside each <use>, since the sprite is in the same document (SVG 2,
+   5.5.3); --trim is inherited through the use. */
+.fig-body {
+  fill: var(--figure-tone);
+  stroke: var(--token-line);
+  stroke-width: 3;
+  stroke-linejoin: round;
 }
 
-.side-south .body {
-  fill: var(--south);
+.fig-shade {
+  fill: var(--figure-shade);
+}
+
+.fig-trim {
+  fill: var(--trim);
+}
+
+.fig-detail {
+  fill: none;
+  stroke: var(--figure-detail);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.token .shadow {
+  fill: #000000;
+  opacity: 0.3;
 }
 
 .token .glyph {
@@ -170,10 +202,14 @@
   fill: var(--south-ink);
 }
 
+/* The arrow lies over the figure as well as the tile and the base; where its fill is close to the
+   figure's tone, the outline around it draws it. */
 .token .facing {
-  fill: var(--text);
+  fill: var(--token-line);
   stroke: var(--bg-deep);
-  stroke-width: 0.75;
+  stroke-width: 3.5;
+  stroke-linejoin: round;
+  paint-order: stroke;
 }
 
 .hp-track {

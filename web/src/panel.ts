@@ -1,6 +1,6 @@
 import { effects, UNITS } from "@spirecrown/engine";
 import type { Direction, GameState, Side } from "@spirecrown/engine";
-import { tokenBody, turned } from "./grid";
+import { tokenBody, turned, unitSwatch } from "./grid";
 import { html, setText, svg } from "./dom";
 import type { Match, MatchView, Mode } from "./match";
 import {
@@ -17,6 +17,7 @@ import { tileName } from "./notation";
 import { teamLink } from "./team-code";
 import type { SavedTeam } from "./team-store";
 import type { OnlineGame } from "./online";
+import type { Look } from "./settings";
 import { unitHref } from "./unit-guide";
 
 /** Rule 8.7: the surrender button is held for one full second. */
@@ -292,7 +293,7 @@ export function createPanel(
     if (match.timed) time.textContent = clockText(match.timeLeft());
   }
 
-  function showDetails(state: GameState, view: MatchView): void {
+  function showDetails(state: GameState, view: MatchView, look: Look): void {
     const unit = state.units.find((each) => each.id === view.selected);
     if (!unit) {
       details.replaceChildren(html(doc, "p", { class: "hint" }, "Choose a unit to see it."));
@@ -329,7 +330,7 @@ export function createPanel(
         : [];
     });
     details.replaceChildren(
-      html(doc, "h2", {}, swatch(doc, unit.side), unitName(unit)),
+      html(doc, "h2", {}, unitSwatch(doc, unit.type, look, unit.side), unitName(unit)),
       html(doc, "dl", {}, ...facts),
       ...(view.aimed && view.mode === "attack"
         ? [
@@ -366,14 +367,15 @@ export function createPanel(
   }
 
   /**
-   * Shows the match, with the rose's corners as seen from `seat`, the board's; `fielded` is the
-   * prepared team the computer played, if it played one.
+   * Shows the match, with the rose's corners as seen from `seat`, the board's, and its units in
+   * `look`; `fielded` is the prepared team the computer played, if it played one.
    */
   function update(
     match: Match,
     online: OnlineGame | null = null,
     seat = match.seat,
     fielded: SavedTeam | null = null,
+    look: Look = "figures",
   ): void {
     const view = match.view();
     const { state } = match;
@@ -412,7 +414,7 @@ export function createPanel(
     surrender.disabled = over || match.ended;
     if (surrender.disabled) confirming(false);
     setText(message, view.message ?? (moveTo ? confirmText(moveTo) : ""));
-    showDetails(state, view);
+    showDetails(state, view, look);
     showOnline(online);
     showFielded(fielded);
 

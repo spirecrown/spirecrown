@@ -156,7 +156,9 @@ describe("unit guide: the words", () => {
     for (const { name } of Object.values(UNIT_NAMES)) {
       for (const [found] of text.matchAll(new RegExp(`\\b${name}`, "gi"))) expect(found).toBe(name);
     }
-    const addresses = [...shown.querySelectorAll("[id], [href]")].flatMap((element) => [
+    // The ids and links a reader can see in an address; a figure's <use> names its drawing by the
+    // engine's type, which no address shows.
+    const addresses = [...shown.querySelectorAll("[id], a[href]")].flatMap((element) => [
       element.id,
       element.getAttribute("href") ?? "",
     ]);

@@ -1,10 +1,12 @@
-import { formationTiles, UNITS } from "@spirecrown/engine";
+import { formationTiles } from "@spirecrown/engine";
 import type { Tile, UnitType } from "@spirecrown/engine";
-import { html, svg } from "./dom";
-import { createGrid, unitToken } from "./grid";
+import { html } from "./dom";
+import { faces } from "./figures";
+import { createGrid, tokenImage, unitToken } from "./grid";
 import { marking, UNIT_NAMES } from "./names";
 import { tileName } from "./notation";
 import type { Builder, Hand } from "./roster";
+import type { Look } from "./settings";
 
 /** Rule 1.5: the row nearest the other side. */
 const FRONT_ROW = 4;
@@ -16,11 +18,11 @@ const DRAG_START = 8;
 const ENDS = ["pointerup", "pointercancel", "lostpointercapture"] as const;
 
 /**
- * Every token faces south with North's round body, as North places the formation (rule 1.6), from
- * North's own side: the back row nearest, the front row at the top.
+ * Every token faces south on North's round base, as North places the formation (rule 1.6), from
+ * North's own side: the back row nearest, the front row at the top, so a figure shows its back.
  */
-function fieldToken(doc: Document, type: UnitType): SVGGElement {
-  return unitToken(doc, type, "north", UNITS[type].movement > 0 ? "S" : null, "north");
+function fieldToken(doc: Document, type: UnitType, look: Look): SVGGElement {
+  return unitToken(doc, type, "north", faces(type) ? "S" : null, "north", look);
 }
 
 function sameHand(a: Hand | null, b: Hand): boolean {
@@ -35,7 +37,12 @@ function sameHand(a: Hand | null, b: Hand): boolean {
  * pointer dragging, which ends in the same Builder calls as choosing does. `onChange` runs after
  * every call the view makes on the builder.
  */
-export function createFormationView(doc: Document, builder: Builder, onChange: () => void) {
+export function createFormationView(
+  doc: Document,
+  builder: Builder,
+  onChange: () => void,
+  look: () => Look = () => "figures",
+) {
   const act = (call: () => void) => {
     call();
     onChange();
@@ -45,7 +52,7 @@ export function createFormationView(doc: Document, builder: Builder, onChange: (
     label: "Formation, as North",
     className: "board field",
     // As tight as the tiles allow, so a tile is 24 pixels tall on a phone 390 pixels wide.
-    viewBox: "-292 56 456 258",
+    viewBox: "-292 48 456 266",
     // In the empty upper-right corner, clear of the front row's tokens, which rise toward it.
     compass: { left: 118, top: 150 },
     seat: "north",
@@ -134,12 +141,7 @@ export function createFormationView(doc: Document, builder: Builder, onChange: (
       if (!ghost && far < DRAG_START) return;
       if (!ghost) {
         act(() => take(from));
-        ghost = svg(
-          doc,
-          "svg",
-          { class: "drag-ghost", viewBox: "-20 -36 40 44", "aria-hidden": "true" },
-          fieldToken(doc, type),
-        );
+        ghost = tokenImage(doc, "drag-ghost", fieldToken(doc, type, look()));
         doc.body.append(ghost);
         // Once it is a drag, the element listening holds the pointer, so its release arrives even
         // outside the window; it stays in place while the field redraws. A plain press isn't held,
@@ -191,20 +193,24 @@ export function createFormationView(doc: Document, builder: Builder, onChange: (
     const { formation, hand } = builder.view();
     const units = new Map(formation.map((unit) => [tileName(unit), unit]));
     const held = hand?.from === "field" ? tileName(hand.tile) : null;
+    const shown = look();
     for (const [name, cell] of cells) {
       const unit = units.get(name);
+      const token = unit ? `${unit.type} ${shown}` : null;
       // A token that hasn't changed stays, so a drag never loses the one under the pointer.
-      if (cell.piece.getAttribute("data-type") !== (unit?.type ?? null)) {
-        cell.piece.replaceChildren(...(unit ? [fieldToken(doc, unit.type)] : []));
-        if (unit) cell.piece.setAttribute("data-type", unit.type);
-        else cell.piece.removeAttribute("data-type");
+      if (cell.piece.getAttribute("data-token") !== token) {
+        cell.piece.replaceChildren(...(unit ? [fieldToken(doc, unit.type, shown)] : []));
+        if (token) cell.piece.setAttribute("data-token", token);
+        else cell.piece.removeAttribute("data-token");
       }
       cell.element.classList.toggle("has-unit", !!unit);
       cell.element.classList.toggle("is-selected", name === held);
       if (name === held) cell.element.setAttribute("aria-selected", "true");
       else cell.element.removeAttribute("aria-selected");
+      const marked = unit ? marking(unit.type, shown) : "";
       const notes = [
-        ...(unit ? [UNIT_NAMES[unit.type].name, marking(unit.type)] : []),
+        ...(unit ? [UNIT_NAMES[unit.type].name] : []),
+        ...(marked ? [marked] : []),
         ...(cell.tile.y === FRONT_ROW ? ["front row"] : []),
         ...(name === held ? ["in hand"] : []),
       ];

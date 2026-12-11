@@ -196,17 +196,12 @@
 
 .drag-ghost {
   position: fixed;
-  top: -2.25rem;
+  /* The feet under the pointer; the token image's box sets the height. */
+  top: -2.6rem;
   left: -1.25rem;
   width: 2.5rem;
-  height: 2.75rem;
   pointer-events: none;
   z-index: 10;
-}
-
-.drag-ghost .body {
-  stroke: var(--token-line);
-  stroke-width: 1.5;
 }
 
 /* The "On the field" list */
@@ -270,16 +265,6 @@
   width: 100%;
   padding: 0.2rem 0.6rem 0.2rem 0.3rem;
   text-align: left;
-}
-
-.roster .swatch {
-  width: 1.6rem;
-  height: 1.6rem;
-}
-
-.roster .swatch .body {
-  stroke: var(--token-line);
-  stroke-width: 1.5;
 }
 
 /* Placed and Guide, the two words columns at the end. */

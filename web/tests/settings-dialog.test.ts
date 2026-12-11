@@ -49,6 +49,7 @@ describe("settings dialog", () => {
     expect(fieldsets.map((fieldset) => words(fieldset.querySelector("legend")))).toEqual([
       "Colors",
       "Animation",
+      "Units on the board",
       "The board at one screen",
       "The board on a small screen",
       "Moving a unit",
@@ -64,6 +65,9 @@ describe("settings dialog", () => {
       expect(radios.map((radio) => radio.value)).toEqual(options.map(([value]) => value));
       for (const radio of radios) expect(radio.name).toBe(name);
     });
+    // Unit-figures plan, test 27: the new group's words.
+    const look = [...(fieldsets[2]?.querySelectorAll("label") ?? [])].map((label) => words(label));
+    expect(look).toEqual(["Drawn figures", "Two-letter marks, such as Va for the Vanguard"]);
   });
 
   it("settings dialog: it opens on the stored choices, with the focus on the chosen color", () => {

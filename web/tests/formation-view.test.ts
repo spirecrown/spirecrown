@@ -8,6 +8,7 @@ import { UNIT_NAMES } from "../src/names";
 import { tileName } from "../src/notation";
 import { Builder } from "../src/roster";
 import { createRosterTable } from "../src/roster-table";
+import type { Look } from "../src/settings";
 import { placeOf, team } from "./helpers";
 
 const CELL = '[role="gridcell"]';
@@ -159,11 +160,14 @@ describe("formation-view", () => {
   });
 });
 
-/** A field that redraws after every change, as the team page's is, with pointers to press it. */
-function live(builder: Builder) {
+/**
+ * A field that redraws after every change, as the team page's is, with pointers to press it, in
+ * the look `look` gives.
+ */
+function live(builder: Builder, look: () => Look = () => "figures") {
   const dom = new JSDOM("<!doctype html><body></body>");
   const doc = dom.window.document;
-  const view = createFormationView(doc, builder, () => view.update());
+  const view = createFormationView(doc, builder, () => view.update(), look);
   doc.body.append(view.element, view.list);
   view.update();
   const cell = (tile: Tile) => {
@@ -264,13 +268,18 @@ function sortedTypes(builder: Builder): string[] {
 }
 
 describe("formation-view: accessibility review", () => {
-  // Review (2.5.3): the glyph on a token is text on the tile, so the tile's name holds it.
-  it("formation-view: a tile's name holds the glyph its token shows", () => {
-    const builder = new Builder(team(["knight"]));
-    const { cell } = live(builder);
-    expect(cell(formationTiles()[0] as Tile).getAttribute("aria-label")).toMatch(
-      /^\w\d+: Vanguard, marked Va/,
-    );
+  // Review (2.5.3): text on a tile is in its name, so the glyph is named only when it shows.
+  // Unit-figures plan, test 20.
+  it("formation-view: a tile's name holds the glyph only with two-letter marks", () => {
+    const front = formationTiles().find(({ y }) => y === 4) as Tile;
+    const back = formationTiles()[0] as Tile;
+    for (const tile of [back, front]) {
+      const { cell } = live(new Builder([{ type: "knight", ...tile }]));
+      const row = tile.y === 4 ? ", front row" : "";
+      expect(cell(tile).getAttribute("aria-label")).toBe(`${tileName(tile)}: Vanguard${row}`);
+    }
+    const { cell } = live(new Builder(team(["knight"])), () => "letters");
+    expect(cell(back).getAttribute("aria-label")).toMatch(/^\w\d+: Vanguard, marked Va/);
   });
 
   // Review: the selection ring shows around a token, not only on the tile under it.
@@ -346,11 +355,12 @@ describe("formation-view: own side down", () => {
     const rose = boxAt(placeOf(compass), 40, 24);
     expect(within(rose, viewBox), "rose").toBe(true);
 
-    // A tile with its token: half a tile to each side, the halo above, the board's edge below.
+    // A tile with its token: half a tile to each side, the figure's halo above (unit-figures plan,
+    // test 22), the board's edge below.
     // Review: the rose once sat clear of the tiles but under the halo of the token on c5.
     for (const each of cells()) {
       const name = each.getAttribute("data-tile") ?? "";
-      const tile = boxAt(placeOf(each), 32, 40, 22);
+      const tile = boxAt(placeOf(each), 32, 46, 22);
       expect(within(tile, viewBox), name).toBe(true);
       expect(overlap(rose, tile), name).toBe(false);
     }
@@ -358,4 +368,36 @@ describe("formation-view: own side down", () => {
 
   // Own-side-down plan, test 20: "the field's tiles are at least 24 pixels tall on a 390-pixel
   // phone", above, passes unchanged, because the viewBox keeps its width.
+});
+
+describe("formation-view: figures", () => {
+  // Unit-figures plan, test 19: North places facing south, seen from North's own side.
+  it("formation-view: a placed unit shows its back, facing the other side", () => {
+    const [first, second] = formationTiles() as [Tile, Tile];
+    const { cell } = live(
+      new Builder([
+        { type: "knight", ...first },
+        { type: "barrier-ward", ...second },
+      ]),
+    );
+    const knight = cell(first).querySelector("use.figure");
+    expect(knight?.getAttribute("href")).toBe("#figure-knight-back");
+    expect(knight?.hasAttribute("transform")).toBe(false);
+    expect(cell(first).querySelector("ellipse.base")).not.toBeNull();
+    const spire = cell(second).querySelector("use.figure");
+    expect(spire?.getAttribute("href")).toBe("#figure-barrier-ward-front");
+    expect(cell(second).querySelector(".facing")).toBeNull();
+  });
+
+  // Unit-figures plan, test 21: the token's key holds the look, so a new look redraws it.
+  it("formation-view: a change of look redraws the field's tokens", () => {
+    let look: Look = "figures";
+    const { cell, view } = live(new Builder(team(["knight"])), () => look);
+    const knight = () => cell(formationTiles()[0] as Tile);
+    expect(knight().querySelector("use")).not.toBeNull();
+    look = "letters";
+    view.update();
+    expect(knight().querySelector(".glyph")?.textContent).toBe("Va");
+    expect(knight().querySelector("use")).toBeNull();
+  });
 });

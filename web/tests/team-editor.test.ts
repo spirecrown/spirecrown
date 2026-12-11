@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
-import type { Placement } from "@spirecrown/engine";
+import type { Placement, UnitType } from "@spirecrown/engine";
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
+import { UNIT_NAMES } from "../src/names";
 import { siteStorage } from "../src/storage";
 import type { Store } from "../src/storage";
 import { encodeTeam, teamLink } from "../src/team-code";
@@ -36,7 +37,7 @@ function page(storage: Store, hash = "", origin = "http://localhost") {
     this.dispatchEvent(new win.Event("close"));
   };
   const left: string[] = [];
-  createTeamPage(win as unknown as Window, storage, (url) => left.push(url));
+  createTeamPage(win as unknown as typeof window, storage, (url) => left.push(url));
   const get = <E extends HTMLElement>(selector: string) => {
     const found = doc.querySelector<E>(selector);
     if (!found) throw new Error(`no ${selector}`);
@@ -332,5 +333,40 @@ describe("team page: settings", () => {
     view.get<HTMLDialogElement>("dialog.settings").close();
     undo();
     expect(view.get<HTMLInputElement>("#share-code").value).not.toBe(code);
+  });
+});
+
+describe("team page: figures", () => {
+  // Unit-figures plan, test 23.
+  it("team page: the roster shows each unit's figure", () => {
+    const view = page(memory());
+    const picks = [...view.doc.querySelectorAll<HTMLButtonElement>("#roster button.pick")];
+    expect(picks.length).toBeGreaterThan(0);
+    for (const pick of picks) {
+      const type = pick.dataset["type"] ?? "";
+      const swatch = pick.querySelector("svg.figure-swatch");
+      expect(swatch?.getAttribute("aria-hidden"), type).toBe("true");
+      expect(swatch?.querySelector("use")?.getAttribute("href"), type).toBe(
+        `#figure-${type}-front`,
+      );
+      expect(pick.textContent?.trim(), type).toBe(UNIT_NAMES[type as UnitType].name);
+    }
+  });
+
+  // Unit-figures plan, test 24.
+  it("team page: choosing two-letter marks in Settings redraws the roster and the field at once", () => {
+    const storage = memory();
+    const view = page(storage);
+    createSettings(storage, view.win as unknown as typeof window).set("look", "letters");
+    for (const pick of view.doc.querySelectorAll<HTMLButtonElement>("#roster button.pick")) {
+      const type = pick.dataset["type"] as UnitType;
+      expect(pick.querySelector(".swatch .glyph")?.textContent, type).toBe(UNIT_NAMES[type].glyph);
+    }
+    const placed = [...view.doc.querySelectorAll('[role="gridcell"] .token')];
+    expect(placed).toHaveLength(DEFAULT_TEAM.length);
+    for (const token of placed) {
+      expect(token.querySelector(".glyph")).not.toBeNull();
+      expect(token.querySelector("use")).toBeNull();
+    }
   });
 });

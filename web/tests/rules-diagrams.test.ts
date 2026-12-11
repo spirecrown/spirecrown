@@ -28,7 +28,9 @@ function shown(name: DiagramName, selector: string): Map<string, string[]> {
   const drawn = drawDiagram(document, name);
   const found = new Map<string, string[]>();
   for (const cell of drawn.querySelectorAll("[data-tile]")) {
-    const texts = [...cell.querySelectorAll(selector)].map((each) => each.textContent ?? "");
+    const texts = [...cell.querySelectorAll(selector)].map(
+      (each) => each.textContent?.trim() ?? "",
+    );
     if (texts.length > 0) found.set(cell.getAttribute("data-tile") ?? "", texts);
   }
   return found;

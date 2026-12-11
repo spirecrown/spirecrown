@@ -1,12 +1,12 @@
 import { boardTiles, effects, UNITS } from "@spirecrown/engine";
 import type { GameState, Side, Tile, UnitState } from "@spirecrown/engine";
 import { svg } from "./dom";
-import { createGrid, highlight, place, unitToken, viewBoxFor } from "./grid";
+import { createGrid, highlight, place, tokenTop, unitToken, viewBoxFor } from "./grid";
 import type { Match, MatchView } from "./match";
 import { DIRECTION_NAMES, marking, SIDE_NAMES, statusMarks, unitName } from "./names";
 import { describeForecast } from "./log";
 import { tileName } from "./notation";
-import type { Settings } from "./settings";
+import type { Look, Settings } from "./settings";
 
 const HIGHLIGHTS = [
   {
@@ -43,7 +43,9 @@ function badge(
     { class: kind, transform: `translate(${left} ${top})` },
     svg(doc, "title", {}, title),
     svg(doc, "circle", { r: 6.5 }),
-    svg(doc, "text", { y: 3 }, text),
+    // The space, which is never drawn, keeps a tile's texts apart where they are read as one, as
+    // "Lb 1 V" (WCAG 2.5.3).
+    svg(doc, "text", { y: 3 }, ` ${text}`),
   );
 }
 
@@ -61,9 +63,10 @@ export function unitFigure(
   state: GameState,
   unit: UnitState,
   seat: Side,
+  look: Look = "figures",
   before?: Before,
 ): SVGElement {
-  const group = unitToken(doc, unit.type, unit.side, unit.facing, seat);
+  const group = unitToken(doc, unit.type, unit.side, unit.facing, seat, look);
   if (before && (before.tile.x !== unit.x || before.tile.y !== unit.y)) {
     const from = place(before.tile, seat);
     const to = place(unit, seat);
@@ -76,27 +79,39 @@ export function unitFigure(
     group.classList.add("is-hit");
   }
 
+  // The marks keep their spacing from the top of what is drawn, in either look.
+  const top = tokenTop(look);
   const max = UNITS[unit.type].hp;
   if (max > 0) {
     const width = Math.round((28 * Math.max(0, unit.hp)) / max);
+    const y = top - 9;
     group.append(
-      svg(doc, "rect", { class: "hp-track", x: -14, y: -41, width: 28, height: 4, rx: 1 }),
-      svg(doc, "rect", { class: "hp-fill", x: -14, y: -41, width, height: 4, rx: 1 }),
+      svg(doc, "rect", { class: "hp-track", x: -14, y, width: 28, height: 4, rx: 1 }),
+      svg(doc, "rect", { class: "hp-fill", x: -14, y, width, height: 4, rx: 1 }),
     );
   }
   if (unit.wait > 0) {
-    group.append(badge(doc, "wait", 15, -30, String(unit.wait), `waiting ${unit.wait}`));
+    group.append(badge(doc, "wait", 15, top + 2, String(unit.wait), `waiting ${unit.wait}`));
   }
   const marks = statusMarks(effects(state, unit.id));
   marks.forEach(({ words, mark }, index) => {
     const left = (index - (marks.length - 1) / 2) * 14;
-    group.append(badge(doc, "status", left, -52, mark, words));
+    group.append(badge(doc, "status", left, top - 20, mark, words));
   });
   return group;
 }
 
-/** "e5: South Lancer, marked La 1, 38 of 38 hit points, facing north, waiting 1", then notes. */
-function label(name: string, state: GameState, unit: UnitState | undefined, notes: string[]) {
+/**
+ * "e5: South Lancer, 38 of 38 hit points, facing north", then notes; with two-letter marks, or with
+ * badges, "marked La 1" after the unit's name.
+ */
+function label(
+  name: string,
+  state: GameState,
+  unit: UnitState | undefined,
+  look: Look,
+  notes: string[],
+) {
   const parts: string[] = [];
   if (unit) {
     const marks = statusMarks(effects(state, unit.id));
@@ -104,7 +119,8 @@ function label(name: string, state: GameState, unit: UnitState | undefined, note
       ...(unit.wait > 0 ? [String(unit.wait)] : []),
       ...marks.map(({ mark }) => mark),
     ];
-    parts.push(unitName(unit), marking(unit.type, badges));
+    const marked = marking(unit.type, look, badges);
+    parts.push(unitName(unit), ...(marked ? [marked] : []));
     const max = UNITS[unit.type].hp;
     if (max > 0) parts.push(`${unit.hp} of ${max} hit points`);
     if (unit.facing) parts.push(`facing ${DIRECTION_NAMES[unit.facing]}`);
@@ -133,7 +149,11 @@ export function boardSeat(match: Match, orientation: Settings["orientation"]): S
 export function createBoard(
   doc: Document,
   onActivate: (tile: Tile) => void,
-): { element: SVGSVGElement; update(match: Match, seat?: Side): boolean; focus(): void } {
+): {
+  element: SVGSVGElement;
+  update(match: Match, seat?: Side, look?: Look): boolean;
+  focus(): void;
+} {
   const tiles = boardTiles();
   const grid = createGrid(doc, {
     tiles,
@@ -149,7 +169,7 @@ export function createBoard(
   let before = new Map<string, Before>();
   let shown: Match | undefined;
 
-  function update(match: Match, seat = match.seat): boolean {
+  function update(match: Match, seat = match.seat, look: Look = "figures"): boolean {
     // A new game is drawn from its own seat at once, whichever seat the last game had.
     const swung = match === shown && seat !== grid.seat;
     grid.turn(seat);
@@ -176,7 +196,7 @@ export function createBoard(
         cell.element.classList.toggle(highlight.name, on.includes(highlight));
       cell.marks.replaceChildren(...on.map(({ pattern }) => highlight(doc, pattern)));
       cell.piece.replaceChildren(
-        ...(unit ? [unitFigure(doc, state, unit, seat, before.get(unit.id))] : []),
+        ...(unit ? [unitFigure(doc, state, unit, seat, look, before.get(unit.id))] : []),
       );
 
       const isSelected = !!selected && unit === selected;
@@ -192,7 +212,7 @@ export function createBoard(
       if (preview && selected) notes.push(describeForecast(selected, preview));
       notes.push(...on.map((highlight) => highlight.note));
       if (isAimed && view.mode === "move") notes.push("chosen, choose again to move here");
-      cell.element.setAttribute("aria-label", label(name, state, unit, notes));
+      cell.element.setAttribute("aria-label", label(name, state, unit, look, notes));
     }
     before = new Map(
       state.units.map((unit) => [unit.id, { tile: { x: unit.x, y: unit.y }, hp: unit.hp }]),

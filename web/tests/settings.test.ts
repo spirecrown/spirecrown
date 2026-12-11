@@ -9,6 +9,7 @@ import { memory, refusing } from "./helpers";
 const DEFAULTS: Settings = {
   scheme: "device",
   motion: "device",
+  look: "figures",
   orientation: "turns",
   size: "fit",
   moves: "direct",

@@ -11,3 +11,9 @@ export async function closeSetup(page: Page): Promise<void> {
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog#setup")).not.toHaveAttribute("open");
 }
+
+/** The play page with the new-game dialog closed by Escape, so the board is in front. */
+export async function board(page: Page): Promise<void> {
+  await page.goto("/play.html");
+  await closeSetup(page);
+}

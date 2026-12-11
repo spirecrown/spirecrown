@@ -1,18 +1,12 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { noViolations } from "./axe";
-import { closeSetup } from "./setup";
+import { board, closeSetup } from "./setup";
 
 const settingsDialog = (page: Page) => page.locator("dialog.settings");
 const settingsButton = (page: Page) => page.getByRole("button", { name: "Settings" });
 const radio = (page: Page, name: string, value: string) =>
   settingsDialog(page).locator(`input[name="${name}"][value="${value}"]`);
-
-/** The play page with the new-game dialog closed by Escape, so the board is in front. */
-async function board(page: Page): Promise<void> {
-  await page.goto("/play.html");
-  await closeSetup(page);
-}
 
 test("settings: the dialog has no axe-core violations, in light and in dark", async ({ page }) => {
   for (const colorScheme of ["light", "dark"] as const) {
@@ -86,6 +80,7 @@ test("settings: every setting survives a reload", async ({ page }) => {
     orientation: "fixed",
     size: "larger",
     moves: "confirm",
+    look: "letters",
   };
   await board(page);
   await settingsButton(page).click();

@@ -122,11 +122,33 @@ describe("board-view", () => {
     expect(label).not.toMatch(/hit points/);
   });
 
-  it("board-view: each unit token shows its glyph", () => {
+  // Unit-figures plan, test 11: each unit stands as its figure on its side's base, with no glyph.
+  it("board-view: each unit stands as its figure, on its side's base", () => {
     const { match } = newMatch(DEFAULT_TEAM, DEFAULT_TEAM);
     const { cell } = drawn(match);
     for (const unit of match.state.units) {
-      expect(cell(tileName(unit)).textContent, unit.id).toContain(UNIT_NAMES[unit.type].glyph);
+      const at = cell(tileName(unit));
+      const uses = at.querySelectorAll("use.figure");
+      expect(uses, unit.id).toHaveLength(1);
+      expect(uses[0]?.getAttribute("href"), unit.id).toMatch(
+        new RegExp(`^#figure-${unit.type}-(front|back)$`),
+      );
+      const bases = at.querySelectorAll(".base");
+      expect(bases, unit.id).toHaveLength(1);
+      expect(bases[0]?.tagName, unit.id).toBe(unit.side === "north" ? "ellipse" : "path");
+      expect(at.querySelector(".glyph"), unit.id).toBeNull();
+    }
+  });
+
+  // Unit-figures plan, test 12: the two-letter marks are today's tokens.
+  it("board-view: with two-letter marks, each token shows its glyph", () => {
+    const { match } = newMatch(DEFAULT_TEAM, DEFAULT_TEAM);
+    const { board, cell } = drawn(match);
+    board.update(match, match.seat, "letters");
+    for (const unit of match.state.units) {
+      const at = cell(tileName(unit));
+      expect(at.textContent, unit.id).toContain(UNIT_NAMES[unit.type].glyph);
+      expect(at.querySelector("use"), unit.id).toBeNull();
     }
   });
 
@@ -245,27 +267,138 @@ describe("board-view: a computer opponent", () => {
 });
 
 describe("board-view: accessibility review", () => {
-  // Review (2.5.3): the glyph on a token is text on the tile, so the tile's name holds it.
-  it("board-view: a tile's name holds the glyph its token shows", () => {
-    const { match } = newMatch(DEFAULT_TEAM, DEFAULT_TEAM);
-    const { cell } = drawn(match);
-    const [unit] = match.state.units;
-    if (!unit) throw new Error("no units");
-    const { name, glyph } = UNIT_NAMES[unit.type];
-    expect(cell(tileName(unit)).getAttribute("aria-label")).toContain(`${name}, marked ${glyph}`);
+  // Review (2.5.3): text on a tile is in its name, so the glyph is named only when it shows.
+  // Unit-figures plan, test 18.
+  it("board-view: a tile's name holds the glyph only when the token shows it", () => {
+    const { match } = newMatch(DEFAULT_TEAM, [{ type: "beast-rider", x: 5, y: 4 }]);
+    const { board, cell } = drawn(match);
+    const lancer = match.state.units.find((unit) => unit.type === "beast-rider");
+    if (!lancer) throw new Error("no Lancer");
+    const name = () => cell(tileName(lancer)).getAttribute("aria-label") ?? "";
+    expect(name()).toContain("South Lancer, 38 of 38");
+    expect(name()).not.toContain("marked");
+    board.update(match, match.seat, "letters");
+    expect(name()).toContain("Lancer, marked La");
   });
 
-  it("board-view: a waiting unit's tile name has the wait badge's number after the glyph", () => {
+  it("board-view: a waiting unit's tile name has the wait badge's number", () => {
     // Some units of the default team start the game waiting.
     const { match } = newMatch(DEFAULT_TEAM, DEFAULT_TEAM);
-    const { cell } = drawn(match);
+    const { board, cell } = drawn(match);
     const waiting = match.state.units.filter((unit) => unit.wait > 0);
     expect(waiting.length).toBeGreaterThan(0);
+    const name = (unit: (typeof waiting)[number]) =>
+      cell(tileName(unit)).getAttribute("aria-label") ?? "";
+    for (const unit of waiting) expect(name(unit), unit.id).toContain(`marked ${unit.wait}`);
+    board.update(match, match.seat, "letters");
     for (const unit of waiting) {
-      const { glyph } = UNIT_NAMES[unit.type];
-      expect(cell(tileName(unit)).getAttribute("aria-label")).toContain(
-        `marked ${glyph} ${unit.wait}`,
-      );
+      expect(name(unit), unit.id).toContain(`marked ${UNIT_NAMES[unit.type].glyph} ${unit.wait}`);
+    }
+  });
+});
+
+describe("board-view: figures", () => {
+  /** The `use` that draws a unit's figure, after the board is drawn from `seat`. */
+  function figureOf(match: Match, seat: Side): Element {
+    const { board, cell } = drawn(match);
+    board.update(match, seat);
+    const unit = match.state.units.find((each) => each.id === "n1");
+    const use = unit && cell(tileName(unit)).querySelector("use.figure");
+    if (!use) throw new Error("no figure");
+    return use;
+  }
+
+  /** North's knight at f5, facing south unless turned. */
+  function knight(direction?: Direction): Match {
+    const { match } = newMatch(KNIGHT, KNIGHT, "north");
+    if (direction) match.play({ type: "face", unit: "n1", direction });
+    return match;
+  }
+
+  // Unit-figures plan, test 13: the view and the mirror follow `turned(facing, seat)`.
+  it("board-view: a figure shows its front or back, mirrored or not, as the screen shows its facing", () => {
+    const cases: [Direction | undefined, Side, string, string | null][] = [
+      [undefined, "south", "#figure-knight-front", "scale(-1 1)"],
+      [undefined, "north", "#figure-knight-back", null],
+      ["E", "south", "#figure-knight-front", null],
+      ["W", "south", "#figure-knight-back", "scale(-1 1)"],
+    ];
+    for (const [direction, seat, href, transform] of cases) {
+      const use = figureOf(knight(direction), seat);
+      const where = `${direction ?? "S"} from ${seat}`;
+      expect(use.getAttribute("href"), where).toBe(href);
+      expect(use.getAttribute("transform"), where).toBe(transform);
+    }
+  });
+
+  // Unit-figures plan, test 14.
+  it("board-view: a unit that never faces shows its front and no arrow", () => {
+    const { match } = newMatch(
+      [
+        { type: "lightning-ward", x: 5, y: 4 },
+        { type: "knight", x: 4, y: 4 },
+      ],
+      KNIGHT,
+    );
+    const { cell } = drawn(match);
+    const spire = cell("f5");
+    expect(spire.querySelector("use")?.getAttribute("href")).toBe("#figure-lightning-ward-front");
+    expect(spire.querySelector("use")?.hasAttribute("transform")).toBe(false);
+    expect(spire.querySelector(".facing")).toBeNull();
+  });
+
+  // Unit-figures plan, test 15: a unit facing away stands in front of its own arrow otherwise.
+  it("board-view: the facing arrow is drawn over the figure", () => {
+    const { cell } = drawn(knight());
+    const drawnInOrder = [...cell("f5").querySelectorAll(".token > *")];
+    const figure = drawnInOrder.findIndex((each) => each.matches("use.figure"));
+    const arrow = drawnInOrder.findIndex((each) => each.matches("polygon.facing"));
+    expect(figure).toBeGreaterThanOrEqual(0);
+    expect(arrow).toBeGreaterThan(figure);
+  });
+
+  // Unit-figures plan, test 16. North's Aegis Spire bars its knight (a status badge) and then waits.
+  it("board-view: the hit points and badges sit above what is drawn", () => {
+    const { match } = newMatch(
+      [
+        { type: "knight", x: 5, y: 4 },
+        { type: "barrier-ward", x: 5, y: 3 },
+      ],
+      KNIGHT,
+    );
+    match.play({ type: "attack", unit: "n2", target: { x: 5, y: 4 } });
+    const { board, cell } = drawn(match);
+    const expected = [
+      ["figures", "-51", "-62)", "translate(15 -40)"],
+      ["letters", "-41", "-52)", "translate(15 -30)"],
+    ] as const;
+    for (const [look, bar, status, wait] of expected) {
+      board.update(match, match.seat, look);
+      const knightCell = cell("f5");
+      const wardCell = cell("f4");
+      expect(knightCell.querySelector(".hp-track")?.getAttribute("y"), look).toBe(bar);
+      const badge = knightCell.querySelector(".status")?.getAttribute("transform") ?? "";
+      expect(badge.endsWith(status), `${look}: ${badge}`).toBe(true);
+      expect(wardCell.querySelector(".wait")?.getAttribute("transform"), look).toBe(wait);
+    }
+  });
+
+  // Unit-figures plan, test 17: the box from 32 units to each side, 69 above, and 22 below.
+  it("board-view: the board's top row and its badges fit inside the viewBox", () => {
+    const { board, cells } = drawn(newMatch(DEFAULT_TEAM, DEFAULT_TEAM).match);
+    expect(board.element.getAttribute("viewBox")).toBe("-300 -40 600 352");
+    const [left = NaN, top = NaN, width = NaN, height = NaN] = (
+      board.element.getAttribute("viewBox") ?? ""
+    )
+      .split(" ")
+      .map(Number);
+    for (const each of cells()) {
+      const at = placeOf(each);
+      const name = each.getAttribute("data-tile");
+      expect(at.left - 32, name ?? "").toBeGreaterThanOrEqual(left);
+      expect(at.left + 32, name ?? "").toBeLessThanOrEqual(left + width);
+      expect(at.top - 69, name ?? "").toBeGreaterThanOrEqual(top);
+      expect(at.top + 22, name ?? "").toBeLessThanOrEqual(top + height);
     }
   });
 });

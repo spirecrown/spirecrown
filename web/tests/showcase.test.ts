@@ -82,9 +82,11 @@ function draw(match: Match, attacker: UnitState, aimed: Tile): string {
   const board = createBoard(doc, () => undefined);
   board.update(match);
   const svg = board.element;
-  // The board shares its highlight patterns with the page; a picture on its own carries them.
-  const patterns = doc.querySelector("svg.patterns > defs");
-  if (patterns) svg.prepend(patterns);
+  // The board shares its highlight patterns and figures with the page; a picture on its own
+  // carries the patterns and the figures it draws.
+  const drawn = new Set([...svg.querySelectorAll("use")].map((use) => use.getAttribute("href")));
+  const shared = [...(doc.querySelector("svg.shared")?.children ?? [])];
+  svg.prepend(...shared.filter((each) => each.tagName === "defs" || drawn.has(`#${each.id}`)));
   for (const element of [svg, ...svg.querySelectorAll("*")]) {
     for (const name of element.getAttributeNames()) {
       if (/^(role|tabindex|data-tile|aria-.*)$/.test(name)) element.removeAttribute(name);
@@ -116,11 +118,16 @@ describe("showcase: the home page's picture of the board", () => {
     await expect(draw(match, attacker, aimed)).toMatchFileSnapshot("../src/showcase.html");
   });
 
-  it("showcase: every pattern the picture fills a tile with is defined in it", () => {
+  it("showcase: every pattern the picture fills a tile with, and every figure it draws, is defined in it", () => {
     const { match, attacker, aimed } = showcase();
     const picture = draw(match, attacker, aimed);
-    const used = new Set([...picture.matchAll(/url\(#([\w-]+)\)/g)].map(([, id]) => id));
-    expect(used.size).toBeGreaterThan(0);
+    const used = new Set([...picture.matchAll(/(?:url\(|href=")#([\w-]+)/g)].map(([, id]) => id));
+    for (const kind of ["pattern-", "figure-"]) {
+      expect(
+        [...used].some((id) => id?.startsWith(kind)),
+        kind,
+      ).toBe(true);
+    }
     for (const id of used) expect(picture, id).toContain(`id="${id}"`);
   });
 

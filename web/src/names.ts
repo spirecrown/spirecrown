@@ -7,6 +7,7 @@ import type {
   UnitStats,
   UnitType,
 } from "@spirecrown/engine";
+import type { Look } from "./settings";
 
 /** Spirecrown's name and two-letter glyph for each of the engine's unit types. */
 export const UNIT_NAMES: Record<UnitType, { name: string; glyph: string }> = {
@@ -101,11 +102,13 @@ export const DIRECTION_NAMES: Record<Direction, string> = {
 
 /**
  * "marked Va 1 V": the text a unit's token shows, its glyph and then its badges, in order, for a
- * tile's label. The text on a tile is then in its name (WCAG 2.5.3), so a speech user can say what
- * they see. Checkers skip words in parentheses, so the text is not put in them.
+ * tile's label, or "" when it shows none. The text on a tile is then in its name (WCAG 2.5.3), so a
+ * speech user can say what they see. Checkers skip words in parentheses, so the text is not put in
+ * them. A figure has no text of its own, so with figures only the badges are named.
  */
-export function marking(type: UnitType, badges: string[] = []): string {
-  return `marked ${[UNIT_NAMES[type].glyph, ...badges].join(" ")}`;
+export function marking(type: UnitType, look: Look, badges: string[] = []): string {
+  const words = [...(look === "letters" ? [UNIT_NAMES[type].glyph] : []), ...badges];
+  return words.length > 0 ? `marked ${words.join(" ")}` : "";
 }
 
 /** "North Vanguard". */

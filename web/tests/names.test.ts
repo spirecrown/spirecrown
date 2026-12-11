@@ -3,6 +3,7 @@ import type { Placement, UnitState, UnitType } from "@spirecrown/engine";
 import { describe, expect, it } from "vitest";
 import {
   blockingText,
+  marking,
   SIDE_NAMES,
   SPECIAL_NAMES,
   STATS,
@@ -87,6 +88,13 @@ describe("names", () => {
     const unit = { hp: 30, blockModifier: 48 } as UnitState;
     const [hp, , , block] = STATS.map(({ text }) => text(UNITS.knight, unit));
     expect([hp, block]).toEqual(["30 of 50", "80%, modifier +48"]);
+  });
+
+  // Unit-figures plan, test 26: a figure has no text of its own (WCAG 2.5.3).
+  it("names: marking names the glyph only for two-letter marks, then the badges", () => {
+    expect(marking("knight", "figures")).toBe("");
+    expect(marking("knight", "figures", ["1", "V"])).toBe("marked 1 V");
+    expect(marking("knight", "letters", ["1"])).toBe("marked Va 1");
   });
 
   it("names.ts: the sides are North and South, and the three specials have their names", () => {

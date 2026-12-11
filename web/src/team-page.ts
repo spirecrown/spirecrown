@@ -5,6 +5,7 @@ import { createFormationView } from "./formation-view";
 import { wireHowToPlay } from "./how-to-play";
 import { brokenText, Builder, handText } from "./roster";
 import { createRosterTable } from "./roster-table";
+import { createSettings, onSettings } from "./settings";
 import { siteOrigin } from "./site";
 import { lasts } from "./storage";
 import type { Store } from "./storage";
@@ -45,7 +46,7 @@ interface Question {
  * `go` leaves for another page.
  */
 export function createTeamPage(
-  win: Window,
+  win: typeof window,
   storage: Store,
   go: (url: string) => void = (url) => win.location.assign(url),
 ): void {
@@ -74,8 +75,9 @@ export function createTeamPage(
   let refused = !lasts(storage);
 
   const builder = new Builder(DEFAULT_TEAM);
-  const field = createFormationView(doc, builder, changed);
-  const roster = createRosterTable(doc, builder, changed);
+  let look = createSettings(storage, win).get().look;
+  const field = createFormationView(doc, builder, changed, () => look);
+  const roster = createRosterTable(doc, builder, changed, () => look);
   const inHand = mount("#in-hand");
   inHand.after(field.element);
   field.element.setAttribute("aria-describedby", "field-keys");
@@ -394,6 +396,12 @@ export function createTeamPage(
     if (gone) current = { ...current, id: null, waits: true };
     render();
     if (gone) say(`${shownName(current.name)} was deleted in another tab. ${statusText()}`);
+  });
+
+  // A change in Settings shows at once.
+  onSettings(win, (chosen) => {
+    look = chosen.look;
+    render();
   });
 
   async function copy(input: HTMLInputElement, what: string): Promise<void> {

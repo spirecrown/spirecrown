@@ -78,6 +78,44 @@ describe("contrast: the colour tokens, in both schemes", () => {
         expect(ratio(c("--text"), c(tile)), tile).toBeGreaterThanOrEqual(4.5);
       }
     });
+
+    // Unit-figures plan, test 28 (1.4.11): on the light tiles the outline draws a figure, on the dark
+    // tiles its tone does.
+    it(`contrast: ${scheme}: a figure's outline or its tone is at least 3:1 on both tiles`, () => {
+      for (const tile of ["--tile-even", "--tile-odd"]) {
+        const best = Math.max(
+          ratio(c("--token-line"), c(tile)),
+          ratio(c("--figure-tone"), c(tile)),
+        );
+        expect(best, tile).toBeGreaterThanOrEqual(3);
+      }
+    });
+
+    // Unit-figures plan, test 29 (1.4.11): the arrow lies on the tile and over either side's base.
+    it(`contrast: ${scheme}: the facing arrow is at least 3:1 on both tiles and on both sides' bases`, () => {
+      for (const under of ["--tile-even", "--tile-odd", "--north", "--south"]) {
+        expect(ratio(c("--token-line"), c(under)), under).toBeGreaterThanOrEqual(3);
+      }
+    });
+
+    // Review (1.4.11): over a facing-away figure the dark scheme's white arrow is 1.6:1 on the tone,
+    // so where the fill is too close, the --bg-deep outline around it must stand out instead.
+    it(`contrast: ${scheme}: the facing arrow's fill or its outline is at least 3:1 on a figure's tones and both sides' trim`, () => {
+      expect(SHEETS).toMatch(/\n\.token \.facing\s*\{[^}]*stroke: var\(--bg-deep\);/);
+      expect(ratio(c("--token-line"), c("--bg-deep"))).toBeGreaterThanOrEqual(3);
+      for (const under of ["--figure-tone", "--figure-shade", "--north", "--south"]) {
+        const best = Math.max(ratio(c("--token-line"), c(under)), ratio(c("--bg-deep"), c(under)));
+        expect(best, under).toBeGreaterThanOrEqual(3);
+      }
+    });
+
+    // 1.4.11: a figure's inner lines lie on its two tones and on its trim, in either side's color.
+    it(`contrast: ${scheme}: a figure's inner lines are at least 3:1 on its tones and both sides' trim`, () => {
+      expect(SHEETS).toMatch(/\n\.fig-detail\s*\{[^}]*stroke: var\(--figure-detail\);/);
+      for (const under of ["--figure-tone", "--figure-shade", "--north", "--south"]) {
+        expect(ratio(c("--figure-detail"), c(under)), under).toBeGreaterThanOrEqual(3);
+      }
+    });
   }
 });
 

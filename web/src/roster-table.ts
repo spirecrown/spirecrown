@@ -4,6 +4,7 @@ import { html, svg } from "./dom";
 import { unitSwatch } from "./grid";
 import { STATS, UNIT_NAMES } from "./names";
 import type { Builder } from "./roster";
+import type { Look } from "./settings";
 import { CODE_TYPES } from "./team-code";
 import { unitHref } from "./unit-guide";
 
@@ -21,11 +22,18 @@ function lock(doc: Document): SVGSVGElement {
 /**
  * The roster: one row per unit type with its token, numbers, and how many are placed against its
  * limit. The name is a toggle button that takes the unit in hand; a unit that can't be added says
- * why in words.
+ * why in words. The tokens are drawn in the look `look` gives.
  */
-export function createRosterTable(doc: Document, builder: Builder, onChange: () => void) {
+export function createRosterTable(
+  doc: Document,
+  builder: Builder,
+  onChange: () => void,
+  look: () => Look = () => "figures",
+) {
   /** The unit last chosen here, whose button takes the focus back from the field. */
   let chosen: UnitType | undefined;
+  /** The look the swatches are drawn in. */
+  let drawn = look();
   const rows = CODE_TYPES.map((type) => {
     const placedId = `roster-${type}-placed`;
     const button = html(
@@ -38,7 +46,7 @@ export function createRosterTable(doc: Document, builder: Builder, onChange: () 
         "aria-pressed": "false",
         "aria-describedby": placedId,
       },
-      unitSwatch(doc, type),
+      unitSwatch(doc, type, drawn),
       UNIT_NAMES[type].name,
     );
     button.addEventListener("click", () => {
@@ -113,6 +121,13 @@ export function createRosterTable(doc: Document, builder: Builder, onChange: () 
 
   function update(): void {
     const { roster, hand } = builder.view();
+    const shown = look();
+    if (shown !== drawn) {
+      drawn = shown;
+      for (const { type, button } of rows) {
+        button.querySelector(".swatch")?.replaceWith(unitSwatch(doc, type, shown));
+      }
+    }
     for (const { type, row, button, placed } of rows) {
       const line = roster.find((each) => each.type === type);
       if (line) {

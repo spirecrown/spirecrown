@@ -268,9 +268,9 @@ body.play {
   flex: none;
 }
 
-.swatch .body {
-  stroke: var(--token-line);
-  stroke-width: 1.5;
+.figure-swatch {
+  width: 2rem;
+  height: auto;
 }
 
 .clock {
@@ -978,8 +978,9 @@ body.play {
   text-anchor: middle;
 }
 
-/* The highlight patterns every board and diagram shares, drawn nowhere themselves. */
-.patterns {
+/* The highlight patterns and the figures every board, diagram, and token shares, drawn nowhere
+   themselves. */
+.shared {
   position: absolute;
   width: 0;
   height: 0;
