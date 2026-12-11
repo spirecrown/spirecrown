@@ -1,15 +1,12 @@
-import {
-  CLOSE,
-  isRoomId,
-  newRoomId,
-  parseRoomOptions,
-  PROTOCOL_VERSION,
-} from "@spirecrown/protocol";
+import { CLOSE, isRoomId, parseRoomOptions, PROTOCOL_VERSION } from "@spirecrown/protocol";
 import { serveAppLinks } from "./app-links";
 import { serveDownload } from "./downloads";
-import { CREATE_BYTES } from "./limits";
+import { addressOf, CREATE_BYTES } from "./limits";
+import { lobbyStub } from "./lobby-object";
+import { newRoom } from "./rooms";
 import { status } from "./status";
 
+export { LobbyObject } from "./lobby-object";
 export { RoomObject } from "./room-object";
 
 const ROOM_PATH = /^\/api\/rooms\/([^/]+)$/;
@@ -66,8 +63,15 @@ function preflight(request: Request, env: Env): Response {
   return withCors(response, origin);
 }
 
-function randomBytes(bytes: number): Uint8Array {
-  return crypto.getRandomValues(new Uint8Array(bytes));
+function isUpgrade(request: Request): boolean {
+  return request.headers.get("Upgrade")?.toLowerCase() === "websocket";
+}
+
+/** 403 for a request from an origin that isn't allowed, 426 for one that isn't an upgrade. */
+function refusedSocket(request: Request, env: Env): Response | null {
+  if (!allowedOrigin(request, env)) return status(403);
+  if (!isUpgrade(request)) return status(426, "Expected a WebSocket upgrade.");
+  return null;
 }
 
 /**
@@ -82,9 +86,7 @@ async function create(request: Request, env: Env): Promise<Response> {
 
 /** `create` for an allowed origin. */
 async function createAllowed(request: Request, env: Env): Promise<Response> {
-  // With no accounts, the client's address is the only key there is.
-  const key = request.headers.get("cf-connecting-ip") ?? "";
-  const { success } = await env.CREATE_LIMIT.limit({ key });
+  const { success } = await env.CREATE_LIMIT.limit({ key: addressOf(request) });
   if (!success) return status(429, "Too many new rooms; try again in a minute.");
   const type = request.headers.get("Content-Type")?.split(";")[0]?.trim().toLowerCase();
   if (type !== "application/json") return status(415, "Expected application/json.");
@@ -93,29 +95,23 @@ async function createAllowed(request: Request, env: Env): Promise<Response> {
   if (new TextEncoder().encode(body).byteLength > CREATE_BYTES) return status(413);
   const options = parseRoomOptions(body);
   if (!options) return status(400, "The body is not a room's options.");
-
-  // A new id is drawn in the rare case the first is taken.
-  for (;;) {
-    const room = newRoomId(randomBytes);
-    const made = await env.ROOMS.getByName(room).fetch("https://room/init", {
-      method: "POST",
-      body: JSON.stringify({ id: room, options }),
-    });
-    if (made.status === 201) return Response.json({ room }, { status: 201 });
-    if (made.status !== 409) return status(500);
-  }
-}
-
-function isUpgrade(request: Request): boolean {
-  return request.headers.get("Upgrade")?.toLowerCase() === "websocket";
+  const room = await newRoom(env, options);
+  return room ? Response.json({ room }, { status: 201 }) : status(500);
 }
 
 /** `GET /api/rooms/:room`: the room's WebSocket, for an allowed Origin only. */
 async function connect(request: Request, env: Env, room: string): Promise<Response> {
   if (!isRoomId(room)) return status(400, "That is not a room id.");
-  if (!allowedOrigin(request, env)) return status(403);
-  if (!isUpgrade(request)) return status(426, "Expected a WebSocket upgrade.");
-  return env.ROOMS.getByName(room).fetch(request);
+  return refusedSocket(request, env) ?? env.ROOMS.getByName(room).fetch(request);
+}
+
+/** `GET /api/lobby`: the lobby's WebSocket, for an allowed Origin, or 429 past LOBBY_LIMIT. */
+async function lobby(request: Request, env: Env): Promise<Response> {
+  const refused = refusedSocket(request, env);
+  if (refused) return refused;
+  const { success } = await env.LOBBY_LIMIT.limit({ key: addressOf(request) });
+  if (!success) return status(429, "Too many lobby connections; try again in a minute.");
+  return lobbyStub(env).fetch(request);
 }
 
 /** The protocol version an API request asks for, `?v=`, or null when it is missing or malformed. */
@@ -157,6 +153,7 @@ export default {
     }
     if (pathname === "/api/rooms" && request.method === "POST") return create(request, env);
     if (pathname === "/api/rooms" && request.method === "OPTIONS") return preflight(request, env);
+    if (pathname === "/api/lobby" && request.method === "GET") return lobby(request, env);
     const room = ROOM_PATH.exec(pathname)?.[1];
     if (room !== undefined && request.method === "GET") return connect(request, env, room);
     return status(404);

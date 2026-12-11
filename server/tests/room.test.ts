@@ -352,6 +352,34 @@ describe("expiry", () => {
     expect(room.wake().expired).toBe(true);
   });
 
+  it("a lobby room nobody fills expires 60 seconds after it was made", () => {
+    const { room, clock } = openRoom({ from: "lobby" });
+    join(room);
+    expect(room.record.from).toBe("lobby");
+    expect(room.nextWake()).toBe(START + 60 * SECOND);
+    clock.now = START + 60 * SECOND - 1;
+    expect(room.wake().expired).toBe(false);
+    clock.now = START + 60 * SECOND;
+    expect(room.wake().expired).toBe(true);
+  });
+
+  it("an invite room still waits 24 hours", () => {
+    const { room } = openRoom();
+    join(room);
+    expect(room.record).not.toHaveProperty("from");
+    expect(room.nextWake()).toBe(START + 24 * HOUR);
+  });
+
+  it("phase is waiting, then playing after two joins, then over after a surrender", () => {
+    const { room } = openRoom();
+    join(room);
+    expect(room.phase).toBe("waiting");
+    join(room);
+    expect(room.phase).toBe("playing");
+    command(room, gameOf(room).state.toMove, { type: "surrender" });
+    expect(room.phase).toBe("over");
+  });
+
   it("a finished game's room expires 1 hour after the end", () => {
     const { room, clock } = start();
     clock.now = START + 5 * SECOND;

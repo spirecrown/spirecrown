@@ -18,18 +18,28 @@ export const CLOSE = {
 } as const;
 
 /** Lowercase Crockford base32: no i, l, o, or u, so that an id reads aloud without confusion. */
-const ROOM_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
+const ID_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
 const ROOM_LENGTH = 10;
-const ROOM_ID = new RegExp(`^[${ROOM_ALPHABET}]{${ROOM_LENGTH}}$`);
+const ROOM_ID = idPattern(ROOM_LENGTH);
+
+/** Matches ids of this many characters of the id alphabet, and nothing else. */
+export function idPattern(length: number): RegExp {
+  return new RegExp(`^[${ID_ALPHABET}]{${length}}$`);
+}
+
+/** A new id of this length, a character from each random byte (32 divides 256: each is uniform). */
+export function newId(random: (bytes: number) => Uint8Array, length: number): string {
+  return Array.from(random(length), (byte) => ID_ALPHABET.charAt(byte % 32)).join("");
+}
 
 /** Whether the text is a room id: 10 characters of lowercase Crockford base32, 50 bits. */
 export function isRoomId(text: string): boolean {
   return ROOM_ID.test(text);
 }
 
-/** A new room id, one character from each random byte (32 divides 256, so each is uniform). */
+/** A new room id, drawn by newId. */
 export function newRoomId(random: (bytes: number) => Uint8Array): string {
-  return Array.from(random(ROOM_LENGTH), (byte) => ROOM_ALPHABET.charAt(byte % 32)).join("");
+  return newId(random, ROOM_LENGTH);
 }
 
 const SEAT_TOKEN_BYTES = 16;
@@ -47,7 +57,7 @@ export function newSeatToken(random: (bytes: number) => Uint8Array): string {
 const turnTime = z.enum(["standard", "long"]);
 export type TurnTime = z.infer<typeof turnTime>;
 
-const roomOptions = z.strictObject({ turnTime });
+export const roomOptions = z.strictObject({ turnTime });
 export type RoomOptions = z.infer<typeof roomOptions>;
 
 const onBoard = ({ x, y }: { x: number; y: number }) => isTile(x, y);
@@ -106,7 +116,7 @@ const clientMessage = z.discriminatedUnion("type", [
 export type ClientMessage = z.infer<typeof clientMessage>;
 
 /** The JSON in this text if the schema accepts it exactly, else null. */
-function parseWith<T>(schema: z.ZodType<T>, text: string): T | null {
+export function parseWith<T>(schema: z.ZodType<T>, text: string): T | null {
   let data: unknown;
   try {
     data = JSON.parse(text);

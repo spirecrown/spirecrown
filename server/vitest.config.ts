@@ -13,10 +13,11 @@ export default defineConfig({
     projects: [
       {
         test: {
-          name: "room",
+          name: "logic",
           environment: "node",
           include: [
             "tests/room.test.ts",
+            "tests/lobby.test.ts",
             "tests/downloads.test.ts",
             "tests/push.test.ts",
             "tests/app-links.test.ts",
@@ -39,7 +40,7 @@ export default defineConfig({
             },
           }),
         ],
-        test: { name: "worker", include: ["tests/worker.test.ts"] },
+        test: { name: "worker", include: ["tests/worker.test.ts", "tests/lobby-object.test.ts"] },
       },
     ],
   },

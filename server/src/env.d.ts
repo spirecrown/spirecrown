@@ -2,7 +2,9 @@
 declare namespace Cloudflare {
   interface Env {
     ROOMS: DurableObjectNamespace<import("./room-object").RoomObject>;
+    LOBBY: DurableObjectNamespace<import("./lobby-object").LobbyObject>;
     CREATE_LIMIT: RateLimit;
+    LOBBY_LIMIT: RateLimit;
     DOWNLOADS: R2Bucket;
     ORIGINS: string;
     TIME_SCALE: string;
@@ -15,7 +17,7 @@ declare namespace Cloudflare {
   }
   interface GlobalProps {
     mainModule: typeof import("./worker");
-    durableNamespaces: "RoomObject";
+    durableNamespaces: "RoomObject" | "LobbyObject";
   }
 }
 

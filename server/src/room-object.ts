@@ -1,59 +1,35 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Side } from "@spirecrown/engine";
 import { CLOSE, parseClientMessage } from "@spirecrown/protocol";
-import type { Refusal, RoomOptions, ServerMessage } from "@spirecrown/protocol";
-import {
-  HELLO_MS,
-  MESSAGE_BYTES,
-  RATE_CLOSE,
-  RATE_REFUSE,
-  RATE_WINDOW_MS,
-  SOCKETS_PER_ROOM,
-} from "./limits";
+import type { Refusal, RoomOptions } from "@spirecrown/protocol";
+import { HELLO_MS, REPORT_RETRY_MS, SOCKETS_PER_ROOM } from "./limits";
+import { lobbyStub } from "./lobby-object";
 import { pushServices, sendNudge } from "./push";
 import { Room } from "./room";
 import type { Outgoing, RoomContext, RoomRecord, SeatNudge } from "./room";
+import { randomBytes } from "./rooms";
+import { accept, admit, alarmBy, answerPings, attachmentOf, isOpen, send, shut } from "./sockets";
+import type { Metered } from "./sockets";
 
 const KEY = "room";
+
+/** Whether the lobby last heard that this room's game is in play; absent until it first is. */
+const REPORTED = "reported";
 
 /** Refusals after which a socket with no seat has no business in the room, so it is closed. */
 const PARTING: Refusal[] = ["full", "not-seated"];
 
 /** What a socket keeps through hibernation. */
-interface Attachment {
+interface Attachment extends Metered {
   /** The seat token it showed or was given; null while it holds no seat. */
   token: string | null;
   opened: number;
   greeted: boolean;
-  /** The start of its rate window, and its messages in that window. */
-  window: number;
-  count: number;
-}
-
-function attachmentOf(ws: WebSocket): Attachment {
-  return ws.deserializeAttachment() as Attachment;
-}
-
-function isOpen(ws: WebSocket): boolean {
-  return ws.readyState === WebSocket.OPEN;
 }
 
 /** The seat a socket sits in, found by its token, so that a rematch's swap needs no update. */
 function seatOf(room: Room, ws: WebSocket): Side | null {
-  return room.seatOf(attachmentOf(ws).token);
-}
-
-function send(ws: WebSocket, message: ServerMessage): void {
-  ws.send(JSON.stringify(message));
-}
-
-/** Closes a socket that may already be closing. */
-function shut(ws: WebSocket, code: number, reason: string): void {
-  try {
-    ws.close(code, reason);
-  } catch {
-    // It was closed already.
-  }
+  return room.seatOf(attachmentOf<Attachment>(ws).token);
 }
 
 /** One game room, addressed by its id, with its players' sockets hibernating between messages. */
@@ -64,20 +40,23 @@ export class RoomObject extends DurableObject<Env> {
     super(ctx, env);
     this.#context = {
       now: () => Date.now(),
-      random: (bytes) => crypto.getRandomValues(new Uint8Array(bytes)),
+      random: randomBytes,
       timeScale: Number(env.TIME_SCALE) || 1,
       push: pushServices(env),
     };
-    // The client's heartbeat, answered without waking the object.
-    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+    answerPings(ctx);
   }
 
   /** `POST /init` creates the room (409 if it exists); a WebSocket upgrade opens a socket to it. */
   override async fetch(request: Request): Promise<Response> {
     if (request.method === "POST") {
-      const { id, options } = await request.json<{ id: string; options: RoomOptions }>();
+      const { id, options, from } = await request.json<{
+        id: string;
+        options: RoomOptions;
+        from?: "lobby";
+      }>();
       if (await this.#load(null)) return new Response(null, { status: 409 });
-      await this.#save(this.#room(Room.create(id, options, Date.now()), null), null);
+      await this.#save(this.#room(Room.create(id, options, Date.now(), from), null), null);
       return new Response(null, { status: 201 });
     }
 
@@ -86,44 +65,25 @@ export class RoomObject extends DurableObject<Env> {
     if (sockets.length >= SOCKETS_PER_ROOM) {
       // A seat keeps one socket, so a full room always has a visitor to let go, the oldest first.
       const [visitor] = sockets
-        .filter((ws) => attachmentOf(ws).token === null)
-        .sort((a, b) => attachmentOf(a).opened - attachmentOf(b).opened);
+        .filter((ws) => attachmentOf<Attachment>(ws).token === null)
+        .sort((a, b) => attachmentOf<Attachment>(a).opened - attachmentOf<Attachment>(b).opened);
       if (!visitor) return new Response("This room has too many connections.", { status: 429 });
       shut(visitor, 1008, "Too many connections");
     }
-    const pair = new WebSocketPair();
     const now = Date.now();
-    const attachment: Attachment = {
-      token: null,
-      opened: now,
-      greeted: false,
-      window: now,
-      count: 0,
-    };
-    this.ctx.acceptWebSocket(pair[1]);
-    pair[1].serializeAttachment(attachment);
-    return new Response(null, { status: 101, webSocket: pair[0] });
+    const { client } = accept<Attachment>(
+      this.ctx,
+      { token: null, opened: now, greeted: false },
+      now,
+    );
+    return new Response(null, { status: 101, webSocket: client });
   }
 
   override async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
-    const size =
-      typeof data === "string" ? new TextEncoder().encode(data).byteLength : data.byteLength;
-    if (size > MESSAGE_BYTES) return ws.close(1009, "Message too big");
-
-    const attachment = attachmentOf(ws);
-    const now = Date.now();
-    if (now - attachment.window >= RATE_WINDOW_MS) {
-      attachment.window = now;
-      attachment.count = 0;
-    }
-    attachment.count += 1;
-    ws.serializeAttachment(attachment);
-    if (attachment.count >= RATE_CLOSE) return ws.close(1008, "Too many messages");
-    if (attachment.count > RATE_REFUSE) return send(ws, { type: "refused", reason: "rate" });
-
+    const message = admit(ws, data, Date.now(), parseClientMessage);
+    if (!message) return;
+    const attachment = attachmentOf<Attachment>(ws);
     this.#sweep(ws);
-    const message = typeof data === "string" ? parseClientMessage(data) : null;
-    if (!message) return send(ws, { type: "refused", reason: "malformed" });
     if (message.type === "hello") attachment.greeted = true;
     ws.serializeAttachment(attachment);
 
@@ -146,6 +106,7 @@ export class RoomObject extends DurableObject<Env> {
         to === "caller" && message.type === "refused" && PARTING.includes(message.reason),
     );
     if (parting && !reply.seat) shut(ws, 1000, "No seat in this room");
+    await this.#report();
   }
 
   override async webSocketClose(ws: WebSocket): Promise<void> {
@@ -160,6 +121,7 @@ export class RoomObject extends DurableObject<Env> {
     await this.#save(room, before);
     this.#deliver(room, out, null);
     await this.#nudge(room.record);
+    await this.#report();
   }
 
   override async alarm(): Promise<void> {
@@ -168,16 +130,19 @@ export class RoomObject extends DurableObject<Env> {
     const before = JSON.stringify(room.record);
     const { out, expired } = room.wake();
     if (expired) {
+      // The lobby hears first, so that it never counts a game whose room is gone.
+      if (!(await this.#report())) return;
       await this.ctx.storage.deleteAlarm();
       await this.ctx.storage.deleteAll();
       for (const ws of this.ctx.getWebSockets()) shut(ws, 1000, "The room has expired");
       return;
     }
-    await this.#save(room, before);
+    await this.#store(room, before);
     // The alarm that ran is spent, so the next is set even when nothing changed.
-    await this.ctx.storage.setAlarm(room.nextWake());
+    await this.#wake(room);
     this.#deliver(room, out, null);
     await this.#nudge(room.record);
+    await this.#report();
   }
 
   /** A room whose seats count as connected while a socket other than the caller's holds them. */
@@ -199,9 +164,49 @@ export class RoomObject extends DurableObject<Env> {
 
   /** Stores the room and sets its alarm, unless the event left it as it was. */
   async #save(room: Room, before: string | null): Promise<void> {
-    if (JSON.stringify(room.record) === before) return;
-    await this.ctx.storage.put(KEY, room.record);
+    if (await this.#store(room, before)) await this.#wake(room);
+  }
+
+  /**
+   * Sets the alarm for the room's next event, or sooner while the lobby is owed a report, so that
+   * a save after a failed report doesn't put its retry off until the room's next timer.
+   */
+  async #wake(room: Room): Promise<void> {
     await this.ctx.storage.setAlarm(room.nextWake());
+    const reported = (await this.ctx.storage.get<boolean>(REPORTED)) ?? false;
+    if ((room.phase === "playing") !== reported) {
+      await alarmBy(this.ctx.storage, Date.now() + REPORT_RETRY_MS);
+    }
+  }
+
+  /** Stores the room if the event changed it, and says whether it did. */
+  async #store(room: Room, before: string | null): Promise<boolean> {
+    if (JSON.stringify(room.record) === before) return false;
+    await this.ctx.storage.put(KEY, room.record);
+    return true;
+  }
+
+  /**
+   * Tells the lobby whether the game is in play, until what it last heard matches the stored
+   * room. It runs after the players have their replies, so a slow lobby delays no one. Each round
+   * reads both again, so a change made while a report was on its way is sent too. A failed report
+   * is tried again by the alarm, REPORT_RETRY_MS later. Whether the lobby knows.
+   */
+  async #report(): Promise<boolean> {
+    for (;;) {
+      const room = await this.#load(null);
+      const playing = room?.phase === "playing";
+      const reported = (await this.ctx.storage.get<boolean>(REPORTED)) ?? false;
+      if (!room || playing === reported) return true;
+      try {
+        await lobbyStub(this.env).report(room.record.id, playing);
+      } catch (error) {
+        console.error(error);
+        await alarmBy(this.ctx.storage, Date.now() + REPORT_RETRY_MS);
+        return false;
+      }
+      await this.ctx.storage.put(REPORTED, playing);
+    }
   }
 
   /**
@@ -230,7 +235,7 @@ export class RoomObject extends DurableObject<Env> {
   #sweep(except: WebSocket | null): void {
     const now = Date.now();
     for (const ws of this.ctx.getWebSockets()) {
-      const { greeted, opened } = attachmentOf(ws);
+      const { greeted, opened } = attachmentOf<Attachment>(ws);
       if (ws !== except && isOpen(ws) && !greeted && now - opened >= HELLO_MS) {
         shut(ws, 1008, "No hello");
       }
@@ -241,7 +246,7 @@ export class RoomObject extends DurableObject<Env> {
   #replace(room: Room, caller: WebSocket, seat: Side): void {
     for (const ws of this.ctx.getWebSockets()) {
       if (ws !== caller && seatOf(room, ws) === seat) {
-        ws.serializeAttachment({ ...attachmentOf(ws), token: null });
+        ws.serializeAttachment({ ...attachmentOf<Attachment>(ws), token: null });
         shut(ws, CLOSE.seatTaken, "This seat was taken back by a newer connection");
       }
     }

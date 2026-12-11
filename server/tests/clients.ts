@@ -1,0 +1,153 @@
+// Sockets to the Worker in workerd, and what its objects store, for the tests of rooms and of the
+// lobby.
+import { exports } from "cloudflare:workers";
+import { runInDurableObject } from "cloudflare:test";
+import { expect } from "vitest";
+import type {
+  ClientMessage,
+  LobbyClientMessage,
+  LobbyServerMessage,
+  ServerMessage,
+} from "@spirecrown/protocol";
+import { TEAM } from "../../protocol/tests/helpers";
+import { drawToken } from "./helpers";
+
+// The origin wrangler.jsonc allows, and the rooms' and the lobby's addresses at the protocol's
+// version.
+export const ORIGIN = "https://spirecrown.com";
+export const ROOMS = "https://spirecrown.com/api/rooms";
+export const BASE = `${ROOMS}?v=1`;
+export const LOBBY = "https://spirecrown.com/api/lobby?v=1";
+
+/** A room's socket address, at the protocol's version unless another is given. */
+export function roomAddress(room: string, version = "1", site = ORIGIN): string {
+  return `${site}/api/rooms/${room}?v=${version}`;
+}
+
+// Each room and each lobby socket comes from its own address, so the rate limits, which Miniflare
+// enforces, never refuse a test's request.
+let addresses = 0;
+
+/** An address no other request has come from. */
+export function newAddress(): string {
+  addresses += 1;
+  return `198.51.${Math.floor(addresses / 250)}.${addresses % 250}`;
+}
+
+export async function createRoom(headers: Record<string, string> = {}): Promise<string> {
+  const response = await exports.default.fetch(BASE, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "cf-connecting-ip": newAddress(),
+      Origin: ORIGIN,
+      ...headers,
+    },
+    body: JSON.stringify({ turnTime: "standard" }),
+  });
+  expect(response.status).toBe(201);
+  const { room } = (await response.json()) as { room: string };
+  return room;
+}
+
+export function upgrade(room: string, origin: string, version = "1"): Promise<Response> {
+  return exports.default.fetch(roomAddress(room, version), {
+    headers: { Upgrade: "websocket", Origin: origin },
+  });
+}
+
+/** The socket in this response, with a queue of what the server has sent, and how it closed. */
+export function listen<In extends { type: string }, Out>(response: Response) {
+  const socket = response.webSocket;
+  if (!socket) throw new Error(`no WebSocket: status ${response.status}`);
+  socket.accept();
+
+  const inbox: string[] = [];
+  const waiting: ((text: string) => void)[] = [];
+  socket.addEventListener("message", (event) => {
+    const text = String(event.data);
+    const waiter = waiting.shift();
+    if (waiter) waiter(text);
+    else inbox.push(text);
+  });
+  const closed = new Promise<{ code: number; reason: string }>((resolve) => {
+    socket.addEventListener("close", ({ code, reason }) => resolve({ code, reason }));
+  });
+
+  const nextText = (): Promise<string> =>
+    new Promise((resolve) => {
+      const text = inbox.shift();
+      if (text === undefined) waiting.push(resolve);
+      else resolve(text);
+    });
+  const next = async (match: (message: In) => boolean): Promise<In> => {
+    for (;;) {
+      const message = JSON.parse(await nextText()) as In;
+      if (match(message)) return message;
+    }
+  };
+
+  return {
+    socket,
+    closed: closed.then(({ code }) => code),
+    reason: closed.then(({ reason }) => reason),
+    send(message: Out | string) {
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(typeof message === "string" ? message : JSON.stringify(message));
+      }
+    },
+    nextText,
+    nextOfType: <T extends In["type"]>(type: T) =>
+      next((message) => message.type === type) as Promise<Extract<In, { type: T }>>,
+  };
+}
+
+/** An open socket to a room. */
+export async function open(room: string) {
+  return listen<ServerMessage, ClientMessage>(await upgrade(room, ORIGIN));
+}
+
+export type Client = Awaited<ReturnType<typeof open>>;
+
+/** An open socket to the lobby, from its own address unless one is given. */
+export async function openLobby(address = newAddress()) {
+  const response = await exports.default.fetch(LOBBY, {
+    headers: { Upgrade: "websocket", Origin: ORIGIN, "cf-connecting-ip": address },
+  });
+  return listen<LobbyServerMessage, LobbyClientMessage>(response);
+}
+
+/** Two players in a started game, in this room or a new one: each joined and learned their seat. */
+export async function startedGame(room?: string) {
+  room ??= await createRoom();
+  const clients = [await open(room), await open(room)] as const;
+  const tokens: string[] = [];
+  for (const client of clients) {
+    const token = drawToken();
+    client.send({ type: "hello", token: null });
+    await client.nextOfType("room");
+    client.send({ type: "join", team: TEAM, token });
+    // The room as the joined player sees it, now with their seat.
+    await client.nextOfType("room");
+    tokens.push(token);
+  }
+  const syncs = await Promise.all(clients.map((client) => client.nextOfType("sync")));
+  const first = syncs[0]?.state.toMove;
+  if (!first) throw new Error("no sync");
+  const [north, south] = clients;
+  const players: Record<"north" | "south", Client> = { north, south };
+  return { room, clients, players, syncs, tokens, first };
+}
+
+/** Ends a started game: the player to move surrenders, and both players hear the seed revealed. */
+export async function surrender({ players, first }: Awaited<ReturnType<typeof startedGame>>) {
+  players[first].send({ type: "command", command: { type: "surrender" }, at: 0 });
+  await Promise.all([players.north.nextOfType("reveal"), players.south.nextOfType("reveal")]);
+}
+
+/** The keys in a Durable Object's storage. */
+export function storedKeys(stub: DurableObjectStub): Promise<string[]> {
+  return runInDurableObject(stub, async (_instance, state) => [
+    ...(await state.storage.list()).keys(),
+  ]);
+}

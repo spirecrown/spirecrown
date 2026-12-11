@@ -1,0 +1,517 @@
+import { env, exports } from "cloudflare:workers";
+import {
+  abortAllDurableObjects,
+  evictDurableObject,
+  reset,
+  runDurableObjectAlarm,
+  runInDurableObject,
+} from "cloudflare:test";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { isRoomId } from "@spirecrown/protocol";
+import type { LobbyClientMessage, LobbyServerMessage } from "@spirecrown/protocol";
+import { lobbyStub } from "../src/lobby-object";
+import {
+  createRoom,
+  listen,
+  LOBBY,
+  newAddress,
+  openLobby,
+  ORIGIN,
+  startedGame,
+  storedKeys,
+  surrender,
+} from "./clients";
+
+type Visitor = Awaited<ReturnType<typeof openLobby>>;
+
+// Every lobby socket a test opens, closed after it, since all tests share the one lobby.
+const opened: Visitor[] = [];
+
+/** A new lobby socket, with the whole lobby it heard first, as every socket does. */
+async function visit(address?: string) {
+  const visitor = await openLobby(address);
+  opened.push(visitor);
+  return { ...visitor, snapshot: await visitor.nextOfType("lobby") };
+}
+
+afterEach(async () => {
+  vi.useRealTimers();
+  for (const visitor of opened.splice(0)) {
+    if (visitor.socket.readyState === WebSocket.OPEN) visitor.socket.close(1000);
+    await visitor.closed;
+  }
+  await reset();
+  // And what the objects keep in memory, such as when the lobby last sent the counts.
+  await abortAllDurableObjects();
+});
+
+function lobbyAt(headers: Record<string, string>): Promise<Response> {
+  return exports.default.fetch(LOBBY, {
+    headers: { "cf-connecting-ip": newAddress(), ...headers },
+  });
+}
+
+/**
+ * The first socket in a fresh lobby, once the counts its arrival changed have gone out at the real
+ * time, so that the lobby's next alarm is a sweep's, 30 seconds off, and none runs as a test moves
+ * the clock.
+ */
+async function firstVisit() {
+  const visitor = await visit();
+  expect((await visitor.nextOfType("counts")).counts.players).toBe(1);
+  return visitor;
+}
+
+/** The counts a socket opened now hears first. */
+async function counts() {
+  return (await visit()).snapshot.counts;
+}
+
+/** Two visitors who sought Standard turns and were paired, with the room they were sent. */
+async function paired() {
+  const [a, b] = [await visit(), await visit()];
+  a.send({ type: "seek", options: { turnTime: "standard" } });
+  const { seek } = await a.nextOfType("seeking");
+  b.send({ type: "seek", options: { turnTime: "standard" } });
+  const [toA, toB] = await Promise.all([a.nextOfType("paired"), b.nextOfType("paired")]);
+  return { a, b, seek, toA, toB };
+}
+
+/** Gives the object behind this stub other bindings, until it is evicted or given them back. */
+function rebind(stub: DurableObjectStub, bindings: Partial<Env>): Promise<void> {
+  return runInDurableObject(stub, (instance: object) => {
+    Object.assign(instance, { env: { ...env, ...bindings } });
+  });
+}
+
+/** A wait for a fake binding, polled until the test opens it. */
+function gate() {
+  let opened = false;
+  return {
+    open() {
+      opened = true;
+    },
+    async pass() {
+      while (!opened) await new Promise((resolve) => setTimeout(resolve, 10));
+    },
+  };
+}
+
+describe("the lobby's route", () => {
+  it("GET /api/lobby with an allowed Origin opens a socket that first hears the lobby", async () => {
+    const visitor = await openLobby();
+    opened.push(visitor);
+    const first = JSON.parse(await visitor.nextText()) as unknown;
+    expect(first).toMatchObject({ type: "lobby", seeks: [], yours: null });
+    const { counts: heard } = first as { counts: { players: number } };
+    expect(heard.players).toBeGreaterThanOrEqual(1);
+  });
+
+  it("GET /api/lobby needs an allowed Origin and an upgrade", async () => {
+    expect((await lobbyAt({ Upgrade: "websocket", Origin: "https://evil.example" })).status).toBe(
+      403,
+    );
+    expect((await lobbyAt({ Upgrade: "websocket" })).status).toBe(403);
+    const plain = await lobbyAt({ Origin: ORIGIN });
+    expect(plain.status).toBe(426);
+    expect(await plain.text()).toBe("Expected a WebSocket upgrade.");
+  });
+
+  it("the 21st lobby connection in a minute from one address gets 429", async () => {
+    const address = newAddress();
+    for (let count = 0; count < 20; count++) await visit(address);
+    const refused = await exports.default.fetch(LOBBY, {
+      headers: { Upgrade: "websocket", Origin: ORIGIN, "cf-connecting-ip": address },
+    });
+    expect(refused.status).toBe(429);
+    expect(await refused.text()).toBe("Too many lobby connections; try again in a minute.");
+  });
+});
+
+describe("pairing", () => {
+  it("two sockets seeking Standard are paired into one room, and both can join it", async () => {
+    const { a, b, toA, toB } = await paired();
+    expect(toA).toEqual(toB);
+    expect(toA.options).toEqual({ turnTime: "standard" });
+    expect(isRoomId(toA.room)).toBe(true);
+    expect(await a.closed).toBe(1000);
+    expect(await b.closed).toBe(1000);
+    expect(await a.reason).toBe("Paired");
+
+    const { syncs } = await startedGame(toA.room);
+    expect(syncs[0]).toEqual(syncs[1]);
+  });
+
+  it("players being paired can't seek or sit until their room is made", async () => {
+    // The lobby is running, so that it can be given other bindings.
+    await visit();
+    const made = gate();
+    const ROOMS = {
+      getByName: (name: string) => ({
+        fetch: async (url: string, init: RequestInit) => {
+          await made.pass();
+          return env.ROOMS.getByName(name).fetch(url, init);
+        },
+      }),
+    } as unknown as Env["ROOMS"];
+    await rebind(lobbyStub(env), { ROOMS });
+    const [a, b, c] = [await visit(), await visit(), await visit()];
+    c.send({ type: "seek", options: { turnTime: "long" } });
+    const { seek } = await c.nextOfType("seeking");
+    a.send({ type: "seek", options: { turnTime: "standard" } });
+    await a.nextOfType("seeking");
+    b.send({ type: "seek", options: { turnTime: "standard" } });
+    // All three hear A's seat taken, and the lobby is waiting for the room.
+    await Promise.all([a, b, c].map((visitor) => visitor.nextOfType("closed")));
+
+    a.send({ type: "sit", seek: seek.id });
+    b.send({ type: "seek", options: { turnTime: "long" } });
+    for (const player of [a, b]) {
+      expect(await player.nextOfType("refused")).toEqual({ type: "refused", reason: "pairing" });
+    }
+    made.open();
+    const [toA, toB] = await Promise.all([a.nextOfType("paired"), b.nextOfType("paired")]);
+    expect(toA.room).toBe(toB.room);
+    // C's seat was promised to no one.
+    c.send({ type: "cancel" });
+    expect(await c.nextOfType("closed")).toEqual({
+      type: "closed",
+      seek: seek.id,
+      why: "cancelled",
+    });
+    await rebind(lobbyStub(env), {});
+  });
+
+  it("a third socket sees the seat open and close", async () => {
+    const watcher = await visit();
+    const { seek } = await paired();
+    expect(await watcher.nextOfType("opened")).toEqual({ type: "opened", seek });
+    expect(await watcher.nextOfType("closed")).toEqual({
+      type: "closed",
+      seek: seek.id,
+      why: "taken",
+    });
+  });
+
+  it("a seat closes when its socket closes", async () => {
+    const [a, b] = [await visit(), await visit()];
+    a.send({ type: "seek", options: { turnTime: "long" } });
+    const { seek } = await b.nextOfType("opened");
+    a.socket.close(1000);
+    expect(await b.nextOfType("closed")).toEqual({ type: "closed", seek: seek.id, why: "left" });
+  });
+
+  it("the alarm closes a quiet socket and its seat", async () => {
+    const a = await firstVisit();
+    a.send({ type: "seek", options: { turnTime: "long" } });
+    const { seek } = await a.nextOfType("seeking");
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 90_001);
+    // Heard just now, so only A is quiet; B sees A's seat until the sweep closes it.
+    const b = await visit();
+    expect(b.snapshot.seeks).toEqual([seek]);
+    expect(await runDurableObjectAlarm(lobbyStub(env))).toBe(true);
+    expect(await a.closed).toBe(1001);
+    expect(await a.reason).toBe("No heartbeat");
+    expect(await b.nextOfType("closed")).toEqual({ type: "closed", seek: seek.id, why: "left" });
+  });
+
+  // Review: a quiet owner's seat was hidden but left open until the alarm, so a seek with the
+  // same options opened a second seat beside it, and the two never paired.
+  it("a message sweeps first: a quiet owner's seat closes, and a seek opens its own", async () => {
+    const a = await firstVisit();
+    a.send({ type: "seek", options: { turnTime: "standard" } });
+    const { seek } = await a.nextOfType("seeking");
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 90_001);
+    const b = await visit();
+    b.send({ type: "seek", options: { turnTime: "standard" } });
+    expect(JSON.parse(await b.nextText())).toEqual({ type: "closed", seek: seek.id, why: "left" });
+    expect(JSON.parse(await b.nextText())).toMatchObject({ type: "seeking" });
+    expect(await a.closed).toBe(1001);
+  });
+
+  it("after evictDurableObject the lobby keeps its seats and pairs", async () => {
+    const a = await visit();
+    a.send({ type: "seek", options: { turnTime: "standard" } });
+    await a.nextOfType("seeking");
+    await evictDurableObject(lobbyStub(env), { webSockets: "hibernate" });
+
+    const b = await visit();
+    b.send({ type: "seek", options: { turnTime: "standard" } });
+    const [toA, toB] = await Promise.all([a.nextOfType("paired"), b.nextOfType("paired")]);
+    expect(toA.room).toBe(toB.room);
+  });
+
+  it("a paired room nobody joins expires after 60 seconds", async () => {
+    const { toA } = await paired();
+    const room = env.ROOMS.getByName(toA.room);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 60_001);
+    expect(await runDurableObjectAlarm(room)).toBe(true);
+    expect(await storedKeys(room)).toEqual([]);
+  });
+});
+
+/** A lobby binding whose every report fails. */
+const AWAY = {
+  getByName: () => ({
+    report: async () => {
+      throw new Error("The lobby is away.");
+    },
+  }),
+} as unknown as Env["LOBBY"];
+
+describe("failures", () => {
+  it("a room that can't be made refuses both players unavailable, and they stay", async () => {
+    // The lobby is running, so that it can be given other bindings.
+    await visit();
+    const ROOMS = {
+      getByName: () => ({ fetch: async () => new Response(null, { status: 500 }) }),
+    } as unknown as Env["ROOMS"];
+    await rebind(lobbyStub(env), { ROOMS });
+    const [a, b] = [await visit(), await visit()];
+    a.send({ type: "seek", options: { turnTime: "standard" } });
+    await a.nextOfType("seeking");
+    b.send({ type: "seek", options: { turnTime: "standard" } });
+    for (const visitor of [a, b]) {
+      expect(await visitor.nextOfType("refused")).toEqual({
+        type: "refused",
+        reason: "unavailable",
+      });
+      expect(visitor.socket.readyState).toBe(WebSocket.OPEN);
+    }
+    a.send({ type: "seek", options: { turnTime: "long" } });
+    await a.nextOfType("seeking");
+    await rebind(lobbyStub(env), {});
+  });
+
+  it("a slow lobby doesn't hold up the room's replies", async () => {
+    const room = await createRoom();
+    const stub = env.ROOMS.getByName(room);
+    const answered = gate();
+    let reported = false;
+    const SLOW = {
+      getByName: () => ({
+        report: async () => {
+          await answered.pass();
+          reported = true;
+        },
+      }),
+    } as unknown as Env["LOBBY"];
+    await rebind(stub, { LOBBY: SLOW });
+    const { syncs } = await startedGame(room);
+    expect(syncs).toHaveLength(2);
+    expect(reported).toBe(false);
+
+    answered.open();
+    await vi.waitFor(() => {
+      expect(reported).toBe(true);
+    });
+    await rebind(stub, {});
+  });
+
+  it("a report that fails is sent again by the room's alarm 10 seconds later", async () => {
+    const room = await createRoom();
+    const stub = env.ROOMS.getByName(room);
+    await rebind(stub, { LOBBY: AWAY });
+    const before = Date.now();
+    await startedGame(room);
+    const [alarm, reported] = await runInDurableObject(stub, async (_instance, state) => [
+      await state.storage.getAlarm(),
+      await state.storage.get("reported"),
+    ]);
+    expect(alarm).toBeGreaterThanOrEqual(before + 10_000);
+    expect(alarm).toBeLessThan(before + 60_000);
+    expect(reported).toBeUndefined();
+    expect((await counts()).games).toBe(0);
+
+    await rebind(stub, {});
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect((await counts()).games).toBe(1);
+  });
+
+  it("forgetting a push address the service calls gone keeps a failed report's retry", async () => {
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => new Response(null, { status: 410 }));
+    try {
+      const room = await createRoom();
+      const stub = env.ROOMS.getByName(room);
+      await rebind(stub, { LOBBY: AWAY });
+      const { players, first } = await startedGame(room);
+      const target = { service: "apns-sandbox", token: "a1b2c3d4" } as const;
+      const seat = () =>
+        runInDurableObject(stub, async (_instance, state) => {
+          const record = await state.storage.get<{ seats: Record<string, { push: unknown }> }>(
+            "room",
+          );
+          return record?.seats[first]?.push;
+        });
+      players[first].send({ type: "push", target });
+      await vi.waitFor(async () => expect(await seat()).toEqual(target));
+
+      // Away, the player is sent a push, its address is gone, and the room saves forgetting it.
+      players[first].socket.close(1000);
+      await vi.waitFor(async () => expect(await seat()).toBeNull());
+      const alarm = await runInDurableObject(stub, (_instance, state) => state.storage.getAlarm());
+      expect(alarm).toBeLessThanOrEqual(Date.now() + 10_000);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("an expired room whose last report failed is deleted only once the lobby knows", async () => {
+    const game = await startedGame();
+    const stub = env.ROOMS.getByName(game.room);
+    await rebind(stub, { LOBBY: AWAY });
+    await surrender(game);
+    expect((await counts()).games).toBe(1);
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 60 * 60 * 1000 + 1);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(await storedKeys(stub)).toEqual(["reported", "room"]);
+
+    await rebind(stub, {});
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(await storedKeys(stub)).toEqual([]);
+    expect((await counts()).games).toBe(0);
+  });
+});
+
+describe("the counts", () => {
+  it("the games count follows a room from start to end", async () => {
+    expect((await counts()).games).toBe(0);
+    const game = await startedGame();
+    const before = await counts();
+    expect(before.games).toBe(1);
+    expect(before.players).toBeGreaterThanOrEqual(2 + 2);
+
+    await surrender(game);
+    expect((await counts()).games).toBe(0);
+  });
+
+  it("the games count survives eviction", async () => {
+    await startedGame();
+    await evictDurableObject(lobbyStub(env), { webSockets: "hibernate" });
+    expect((await counts()).games).toBe(1);
+  });
+
+  // Review: every new instance counted the counts as changed, so each wake from an eviction sent
+  // them unchanged to everyone 10 seconds later, an extra wake-up each time.
+  it("after an eviction the counts go out only if they changed before it", async () => {
+    const lobby = lobbyStub(env);
+    const a = await firstVisit();
+    // A second socket changes them, and they are due 10 seconds after they last went out.
+    await visit();
+    await evictDurableObject(lobby, { webSockets: "hibernate" });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 10_000);
+    expect(await runDurableObjectAlarm(lobby)).toBe(true);
+    expect((await a.nextOfType("counts")).counts.players).toBe(2);
+
+    // Nothing changed since, so a new instance sets only the next sweep.
+    await evictDurableObject(lobby, { webSockets: "hibernate" });
+    vi.setSystemTime(Date.now() + 30_000);
+    expect(await runDurableObjectAlarm(lobby)).toBe(true);
+    const alarm = await runInDurableObject(lobby, (_instance, state) => state.storage.getAlarm());
+    expect(alarm).toBe(Date.now() + 30_000);
+  });
+
+  it("a report sent twice counts once", async () => {
+    await runInDurableObject(lobbyStub(env), async (instance) => {
+      await instance.report("k7m2q9xr4t", true);
+      await instance.report("k7m2q9xr4t", true);
+    });
+    expect((await counts()).games).toBe(1);
+  });
+});
+
+describe("the lobby's limits", () => {
+  it("a lobby holding 10,000 sockets answers 503", async () => {
+    await visit();
+    const response = await runInDurableObject(lobbyStub(env), async (instance, state) => {
+      const full = Array.from({ length: 10_000 }, () => ({ readyState: WebSocket.OPEN }));
+      Object.assign(state, { getWebSockets: () => full });
+      try {
+        return await instance.fetch(new Request(LOBBY));
+      } finally {
+        Reflect.deleteProperty(state, "getWebSockets");
+      }
+    });
+    expect(response.status).toBe(503);
+    expect(await response.text()).toBe("The lobby is full right now; try again in a minute.");
+  });
+
+  it("a 21st lobby socket open at once from one address gets 429", async () => {
+    // Twenty are as many as one address may open in a minute, so the 21st goes to the lobby
+    // itself, past the Worker's limit on new connections.
+    const address = newAddress();
+    const first = await visit(address);
+    for (let count = 1; count < 20; count++) await visit(address);
+    const toLobby = () =>
+      lobbyStub(env).fetch(LOBBY, {
+        headers: { Upgrade: "websocket", Origin: ORIGIN, "cf-connecting-ip": address },
+      });
+    const refused = await toLobby();
+    expect(refused.status).toBe(429);
+    expect(await refused.text()).toBe(
+      "Too many lobby connections from this address; close one first.",
+    );
+
+    first.socket.close(1000);
+    await first.closed;
+    const again = listen<LobbyServerMessage, LobbyClientMessage>(await toLobby());
+    opened.push(again);
+    expect(await again.nextOfType("lobby")).toMatchObject({ type: "lobby" });
+  });
+
+  it("a message that tells no one else reads only the caller's socket and those holding a seat", async () => {
+    const [a, b] = [await visit(), await visit()];
+    a.send({ type: "seek", options: { turnTime: "long" } });
+    const { seek } = await b.nextOfType("opened");
+    let reads = 0;
+    await runInDurableObject(lobbyStub(env), async (_instance, state) => {
+      // No alarm runs while reads are counted.
+      await state.storage.deleteAlarm();
+      const all = state.getWebSockets.bind(state);
+      Object.assign(state, {
+        getWebSockets: (tag?: string) => {
+          reads += 1;
+          return all(tag);
+        },
+      });
+    });
+    b.send({ type: "sit", seek: "zzzzzzzz" });
+    expect(await b.nextOfType("refused")).toEqual({ type: "refused", reason: "gone" });
+    await runInDurableObject(lobbyStub(env), (_instance, state) => {
+      Reflect.deleteProperty(state, "getWebSockets");
+    });
+    expect(reads).toBe(0);
+
+    // The seat was read all the same.
+    b.send({ type: "sit", seek: seek.id });
+    await Promise.all([a.nextOfType("paired"), b.nextOfType("paired")]);
+  });
+
+  it("a lobby message over 4 KiB closes the socket with 1009, one unreadable is refused malformed, and the 21st in 10 seconds is refused rate", async () => {
+    const big = await visit();
+    big.send("x".repeat(4 * 1024 + 1));
+    expect(await big.closed).toBe(1009);
+
+    const unreadable = await visit();
+    unreadable.send(JSON.stringify({ type: "seek", options: { turnTime: "blitz" } }));
+    expect(await unreadable.nextOfType("refused")).toEqual({
+      type: "refused",
+      reason: "malformed",
+    });
+
+    const busy = await visit();
+    for (let sent = 0; sent < 21; sent++) busy.send({ type: "cancel" });
+    expect(await busy.nextOfType("refused")).toEqual({ type: "refused", reason: "rate" });
+    expect(busy.socket.readyState).toBe(WebSocket.OPEN);
+  });
+});

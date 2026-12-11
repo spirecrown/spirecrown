@@ -1,6 +1,8 @@
-// The limits that keep one client from overloading a room, after OWASP's WebSocket Security
-// Cheat Sheet. Every number is a guess, generous for two people playing one game. Room creation
-// is limited too: 10 a minute per address, in wrangler.jsonc's CREATE_LIMIT binding.
+// The limits that keep one client from overloading a room or the lobby, after OWASP's WebSocket
+// Security Cheat Sheet. Every number is a guess, generous for two people playing one game. Room
+// creation is limited too: 10 a minute per address, in wrangler.jsonc's CREATE_LIMIT binding. So
+// are lobby connections, 20 a minute per address in LOBBY_LIMIT: a pairing closes two of them,
+// so the rooms the lobby makes for one address stay within CREATE_LIMIT's 10.
 
 /** A command is under 200 bytes and a join under 1 KiB; anything larger closes the socket (1009). */
 export const MESSAGE_BYTES = 4 * 1024;
@@ -22,3 +24,40 @@ export const HELLO_MS = 10_000;
 
 /** The body of `POST /api/rooms` is under 30 bytes; anything over this is refused (413). */
 export const CREATE_BYTES = 1024;
+
+/**
+ * A socket this quiet is closed. The client pings every 20 seconds, but Chrome runs the timers of
+ * a tab hidden for five minutes only once a minute (intensive throttling), so a player waiting in
+ * another tab pings a minute apart; this allows that minute and half a minute of slack.
+ */
+export const HEARTBEAT_MS = 90_000;
+
+/** A seat nobody takes in this long closes, so a stranger isn't paired with an empty chair. */
+export const SEEK_LIFE_MS = 30 * 60 * 1000;
+
+/** The lobby's alarm sweeps quiet sockets and old seats this often while any socket is open. */
+export const SWEEP_MS = 30_000;
+
+/** Changed counts go out at most this often: a count ten seconds old is good enough for a lobby. */
+export const COUNTS_MS = 10_000;
+
+/** More open seats than the lobby's list needs; past this many a new one is refused `busy`. */
+export const LOBBY_SEEKS = 200;
+
+/** A third of Cloudflare's 32,768 sockets an object, for memory and the cost of broadcasts. */
+export const LOBBY_SOCKETS = 10_000;
+
+/**
+ * Lobby sockets open at once from one address (429), as many as LOBBY_LIMIT lets it open in a
+ * minute: room for a household or a shared network, while one address can neither fill the lobby
+ * nor make more than a few dozen seat changes a second for everyone to hear.
+ */
+export const LOBBY_SOCKETS_PER_ADDRESS = 20;
+
+/** A room whose report to the lobby failed tries again this much later. */
+export const REPORT_RETRY_MS = 10_000;
+
+/** The client's address: with no accounts, the only key the limits per address have. */
+export function addressOf(request: Request): string {
+  return request.headers.get("cf-connecting-ip") ?? "";
+}

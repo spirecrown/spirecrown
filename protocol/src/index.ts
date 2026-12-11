@@ -23,4 +23,13 @@ export type {
   Setup,
   TurnTime,
 } from "./messages";
+export { isSeekId, newSeekId, parseLobbyMessage } from "./lobby";
+export type {
+  Counts,
+  LobbyClientMessage,
+  LobbyRefusal,
+  LobbyServerMessage,
+  SeekEnd,
+  SeekView,
+} from "./lobby";
 export { applyPlayed, recordedRoll, replay } from "./record";

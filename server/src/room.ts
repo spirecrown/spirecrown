@@ -29,6 +29,12 @@ const LONG_TURNS = 3;
 /** A room whose game never began is deleted this long after it was created (a guess). */
 const WAITING_LIFE = 24 * HOUR;
 
+/**
+ * A room the lobby made whose two players haven't both joined this long after it was made is
+ * deleted, as a game nobody starts is aborted (a guess, in Chess.com's 15 to 60 seconds).
+ */
+const ARRIVAL = 60 * SECOND;
+
 /** A finished game's room is kept this long, to read the end or rematch (a guess). */
 const FINISHED_LIFE = HOUR;
 
@@ -64,6 +70,8 @@ export interface RoomRecord {
   createdAt: number;
   seats: Partial<Record<Side, Seat>>;
   game: Game | null;
+  /** Set for a room the lobby made; absent for an invite room, as in records stored before. */
+  from?: "lobby";
 }
 
 export interface RoomContext {
@@ -104,8 +112,8 @@ export class Room {
   readonly #record: RoomRecord;
   readonly #context: RoomContext;
 
-  static create(id: string, options: RoomOptions, now: number): RoomRecord {
-    return { id, options, createdAt: now, seats: {}, game: null };
+  static create(id: string, options: RoomOptions, now: number, from?: "lobby"): RoomRecord {
+    return { id, options, createdAt: now, seats: {}, game: null, ...(from && { from }) };
   }
 
   constructor(record: RoomRecord, context: RoomContext) {
@@ -115,6 +123,12 @@ export class Room {
 
   get record(): RoomRecord {
     return this.#record;
+  }
+
+  get phase(): Phase {
+    const { game } = this.#record;
+    if (!game) return "waiting";
+    return game.state.result ? "over" : "playing";
   }
 
   /** The seat this token holds, if any. */
@@ -194,13 +208,13 @@ export class Room {
   /** The alarm: a timeout once the deadline and the grace have passed, or the room's end. */
   wake(): { out: Outgoing[]; expired: boolean } {
     const out = this.#timeoutIfDue();
-    const expired = this.#phase() !== "playing" && this.#context.now() >= this.nextWake();
+    const expired = this.phase !== "playing" && this.#context.now() >= this.nextWake();
     return { out, expired };
   }
 
   nextWake(): number {
-    const { game, createdAt } = this.#record;
-    if (!game) return createdAt + WAITING_LIFE;
+    const { game, createdAt, from } = this.#record;
+    if (!game) return createdAt + (from === "lobby" ? ARRIVAL : WAITING_LIFE);
     if (game.endedAt !== null) return game.endedAt + FINISHED_LIFE;
     const hurry = this.#hurryAt(game);
     return hurry !== null && hurry > this.#context.now() ? hurry : game.deadline + GRACE;
@@ -371,12 +385,6 @@ export class Room {
     return game.state.result ? 0 : Math.max(0, game.deadline - this.#context.now());
   }
 
-  #phase(): Phase {
-    const { game } = this.#record;
-    if (!game) return "waiting";
-    return game.state.result ? "over" : "playing";
-  }
-
   #seat(side: Side): Seat {
     const seat = this.#record.seats[side];
     if (!seat) throw new Error(`The ${side} seat is empty.`);
@@ -393,7 +401,7 @@ export class Room {
     });
     return {
       type: "room",
-      phase: this.#phase(),
+      phase: this.phase,
       options,
       you,
       seats: { north: view("north"), south: view("south") },

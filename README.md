@@ -19,7 +19,7 @@ This repo holds the whole working game and runs the site. The same pieces are be
 | `engine/` | The rules for TypeScript: the WebAssembly build and the functions and types every other package uses | `spirecrown/engine` |
 | `web/` | The website and the game: Vite, with the board drawn in SVG | `spirecrown/web` |
 | `protocol/` | The messages between browser and server, and the dice they both check | `spirecrown/protocol` |
-| `server/` | Online play: a Cloudflare Worker with one Durable Object per game | `spirecrown/server` |
+| `server/` | Online play: a Cloudflare Worker with one Durable Object per game and one for the lobby | `spirecrown/server` |
 | `docs/` | The rules spec and design notes | `spirecrown/engine`, which takes the spec and the fixtures |
 | `brand/` | The logo and brand files | |
 

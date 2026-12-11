@@ -1,0 +1,26 @@
+import { newRoomId } from "@spirecrown/protocol";
+import type { RoomOptions } from "@spirecrown/protocol";
+
+export function randomBytes(bytes: number): Uint8Array {
+  return crypto.getRandomValues(new Uint8Array(bytes));
+}
+
+/**
+ * Creates a room, for an invite or for two players the lobby paired, and gives its id, or null
+ * if it couldn't be made. A new id is drawn in the rare case the first is taken.
+ */
+export async function newRoom(
+  env: Env,
+  options: RoomOptions,
+  from?: "lobby",
+): Promise<string | null> {
+  for (;;) {
+    const room = newRoomId(randomBytes);
+    const made = await env.ROOMS.getByName(room).fetch("https://room/init", {
+      method: "POST",
+      body: JSON.stringify({ id: room, options, from }),
+    });
+    if (made.status === 201) return room;
+    if (made.status !== 409) return null;
+  }
+}

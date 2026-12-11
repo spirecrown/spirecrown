@@ -1,6 +1,6 @@
 # @spirecrown/server
 
-The server for online play: a Cloudflare Worker with one Durable Object per game room. It also serves the site's built files from `../web/dist`.
+The server for online play: a Cloudflare Worker with one Durable Object per game room and one for the lobby. It also serves the site's built files from `../web/dist`.
 
 ## What it does
 
@@ -16,15 +16,22 @@ The server for online play: a Cloudflare Worker with one Durable Object per game
 - A seat in a phone app may send `{ "type": "push", "target": { "service", "token" } }`, its notification address, or `null` to stop. When the seat's turn starts while it has no socket, the room notifies it ("Your turn", with the time left), and again 30 seconds before the turn runs out ("30 seconds left"), once each per turn, through `src/push.ts`: Apple's push service (`apns`, or `apns-sandbox` for a debug build) or Firebase Cloud Messaging (`fcm`). A notification expires with the turn and replaces the room's earlier one. An address the service says is gone is forgotten. The room message names the services the server has credentials for, so the page offers the switch only then.
 - `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` let links to the play and team pages open in the phone apps. They answer `404` until `APPLE_TEAM_ID` or `ANDROID_CERT_SHA256` is set, and `405` to anything but `GET` and `HEAD`.
 - A room nobody plays in is deleted 24 hours after it was made, and a finished game 1 hour after it ends.
+- `GET /api/lobby` with a WebSocket upgrade opens a socket to the lobby, under the same Origin rule; it answers `429` past 20 lobby connections a minute from one address, or while one address holds 20 lobby sockets, `426` to a request that isn't an upgrade, and `503` while the lobby holds 10,000 sockets.
+- The lobby (`src/lobby.ts`, plain TypeScript, in `LobbyObject`, `src/lobby-object.ts`, a single Durable Object named `"lobby"`) holds the seats strangers have offered. A socket first hears the whole lobby (`lobby`: the open seats, its own, and the counts), then each seat that opens (`opened`, or `seeking` to its owner) and closes (`closed`, with why), and the counts when they change, at most every 10 seconds. A `seek` with options takes the oldest open seat with the same options, or else opens one; a `sit` takes a named seat (refused `gone` if it closed, `own` if it is the socket's own); `cancel` closes the socket's seat. Each socket holds one seat, kept in its attachment, so a seat closes with its socket and survives hibernation; a new seek replaces the old. The lobby finds the sockets holding seats once after it wakes and keeps that set, so a message reads only its own socket and those, and only a message for everyone goes to every socket. Two players paired get `paired` with a new room's id, and their lobby sockets close with 1000 "Paired"; each then joins the room as with an invite. While the room is being made, either player's message is refused `pairing`, so neither can be paired twice. The room is marked as the lobby's, and is deleted if both haven't joined 60 seconds after it was made. If it can't be made, both are refused `unavailable`.
+- The lobby's limits are a room's (4 KiB a message, 20 messages in 10 seconds refused `rate` and 40 closing the socket, and a strict schema, `malformed`), in `src/sockets.ts` for both, plus at most 200 open seats (`busy`). Its alarm runs every 30 seconds while any socket is open, and every message first does the same for the seats: it closes a seat open 30 minutes (`expired`), and a socket heard from neither by a message nor by a `"ping"` in 90 seconds (1001 "No heartbeat"), a minute longer than the client's heartbeat because Chrome sends it only once a minute from a tab hidden for five minutes.
+- Every room tells the lobby, by RPC, when its game starts and when it stops being in play, so the lobby counts players online (its sockets plus two a game) and games in play. The room reports after it has answered its players, so a slow lobby delays no move; it stores what it last reported and tries again 10 seconds later if the call fails, and it is deleted only once the lobby knows. The lobby keeps the set of rooms in play, so a report sent twice counts once.
 
 ## Running it
 
 ```sh
-cp server/.dev.vars.example server/.dev.vars   # allows pages on localhost:5173 too, as two-players.ts says it is, and runs the timer 30 times as fast
+cp server/.dev.vars.example server/.dev.vars   # allows pages on localhost:5173 too, as the scripts say they are, and runs the timer 30 times as fast
 pnpm --filter @spirecrown/server dev            # builds the site, then runs wrangler dev at http://localhost:8787
 node server/tests/two-players.ts                # in a second terminal: two players play the opening turns to a timeout
-pnpm --filter @spirecrown/server test           # the room in Node, and the Worker and Durable Object in workerd
+node server/tests/two-strangers.ts              # two strangers meet in the lobby, are paired, and play; with `long`, they don't pair
+pnpm --filter @spirecrown/server test           # the room and the lobby in Node, and the Worker and Durable Objects in workerd
 ```
+
+The scripts reach the server at `http://localhost:8787`; with `wrangler dev` on another port, name it in `SERVER`, as in `SERVER=http://localhost:8797 node server/tests/two-strangers.ts`.
 
 ## Notifications
 
@@ -41,3 +48,5 @@ Turn notifications need the owner's credentials, as Worker secrets (`wrangler se
 ## Privacy
 
 The server stores no personal data: no names, no addresses, no IP addresses, and no analytics. A room holds two random seat tokens, two teams, the dice seed, the record of the game, and, for a player in a phone app who turned notifications on, that phone's notification address, and is deleted when it expires. The address goes only to Apple or Google, to say it's that player's turn. Request logs are off; errors are read live with `wrangler tail`. Cloudflare, as the host, sees addresses, and counts room creations per address for the rate limit; those counts are Cloudflare's and are not stored here.
+
+The lobby holds each open seat (an id, its turn time, and when it opened) only while the socket that opened it is connected, and the ids of the rooms whose games are in play. It stores no names and no addresses: each lobby socket is tagged with its address while it is open, so that one address can't hold more than 20, and the tag goes with the socket. Cloudflare counts lobby connections per address for the rate limit.

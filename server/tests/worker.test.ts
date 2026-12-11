@@ -2,46 +2,27 @@ import { env, exports } from "cloudflare:workers";
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isRoomId } from "@spirecrown/protocol";
-import type { ClientMessage, ServerMessage } from "@spirecrown/protocol";
 import { opening, other, TEAM } from "../../protocol/tests/helpers";
 import worker from "../src/worker";
+import {
+  BASE,
+  createRoom,
+  open,
+  ORIGIN,
+  roomAddress,
+  ROOMS,
+  startedGame,
+  storedKeys,
+  surrender,
+  upgrade,
+} from "./clients";
+import type { Client } from "./clients";
 import { drawToken } from "./helpers";
 import { DOWNLOADS, LATEST } from "./release";
-
-// The origin wrangler.jsonc allows, and the rooms' address at the protocol's version.
-const ORIGIN = "https://spirecrown.com";
-const ROOMS = "https://spirecrown.com/api/rooms";
-const BASE = `${ROOMS}?v=1`;
-
-/** A room's socket address, at the protocol's version unless another is given. */
-function roomAddress(room: string, version = "1", site = ORIGIN): string {
-  return `${site}/api/rooms/${room}?v=${version}`;
-}
 
 afterEach(() => {
   vi.useRealTimers();
 });
-
-// Each room comes from its own address, so the creation limit, which Miniflare enforces, never
-// refuses a test's room.
-let addresses = 0;
-
-async function createRoom(headers: Record<string, string> = {}): Promise<string> {
-  addresses += 1;
-  const response = await exports.default.fetch(BASE, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "cf-connecting-ip": `198.51.100.${addresses}`,
-      Origin: ORIGIN,
-      ...headers,
-    },
-    body: JSON.stringify({ turnTime: "standard" }),
-  });
-  expect(response.status).toBe(201);
-  const { room } = (await response.json()) as { room: string };
-  return room;
-}
 
 /**
  * Creates a room from an address and an Origin, through a stand-in for the rate-limiting binding,
@@ -70,80 +51,6 @@ function limitedCreate() {
       }),
       limited,
     );
-}
-
-function upgrade(room: string, origin: string, version = "1"): Promise<Response> {
-  return exports.default.fetch(roomAddress(room, version), {
-    headers: { Upgrade: "websocket", Origin: origin },
-  });
-}
-
-/** An open socket with a queue of what the room has sent, and the code it was closed with. */
-async function open(room: string) {
-  const response = await upgrade(room, ORIGIN);
-  const socket = response.webSocket;
-  if (!socket) throw new Error(`no WebSocket: status ${response.status}`);
-  socket.accept();
-
-  const inbox: string[] = [];
-  const waiting: ((text: string) => void)[] = [];
-  socket.addEventListener("message", (event) => {
-    const text = String(event.data);
-    const waiter = waiting.shift();
-    if (waiter) waiter(text);
-    else inbox.push(text);
-  });
-  const closed = new Promise<number>((resolve) => {
-    socket.addEventListener("close", (event) => resolve(event.code));
-  });
-
-  const nextText = (): Promise<string> =>
-    new Promise((resolve) => {
-      const text = inbox.shift();
-      if (text === undefined) waiting.push(resolve);
-      else resolve(text);
-    });
-  const next = async (match: (message: ServerMessage) => boolean): Promise<ServerMessage> => {
-    for (;;) {
-      const message = JSON.parse(await nextText()) as ServerMessage;
-      if (match(message)) return message;
-    }
-  };
-
-  return {
-    socket,
-    closed,
-    send(message: ClientMessage | string) {
-      if (socket.readyState === WebSocket.OPEN) {
-        socket.send(typeof message === "string" ? message : JSON.stringify(message));
-      }
-    },
-    nextText,
-    nextOfType: <T extends ServerMessage["type"]>(type: T) =>
-      next((message) => message.type === type) as Promise<Extract<ServerMessage, { type: T }>>,
-  };
-}
-
-type Client = Awaited<ReturnType<typeof open>>;
-
-/** Two players in a started game: each said hello and joined, and learned their seat. */
-async function startedGame() {
-  const room = await createRoom();
-  const clients = [await open(room), await open(room)] as const;
-  const tokens: string[] = [];
-  for (const client of clients) {
-    const token = drawToken();
-    client.send({ type: "hello", token: null });
-    await client.nextOfType("room");
-    client.send({ type: "join", team: TEAM, token });
-    // The room as the joined player sees it, now with their seat.
-    await client.nextOfType("room");
-    tokens.push(token);
-  }
-  const syncs = await Promise.all(clients.map((client) => client.nextOfType("sync")));
-  const [north, south] = clients;
-  const players: Record<"north" | "south", Client> = { north, south };
-  return { room, clients, players, syncs, tokens };
 }
 
 /** A socket that said hello and holds no seat. */
@@ -503,11 +410,9 @@ describe("the downloads", () => {
 
 describe("a room's sockets", () => {
   it("two sockets join, both get sync, and a command reaches both as played", async () => {
-    const { players, syncs } = await startedGame();
+    const { players, syncs, first } = await startedGame();
     expect(syncs[0]).toEqual(syncs[1]);
 
-    const first = syncs[0]?.state.toMove;
-    if (!first) throw new Error("no sync");
     players[first].send({ type: "command", command: opening(first), at: 0 });
     const [mine, theirs] = await Promise.all([
       players[first].nextOfType("played"),
@@ -520,9 +425,7 @@ describe("a room's sockets", () => {
   // Review: a tile 2^32 past one on the board passed the protocol, the engine threw on it, and the
   // socket heard nothing. Both a command and a join with one are refused malformed.
   it("a command or a join with a tile 2^32 past one on the board is refused malformed", async () => {
-    const { players, syncs } = await startedGame();
-    const first = syncs[0]?.state.toMove;
-    if (!first) throw new Error("no sync");
+    const { players, first } = await startedGame();
     const good = opening(first) as { type: "move"; unit: string; to: { x: number; y: number } };
     const to = { x: good.to.x + 2 ** 32, y: good.to.y };
     players[first].send({ type: "command", command: { ...good, to }, at: 0 });
@@ -560,21 +463,15 @@ describe("a room's sockets", () => {
     expect(await client.nextOfType("refused")).toEqual({ type: "refused", reason: "no-room" });
     await client.closed;
 
-    const keys = await runInDurableObject(stubOf(room), async (_instance, state) => [
-      ...(await state.storage.list()).keys(),
-    ]);
-    expect(keys).toEqual([]);
+    expect(await storedKeys(stubOf(room))).toEqual([]);
   });
 });
 
 describe("who is in a room", () => {
   it("played, sync, and reveal reach the seats only, not a visitor", async () => {
-    const { room, players, syncs } = await startedGame();
-    const watcher = await visitor(room);
-    const first = syncs[0]?.state.toMove;
-    if (!first) throw new Error("no sync");
-    players[first].send({ type: "command", command: { type: "surrender" }, at: 0 });
-    await players[other(first)].nextOfType("reveal");
+    const game = await startedGame();
+    const watcher = await visitor(game.room);
+    await surrender(game);
     expect(await heardNothing(watcher)).toBe(true);
   });
 
@@ -633,11 +530,9 @@ describe("who is in a room", () => {
   });
 
   it("a seat whose socket closes after asking for a rematch has its ask taken back", async () => {
-    const { room, players, syncs } = await startedGame();
-    const first = syncs[0]?.state.toMove;
-    if (!first) throw new Error("no sync");
-    players[first].send({ type: "command", command: { type: "surrender" }, at: 0 });
-    await players.north.nextOfType("reveal");
+    const game = await startedGame();
+    const { room, players } = game;
+    await surrender(game);
     players.north.send({ type: "rematch" });
     expect((await players.south.nextOfType("room")).seats.north.rematch).toBe(true);
     players.north.socket.close(1000);
@@ -660,9 +555,7 @@ describe("who is in a room", () => {
   });
 
   it("a refused command leaves the stored room and its alarm alone", async () => {
-    const { room, players, syncs } = await startedGame();
-    const first = syncs[0]?.state.toMove;
-    if (!first) throw new Error("no sync");
+    const { room, players, first } = await startedGame();
     const marker = Date.now() + 99 * 60 * 1000;
     await runInDurableObject(stubOf(room), (_instance, state) => state.storage.setAlarm(marker));
 
@@ -748,7 +641,8 @@ describe("the phone apps", () => {
           );
           return record?.seats[first]?.push;
         });
-      expect(await seat()).toEqual(target);
+      // The pong comes without waking the room, so the push may be stored a moment later.
+      await vi.waitFor(async () => expect(await seat()).toEqual(target));
 
       players[first].socket.close(1000);
       await vi.waitFor(() => expect(pushed).toHaveLength(1));
@@ -771,9 +665,7 @@ describe("the phone apps", () => {
 
 describe("a room's object", () => {
   it("3.17: runDurableObjectAlarm applies the timeout", async () => {
-    const { room, clients, syncs } = await startedGame();
-    const first = syncs[0]?.state.toMove;
-    if (!first) throw new Error("no sync");
+    const { room, clients, first } = await startedGame();
 
     // The alarm is for the deadline plus the grace; the room checks the clock when it runs.
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -788,9 +680,7 @@ describe("a room's object", () => {
   });
 
   it("after evictDurableObject with webSockets hibernate, the next command still applies", async () => {
-    const { room, players, syncs } = await startedGame();
-    const first = syncs[0]?.state.toMove;
-    if (!first) throw new Error("no sync");
+    const { room, players, first } = await startedGame();
     players[first].send({ type: "command", command: opening(first), at: 0 });
     await Promise.all([
       players[first].nextOfType("played"),

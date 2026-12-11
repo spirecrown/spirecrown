@@ -2,6 +2,8 @@ import type { Placement, Side } from "@spirecrown/engine";
 import { newSeatToken } from "@spirecrown/protocol";
 import type { PlayerCommand, PushSender, RoomOptions, ServerMessage } from "@spirecrown/protocol";
 import { candidate, other, TEAM } from "../../protocol/tests/helpers";
+import { Lobby } from "../src/lobby";
+import type { LobbyOutgoing, Visitor } from "../src/lobby";
 import { Room } from "../src/room";
 import type { Game, Outgoing, Reply, RoomContext } from "../src/room";
 
@@ -53,10 +55,11 @@ interface TableOptions {
   teams?: [Placement[], Placement[]];
   /** The services the server can notify through: none by default, as in development. */
   push?: PushSender[];
+  from?: "lobby";
 }
 
 /** A room with an injected clock, random source, and set of connected seats, and nobody in it. */
-export function openRoom({ options, random, push = [] }: TableOptions = {}) {
+export function openRoom({ options, random, push = [], from }: TableOptions = {}) {
   const clock = { now: START };
   const online = new Set<Side>();
   const context: RoomContext = {
@@ -66,7 +69,7 @@ export function openRoom({ options, random, push = [] }: TableOptions = {}) {
     timeScale: 1,
     push,
   };
-  const room = new Room(Room.create(ID, options ?? { turnTime: "standard" }, START), context);
+  const room = new Room(Room.create(ID, options ?? { turnTime: "standard" }, START, from), context);
   return { room, context, clock, online };
 }
 
@@ -168,6 +171,28 @@ export function drive(room: Room, steps: number, random: () => number): Reply[] 
     replies.push(command(room, state.toMove, candidate(state, random)));
   }
   return replies;
+}
+
+/**
+ * A lobby with a clock at START, a counting random source, and these visitors, each heard at
+ * START with no seat, or as given.
+ */
+export function lobbyOf(...visitors: (string | Visitor)[]) {
+  const clock = { now: START };
+  const lobby = new Lobby(
+    visitors.map((each) =>
+      typeof each === "string" ? { id: each, seek: null, heard: START } : each,
+    ),
+    { now: () => clock.now, random: counting() },
+  );
+  return { lobby, clock };
+}
+
+/** What this visitor receives from these messages, sent by `caller`. */
+export function heardIn(out: LobbyOutgoing[], visitor: string, caller: string | null = null) {
+  return out
+    .filter(({ to }) => to === visitor || to === "all" || (to === "others" && visitor !== caller))
+    .map(({ message }) => message);
 }
 
 export { other };
