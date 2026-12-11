@@ -1,8 +1,11 @@
 import type { Level, Placement, Side } from "@spirecrown/engine";
 import type { TurnTime } from "@spirecrown/protocol";
 import { setAddress } from "./address";
+import { drawTeam, isPrepared, PREPARED_TEAMS } from "./computer-teams";
+import type { PreparedTeam } from "./computer-teams";
 import { html, setText } from "./dom";
 import type { TurnTimer } from "./match";
+import { teamWords } from "./names";
 import { createRoom, roomFromLink } from "./online";
 import type { Store } from "./storage";
 import { decodeTeam, encodeTeam, readLink } from "./team-code";
@@ -11,15 +14,18 @@ import type { SavedTeam } from "./team-store";
 
 /**
  * The new-game dialog's answers: who plays the other side, how well, the player's side, the two
- * teams by id ("default" for rule 2.7's), and the turn time chosen for each opponent; only the
- * computer and a game at one screen may have none. The first team is North's in local play and
- * the player's against the computer or online.
+ * teams by id ("default" for rule 2.7's), the computer's team, and the turn time chosen for each
+ * opponent; only the computer and a game at one screen may have none. The first team is North's
+ * at one screen and the player's against the computer or online; the second is South's at one
+ * screen and is unused otherwise.
  */
 export interface Setup {
   opponent: "human" | "computer" | "online";
   level: Level;
   side: Side | "random";
   teams: [string, string];
+  /** The computer's team by id, or "random", the default, for a prepared team drawn at random. */
+  computerTeam: string;
   turnTimes: TurnTimes;
 }
 
@@ -31,8 +37,8 @@ export interface TurnTimes {
 }
 
 /**
- * The game a setup describes: the sides played at the screen, the computer's, the teams, and the
- * turn time.
+ * The game a setup describes: the sides played at the screen, the computer's, the teams, the
+ * prepared team the computer fields, null for any other team and at one screen, and the turn time.
  */
 export interface Game {
   humans: Side[];
@@ -40,13 +46,14 @@ export interface Game {
   level: Level;
   north: Placement[];
   south: Placement[];
+  computerTeam: SavedTeam | null;
   turnTime: TurnTimer;
 }
 
 const KEY = "spirecrown.setup";
 
 /** The radio groups every stored choice has. */
-type Choice = Exclude<keyof Setup, "teams" | "turnTimes">;
+type Choice = Exclude<keyof Setup, "teams" | "computerTeam" | "turnTimes">;
 
 const CHOICES: { [Name in Choice]: readonly Setup[Name][] } = {
   opponent: ["human", "computer", "online"],
@@ -72,6 +79,9 @@ const NAMES = Object.keys(CHOICES) as Choice[];
 /** The two team selects, in the order of `Setup.teams`. */
 const TEAM_SELECTS = ["first-team", "second-team"] as const;
 
+/** The computer's team when the player leaves it to chance. */
+const RANDOM = "random";
+
 const DEFAULT_TEAMS: Setup["teams"] = ["default", "default"];
 
 const DEFAULT: Omit<Setup, "turnTimes"> = {
@@ -79,9 +89,10 @@ const DEFAULT: Omit<Setup, "turnTimes"> = {
   level: "normal",
   side: "random",
   teams: DEFAULT_TEAMS,
+  computerTeam: RANDOM,
 };
 
-function isChoice(value: unknown): value is Omit<Setup, "teams" | "turnTimes"> {
+function isChoice(value: unknown): value is Pick<Setup, Choice> {
   if (typeof value !== "object" || value === null) return false;
   const record = value as Record<string, unknown>;
   return NAMES.every((name) => (CHOICES[name] as readonly unknown[]).includes(record[name]));
@@ -108,17 +119,19 @@ function toTurnTimes(value: unknown, online?: unknown): TurnTimes {
 
 /**
  * A setup from stored or entered answers: bad teams fall back to the default team on both sides,
- * and a bad turn time to the default for its opponent.
+ * a missing computer's team, as in a choice stored before there was one, to a team at random, and
+ * a bad turn time to the default for its opponent.
  */
 function toSetup(value: unknown): Setup {
   if (!isChoice(value)) return { ...DEFAULT, turnTimes: { ...DEFAULT_TURN_TIMES } };
   const { opponent, level, side } = value;
-  const { teams, turnTimes, turnTime } = value as Record<string, unknown>;
+  const { teams, computerTeam, turnTimes, turnTime } = value as Record<string, unknown>;
   return {
     opponent,
     level,
     side,
     teams: isTeams(teams) ? [teams[0], teams[1]] : DEFAULT_TEAMS,
+    computerTeam: typeof computerTeam === "string" ? computerTeam : RANDOM,
     turnTimes: toTurnTimes(turnTimes, turnTime),
   };
 }
@@ -177,62 +190,113 @@ export function linkedTeam(hash: string, saved: SavedTeam[]): SavedTeam | null {
   return playable(linked) ? (saved.find((team) => team.code === code) ?? linked) : null;
 }
 
-/** The teams the dialog offers besides the default: every legal saved team and the linked one. */
+/**
+ * The teams a team select offers besides the default: every legal saved team, the linked one, and
+ * the prepared teams.
+ */
 export function offeredTeams(saved: SavedTeam[], linked: SavedTeam | null): SavedTeam[] {
   const legal = saved.filter((team) => playable(team));
-  return linked && !legal.some((team) => team.id === linked.id) ? [...legal, linked] : legal;
+  const yours = linked && !legal.some((team) => team.id === linked.id) ? [...legal, linked] : legal;
+  return [...yours, ...PREPARED_TEAMS];
 }
 
 /**
- * Fills a team select with the default team, then the offered teams by name, and chooses
- * `chosen`, or the default team if it is no longer offered.
+ * Fills a team select with, given `random`, a prepared team at random first; then the default
+ * team; then the group "Your teams", if there are any; then the group "Prepared teams". It chooses
+ * `chosen`, or the first option if `chosen` is no longer offered.
  */
-export function offerTeams(select: HTMLSelectElement, offered: SavedTeam[], chosen: string): void {
+export function offerTeams(
+  select: HTMLSelectElement,
+  offered: SavedTeam[],
+  chosen: string,
+  random = false,
+): void {
   const doc = select.ownerDocument;
+  const option = ({ id, name }: SavedTeam) =>
+    html(
+      doc,
+      "option",
+      { value: id },
+      id === LINKED ? `${shownName(name)} (from the link)` : shownName(name),
+    );
+  const yours = offered.filter((team) => !isPrepared(team.id));
+  const prepared = offered.filter((team) => isPrepared(team.id));
   select.replaceChildren(
+    ...(random ? [html(doc, "option", { value: RANDOM }, "A prepared team at random")] : []),
     html(doc, "option", { value: "default" }, "Default team (rule 2.7)"),
-    ...offered.map(({ id, name }) =>
-      html(
-        doc,
-        "option",
-        { value: id },
-        id === LINKED ? `${shownName(name)} (from the link)` : shownName(name),
-      ),
-    ),
+    ...(yours.length > 0
+      ? [html(doc, "optgroup", { label: "Your teams" }, ...yours.map(option))]
+      : []),
+    html(doc, "optgroup", { label: "Prepared teams" }, ...prepared.map(option)),
   );
-  select.value = offered.some(({ id }) => id === chosen) ? chosen : "default";
+  select.value = chosen;
+  if (select.value !== chosen) select.selectedIndex = 0;
 }
 
 /**
- * The game the setup describes, with a random side drawn from `random`. The first team goes North
- * in local play and on the player's side against the computer; a team that is no longer saved or
- * breaks a rule gives way to the default team.
+ * The game the setup describes, with a random side drawn from `random`, out of the teams
+ * `offered`. The first team goes North at one screen and on the player's side against the
+ * computer, the second South at one screen, and the computer's team on the computer's side; a team
+ * that is no longer offered or breaks a rule gives way to the default team. A computer's team left
+ * to chance, or no longer offered, is drawn from `random` too, never `last`, the team the computer
+ * fielded the game before, as the dialog draws one.
  */
-export function resolveSetup(setup: Setup, random: () => number, saved: SavedTeam[]): Game {
+export function resolveSetup(
+  setup: Setup,
+  random: () => number,
+  offered: SavedTeam[],
+  last: string | null = null,
+): Game {
   const { opponent, level, side } = setup;
-  const first = findTeam(setup.teams[0], saved);
-  const second = findTeam(setup.teams[1], saved);
+  const first = findTeam(setup.teams[0], offered);
   const turnTime = setup.turnTimes[opponent];
   if (opponent === "human") {
+    const second = findTeam(setup.teams[1], offered);
     return {
       humans: ["north", "south"],
       computer: null,
       level,
       north: first,
       south: second,
+      computerTeam: null,
       turnTime,
     };
   }
   const human = side === "random" ? (random() < 0.5 ? "north" : "south") : side;
-  const [north, south] = human === "north" ? [first, second] : [second, first];
+  const { computerTeam } = setup;
+  const kept = computerTeam === "default" || offered.some((team) => team.id === computerTeam);
+  const drawn = kept ? null : drawTeam(level, random, last);
+  const id = drawn?.id ?? computerTeam;
+  const teams = drawn ? [drawn] : offered;
+  const theirs = findTeam(id, teams);
+  const [north, south] = human === "north" ? [first, theirs] : [theirs, first];
   const computer = human === "north" ? "south" : "north";
-  return { humans: [human], computer, level, north, south, turnTime };
+  const fielded = teams.find((team) => team.id === id && isPrepared(team.id)) ?? null;
+  return { humans: [human], computer, level, north, south, computerTeam: fielded, turnTime };
+}
+
+/** What the new-game dialog is given besides itself, its storage, and `start`. */
+export interface SetupOptions {
+  /** The team a /play.html link carries. */
+  linked?: SavedTeam | null;
+  /** Leaves for an address, as joining a friend's game does. */
+  go?: (address: string) => void;
+  /** Draws the computer's team at random. */
+  random?: () => number;
+  /** The id of the team the computer fielded the game before, if any. */
+  last?: () => string | null;
 }
 
 /**
  * Wires the new-game dialog in play.html. It opens on the stored choice, offering the default team,
- * every legal saved team, and the `linked` team, which is the first choice the first time it
- * opens; starting a game hands the choice to `start`. Escape leaves the dialog without a new
+ * every legal saved team, the `linked` team, which is the first choice the first time it opens,
+ * and the prepared teams; starting a game hands the choice to `start`.
+ *
+ * The computer's team can also be a prepared team at random. Each time the dialog opens, it draws
+ * one from `random` for each level the player looks at, never `last`, the team the computer
+ * fielded the game before, and says which team the computer brings before Start; switching levels shows each
+ * level's draw again rather than drawing anew. A game against the computer hands `start` the team
+ * drawn, and stores the choice of a team at random. Escape leaves the dialog without a new
  * game, unless a game is `required`, as when the page opens: then it starts the game shown, though
  * never a game online, which only Start begins.
  *
@@ -248,13 +312,19 @@ export function createSetup(
   dialog: HTMLDialogElement,
   storage: Store,
   start: (setup: Setup, room: string | null) => void,
-  linked: SavedTeam | null = null,
-  go: (address: string) => void = (address) => location.assign(address),
+  {
+    linked = null,
+    go = (address) => location.assign(address),
+    random = Math.random,
+    last = () => null,
+  }: SetupOptions = {},
 ): { open(required: boolean, problem?: string): void } {
   const form = dialog.querySelector("form");
   if (!form) throw new Error("the setup dialog has no form");
   const group = (name: Choice | typeof TURN_TIME) => form.elements.namedItem(name) as RadioNodeList;
   const selects = TEAM_SELECTS.map((name) => form.elements.namedItem(name) as HTMLSelectElement);
+  const computerSelect = form.elements.namedItem("computer-team") as HTMLSelectElement;
+  const computerNote = form.querySelector<HTMLElement>("#computer-team-note");
   const fieldsets = [...form.querySelectorAll<HTMLFieldSetElement>("fieldset[data-for]")];
   const labels = [...form.querySelectorAll<HTMLElement>("[data-opponent]")];
   const note = form.querySelector<HTMLElement>(".setup-note");
@@ -284,8 +354,27 @@ export function createSetup(
     toSetup({
       ...Object.fromEntries(NAMES.map((name) => [name, group(name).value])),
       teams: selects.map((select) => select.value),
+      computerTeam: computerSelect.value,
       turnTimes: remembered,
     });
+
+  /** This opening's draw for each level the player has looked at. */
+  const drawn = new Map<Level, PreparedTeam>();
+  /** The prepared team the computer brings with the choices made, or null for any other team. */
+  const bringing = (): PreparedTeam | null => {
+    const { computerTeam, level } = chosen();
+    if (computerTeam !== RANDOM) {
+      return PREPARED_TEAMS.find((team) => team.id === computerTeam) ?? null;
+    }
+    const team = drawn.get(level) ?? drawTeam(level, random, last());
+    drawn.set(level, team);
+    return team;
+  };
+  const showComputerTeam = () => {
+    const team = bringing();
+    const words = team && `The computer brings ${team.name}: ${teamWords(team.formation)}.`;
+    if (computerNote) setText(computerNote, words ?? "");
+  };
 
   const open = (mustStart: boolean, problem?: string) => {
     starts = mustStart;
@@ -302,16 +391,23 @@ export function createSetup(
       offerTeams(select, offered, id);
       replaced ||= select.value !== id;
     });
+    offerTeams(computerSelect, offered, setup.computerTeam, true);
     // The dialog is described by the note, so a screen reader reads it as the dialog opens: why a
-    // game couldn't start, and any team that gave way to the default.
+    // game couldn't start, and any team that gave way to the default or to one at random.
     if (note) {
       const replacedText = replaced
         ? "A team chosen last time is no longer saved or breaks a rule, so the default team takes its place."
         : "";
-      note.textContent = [problem, replacedText].filter(Boolean).join(" ");
+      const theirsText =
+        computerSelect.value === setup.computerTeam
+          ? ""
+          : "The computer's team chosen last time is no longer saved or breaks a rule, so it brings a prepared team at random.";
+      note.textContent = [problem, replacedText, theirsText].filter(Boolean).join(" ");
       note.hidden = note.textContent === "";
     }
+    drawn.clear();
     showChoices();
+    showComputerTeam();
     dialog.showModal();
     // The choice made last time, not the first radio button, has the focus.
     form.querySelector<HTMLInputElement>('input[name="opponent"]:checked')?.focus();
@@ -350,6 +446,7 @@ export function createSetup(
     if (name === TURN_TIME) remembered = toTurnTimes({ ...remembered, [opponent()]: value });
     if (name === "opponent") group(TURN_TIME).value = remembered[opponent()];
     showChoices();
+    showComputerTeam();
   });
   form.addEventListener("submit", (event) => {
     if (busy) return event.preventDefault();
@@ -372,6 +469,7 @@ export function createSetup(
     const setup = chosen();
     if (setup.opponent === "online") return;
     saveSetup(storage, setup);
+    if (setup.opponent === "computer") setup.computerTeam = bringing()?.id ?? setup.computerTeam;
     start(setup, null);
   });
 

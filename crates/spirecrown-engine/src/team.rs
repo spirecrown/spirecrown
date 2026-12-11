@@ -3,16 +3,12 @@ use std::collections::{HashMap, HashSet};
 use crate::board::board_tiles;
 use crate::turn::pass_idle_turn;
 use crate::types::{
-    GameState, PerSide, Placement, RuleError, Side, Tile, TurnNotes, UnitState, UnitType,
+    GameState, PerSide, Placement, RuleError, Side, Tile, TurnNotes, UnitState, UnitType, at,
 };
 use crate::units::{new_unit, recovery_wait};
 
 /// Rule 2.1: the places a team has.
 pub const TEAM_PLACES: usize = 10;
-
-const fn at(kind: UnitType, x: i32, y: i32) -> Placement {
-    Placement { kind, x, y }
-}
 
 /// Rule 2.7, as the north side places it.
 pub const DEFAULT_TEAM: [Placement; 10] = [

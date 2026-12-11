@@ -31,6 +31,7 @@ import {
 import type { Setup } from "./setup";
 import { siteStorage } from "./storage";
 import { findTeam, loadTeams } from "./team-store";
+import type { SavedTeam } from "./team-store";
 import { createThinker } from "./thinker";
 import { wireUnitGuide } from "./unit-guide";
 import { wireZoom } from "./zoom";
@@ -83,6 +84,8 @@ const setupDialog = mount<HTMLDialogElement>("#setup");
 let match: Match | null = null;
 let computer: Side | null = null;
 let level: Level = "normal";
+/** The prepared team the computer fields in the game on the board, if it fields one. */
+let fielded: SavedTeam | null = null;
 let shown = 0;
 let seen: GameState | null = null;
 /** The online game this page is in, and its screens. */
@@ -138,6 +141,7 @@ function leaveOnline(): void {
 function enterRoom(room: string, team: Placement[], role: Role): void {
   begun = true;
   computer = null;
+  fielded = null;
   show(null);
   const game = new OnlineGame({
     room,
@@ -161,10 +165,11 @@ function enterRoom(room: string, team: Placement[], role: Role): void {
 
 /** Puts a game at this screen on the board, against the computer or between two players here. */
 function startLocal(setup: Setup): void {
-  const game = resolveSetup(setup, Math.random, offered());
+  const game = resolveSetup(setup, Math.random, offered(), fielded?.id ?? null);
   begun = true;
   computer = game.computer;
   level = game.level;
+  fielded = game.computerTeam;
   show(newMatch(game.north, game.south, game.humans, game.turnTime));
   render();
 }
@@ -237,7 +242,10 @@ function showArenas(seek?: RoomOptions, notice?: string): void {
   render();
 }
 
-const setup = createSetup(setupDialog, storage, start, linked);
+const setup = createSetup(setupDialog, storage, start, {
+  linked,
+  last: () => fielded?.id ?? null,
+});
 const board = createBoard(document, (tile) =>
   act((current) => current.activate(tile, settings.get().moves === "confirm")),
 );
@@ -326,7 +334,7 @@ function showWaiting({ lobby, view }: NonNullable<typeof arenas>): void {
 function draw(game: Match): void {
   const seat = boardSeat(game, settings.get().orientation);
   const swung = board.update(game, seat);
-  panel.update(game, online?.game ?? null, seat);
+  panel.update(game, online?.game ?? null, seat, fielded);
   const { state } = game;
   const fresh = game.log.slice(shown);
   shown += fresh.length;

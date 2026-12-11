@@ -3,20 +3,25 @@
 //   loadSetup(storage: Pick<Storage, "getItem">): Setup
 //   saveSetup(storage: Pick<Storage, "setItem">, setup: Setup): void
 //   Setup = { opponent: "human" | "computer"; level: Level; side: "north" | "south" | "random";
-//             teams: [string, string]; turnTimes: TurnTimes }
+//             teams: [string, string]; computerTeam: string; turnTimes: TurnTimes }
 // A missing or malformed stored choice loads as the default, { computer, normal, random } with
-// the default team on both sides and no time limit at this screen.
+// the default team on both sides, a prepared team at random for the computer, and no time limit
+// at this screen.
 import { readFileSync } from "node:fs";
+import { COMPUTER_TEAMS } from "@spirecrown/engine";
 import { JSDOM } from "jsdom";
+import { PREPARED_TEAMS } from "../src/computer-teams";
+import { TEAM_NAMES } from "../src/names";
 import { encodeTeam, teamLink } from "../src/team-code";
 import { saveTeams } from "../src/team-store";
 import type { SavedTeam } from "../src/team-store";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createSetup,
   linkedSetup,
   linkedTeam,
   loadSetup,
+  offeredTeams,
   resolveSetup,
   saveSetup,
 } from "../src/setup";
@@ -31,6 +36,7 @@ const DEFAULT: Setup = {
   level: "normal",
   side: "random",
   teams: ["default", "default"],
+  computerTeam: "random",
   turnTimes: TURN_TIMES,
 };
 
@@ -44,6 +50,7 @@ describe("setup: the new-game dialog's stored choice", () => {
         level: "hard",
         side: "north",
         teams: ["default", "default"],
+        computerTeam: "random",
         turnTimes: { computer: "long", human: "standard", online: "long" },
       },
       {
@@ -51,6 +58,7 @@ describe("setup: the new-game dialog's stored choice", () => {
         level: "easy",
         side: "south",
         teams: ["a1", "b2"],
+        computerTeam: "prepared:firebrand",
         turnTimes: TURN_TIMES,
       },
     ] satisfies Setup[]) {
@@ -80,6 +88,7 @@ describe("setup: the teams a choice names", () => {
       level: "hard",
       side: "north",
       teams: ["default", "default"],
+      computerTeam: "random",
       turnTimes: TURN_TIMES,
     });
   });
@@ -93,6 +102,7 @@ describe("setup: the teams a choice names", () => {
         level: "easy",
         side: "south",
         teams: ["default", "default"],
+        computerTeam: "random",
         turnTimes: TURN_TIMES,
       });
     }
@@ -111,14 +121,16 @@ describe("setup: the game a choice starts", () => {
     expect(game).toMatchObject({ humans: ["north", "south"], computer: null, level: "hard" });
   });
 
+  // Corrected for computer-teams: a computer's team at random is drawn from `random` too, so these
+  // name the computer's team.
   it("setup: against the computer, the player takes the side chosen and the computer the other", () => {
-    const easy: Setup = { ...DEFAULT, level: "easy", side: "north" };
+    const easy: Setup = { ...DEFAULT, level: "easy", side: "north", computerTeam: "default" };
     expect(resolveSetup(easy, never, [])).toMatchObject({
       humans: ["north"],
       computer: "south",
       level: "easy",
     });
-    const hard: Setup = { ...DEFAULT, level: "hard", side: "south" };
+    const hard: Setup = { ...DEFAULT, level: "hard", side: "south", computerTeam: "default" };
     expect(resolveSetup(hard, never, [])).toMatchObject({
       humans: ["south"],
       computer: "north",
@@ -166,15 +178,26 @@ describe("setup: the formations a choice starts", () => {
   });
 
   // Plan, setup: against the computer the first team goes on the player's side, whichever side.
+  // Corrected for computer-teams: the computer's team is `computerTeam` now, not the second team.
   it("setup: against the computer the first team is on the player's side, North or South", () => {
-    const north: Setup = { ...DEFAULT, side: "north", teams: ["mine", "hers"] };
+    const north: Setup = {
+      ...DEFAULT,
+      side: "north",
+      teams: ["mine", "default"],
+      computerTeam: "hers",
+    };
     expect(formations(north)).toEqual({ north: mine, south: hers });
-    const south: Setup = { ...DEFAULT, side: "south", teams: ["mine", "hers"] };
+    const south: Setup = { ...north, side: "south" };
     expect(formations(south)).toEqual({ north: hers, south: mine });
   });
 
   it("setup: against the computer on a random side the first team goes where the draw puts the player", () => {
-    const setup: Setup = { ...DEFAULT, side: "random", teams: ["mine", "hers"] };
+    const setup: Setup = {
+      ...DEFAULT,
+      side: "random",
+      teams: ["mine", "default"],
+      computerTeam: "hers",
+    };
     expect(formations(setup, () => 0.2)).toEqual({ north: mine, south: hers });
     expect(formations(setup, () => 0.7)).toEqual({ north: hers, south: mine });
   });
@@ -203,6 +226,7 @@ describe("setup: a link's choice", () => {
     level: "hard",
     side: "north",
     teams: ["a1", "b2"],
+    computerTeam: "prepared:firebrand",
     turnTimes: { computer: "long", human: "standard", online: "long" },
   };
 
@@ -255,22 +279,47 @@ describe("setup: storage", () => {
   });
 });
 
-/** play.html's new-game dialog, with showModal and close as jsdom lacks them. */
-function setupDialog(storage: ReturnType<typeof memory>, linked: SavedTeam | null = null) {
+/** The twelve prepared teams' names, in COMPUTER_TEAMS's order. */
+const PREPARED_NAMES = COMPUTER_TEAMS.map((each) => TEAM_NAMES[each.id]);
+
+/**
+ * play.html's new-game dialog, with showModal and close as jsdom lacks them, a `start` spy, and
+ * `random` for the computer's draws.
+ */
+function setupDialog(
+  storage: ReturnType<typeof memory>,
+  linked: SavedTeam | null = null,
+  random: () => number = () => 0,
+) {
   const html = readFileSync(new URL("../play.html", import.meta.url), "utf8");
   const { window } = new JSDOM(html);
   const doc = window.document;
   const dialog = doc.querySelector<HTMLDialogElement>("dialog#setup");
-  if (!dialog) throw new Error("play.html has no setup dialog");
+  const form = dialog?.querySelector("form");
+  if (!dialog || !form) throw new Error("play.html has no setup dialog");
   dialog.showModal = () => dialog.setAttribute("open", "");
   dialog.close = () => {
     dialog.removeAttribute("open");
     dialog.dispatchEvent(new window.Event("close"));
   };
-  const setup = createSetup(dialog, storage, () => undefined, linked);
+  const start = vi.fn<(setup: Setup, room: string | null) => void>();
+  // As play.ts does, the computer's last team is the one the last game started with.
+  const last = () => start.mock.calls.at(-1)?.[0].computerTeam ?? null;
+  const setup = createSetup(dialog, storage, start, { linked, random, last });
   const options = (id: string) =>
     [...doc.querySelectorAll(`#${id} option`)].map((option) => option.textContent);
-  return { doc, dialog, setup, options };
+  /** Chooses the value in the select, or checks the radio button, as the player would. */
+  const choose = (name: string, value: string) => {
+    (form.elements.namedItem(name) as HTMLSelectElement | RadioNodeList).value = value;
+    form.dispatchEvent(new window.Event("change", { bubbles: true }));
+  };
+  /** Presses Start: the form submits, and its method="dialog" closes the dialog. */
+  const submit = () => {
+    form.dispatchEvent(new window.Event("submit", { cancelable: true }));
+    dialog.close();
+  };
+  const text = (id: string) => doc.getElementById(id)?.textContent ?? null;
+  return { doc, dialog, setup, options, start, choose, submit, text };
 }
 
 describe("setup: review fixes", () => {
@@ -293,7 +342,12 @@ describe("setup: review fixes", () => {
     saveTeams(storage, [{ id: "t1", name: "   ", code: encodeTeam(DEFAULT_TEAM) }]);
     const { setup, options } = setupDialog(storage);
     setup.open(true);
-    expect(options("first-team")).toEqual(["Default team (rule 2.7)", "Untitled team"]);
+    // Corrected for computer-teams: every team select now lists the prepared teams last.
+    expect(options("first-team")).toEqual([
+      "Default team (rule 2.7)",
+      "Untitled team",
+      ...PREPARED_NAMES,
+    ]);
   });
 
   // Review: a role=status note filled before showModal may go unsaid, so the note describes the
@@ -323,7 +377,12 @@ describe("setup: review fixes", () => {
 
     const { doc, setup, options } = setupDialog(memory(), linked);
     setup.open(true);
-    expect(options("first-team")).toEqual(["Default team (rule 2.7)", "Pair (from the link)"]);
+    // Corrected for computer-teams: every team select now lists the prepared teams last.
+    expect(options("first-team")).toEqual([
+      "Default team (rule 2.7)",
+      "Pair (from the link)",
+      ...PREPARED_NAMES,
+    ]);
     expect(doc.querySelector<HTMLSelectElement>("#first-team")?.value).toBe("link");
     const game = resolveSetup(
       { ...DEFAULT, opponent: "human", teams: ["link", "default"] },
@@ -432,5 +491,199 @@ describe("setup: turn times", () => {
       .filter((rule) => off.matches(rule.selectorText))
       .map((rule) => rule.selectorText);
     expect(drawing).toEqual([]);
+  });
+});
+
+describe("setup: the computer's team", () => {
+  const MINE: SavedTeam = { id: "t1", name: "Mine", code: encodeTeam(DEFAULT_TEAM.slice(0, 5)) };
+  const FLANK_MARCH =
+    "The computer brings Flank March: three Vanguards, a Longbow, a Shade, a Mender, two Flamecasters, a Mesmer, and a Hexer.";
+  const SIEGE_LINE =
+    "The computer brings Siege Line: three Vanguards, a Longbow, a Mender, two Flamecasters, a Hexer, a Boulder Titan, and a Granite Titan.";
+
+  function prepared(id: string) {
+    const found = PREPARED_TEAMS.find((each) => each.id === `prepared:${id}`);
+    if (!found) throw new Error(`no prepared team ${id}`);
+    return found;
+  }
+
+  /** A storage holding this setup, against the computer unless it says otherwise. */
+  function stored(setup: Partial<Setup> = {}) {
+    const storage = memory();
+    saveSetup(storage, { ...DEFAULT, ...setup });
+    return storage;
+  }
+
+  // Plan, test 20.
+  it("setup: nothing stored has the computer bring a prepared team at random", () => {
+    expect(loadSetup(memory()).computerTeam).toBe("random");
+  });
+
+  // Plan, test 21.
+  it("setup: a choice stored before this row loads with the computer's team at random", () => {
+    const old = { opponent: "computer", level: "hard", side: "north", teams: ["t1", "default"] };
+    expect(loadSetup({ getItem: () => JSON.stringify(old) })).toEqual({
+      ...old,
+      computerTeam: "random",
+      turnTimes: TURN_TIMES,
+    });
+  });
+
+  // Plan, test 22.
+  it("setup: the computer's select offers a team at random, the default team, your teams, and the prepared teams, in groups", () => {
+    const storage = memory();
+    saveTeams(storage, [MINE]);
+    const { doc, setup, options } = setupDialog(storage);
+    setup.open(true);
+    expect(options("computer-team")).toEqual([
+      "A prepared team at random",
+      "Default team (rule 2.7)",
+      "Mine",
+      ...PREPARED_NAMES,
+    ]);
+    const groupOf = (label: string) =>
+      [...doc.querySelectorAll("#computer-team optgroup")].find(
+        (group) => group.getAttribute("label") === label,
+      );
+    expect([...(groupOf("Your teams")?.children ?? [])].map((each) => each.textContent)).toEqual([
+      "Mine",
+    ]);
+    expect(
+      [...(groupOf("Prepared teams")?.children ?? [])].map((each) => each.textContent),
+    ).toEqual(PREPARED_NAMES);
+  });
+
+  // Plan, test 23.
+  it("setup: the other team selects offer the default team, your teams, and the prepared teams, with nothing at random", () => {
+    const { doc, setup } = setupDialog(memory());
+    setup.open(true);
+    for (const id of ["first-team", "second-team"]) {
+      expect(doc.querySelector(`#${id} option[value="random"]`), id).toBeNull();
+      const labels = [...doc.querySelectorAll(`#${id} optgroup`)].map((group) =>
+        group.getAttribute("label"),
+      );
+      expect(labels, id).toEqual(["Prepared teams"]);
+      expect(doc.querySelectorAll(`#${id} optgroup option`), id).toHaveLength(12);
+    }
+  });
+
+  // Plan, test 24.
+  it("setup: the dialog says which team the computer brings, drawn from the level chosen", () => {
+    let draw = 0;
+    const { setup, choose, text } = setupDialog(stored({ level: "easy" }), null, () => draw);
+    setup.open(true);
+    expect(text("computer-team-note")).toBe(FLANK_MARCH);
+    choose("level", "hard");
+    expect(text("computer-team-note")).toBe(
+      "The computer brings Twin Menders: three Vanguards, a Longbow, two Menders, two Flamecasters, a Mesmer, and a Hexer.",
+    );
+    draw = 0.999;
+    choose("level", "easy");
+    expect(text("computer-team-note")).toBe(FLANK_MARCH);
+  });
+
+  // Plan, test 25.
+  it("setup: the note on the computer's team is a polite live region that describes its select", () => {
+    const { doc } = setupDialog(memory());
+    const note = doc.getElementById("computer-team-note");
+    expect(note?.getAttribute("aria-live")).toBe("polite");
+    expect(note?.getAttribute("role")).toBeNull();
+    expect(doc.getElementById("computer-team")?.getAttribute("aria-describedby")).toBe(
+      "computer-team-note",
+    );
+  });
+
+  // Plan, test 26.
+  it("setup: Start hands over the team drawn, keeps the random choice, and the next opening draws another", () => {
+    const storage = stored({ level: "easy" });
+    const { setup, start, submit, text } = setupDialog(storage);
+    setup.open(true);
+    submit();
+    expect(start).toHaveBeenCalledOnce();
+    expect(start.mock.calls[0]?.[0].computerTeam).toBe("prepared:flank-march");
+    expect(loadSetup(storage).computerTeam).toBe("random");
+    setup.open(false);
+    expect(text("computer-team-note")).toMatch(/^The computer brings Hexer Wall: /);
+  });
+
+  // Plan, test 27.
+  it("setup: a prepared team chosen for the computer is the one it brings", () => {
+    const { setup, start, choose, submit, text } = setupDialog(memory());
+    setup.open(true);
+    choose("computer-team", "prepared:siege-line");
+    expect(text("computer-team-note")).toBe(SIEGE_LINE);
+    submit();
+    expect(start.mock.calls[0]?.[0].computerTeam).toBe("prepared:siege-line");
+  });
+
+  // Plan, test 28.
+  it("setup: the default team or a saved team for the computer empties the note", () => {
+    const storage = memory();
+    saveTeams(storage, [MINE]);
+    const { setup, start, choose, submit, text } = setupDialog(storage);
+    for (const id of ["default", "t1"]) {
+      setup.open(true);
+      expect(text("computer-team-note")).not.toBe("");
+      choose("computer-team", id);
+      expect(text("computer-team-note"), id).toBe("");
+      submit();
+      expect(start.mock.calls.at(-1)?.[0].computerTeam, id).toBe(id);
+      // The next opening starts from a team at random again.
+      saveSetup(storage, { ...DEFAULT });
+    }
+  });
+
+  // Plan, test 29.
+  it("setup: a computer's team that is no longer saved gives way to a team at random, and the dialog says so", () => {
+    const { doc, setup } = setupDialog(stored({ computerTeam: "t-gone" }));
+    setup.open(true);
+    expect(doc.querySelector<HTMLSelectElement>("#computer-team")?.value).toBe("random");
+    expect(doc.getElementById("setup-note")?.textContent).toContain(
+      "The computer's team chosen last time is no longer saved or breaks a rule, so it brings a prepared team at random.",
+    );
+  });
+
+  // Plan, test 30.
+  it("setup: against the computer, resolveSetup fields the computer's team and names it when it is prepared", () => {
+    const offered = offeredTeams([], null);
+    const drake: Setup = { ...DEFAULT, side: "north", computerTeam: "prepared:drake-rush" };
+    const fielded = resolveSetup(drake, () => 0, offered);
+    expect(fielded.south).toEqual(
+      COMPUTER_TEAMS.find((each) => each.id === "drake-rush")?.formation,
+    );
+    expect(fielded.computerTeam).toEqual(prepared("drake-rush"));
+    const plain = resolveSetup({ ...drake, computerTeam: "default" }, () => 0, offered);
+    expect(sorted(plain.south)).toEqual(sorted(DEFAULT_TEAM));
+    expect(plain.computerTeam).toBeNull();
+  });
+
+  // A game started without the dialog, as from a link with `start` or beside a waiting arena, still
+  // draws the computer's team, never the one it fielded the game before.
+  it("setup: resolveSetup draws a computer's team left to chance or gone from the level's teams, never the last", () => {
+    const easy: Setup = { ...DEFAULT, level: "easy", side: "north" };
+    const game = resolveSetup(easy, () => 0, []);
+    expect(game.computerTeam).toEqual(prepared("flank-march"));
+    expect(game.south).toEqual(prepared("flank-march").formation);
+    const next = resolveSetup(easy, () => 0, [], "prepared:flank-march");
+    expect(next.computerTeam).toEqual(prepared("hexer-wall"));
+    // As in the dialog, a computer's team that is no longer saved gives way to one at random.
+    const gone = resolveSetup({ ...easy, computerTeam: "t-gone" }, () => 0, []);
+    expect(gone.computerTeam).toEqual(prepared("flank-march"));
+  });
+
+  // Plan, test 31.
+  it("setup: at one screen the computer's team is not used", () => {
+    const setup: Setup = {
+      ...DEFAULT,
+      opponent: "human",
+      teams: ["prepared:firebrand", "default"],
+      computerTeam: "prepared:drake-rush",
+    };
+    const game = resolveSetup(setup, () => 0, offeredTeams([], null));
+    expect(sorted(game.north)).toEqual(
+      sorted(COMPUTER_TEAMS.find((each) => each.id === "firebrand")?.formation ?? []),
+    );
+    expect(sorted(game.south)).toEqual(sorted(DEFAULT_TEAM));
+    expect(game.computerTeam).toBeNull();
   });
 });

@@ -39,8 +39,8 @@ fn tried(state: &GameState, unit: &str) -> (bool, bool, bool, bool) {
 fn abilities_agrees_with_trying_each_command_for_every_unit_of_the_side_to_move_at_every_20th_position_of_the_recorded_games()
  {
     let mut checked = 0;
-    for game in replays() {
-        for (index, state) in game.sampled.iter().enumerate() {
+    for (game, played) in replays() {
+        for (index, state) in played.sampled.iter().enumerate() {
             for each in state.units.iter().filter(|each| each.side == state.to_move) {
                 let unit_id = name(each.id);
                 let got = abilities(state, &unit_id);
@@ -48,7 +48,7 @@ fn abilities_agrees_with_trying_each_command_for_every_unit_of_the_side_to_move_
                     (got.r#move, got.attack, got.special, got.face),
                     tried(state, &unit_id),
                     "{}, position {}, unit {unit_id}",
-                    game.name,
+                    game,
                     index * 20
                 );
                 checked += 1;

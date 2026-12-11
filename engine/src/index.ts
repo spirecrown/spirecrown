@@ -3,6 +3,7 @@ import type {
   Abilities,
   Applied,
   Command,
+  ComputerTeam,
   Effects,
   Forecast,
   GameState,
@@ -27,6 +28,7 @@ export type {
   Applied,
   AttackKind,
   Command,
+  ComputerTeam,
   Direction,
   Effects,
   Focus,
@@ -62,6 +64,8 @@ export const UNITS: Record<UnitType, UnitStats> = wasm.units();
 export const TRAITS: Record<UnitType, UnitTraits> = wasm.traits();
 /** Rule 2.7, as the north side places it. */
 export const DEFAULT_TEAM: Placement[] = wasm.defaultTeam();
+/** The computer's prepared teams, as North places them, each with the levels that field it. */
+export const COMPUTER_TEAMS: ComputerTeam[] = wasm.computerTeams();
 /** Rule 2.1: the places a team has. */
 export const TEAM_PLACES: number = wasm.teamPlaces();
 

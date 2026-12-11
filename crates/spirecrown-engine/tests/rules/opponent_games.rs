@@ -3,8 +3,14 @@
 //! `tests/data/opponent-games.json` holds 24 games the TypeScript engine played against itself,
 //! with their setup, their seeds, how many commands each took, and the state each ended in. A game
 //! of some 400 commands ends in the same state only if every choice and every draw agrees. After a
-//! deliberate change to the opponent, the ignored test at the end records them again:
-//! `cargo test -p spirecrown-engine -- --ignored record`.
+//! deliberate change to the opponent, the ignored test at the end records them again, named
+//! exactly so that no other ignored test runs with it:
+//! `cargo test -p spirecrown-engine --test rules -- --ignored --exact
+//! opponent_games::record_the_opponent_games_again`.
+//!
+//! The computer teams' record in `src/computer_teams.rs` depends on the opponent too: after
+//! recording these again, run `cargo test --release -p spirecrown-engine -- --ignored
+//! computer_teams` and paste the numbers it prints.
 
 use std::fs;
 use std::path::PathBuf;
@@ -12,7 +18,7 @@ use std::sync::OnceLock;
 use std::thread;
 
 use serde::{Deserialize, Serialize};
-use spirecrown_engine::{Level, Mulberry32, Placement, apply, choose_command, create_game};
+use spirecrown_engine::{Level, Mulberry32, Placement, apply, at, choose_command, create_game};
 
 use crate::helpers::*;
 
@@ -84,21 +90,17 @@ const LEVEL_PAIRS: [(Level, Level); 6] = [
     (Level::Easy, Level::Hard),
 ];
 
-const fn at(kind: UnitType, x: i32, y: i32) -> Placement {
-    Placement { kind, x, y }
+#[derive(Serialize, Deserialize)]
+pub struct Levels {
+    pub north: Level,
+    pub south: Level,
 }
 
 #[derive(Serialize, Deserialize)]
-struct Levels {
-    north: Level,
-    south: Level,
-}
-
-#[derive(Serialize, Deserialize)]
-struct GameSetup {
-    north: Vec<Placement>,
-    south: Vec<Placement>,
-    first: Side,
+pub struct GameSetup {
+    pub north: Vec<Placement>,
+    pub south: Vec<Placement>,
+    pub first: Side,
 }
 
 /// What a game is played from.
@@ -121,9 +123,8 @@ struct Game {
     last: GameState,
 }
 
-/// What replaying a game gives.
+/// What playing a game out gives.
 pub struct Replay {
-    pub name: String,
     pub commands: usize,
     pub last: GameState,
     /// The game's position before its command number 0, 20, 40, ...
@@ -141,35 +142,33 @@ fn games() -> Vec<Game> {
     serde_json::from_str(&text).unwrap_or_else(|error| panic!("{}: {error}", file.display()))
 }
 
-/// Plays a game as the web game does: each choice gets a fresh seed, drawn from the game's seed,
-/// and the block draws come from seed + 1000.
-fn replay(game: &Plan) -> Replay {
-    let mut seeds = Mulberry32::new(game.seed);
-    let mut rolls = Mulberry32::new(game.seed + 1000);
-    let setup = &game.setup;
+/// Plays a game out as the web game does, for at most `limit` commands: each choice gets a fresh
+/// seed, drawn from `seed`, and the block draws come from seed + 1000.
+pub fn play_out(setup: &GameSetup, levels: &Levels, seed: u32, limit: usize) -> Replay {
+    let mut seeds = Mulberry32::new(seed);
+    let mut rolls = Mulberry32::new(seed + 1000);
     let mut state = create_game(&setup.north, &setup.south, setup.first)
-        .unwrap_or_else(|error| panic!("{}: not a game: {error:?}", game.name));
+        .unwrap_or_else(|error| panic!("not a game: {error:?}"));
     let mut sampled = Vec::new();
     let mut commands = 0;
-    while commands < GAME_LIMIT && state.result.is_none() {
+    while commands < limit && state.result.is_none() {
         if commands % SAMPLE_EVERY == 0 {
             sampled.push(state.clone());
         }
         let level = if state.to_move == North {
-            game.levels.north
+            levels.north
         } else {
-            game.levels.south
+            levels.south
         };
         let mut random = Mulberry32::new((seeds.draw() * 4294967296.0).floor() as u32);
         let command = choose_command(&state, level, &mut || random.draw())
-            .unwrap_or_else(|error| panic!("{}: choose_command refused: {error:?}", game.name));
+            .unwrap_or_else(|error| panic!("choose_command refused: {error:?}"));
         state = apply(&state, &command, &mut || Some(rolls.draw() * 100.0))
-            .unwrap_or_else(|refused| panic!("{}: {command:?} was refused: {refused:?}", game.name))
+            .unwrap_or_else(|refused| panic!("{command:?} was refused: {refused:?}"))
             .state;
         commands += 1;
     }
     Replay {
-        name: game.name.clone(),
         commands,
         last: state,
         sampled,
@@ -179,7 +178,9 @@ fn replay(game: &Plan) -> Replay {
 /// Plays each game, a game to a thread.
 fn play_all<'a>(plans: impl Iterator<Item = &'a Plan>) -> Vec<Replay> {
     thread::scope(|scope| {
-        let handles: Vec<_> = plans.map(|plan| scope.spawn(|| replay(plan))).collect();
+        let handles: Vec<_> = plans
+            .map(|plan| scope.spawn(|| play_out(&plan.setup, &plan.levels, plan.seed, GAME_LIMIT)))
+            .collect();
         handles
             .into_iter()
             .map(|handle| handle.join().expect("a game replays without panicking"))
@@ -187,10 +188,18 @@ fn play_all<'a>(plans: impl Iterator<Item = &'a Plan>) -> Vec<Replay> {
     })
 }
 
-/// Every recorded game, replayed once for all the tests that use them.
-pub fn replays() -> &'static [Replay] {
-    static REPLAYS: OnceLock<Vec<Replay>> = OnceLock::new();
-    REPLAYS.get_or_init(|| play_all(games().iter().map(|game| &game.plan)))
+/// Every recorded game by name, replayed once for all the tests that use them.
+pub fn replays() -> &'static [(String, Replay)] {
+    static REPLAYS: OnceLock<Vec<(String, Replay)>> = OnceLock::new();
+    REPLAYS.get_or_init(|| {
+        let games = games();
+        let played = play_all(games.iter().map(|game| &game.plan));
+        games
+            .into_iter()
+            .map(|game| game.plan.name)
+            .zip(played)
+            .collect()
+    })
 }
 
 /// The plan of game number `index`: the four teams and the six pairings of levels, mixed.
@@ -236,7 +245,7 @@ fn opponent_games_every_recorded_game_ends_in_its_recorded_state_after_its_recor
     let replayed = replays();
     assert_eq!(replayed.len(), recorded.len());
     let mut failures = Vec::new();
-    for (game, done) in recorded.iter().zip(replayed) {
+    for (game, (_, done)) in recorded.iter().zip(replayed) {
         if done.commands != game.commands {
             failures.push(format!(
                 "{}: {} commands, not {}",

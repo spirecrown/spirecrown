@@ -14,6 +14,8 @@ import {
 } from "./names";
 import { describeForecast } from "./log";
 import { tileName } from "./notation";
+import { teamLink } from "./team-code";
+import type { SavedTeam } from "./team-store";
 import type { OnlineGame } from "./online";
 import { unitHref } from "./unit-guide";
 
@@ -258,6 +260,10 @@ export function createPanel(
   const ending = html(doc, "p", { id: "result-ending" });
   const dice = html(doc, "p", { class: "dice", role: "status" });
   const asked = html(doc, "p", { class: "rematch-line", role: "status" });
+  // Built once and only reworded, so that a redraw doesn't drop the focus on the link.
+  const fieldedWords = html(doc, "span");
+  const fieldedLink = html(doc, "a");
+  const fieldedLine = html(doc, "p", { class: "result-team" }, fieldedWords, fieldedLink);
   const again = html(doc, "button", { type: "button" }, "Play again");
   again.addEventListener("click", playAgain);
   // Marked unavailable once asked, not disabled, so that the focus stays on it.
@@ -274,6 +280,7 @@ export function createPanel(
     { class: "result", "aria-labelledby": "result-heading", "aria-describedby": "result-ending" },
     heading,
     ending,
+    fieldedLine,
     dice,
     asked,
     html(doc, "p", { class: "result-actions" }, rematchButton, opponentButton, again),
@@ -349,8 +356,25 @@ export function createPanel(
     rematchButton.setAttribute("aria-disabled", String(!canRematch(online)));
   }
 
-  /** Shows the match, with the rose's corners as seen from `seat`, the board's. */
-  function update(match: Match, online: OnlineGame | null = null, seat = match.seat): void {
+  /** The prepared team the computer played, linked to the team builder, or no line. */
+  function showFielded(fielded: SavedTeam | null): void {
+    fieldedLine.hidden = !fielded;
+    if (!fielded) return;
+    setText(fieldedWords, `The computer played ${fielded.name}. `);
+    fieldedLink.href = teamLink(fielded.code, fielded.name);
+    setText(fieldedLink, `Open ${fielded.name} in the team builder`);
+  }
+
+  /**
+   * Shows the match, with the rose's corners as seen from `seat`, the board's; `fielded` is the
+   * prepared team the computer played, if it played one.
+   */
+  function update(
+    match: Match,
+    online: OnlineGame | null = null,
+    seat = match.seat,
+    fielded: SavedTeam | null = null,
+  ): void {
     const view = match.view();
     const { state } = match;
     const over = state.result !== null;
@@ -390,6 +414,7 @@ export function createPanel(
     setText(message, view.message ?? (moveTo ? confirmText(moveTo) : ""));
     showDetails(state, view);
     showOnline(online);
+    showFielded(fielded);
 
     // Over an online game, only its "over" screen shows the result: a notice such as "replaced"
     // takes its place, with its Reload reachable (WCAG 2.1.1, 2.4.3).
@@ -399,6 +424,9 @@ export function createPanel(
       heading.textContent = result.kind === "win" ? `${SIDE_NAMES[result.winner]} wins` : "A draw";
       ending.textContent = match.ending ?? "";
       dialog.showModal();
+      // The team line's link comes before the actions, but the focus starts on the first action,
+      // not on a link that leaves the page (WCAG 2.4.3).
+      (rematchButton.hidden ? again : rematchButton).focus();
     } else if (!ended && dialog.open) {
       dialog.close();
     }

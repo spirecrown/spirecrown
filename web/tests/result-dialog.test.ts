@@ -4,12 +4,15 @@
 // dice line, Rematch, and New game ("At the end, the result dialog adds "Dice checked: every
 // roll came from the seed the server fixed before the game.", Rematch, and New game. Rematch
 // shows "Waiting for North to accept" until both have asked.").
+import { COMPUTER_TEAMS } from "@spirecrown/engine";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PREPARED_TEAMS } from "../src/computer-teams";
 import type { Match } from "../src/match";
 import type { OnlineGame } from "../src/online";
 import { createPanel } from "../src/panel";
+import { decodeTeam, readLink, teamLink } from "../src/team-code";
 import { button, polyfillDialogs, shownText } from "./dom-helpers";
-import { KNIGHT, newMatch } from "./helpers";
+import { KNIGHT, newMatch, sorted } from "./helpers";
 import { loneLink, matchOf, openTable, playerOn, started } from "./online-helpers";
 
 const CHECKED = "Dice checked: every roll came from the seed the server fixed before the game.";
@@ -245,5 +248,76 @@ describe("panel: what the reviews found", () => {
     vi.useRealTimers();
     expect(match.state.result).toMatchObject({ kind: "win" });
     expect(shownText()).not.toContain("Surrender the game?");
+  });
+});
+
+describe("result dialog: the computer's team", () => {
+  const DRAKE_RUSH = PREPARED_TEAMS.find((team) => team.id === "prepared:drake-rush") ?? null;
+
+  /** A game at this screen that North has surrendered. */
+  function surrendered(): Match {
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    match.surrender();
+    return match;
+  }
+
+  // Plan, test 32: the link says where it goes and names the team (WCAG 2.4.4, 2.5.3).
+  it("result: after a game against a prepared team it names the team and links to it in the team builder", () => {
+    const panel = createPanel(document, () => undefined, vi.fn());
+    document.body.replaceChildren(panel.element, panel.dialog);
+    panel.update(surrendered(), null, "north", DRAKE_RUSH);
+    const line = document.querySelector(".result-team");
+    expect(line?.hasAttribute("hidden")).toBe(false);
+    expect(line?.textContent).toBe(
+      "The computer played Drake Rush. Open Drake Rush in the team builder",
+    );
+    const link = line?.querySelector("a");
+    expect(link?.textContent).toBe("Open Drake Rush in the team builder");
+    const href = link?.getAttribute("href") ?? "";
+    expect(href).toBe(teamLink(DRAKE_RUSH?.code ?? "", "Drake Rush"));
+    const code = readLink(new URL(href, "http://localhost").hash)?.code ?? "";
+    const formation = COMPUTER_TEAMS.find((team) => team.id === "drake-rush")?.formation ?? [];
+    expect(sorted(decodeTeam(code) ?? [])).toEqual(sorted(formation));
+  });
+
+  // Review: the team line's link came first in the dialog, so a browser's showModal put the focus
+  // on it, and Enter left the page (WCAG 2.4.3).
+  it("result: the dialog opens with the focus on its first action, not on the team link", () => {
+    const panel = createPanel(document, () => undefined, vi.fn());
+    document.body.replaceChildren(panel.element, panel.dialog);
+    panel.update(surrendered(), null, "north", DRAKE_RUSH);
+    expect(document.activeElement).toBe(button("Play again"));
+
+    const { host } = ended();
+    dialogFor(matchOf(host), host.game);
+    expect(document.activeElement).toBe(button("Rematch"));
+  });
+
+  // Review: each draw put the line's link in again, which dropped the focus on it to the page.
+  it("result: the team link keeps the focus when the panel is drawn again", () => {
+    const panel = createPanel(document, () => undefined, vi.fn());
+    document.body.replaceChildren(panel.element, panel.dialog);
+    const match = surrendered();
+    panel.update(match, null, match.seat, DRAKE_RUSH);
+    const link = document.querySelector<HTMLAnchorElement>(".result-team a");
+    link?.focus();
+    panel.update(match, null, match.seat, DRAKE_RUSH);
+    expect(document.activeElement).toBe(link);
+    expect(document.querySelector(".result-team")?.textContent).toBe(
+      "The computer played Drake Rush. Open Drake Rush in the team builder",
+    );
+  });
+
+  // Plan, test 33.
+  it("result: with no prepared team the team line is hidden", () => {
+    const panel = createPanel(document, () => undefined, vi.fn());
+    document.body.replaceChildren(panel.element, panel.dialog);
+    panel.update(surrendered(), null, "north", DRAKE_RUSH);
+    panel.update(surrendered());
+    expect(document.querySelector(".result-team")?.hasAttribute("hidden")).toBe(true);
+
+    const { host } = ended();
+    dialogFor(matchOf(host), host.game);
+    expect(document.querySelector(".result-team")?.hasAttribute("hidden")).toBe(true);
   });
 });

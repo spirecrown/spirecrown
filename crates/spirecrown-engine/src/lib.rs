@@ -30,6 +30,10 @@
 //!   easy, normal, or hard [`Level`]. It looks one turn ahead and draws only from the `random` it
 //!   is given, so a seed replays its choices; [`Mulberry32`] is such a generator, and [`worth`] is
 //!   the value it puts on each unit type.
+//! - [`COMPUTER_TEAMS`] are the computer's prepared teams, each with its self-play result against
+//!   the default team, and [`computer_teams`] the ones a level fields: the simple teams at Easy,
+//!   the teams not measurably weaker than the default team at Normal, and the strongest third at
+//!   Hard.
 //! - [`effects`] gives a unit's status effects, worked out from every focus on the board.
 //! - [`turn_time_limit`] gives the turn's limit in seconds.
 //! - [`is_tile`], [`board_tiles`], [`distance`], [`UnitType::stats`], the stats table, and
@@ -58,6 +62,7 @@
 
 mod attacks;
 mod board;
+mod computer_teams;
 mod effects;
 mod movement;
 mod opponent;
@@ -72,6 +77,7 @@ pub use attacks::{
     Forecast, aims_at_self, attack_area, attackable_tiles, damage, forecast, hit_chance,
 };
 pub use board::{board_tiles, distance, is_tile};
+pub use computer_teams::{COMPUTER_TEAMS, ComputerTeam, SelfPlay, computer_teams};
 pub use effects::effects;
 pub use movement::movable_tiles;
 pub use opponent::{Level, choose_command, worth};
@@ -84,6 +90,6 @@ pub use turn::{Abilities, abilities, apply, can_special, turn_time_limit};
 pub use types::{
     Acted, Applied, AttackKind, BadUnitId, Command, Direction, DrawBy, Effects, Focus, FocusKind,
     GameEvent, GameResult, GameState, PerSide, Placement, Refused, RuleError, Side, Tile,
-    TurnNotes, UnitId, UnitState, UnitStats, UnitTraits, UnitType, WinBy, js_round,
+    TurnNotes, UnitId, UnitState, UnitStats, UnitTraits, UnitType, WinBy, at, js_round,
 };
 pub use units::{Aim, Area, Attack};

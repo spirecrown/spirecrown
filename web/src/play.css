@@ -337,6 +337,7 @@ body.play {
 .arenas select:focus-visible,
 .panel button:focus-visible,
 .result button:focus-visible,
+.result a:focus-visible,
 .form-dialog button:focus-visible,
 .form-dialog input:focus-visible,
 .form-dialog select:focus-visible,
@@ -578,10 +579,15 @@ body.play {
 }
 
 .setup-note,
+.team-note,
 .settings .setting-note,
 .settings-storage {
   margin: 0.25rem 0;
   font-size: 0.9rem;
+}
+
+.team-note {
+  margin-bottom: 0;
 }
 
 .edit-teams {
@@ -589,6 +595,7 @@ body.play {
 }
 
 .edit-teams a,
+.result-team a,
 .find-opponent a,
 .lobby a,
 .arenas a {
@@ -834,7 +841,8 @@ body.play {
 }
 
 .dice,
-.rematch-line {
+.rematch-line,
+.result-team {
   font-size: 0.95rem;
 }
 

@@ -113,6 +113,11 @@ pub struct Placement {
     pub y: i32,
 }
 
+/// A placement, written short for formations kept in source.
+pub const fn at(kind: UnitType, x: i32, y: i32) -> Placement {
+    Placement { kind, x, y }
+}
+
 #[cfg_attr(feature = "typescript", derive(Tsify))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

@@ -8,6 +8,7 @@ import {
   apply,
   attackableTiles,
   chooseCommand,
+  COMPUTER_TEAMS,
   createGame,
   DEFAULT_TEAM,
   movableTiles,
@@ -209,6 +210,19 @@ describe("binding: values cross as plain data", () => {
     );
   });
 
+  // Plan (computer-teams), test 12: the WebAssembly gives each team's id, formation, and levels;
+  // the self-play numbers stay in Rust.
+  it("binding: COMPUTER_TEAMS gives each team's id, formation, and the levels that field it", () => {
+    expect(COMPUTER_TEAMS).toHaveLength(12);
+    expect(COMPUTER_TEAMS[0]?.id).toBe("flank-march");
+    for (const team of COMPUTER_TEAMS) expect(validateTeam(team.formation), team.id).toEqual([]);
+    const levels = (id: string) => COMPUTER_TEAMS.find((team) => team.id === id)?.levels;
+    expect(levels("flank-march")).toEqual(["easy", "normal"]);
+    expect(levels("twin-menders")).toEqual(["easy", "normal", "hard"]);
+    expect(levels("drake-rush")).toEqual(["normal", "hard"]);
+    expect(levels("wildwood")).toEqual([]);
+  });
+
   // Plan, the package's interface: the exports of engine/src/index.ts. `mulberry32` and `worth`
   // leave the TypeScript API, and every other export keeps its name.
   it("binding: the package exports the plan's names and no others", () => {
@@ -218,6 +232,7 @@ describe("binding: values cross as plain data", () => {
         "UNITS",
         "TRAITS",
         "DEFAULT_TEAM",
+        "COMPUTER_TEAMS",
         "TEAM_PLACES",
         "createGame",
         "apply",

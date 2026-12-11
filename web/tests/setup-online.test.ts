@@ -19,7 +19,7 @@ function openDialog(go: (address: string) => void = () => undefined) {
   const dialog = document.querySelector<HTMLDialogElement>("dialog#setup");
   const form = dialog?.querySelector("form");
   if (!dialog || !form) throw new Error("play.html has no setup dialog");
-  createSetup(dialog, memory(), () => undefined, null, go).open(false);
+  createSetup(dialog, memory(), () => undefined, { go }).open(false);
   // As a browser does for a form with method="dialog": submitting it closes the dialog, unless the
   // page cancelled the submit. Corrected in review: the stand-in closed it even then, and it now
   // listens after the page, so that it sees whether the page did.

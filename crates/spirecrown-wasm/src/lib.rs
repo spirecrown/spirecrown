@@ -130,6 +130,34 @@ pub fn default_team() -> Result<JsValue, JsError> {
     plain(&DEFAULT_TEAM)
 }
 
+/// One of the computer's prepared teams, as the page reads it: its id, its formation as North
+/// places it, and the levels that field it. The self-play numbers stay in Rust.
+#[derive(Serialize, Tsify)]
+pub struct ComputerTeam {
+    pub id: String,
+    pub formation: Vec<Placement>,
+    pub levels: Vec<Level>,
+}
+
+#[wasm_bindgen(js_name = computerTeams, unchecked_return_type = "ComputerTeam[]")]
+pub fn computer_teams() -> Result<JsValue, JsError> {
+    let levels = [Level::Easy, Level::Normal, Level::Hard]
+        .map(|level| (level, engine::computer_teams(level)));
+    let teams: Vec<ComputerTeam> = engine::COMPUTER_TEAMS
+        .iter()
+        .map(|team| ComputerTeam {
+            id: team.id.to_string(),
+            formation: team.formation.to_vec(),
+            levels: levels
+                .iter()
+                .filter(|(_, fielded)| fielded.iter().any(|each| each.id == team.id))
+                .map(|&(level, _)| level)
+                .collect(),
+        })
+        .collect();
+    plain(&teams)
+}
+
 #[wasm_bindgen(js_name = teamPlaces)]
 pub fn team_places() -> usize {
     TEAM_PLACES

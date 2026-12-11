@@ -107,9 +107,14 @@ describe("play.html", () => {
   });
 
   // Plan: the new-game dialog gains two team choices, each with the default team, and "Edit teams".
-  it("play.html: the new-game dialog has the two team choices and a link to /team.html", () => {
+  // Corrected for computer-teams: the computer's team has a select of its own, a third.
+  it("play.html: the new-game dialog has the three team choices and a link to /team.html", () => {
     const selects = [...doc.querySelectorAll("dialog#setup form select")];
-    expect(selects).toHaveLength(2);
+    expect(selects.map((select) => select.id)).toEqual([
+      "first-team",
+      "second-team",
+      "computer-team",
+    ]);
     for (const select of selects) {
       const options = [...select.querySelectorAll("option")];
       expect(

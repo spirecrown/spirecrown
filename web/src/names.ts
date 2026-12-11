@@ -1,4 +1,12 @@
-import type { Direction, Effects, Side, UnitState, UnitStats, UnitType } from "@spirecrown/engine";
+import type {
+  Direction,
+  Effects,
+  Placement,
+  Side,
+  UnitState,
+  UnitStats,
+  UnitType,
+} from "@spirecrown/engine";
 
 /** Spirecrown's name and two-letter glyph for each of the engine's unit types. */
 export const UNIT_NAMES: Record<UnitType, { name: string; glyph: string }> = {
@@ -40,6 +48,41 @@ export const STATS: { name: string; text(stats: UnitStats, unit?: UnitState): st
   },
   { name: "Recovery", text: ({ recovery }) => String(recovery) },
 ];
+
+/** The names of the computer's prepared teams, by the engine's ids, in `COMPUTER_TEAMS`'s order. */
+export const TEAM_NAMES: Record<string, string> = {
+  "flank-march": "Flank March",
+  "hexer-wall": "Hexer Wall",
+  firebrand: "Firebrand",
+  "twin-menders": "Twin Menders",
+  "ravager-charge": "Ravager Charge",
+  "twin-spires": "Twin Spires",
+  "lance-and-rime": "Lance and Rime",
+  "thorn-keep": "Thorn Keep",
+  "siege-line": "Siege Line",
+  "drake-rush": "Drake Rush",
+  "granite-shell": "Granite Shell",
+  wildwood: "Wildwood",
+};
+
+const COUNTS = ["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+
+const LIST = new Intl.ListFormat("en", { style: "long", type: "conjunction" });
+
+/**
+ * "three Vanguards, a Longbow, and an Elder Drake": a formation's units in rule 9's order, one
+ * with "a" or "an", more counted in words.
+ */
+export function teamWords(formation: Placement[]): string {
+  const counted = (Object.keys(UNIT_NAMES) as UnitType[]).flatMap((type) => {
+    const count = formation.filter((unit) => unit.type === type).length;
+    const { name } = UNIT_NAMES[type];
+    if (count === 0) return [];
+    if (count === 1) return [`${/^[AEIOU]/.test(name) ? "an" : "a"} ${name}`];
+    return [`${COUNTS[count - 2] ?? String(count)} ${name}s`];
+  });
+  return LIST.format(counted);
+}
 
 export const SIDE_NAMES: Record<Side, string> = { north: "North", south: "South" };
 

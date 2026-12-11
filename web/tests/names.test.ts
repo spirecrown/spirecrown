@@ -1,7 +1,15 @@
-import { UNITS } from "@spirecrown/engine";
-import type { UnitState, UnitType } from "@spirecrown/engine";
+import { COMPUTER_TEAMS, UNITS } from "@spirecrown/engine";
+import type { Placement, UnitState, UnitType } from "@spirecrown/engine";
 import { describe, expect, it } from "vitest";
-import { blockingText, SIDE_NAMES, SPECIAL_NAMES, STATS, UNIT_NAMES } from "../src/names";
+import {
+  blockingText,
+  SIDE_NAMES,
+  SPECIAL_NAMES,
+  STATS,
+  TEAM_NAMES,
+  teamWords,
+  UNIT_NAMES,
+} from "../src/names";
 import { builtPage } from "./dom-helpers";
 
 const TYPES = Object.keys(UNITS) as UnitType[];
@@ -98,5 +106,26 @@ describe("names", () => {
     expect(blockingText(80, -12.6)).toBe("80%, modifier −13");
     expect(blockingText(0, 0)).toBe("0%");
     expect(blockingText(80, undefined)).toBe("80%");
+  });
+
+  // Plan (computer-teams), test 14: the names live beside the unit names, keyed by the engine's ids.
+  it("names: every computer team has a name, and every name a team", () => {
+    expect(Object.keys(TEAM_NAMES)).toEqual(COMPUTER_TEAMS.map((team) => team.id));
+    const names = Object.values(TEAM_NAMES);
+    for (const name of names) expect(name.trim()).not.toBe("");
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  // Plan (computer-teams), test 15: rule 9's order, "a" or "an" for one, words for two to ten.
+  it("names: teamWords counts the units in rule 9's order, with a or an for one and words for more", () => {
+    const drakeRush = COMPUTER_TEAMS.find((team) => team.id === "drake-rush")?.formation ?? [];
+    expect(teamWords(drakeRush)).toBe(
+      "three Vanguards, a Longbow, a Mender, a Wyrmcaller, a Mire Titan, an Elder Drake, and a Lancer",
+    );
+    const at = (type: UnitType, x: number): Placement => ({ type, x, y: 0 });
+    expect(teamWords([at("cleric", 3)])).toBe("a Mender");
+    expect(teamWords([at("knight", 3), at("knight", 4), at("barrier-ward", 5)])).toBe(
+      "two Vanguards and an Aegis Spire",
+    );
   });
 });

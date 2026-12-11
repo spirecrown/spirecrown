@@ -9,17 +9,19 @@
 // The tests find things as a reader would: a field by its value and its label, a button by its
 // words, a status or alert by its role. Copy uses `navigator.clipboard.writeText`, and Share
 // `navigator.share`.
+import { COMPUTER_TEAMS } from "@spirecrown/engine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBoard } from "../src/board-view";
 import { createLobby } from "../src/lobby-view";
 import { loadToken } from "../src/seats";
 import type { OnlineGame } from "../src/online";
 import type { NotificationState, Phone } from "../src/phone";
+import { offeredTeams } from "../src/setup";
 import { encodeTeam } from "../src/team-code";
 import type { SavedTeam } from "../src/team-store";
 import { TEAM } from "../../protocol/tests/helpers";
 import { button, frame, isShown, polyfillDialogs, showPage, shownText } from "./dom-helpers";
-import { fakeStorage, ROOM, unitOf } from "./helpers";
+import { fakeStorage, ROOM, sorted, unitOf } from "./helpers";
 import { hosted, loneLink, MIDDLE, openTable, playerOn, started } from "./online-helpers";
 
 /** play.html with its board in place and the lobby wired to the game, as play.ts would have them. */
@@ -402,6 +404,29 @@ describe("lobby-view: what the build decided where the plan left a gap", () => {
       team: TEAM,
       token: loadToken(guest.storage, ROOM),
     });
+  });
+
+  // Plan (computer-teams), test 34: every team select lists the prepared teams, the join's too.
+  it("lobby-view: the join select offers the prepared teams, and joining with one joins with its formation", () => {
+    const { table } = hosted();
+    const guest = table.player({ role: "guest" });
+    const board = createBoard(document, () => undefined);
+    document.querySelector("#board .board-scroll")?.append(board.element);
+    const offered = offeredTeams([], null);
+    const lobby = createLobby(document, guest.game, board, { offered, chosen: "default" });
+    guest.wire.open();
+    table.settle();
+    lobby.update();
+
+    const group = document.querySelector('#join-team optgroup[label="Prepared teams"]');
+    expect(group?.querySelectorAll("option")).toHaveLength(12);
+    const select = document.querySelector<HTMLSelectElement>("#join-team");
+    if (!select) throw new Error("the join panel has no team choice");
+    select.value = "prepared:granite-shell";
+    const join = vi.spyOn(guest.game, "join");
+    button("Join")?.click();
+    const formation = COMPUTER_TEAMS.find((team) => team.id === "granite-shell")?.formation ?? [];
+    expect(sorted(join.mock.calls[0]?.[0] ?? [])).toEqual(sorted(formation));
   });
 
   // Close code 4000: the seat was taken by a newer connection, as in another tab.

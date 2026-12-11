@@ -211,14 +211,19 @@
           <select id="first-team" name="first-team">
             <option value="default">Default team (rule 2.7)</option>
           </select>
-          <div data-opponent="human computer">
-            <label for="second-team">
-              <span data-opponent="human">South's team</span>
-              <span data-opponent="computer">The computer's team</span>
-            </label>
+          <div data-opponent="human">
+            <label for="second-team">South's team</label>
             <select id="second-team" name="second-team">
               <option value="default">Default team (rule 2.7)</option>
             </select>
+          </div>
+          <div data-opponent="computer">
+            <label for="computer-team">The computer's team</label>
+            <select id="computer-team" name="computer-team" aria-describedby="computer-team-note">
+              <option value="random">A prepared team at random</option>
+              <option value="default">Default team (rule 2.7)</option>
+            </select>
+            <p id="computer-team-note" class="team-note" aria-live="polite"></p>
           </div>
           <p class="edit-teams"><a href="/team.html">Edit teams</a></p>
         </fieldset>

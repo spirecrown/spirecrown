@@ -14,6 +14,7 @@ mod abilities;
 mod attacks;
 mod blocking;
 mod board;
+mod computer_teams;
 mod coverage;
 mod damage;
 mod endings;
