@@ -1,11 +1,9 @@
 import { COMPUTER_TEAMS } from "@spirecrown/engine";
-import type { Level } from "@spirecrown/engine";
+import { LEVELS } from "@spirecrown/protocol";
 import { describe, expect, it } from "vitest";
 import { drawTeam, PREPARED_TEAMS } from "../src/computer-teams";
 import { TEAM_NAMES } from "../src/names";
 import { decodeTeam } from "../src/team-code";
-
-const LEVELS: Level[] = ["easy", "normal", "hard"];
 
 describe("computer teams", () => {
   // Plan, test 16: a prepared team is offered as a saved team is, under an id no saved team has.

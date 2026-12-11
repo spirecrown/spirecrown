@@ -8,17 +8,21 @@
 //! `cargo test -p spirecrown-engine --test rules -- --ignored --exact
 //! opponent_games::record_the_opponent_games_again`.
 //!
-//! The computer teams' record in `src/computer_teams.rs` depends on the opponent too: after
-//! recording these again, run `cargo test --release -p spirecrown-engine -- --ignored
-//! computer_teams` and paste the numbers it prints.
+//! The computer teams' record in `src/computer_teams.rs` and Hard's record against Normal in
+//! `tests/rules/opponent.rs` depend on the opponent too: after recording these again, run
+//! `cargo test --release -p spirecrown-engine -- --ignored computer_teams` and `-- --ignored
+//! hard_s_record`, and paste the numbers they print.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::thread;
 
 use serde::{Deserialize, Serialize};
-use spirecrown_engine::{Level, Mulberry32, Placement, apply, at, choose_command, create_game};
+use spirecrown_engine::{
+    GameResult, Level, Mulberry32, Placement, SelfPlay, apply, at, choose_command, create_game,
+};
 
 use crate::helpers::*;
 
@@ -80,14 +84,14 @@ const TEAMS: [(&str, &[Placement]); 4] = [
     ),
 ];
 
-/// The six pairings of the three levels, north's first.
+/// Six pairings of the four levels, north's first, which give every level a game on each side.
 const LEVEL_PAIRS: [(Level, Level); 6] = [
     (Level::Hard, Level::Hard),
     (Level::Normal, Level::Normal),
-    (Level::Easy, Level::Easy),
+    (Level::Easy, Level::Beginner),
     (Level::Hard, Level::Normal),
     (Level::Normal, Level::Easy),
-    (Level::Easy, Level::Hard),
+    (Level::Beginner, Level::Hard),
 ];
 
 #[derive(Serialize, Deserialize)]
@@ -161,7 +165,7 @@ pub fn play_out(setup: &GameSetup, levels: &Levels, seed: u32, limit: usize) -> 
             levels.south
         };
         let mut random = Mulberry32::new((seeds.draw() * 4294967296.0).floor() as u32);
-        let command = choose_command(&state, level, &mut || random.draw())
+        let command = choose_command(&state, level, &mut || random.draw(), &mut || false)
             .unwrap_or_else(|error| panic!("choose_command refused: {error:?}"));
         state = apply(&state, &command, &mut || Some(rolls.draw() * 100.0))
             .unwrap_or_else(|refused| panic!("{command:?} was refused: {refused:?}"))
@@ -173,6 +177,67 @@ pub fn play_out(setup: &GameSetup, levels: &Levels, seed: u32, limit: usize) -> 
         last: state,
         sampled,
     }
+}
+
+/// The measured side's record over `pairs` pairs of games, a pair to a thread. Pair *k*, from 0,
+/// gives `teams(k)`, the measured side's formation and the other's; the measured side plays North
+/// when *k* is even and South when it is odd, moves first in the pair's first game and second in
+/// its other, and plays at `levels.0` against `levels.1`; both games use seed *k* + 1. A game still
+/// going after `limit` commands counts as a draw.
+pub fn score_pairs(
+    pairs: u32,
+    teams: impl Fn(u32) -> (&'static [Placement], &'static [Placement]) + Sync,
+    levels: (Level, Level),
+    limit: usize,
+) -> SelfPlay {
+    let pair = |pair: u32| {
+        let side = if pair.is_multiple_of(2) { North } else { South };
+        let (mine, theirs) = teams(pair);
+        let ((north, north_level), (south, south_level)) = if side == North {
+            ((mine, levels.0), (theirs, levels.1))
+        } else {
+            ((theirs, levels.1), (mine, levels.0))
+        };
+        [side, side.other()].map(|first| {
+            let setup = GameSetup {
+                north: north.to_vec(),
+                south: south.to_vec(),
+                first,
+            };
+            let levels = Levels {
+                north: north_level,
+                south: south_level,
+            };
+            match play_out(&setup, &levels, pair + 1, limit).last.result {
+                Some(GameResult::Win { winner, .. }) if winner == side => (1, 0, 0),
+                Some(GameResult::Win { .. }) => (0, 0, 1),
+                _ => (0, 1, 0),
+            }
+        })
+    };
+    let results: Vec<[(u32, u32, u32); 2]> = thread::scope(|scope| {
+        let handles: Vec<_> = (0..pairs).map(|k| scope.spawn(move || pair(k))).collect();
+        handles
+            .into_iter()
+            .map(|handle| {
+                handle
+                    .join()
+                    .expect("a pair of games plays without panicking")
+            })
+            .collect()
+    });
+    results.iter().flatten().fold(
+        SelfPlay {
+            wins: 0,
+            draws: 0,
+            losses: 0,
+        },
+        |record, &(wins, draws, losses)| SelfPlay {
+            wins: record.wins + wins,
+            draws: record.draws + draws,
+            losses: record.losses + losses,
+        },
+    )
 }
 
 /// Plays each game, a game to a thread.
@@ -207,10 +272,11 @@ fn plan_of(index: usize) -> Plan {
     let (north, north_team) = TEAMS[index % TEAMS.len()];
     let (south, south_team) = TEAMS[index / TEAMS.len() % TEAMS.len()];
     let (north_level, south_level) = LEVEL_PAIRS[index % LEVEL_PAIRS.len()];
-    let level = |level: Level| match level {
-        Level::Easy => "easy",
-        Level::Normal => "normal",
-        Level::Hard => "hard",
+    let level = |level: Level| {
+        serde_json::json!(level)
+            .as_str()
+            .expect("a level is a name")
+            .to_owned()
     };
     Plan {
         name: format!(
@@ -256,6 +322,32 @@ fn opponent_games_every_recorded_game_ends_in_its_recorded_state_after_its_recor
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// opponent games: the recorded games put every level on each side
+// Plan: Hard is in the recorded games, so they fail when it changes by accident; every level has a
+// game on North and one on South, and the names stay distinct.
+#[test]
+fn opponent_games_the_recorded_games_put_every_level_on_each_side() {
+    let recorded = games();
+    for level in Level::ALL {
+        let on = |side: fn(&Levels) -> Level| {
+            recorded.iter().any(|game| side(&game.plan.levels) == level)
+        };
+        assert!(
+            on(|levels| levels.north),
+            "{level:?} is on North in no game"
+        );
+        assert!(
+            on(|levels| levels.south),
+            "{level:?} is on South in no game"
+        );
+    }
+    let names: HashSet<&str> = recorded
+        .iter()
+        .map(|game| game.plan.name.as_str())
+        .collect();
+    assert_eq!(names.len(), GAMES, "a name is repeated");
 }
 
 /// Plays the 24 games again and writes them to `tests/data/opponent-games.json`, as the TypeScript

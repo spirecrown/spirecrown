@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { LEVELS } from "@spirecrown/protocol/counts";
 import { APP_ID } from "@spirecrown/protocol/downloads";
 import { PLAY_LIMIT, playNotes } from "../play-notes.ts";
 
@@ -43,6 +44,14 @@ describe("the store listings", () => {
     expect(resolved("android/en-US/full_description.txt")).toBe(
       resolved("ios/en-US/description.txt"),
     );
+  });
+
+  // Review: the description still offered three levels after Beginner was added.
+  it("the description names every level the computer plays at", () => {
+    const line = text("ios/en-US/description.txt")
+      .split("\n")
+      .find((paragraph) => paragraph.includes("Play the computer"));
+    for (const level of LEVELS) expect(line).toMatch(new RegExp(`\\b${level}\\b`, "i"));
   });
 
   it("the listing's addresses are the site's", () => {

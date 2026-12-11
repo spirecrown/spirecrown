@@ -52,7 +52,7 @@ describe("opponent-worker: the computer's Worker", () => {
     const { listeners, posted } = workerScope();
     const engine = slowEngine();
 
-    void import("../src/opponent-worker");
+    const worker = import("../src/opponent-worker");
     await vi.waitFor(() => expect(listeners).toHaveLength(1));
     expect(engine.loaded).toBe(false);
 
@@ -61,9 +61,34 @@ describe("opponent-worker: the computer's Worker", () => {
     // Review: the Worker says "ready" once the engine has loaded, so the page's deadline leaves
     // out the download; the answer comes after it.
     await vi.waitFor(() => expect(posted).toHaveLength(2));
-    // Plan: the Worker calls chooseCommand(state, { level, seed }).
+    // Plan: the Worker calls chooseCommand(state, { level, seed, thinkMs }), passing THINK_MS.
     const { state, level, seed } = request;
-    expect(posted).toEqual(["ready", chooseCommand(state, { level, seed })]);
+    const { THINK_MS } = await worker;
+    expect(posted).toEqual(["ready", chooseCommand(state, { level, seed, thinkMs: THINK_MS })]);
+  });
+
+  // Plan: the roadmap's budget, 2 seconds a command, reaches the engine as thinkMs.
+  it("opponent-worker: Hard is given 2 seconds a command", async () => {
+    const calls: Parameters<typeof chooseCommand>[] = [];
+    vi.doMock("@spirecrown/engine", async () => {
+      const actual =
+        await vi.importActual<typeof import("@spirecrown/engine")>("@spirecrown/engine");
+      return {
+        ...actual,
+        chooseCommand: (...args: Parameters<typeof chooseCommand>) => {
+          calls.push(args);
+          return actual.chooseCommand(...args);
+        },
+      };
+    });
+    const { listeners, posted } = workerScope();
+    const { THINK_MS } = await import("../src/opponent-worker");
+    expect(THINK_MS).toBe(2000);
+    await vi.waitFor(() => expect(listeners).toHaveLength(1));
+    const state = newMatch(DEFAULT_TEAM, DEFAULT_TEAM).match.state;
+    listeners[0]?.({ data: { state, level: "hard", seed: 1 } });
+    await vi.waitFor(() => expect(posted).toHaveLength(2));
+    expect(calls).toEqual([[state, { level: "hard", seed: 1, thinkMs: 2000 }]]);
   });
 
   // Plan: Vite builds Workers as ES modules (`worker.format: "es"`): the default format can't hold

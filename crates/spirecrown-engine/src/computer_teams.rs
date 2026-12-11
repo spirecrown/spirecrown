@@ -7,15 +7,15 @@
 //! written for Spirecrown.
 //!
 //! Each team keeps its record against the default team in self-play. It played 200 pairs of games
-//! against the default team, both sides at Hard: in pair *k*, from 0, the team plays North when
+//! against the default team, both sides at Normal: in pair *k*, from 0, the team plays North when
 //! *k* is even and South when it is odd, moves first in the pair's first game and second in its
 //! other, and both games use seed *k* + 1, choices drawing from the seed and block draws from
 //! seed + 1000, as the recorded opponent games do. A game still going after 1,000 commands counts
 //! as a draw.
 //!
-//! The levels draw on those records when they are read: Easy fields the simple teams, made only of
-//! the default team's unit types; Normal every team not measurably weaker than the default team;
-//! and Hard the third of the teams that scored highest. The ignored test in
+//! The levels draw on those records when they are read: Beginner and Easy field the simple teams,
+//! made only of the default team's unit types; Normal every team not measurably weaker than the
+//! default team; and Hard the third of the teams that scored highest. The ignored test in
 //! `tests/rules/computer_teams.rs` plays the games again and fails if a record differs. After a
 //! change to the opponent, run it with
 //! `cargo test --release -p spirecrown-engine -- --ignored computer_teams` and paste the numbers it
@@ -338,13 +338,13 @@ pub const COMPUTER_TEAMS: [ComputerTeam; 12] = [
     },
 ];
 
-/// The teams the level fields, in `COMPUTER_TEAMS`'s order: the simple teams at Easy, the teams
-/// not measurably weaker than the default team at Normal, and at Hard the third of the teams that
-/// scored highest, rounded up, ties going to the earlier team.
+/// The teams the level fields, in `COMPUTER_TEAMS`'s order: the simple teams at Beginner and Easy,
+/// the teams not measurably weaker than the default team at Normal, and at Hard the third of the
+/// teams that scored highest, rounded up, ties going to the earlier team.
 pub fn computer_teams(level: Level) -> Vec<&'static ComputerTeam> {
     let teams: &'static [ComputerTeam] = &COMPUTER_TEAMS;
     match level {
-        Level::Easy => teams.iter().filter(|team| team.is_simple()).collect(),
+        Level::Beginner | Level::Easy => teams.iter().filter(|team| team.is_simple()).collect(),
         Level::Normal => teams
             .iter()
             .filter(|team| team.against_default.z() > MEASURABLY_WEAKER)

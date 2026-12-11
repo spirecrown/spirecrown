@@ -1,3 +1,5 @@
+use std::cell::{Cell, RefCell};
+
 use serde::{Deserialize, Serialize};
 #[cfg(feature = "typescript")]
 use tsify::Tsify;
@@ -17,21 +19,84 @@ use crate::units::{Aim, Area};
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Level {
+    /// Picks among its plans by a wide softmax and ignores what its units are exposed to.
+    Beginner,
+    /// Picks among its plans by a narrow softmax.
     Easy,
+    /// Plays the best plan for its turn.
     Normal,
+    /// Plays the best plan found by searching three turns: its own, the opponent's reply, and its
+    /// own next.
     Hard,
+}
+
+impl Level {
+    /// Every level, weakest first.
+    pub const ALL: [Level; 4] = [Level::Beginner, Level::Easy, Level::Normal, Level::Hard];
+}
+
+/// How a level plays.
+struct Style {
+    /// The softmax's temperature among plans, in worth units, or None to play the best plan.
+    temperature: Option<f64>,
+    /// Whether a plan weighs its units' exposure and the facing that guards against it.
+    guards: bool,
+    /// How many turns ahead the search looks.
+    turns: u32,
+}
+
+// Worth units: Easy (15) strays among near-equal plans; Beginner (60) often lets a 100-worth hit go.
+const fn style(level: Level) -> Style {
+    match level {
+        Level::Beginner => Style {
+            temperature: Some(60.0),
+            guards: false,
+            turns: 1,
+        },
+        Level::Easy => Style {
+            temperature: Some(15.0),
+            guards: true,
+            turns: 1,
+        },
+        Level::Normal => Style {
+            temperature: None,
+            guards: true,
+            turns: 1,
+        },
+        Level::Hard => Style {
+            temperature: None,
+            guards: true,
+            turns: 3,
+        },
+    }
 }
 
 /// The block draws every attack is tried with, one from the middle of each fifth of rule 5.15's
 /// range, so that each candidate meets the same luck.
 const DRAWS: [f64; 5] = [10.0, 30.0, 50.0, 70.0, 90.0];
 
-// Worth units: Normal (15) strays among near-equal plans; Easy (60) often lets a 100-worth hit go.
-fn temperature(level: Level) -> f64 {
-    if level == Level::Easy { 60.0 } else { 15.0 }
-}
+// The deeper searches go on from only the commands the one-turn search values highest: this many
+// for Hard's own first command, and `WIDTH` at every command after, its own and the opponent's.
+// Against Normal on the twelve prepared teams, three and two scored 0.738 and two and two 0.623;
+// wider filters cost the budget the third turn needs.
+const ROOT_WIDTH: usize = 3;
+const WIDTH: usize = 2;
 
-// Our threats count a tenth: the enemy moves first and can step away, and more slowed Hard's wins.
+/// The most positions Hard's deeper searches try for one command. It is the largest multiple of
+/// 5,000 for which Hard's slowest choice over the calibration positions, through the WebAssembly in
+/// Node, takes at most 1.8 s when multiplied by six: 2 s on a CPU slowed six times, as row 6 of the
+/// roadmap tests pages, less a tenth for headroom. The calibration positions are every 20th
+/// position of the recorded games, the opening of every pairing of the default and prepared teams,
+/// mirrors included, the default teams face to face in the middle, and every 5th position of
+/// twelve games of Hard against Normal, one on each prepared team. Measured on an Apple M4 Max,
+/// 2026-12-10, Node 26.15.0, the twenty slowest timed again as their fastest of sixteen runs: the
+/// slowest choice, the default teams face to face, took 262 ms (1.57 s slowed six times), and at
+/// 35,000 it took 304 ms (1.83 s). A clock asked before every position adds half a percent. A
+/// search it stops is thrown away.
+pub const SEARCH_NODES: u32 = 30_000;
+
+// Our threats count a tenth: the enemy moves first and can step away, and more slowed Normal's
+// wins.
 const OFFENSE: f64 = 0.1;
 
 // Worth per tile short of striking range: it settles idle moves and never outweighs a hit.
@@ -40,15 +105,78 @@ const PULL: f64 = 2.0;
 // A won game scores above every position still in play, and a lost one below them all.
 const WIN: f64 = 1_000_000.0;
 
-struct Search {
+/// What the deeper searches may still spend on one command, a count of positions and the clock,
+/// and the position they search from.
+struct Budget<'a> {
+    tried: Cell<u32>,
+    out_of_time: RefCell<&'a mut dyn FnMut() -> bool>,
+    spent: Cell<bool>,
+    root: &'a GameState,
+}
+
+impl<'a> Budget<'a> {
+    fn new(out_of_time: &'a mut dyn FnMut() -> bool, root: &'a GameState) -> Self {
+        Budget {
+            tried: Cell::new(0),
+            out_of_time: RefCell::new(out_of_time),
+            spent: Cell::new(false),
+            root,
+        }
+    }
+
+    /// Counts one more position tried, or, once `SEARCH_NODES` are tried or the time is out,
+    /// gives false, as it does from then on without asking the clock again.
+    fn try_one(&self) -> bool {
+        let spent = self.spent.get()
+            || self.tried.get() >= SEARCH_NODES
+            || (self.out_of_time.borrow_mut())();
+        if spent {
+            self.spent.set(true);
+        } else {
+            self.tried.set(self.tried.get() + 1);
+        }
+        !spent
+    }
+}
+
+struct Search<'a> {
     side: Side,
     level: Level,
-    /// Where the enemy units stood when the search began. They cannot move during the turn, so
-    /// the pull aims at these tiles, and a kill never leaves the pull aiming farther away.
+    /// Where the enemy units stood when the turn began, and in a deeper search where those it has
+    /// destroyed stood at its root. They cannot move during the turn, so the pull aims at these
+    /// tiles, and a kill never leaves the pull aiming farther away.
     targets: Vec<Tile>,
+    /// What limits a deeper search, and its root; the one-turn search has no limit and always
+    /// finishes.
+    budget: Option<&'a Budget<'a>>,
+}
+
+/// The search for the side to move. A deeper search's pull also aims where the enemy units it has
+/// destroyed stood at its root: otherwise a kill made in its first turn would leave the pull
+/// aiming farther away in its last, the same kill put off to the last turn would score better, and
+/// Hard would put it off again every turn.
+fn search_for<'a>(state: &GameState, level: Level, budget: Option<&'a Budget<'a>>) -> Search<'a> {
+    let destroyed = budget
+        .into_iter()
+        .flat_map(|budget| &budget.root.units)
+        .filter(|unit| find_unit(state, unit.id).is_err());
+    let targets = state
+        .units
+        .iter()
+        .chain(destroyed)
+        .filter(|unit| unit.side != state.to_move && unit.kind != UnitType::Shrub)
+        .map(UnitState::tile)
+        .collect();
+    Search {
+        side: state.to_move,
+        level,
+        targets,
+        budget,
+    }
 }
 
 /// A first command and the expected score of the best plan that starts with it.
+#[derive(Clone)]
 struct Choice {
     command: Command,
     value: f64,
@@ -172,7 +300,7 @@ fn pressure(state: &GameState, unit: &UnitState, enemies: &[usize], targets: &[T
 
 /// The position at a turn's end from the searching side's view: material on each side, what its
 /// units threaten, and less the exposure of its units, which the other side moves next to
-/// exploit. Easy ignores exposure.
+/// exploit. Beginner ignores exposure.
 fn score(search: &Search, state: &GameState) -> f64 {
     if let Some(GameResult::Win { winner, .. }) = state.result {
         return if winner == search.side { WIN } else { -WIN };
@@ -183,10 +311,10 @@ fn score(search: &Search, state: &GameState) -> f64 {
     for unit in &state.units {
         let value = material(unit.kind, unit.hp);
         if unit.side == search.side {
-            let guard = if search.level == Level::Easy {
-                0.0
-            } else {
+            let guard = if style(search.level).guards {
                 exposure(state, unit, &enemies)
+            } else {
+                0.0
             };
             balance += value;
             standing += pressure(state, unit, &enemies, &search.targets) - guard;
@@ -208,12 +336,16 @@ fn no_draw() -> Option<f64> {
     None
 }
 
-/// What the command does, or None when the rules refuse it.
+/// What the command does, or None when the rules refuse it or the search's budget is spent.
 fn attempt(
+    search: &Search,
     state: &GameState,
     command: &Command,
     roll: &mut dyn FnMut() -> Option<f64>,
 ) -> Option<Applied> {
+    if search.budget.is_some_and(|budget| !budget.try_one()) {
+        return None;
+    }
     apply(state, command, roll).ok()
 }
 
@@ -246,12 +378,12 @@ fn facing(search: &Search, state: &GameState, unit: &UnitState) -> Option<Choice
         direction,
     };
     let current = unit.facing.unwrap_or(Direction::N);
-    let mut ended = attempt(state, &face(current), &mut no_draw)?.state;
+    let mut ended = attempt(search, state, &face(current), &mut no_draw)?.state;
     let mut chosen = Choice {
         command: face(current),
         value: score(search, &ended),
     };
-    if search.level == Level::Easy || ended.result.is_some() {
+    if !style(search.level).guards || ended.result.is_some() {
         return Some(chosen);
     }
     let held = find_index(&ended, unit.id).expect("a unit that faced is on the board");
@@ -270,14 +402,25 @@ fn facing(search: &Search, state: &GameState, unit: &UnitState) -> Option<Choice
     Some(chosen)
 }
 
-/// An attack's value, averaged over the fixed draws. Draws that leave the same units blocking
-/// leave the same position, so each distinct outcome is searched once.
-fn attack_value(search: &Search, state: &GameState, command: &Command, id: UnitId) -> f64 {
-    let mut outcomes: Vec<(Vec<UnitId>, GameState, u32)> = Vec::new();
+/// The positions the command leads to, one for each of the fixed draws, with each count of draws.
+/// Draws that leave the same units blocking leave the same position, so they are one outcome; a
+/// command that draws nothing has a single outcome. None when the command can't be made.
+fn outcomes(
+    search: &Search,
+    state: &GameState,
+    command: &Command,
+) -> Option<Vec<(GameState, u32)>> {
+    let mut found: Vec<(Vec<UnitId>, GameState, u32)> = Vec::new();
     for draw in DRAWS {
-        let Some(applied) = attempt(state, command, &mut || Some(draw)) else {
-            return f64::NEG_INFINITY;
+        let mut drew = false;
+        let roll = &mut || {
+            drew = true;
+            Some(draw)
         };
+        let applied = attempt(search, state, command, roll)?;
+        if !drew {
+            return Some(vec![(applied.state, DRAWS.len() as u32)]);
+        }
         let blocked: Vec<UnitId> = applied
             .events
             .iter()
@@ -286,15 +429,40 @@ fn attack_value(search: &Search, state: &GameState, command: &Command, id: UnitI
                 _ => None,
             })
             .collect();
-        match outcomes.iter_mut().find(|(key, _, _)| *key == blocked) {
+        match found.iter_mut().find(|(key, _, _)| *key == blocked) {
             Some((_, _, count)) => *count += 1,
-            None => outcomes.push((blocked, applied.state, 1)),
+            None => found.push((blocked, applied.state, 1)),
         }
     }
-    let total = outcomes.iter().fold(0.0, |sum, (_, after, count)| {
-        sum + *count as f64 * onward(search, state, after, id)
+    Some(
+        found
+            .into_iter()
+            .map(|(_, after, count)| (after, count))
+            .collect(),
+    )
+}
+
+/// The average of `value` over the command's outcomes, or negative infinity when it can't be made.
+fn averaged(
+    search: &Search,
+    state: &GameState,
+    command: &Command,
+    value: impl Fn(&GameState) -> f64,
+) -> f64 {
+    let Some(found) = outcomes(search, state, command) else {
+        return f64::NEG_INFINITY;
+    };
+    let total = found.iter().fold(0.0, |sum, (after, count)| {
+        sum + *count as f64 * value(after)
     });
     total / DRAWS.len() as f64
+}
+
+/// An attack's value, averaged over the fixed draws.
+fn attack_value(search: &Search, state: &GameState, command: &Command, id: UnitId) -> f64 {
+    averaged(search, state, command, |after| {
+        onward(search, state, after, id)
+    })
 }
 
 /// Whether an attack aimed here could change the score: it reaches an enemy, heals a friend, or
@@ -327,7 +495,7 @@ fn unit_choices(search: &Search, state: &GameState, unit: &UnitState) -> Vec<Cho
     if !state.acted.as_ref().is_some_and(|acted| acted.moved) {
         for to in movable_tiles(state, unit.id).expect(on_board) {
             let command = Command::Move { unit: unit.id, to };
-            if let Some(after) = attempt(state, &command, &mut no_draw) {
+            if let Some(after) = attempt(search, state, &command, &mut no_draw) {
                 let value = onward(search, state, &after.state, unit.id);
                 add(command, value);
             }
@@ -356,11 +524,12 @@ fn unit_choices(search: &Search, state: &GameState, unit: &UnitState) -> Vec<Cho
     found
 }
 
-/// Hard plays the best plan. At equal value it attacks before it moves, since an attack made
-/// first shows its draw before the move is chosen; other ties are drawn by `random`.
+/// Normal and Hard play the best plan. At equal value they attack before they move, since an
+/// attack made first shows its draw before the move is chosen; other ties are drawn by `random`.
+/// Beginner and Easy draw a plan by a softmax of its value.
 fn pick(found: Vec<Choice>, level: Level, random: &mut dyn FnMut() -> f64) -> Command {
     let top = max_of(found.iter().map(|choice| choice.value));
-    if level == Level::Hard {
+    let Some(temperature) = style(level).temperature else {
         let tied: Vec<&Choice> = found.iter().filter(|choice| choice.value == top).collect();
         let attacks: Vec<&Choice> = tied
             .iter()
@@ -377,10 +546,10 @@ fn pick(found: Vec<Choice>, level: Level, random: &mut dyn FnMut() -> f64) -> Co
         return pool
             .get(index)
             .map_or(Command::Pass, |choice| choice.command.clone());
-    }
+    };
     let weights: Vec<f64> = found
         .iter()
-        .map(|choice| libm::exp((choice.value - top) / temperature(level)))
+        .map(|choice| libm::exp((choice.value - top) / temperature))
         .collect();
     let mut left = random() * weights.iter().fold(0.0, |sum, weight| sum + weight);
     let index = weights.iter().position(|weight| {
@@ -395,28 +564,9 @@ fn pick(found: Vec<Choice>, level: Level, random: &mut dyn FnMut() -> f64) -> Co
     chosen.map_or(Command::Pass, |choice| choice.command.clone())
 }
 
-/// The next command for the side to move: the first command of the plan for the rest of its turn
-/// that scores best one turn ahead. The caller asks again after each command, once the draws of
-/// an attack are known.
-pub fn choose_command(
-    state: &GameState,
-    level: Level,
-    random: &mut dyn FnMut() -> f64,
-) -> Result<Command, RuleError> {
-    if state.result.is_some() {
-        return Err(RuleError("8.1"));
-    }
-    let targets = state
-        .units
-        .iter()
-        .filter(|unit| unit.side != state.to_move && unit.kind != UnitType::Shrub)
-        .map(UnitState::tile)
-        .collect();
-    let search = Search {
-        side: state.to_move,
-        level,
-        targets,
-    };
+/// Every first command for the side to move, each with the value of its best plan for the turn:
+/// passing, then each unit that can be commanded.
+fn turn_choices(search: &Search, state: &GameState) -> Result<Vec<Choice>, RuleError> {
     let units: Vec<&UnitState> = match &state.acted {
         Some(acted) => vec![find_unit(state, acted.unit)?],
         None => state
@@ -425,15 +575,116 @@ pub fn choose_command(
             .filter(|unit| unit.side == state.to_move && is_ready(state, unit))
             .collect(),
     };
-    let passed = apply(state, &Command::Pass, &mut no_draw)
-        .expect("a game still in play can always pass")
-        .state;
-    let mut found = vec![Choice {
-        command: Command::Pass,
-        value: score(&search, &passed),
-    }];
+    let mut found: Vec<Choice> = attempt(search, state, &Command::Pass, &mut no_draw)
+        .map(|passed| Choice {
+            command: Command::Pass,
+            value: score(search, &passed.state),
+        })
+        .into_iter()
+        .collect();
     for unit in units {
-        found.extend(unit_choices(&search, state, unit));
+        found.extend(unit_choices(search, state, unit));
+    }
+    Ok(found)
+}
+
+/// The `width` choices of highest value, ties in the order given.
+fn best_of(mut found: Vec<Choice>, width: usize) -> Vec<Choice> {
+    // A stable sort, so that equal values keep their order.
+    found.sort_by(|a, b| b.value.total_cmp(&a.value));
+    found.truncate(width);
+    found
+}
+
+/// The side to move's value of the rest of this turn and `turns` − 1 more: at one turn, the best
+/// plan for the turn, and otherwise the best of its `WIDTH` most promising first commands,
+/// searched on.
+fn ahead(parent: &Search, state: &GameState, turns: u32) -> f64 {
+    let search = search_for(state, parent.level, parent.budget);
+    let found = turn_choices(&search, state).expect("the unit that acted is on the board");
+    if turns == 1 {
+        return max_of(found.iter().map(|choice| choice.value));
+    }
+    searched_on(&search, state, found, turns)
+}
+
+/// The best of the `WIDTH` most promising choices, each searched on over `turns` turns.
+fn searched_on(search: &Search, state: &GameState, found: Vec<Choice>, turns: u32) -> f64 {
+    max_of(
+        best_of(found, WIDTH)
+            .iter()
+            .map(|choice| through(search, state, &choice.command, turns)),
+    )
+}
+
+/// The command's value to the searching side, over `turns` turns from this one: the average over
+/// its outcomes of what each leads to.
+fn through(search: &Search, state: &GameState, command: &Command, turns: u32) -> f64 {
+    averaged(search, state, command, |next| {
+        after(search, state, next, turns)
+    })
+}
+
+/// The value of a command's outcome: a finished game is scored; a turn that has passed to the
+/// other side is worth minus what that side makes of its turns, and one that came back by rule
+/// 3.11 what this side makes of its next; otherwise the unit that acted goes on, with the best of
+/// its `WIDTH` most promising commands.
+fn after(search: &Search, before: &GameState, next: &GameState, turns: u32) -> f64 {
+    if next.result.is_some() {
+        return score(search, next);
+    }
+    if next.turn != before.turn {
+        let value = ahead(search, next, turns - 1);
+        return if next.to_move == search.side {
+            value
+        } else {
+            -value
+        };
+    }
+    let acted = next
+        .acted
+        .as_ref()
+        .expect("a turn goes on only after a unit acts");
+    let unit = find_unit(next, acted.unit).expect("the unit that acted is on the board");
+    searched_on(search, next, unit_choices(search, next, unit), turns)
+}
+
+/// The next command for the side to move, at a level. Beginner, Easy, and Normal take the first
+/// command of the plan for the rest of the turn that scores best one turn ahead. Hard then
+/// searches its `ROOT_WIDTH` most promising first commands two turns ahead, then three: its own
+/// turn, the opponent's reply, and its own next, and plays the deepest search that finished. Two
+/// limits stop the deeper searches: `SEARCH_NODES` positions, and `out_of_time`, which is asked
+/// before each position they try; a search either stops is thrown away. The same state, level,
+/// and seed give the same command whenever the clock doesn't run out. The caller asks again after
+/// each command, once the draws of an attack are known.
+pub fn choose_command(
+    state: &GameState,
+    level: Level,
+    random: &mut dyn FnMut() -> f64,
+    out_of_time: &mut dyn FnMut() -> bool,
+) -> Result<Command, RuleError> {
+    if state.result.is_some() {
+        return Err(RuleError("8.1"));
+    }
+    let mut found = turn_choices(&search_for(state, level, None), state)?;
+    let turns = style(level).turns;
+    if turns > 1 {
+        let budget = Budget::new(out_of_time, state);
+        let search = search_for(state, level, Some(&budget));
+        let roots = best_of(found.clone(), ROOT_WIDTH);
+        for depth in 2..=turns {
+            let valued = roots
+                .iter()
+                .map(|choice| Choice {
+                    command: choice.command.clone(),
+                    value: through(&search, state, &choice.command, depth),
+                })
+                .collect();
+            if budget.spent.get() {
+                break;
+            }
+            found = valued;
+        }
     }
     Ok(pick(found, level, random))
 }

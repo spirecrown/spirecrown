@@ -141,8 +141,7 @@ pub struct ComputerTeam {
 
 #[wasm_bindgen(js_name = computerTeams, unchecked_return_type = "ComputerTeam[]")]
 pub fn computer_teams() -> Result<JsValue, JsError> {
-    let levels = [Level::Easy, Level::Normal, Level::Hard]
-        .map(|level| (level, engine::computer_teams(level)));
+    let levels = Level::ALL.map(|level| (level, engine::computer_teams(level)));
     let teams: Vec<ComputerTeam> = engine::COMPUTER_TEAMS
         .iter()
         .map(|team| ComputerTeam {
@@ -268,20 +267,37 @@ pub fn apply(
     Ok(outcome(applied)?)
 }
 
-/// What the computer opponent is asked for: its level, and the seed of its draws.
+/// What the computer opponent is asked for: its level, the seed of its draws, and its time.
 #[derive(Deserialize, Tsify)]
+#[serde(rename_all = "camelCase")]
 pub struct Choice {
     pub level: Level,
     /// Any number; the same number gives the same draws, as JavaScript's `mulberry32` gave.
     pub seed: f64,
+    /// How long Hard may search, in milliseconds from the call; with none, only `SEARCH_NODES`
+    /// limits it.
+    #[serde(default)]
+    #[tsify(optional)]
+    pub think_ms: Option<f64>,
 }
 
 #[wasm_bindgen(js_name = chooseCommand, unchecked_return_type = "Outcome<Command>")]
 pub fn choose_command(state: Ts<GameState>, options: Ts<Choice>) -> Result<JsValue, JsError> {
     let state = state.to_rust()?;
-    let Choice { level, seed } = options.to_rust()?;
+    let Choice {
+        level,
+        seed,
+        think_ms,
+    } = options.to_rust()?;
     let mut random = engine::Mulberry32::from_number(seed);
-    outcome(engine::choose_command(&state, level, &mut || random.draw()))
+    let until = think_ms.map(|ms| js_sys::Date::now() + ms);
+    let mut out_of_time = || until.is_some_and(|until| js_sys::Date::now() >= until);
+    outcome(engine::choose_command(
+        &state,
+        level,
+        &mut || random.draw(),
+        &mut out_of_time,
+    ))
 }
 
 #[wasm_bindgen(unchecked_return_type = "Outcome<Abilities>")]

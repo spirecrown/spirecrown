@@ -12,7 +12,7 @@ const dialog = (page: Page) => page.locator("dialog#setup");
 const radio = (page: Page, name: string, value: string) =>
   dialog(page).locator(`input[name="${name}"][value="${value}"]`);
 
-test("storefront: Play now starts a game against the computer on Easy as South, with no dialog", async ({
+test("storefront: Play now starts a game against the computer on Beginner as South, with no dialog", async ({
   page,
 }) => {
   await page.goto("/");
@@ -24,12 +24,12 @@ test("storefront: Play now starts a game against the computer on Easy as South, 
   const stored = await page.evaluate(() => localStorage.getItem("spirecrown.setup"));
   expect(JSON.parse(stored ?? "null")).toMatchObject({
     opponent: "computer",
-    level: "easy",
+    level: "beginner",
     side: "south",
   });
 });
 
-test("storefront: after Play now, a reload opens the new-game dialog on Easy and South", async ({
+test("storefront: after Play now, a reload opens the new-game dialog on Beginner and South", async ({
   page,
 }) => {
   await page.goto("/");
@@ -38,7 +38,7 @@ test("storefront: after Play now, a reload opens the new-game dialog on Easy and
   await page.reload();
   await expect(dialog(page)).toHaveAttribute("open");
   await expect(radio(page, "opponent", "computer")).toBeChecked();
-  await expect(radio(page, "level", "easy")).toBeChecked();
+  await expect(radio(page, "level", "beginner")).toBeChecked();
   await expect(radio(page, "side", "south")).toBeChecked();
 });
 
@@ -164,7 +164,7 @@ test.describe("with JavaScript off", () => {
   test("storefront: the home page works without JavaScript", async ({ page }) => {
     await page.goto("/");
     const links = [
-      ["Play now", "/play.html?opponent=computer&level=easy&side=south&start"],
+      ["Play now", "/play.html?opponent=computer&level=beginner&side=south&start"],
       ["Against the computer", "/play.html?opponent=computer"],
       ["Two players at one screen", "/play.html?opponent=human"],
       ["A friend online", "/play.html?opponent=online"],

@@ -1,17 +1,14 @@
 //! The computer's prepared teams, the levels that field them, and their self-play record.
 
 use std::collections::HashSet;
-use std::thread;
 
 use spirecrown_engine::{
-    COMPUTER_TEAMS, ComputerTeam, GameResult, Level, Placement, SelfPlay, computer_teams,
-    create_game, validate_team,
+    COMPUTER_TEAMS, ComputerTeam, Level, Placement, SelfPlay, computer_teams, create_game,
+    validate_team,
 };
 
 use crate::helpers::*;
-use crate::opponent_games::{GameSetup, Levels, play_out};
-
-const LEVELS: [Level; 3] = [Level::Easy, Level::Normal, Level::Hard];
+use crate::opponent_games::score_pairs;
 
 /// The game pairs each team plays against the default team for its record.
 const PAIRS: u32 = 200;
@@ -118,21 +115,24 @@ fn computer_teams_every_unit_type_of_section_9_is_in_at_least_one_team() {
     assert!(missing.is_empty(), "in no team: {}", missing.join(", "));
 }
 
-/// computer teams: Easy fields exactly the simple teams
+/// computer teams: Beginner and Easy field exactly the simple teams
 #[test]
-fn computer_teams_easy_fields_exactly_the_simple_teams() {
+fn computer_teams_beginner_and_easy_field_exactly_the_simple_teams() {
     let kinds: HashSet<UnitType> = DEFAULT_TEAM.iter().map(|unit| unit.kind).collect();
     let simple: Vec<&str> = COMPUTER_TEAMS
         .iter()
         .filter(|team| team.formation.iter().all(|unit| kinds.contains(&unit.kind)))
         .map(|team| team.id)
         .collect();
-    let easy = ids(&computer_teams(Level::Easy));
-    assert_eq!(easy, simple);
-    assert_eq!(
-        easy,
-        ["flank-march", "hexer-wall", "firebrand", "twin-menders"]
-    );
+    for level in [Level::Beginner, Level::Easy] {
+        let fielded = ids(&computer_teams(level));
+        assert_eq!(fielded, simple, "{level:?}");
+        assert_eq!(
+            fielded,
+            ["flank-march", "hexer-wall", "firebrand", "twin-menders"],
+            "{level:?}"
+        );
+    }
 }
 
 /// computer teams: Hard fields the third of the teams that scored highest
@@ -182,7 +182,7 @@ fn computer_teams_normal_fields_every_team_not_measurably_weaker_than_the_defaul
 /// computer teams: each level fields at least four teams, in the order of COMPUTER_TEAMS
 #[test]
 fn computer_teams_each_level_fields_at_least_four_teams_in_the_order_of_computer_teams() {
-    for level in LEVELS {
+    for level in Level::ALL {
         let fielded = computer_teams(level);
         assert!(fielded.len() >= 4, "{level:?} fields {}", fielded.len());
         let places: Vec<usize> = fielded
@@ -232,58 +232,21 @@ fn computer_teams_every_record_is_400_games() {
     }
 }
 
-/// The team's record from its 200 pairs of games against the default team, both sides at Hard.
+/// The team's record from its 200 pairs of games against the default team, both sides at Normal.
 fn measure(team: &ComputerTeam) -> SelfPlay {
-    let mut record = SelfPlay {
-        wins: 0,
-        draws: 0,
-        losses: 0,
-    };
-    for pair in 0..PAIRS {
-        let side = if pair % 2 == 0 { North } else { South };
-        let (north, south) = if side == North {
-            (team.formation, &DEFAULT_TEAM[..])
-        } else {
-            (&DEFAULT_TEAM[..], team.formation)
-        };
-        for first in [side, side.other()] {
-            let setup = GameSetup {
-                north: north.to_vec(),
-                south: south.to_vec(),
-                first,
-            };
-            let levels = Levels {
-                north: Level::Hard,
-                south: Level::Hard,
-            };
-            match play_out(&setup, &levels, pair + 1, LIMIT).last.result {
-                Some(GameResult::Win { winner, .. }) if winner == side => record.wins += 1,
-                Some(GameResult::Win { .. }) => record.losses += 1,
-                _ => record.draws += 1,
-            }
-        }
-    }
-    record
+    score_pairs(
+        PAIRS,
+        |_| (team.formation, &DEFAULT_TEAM),
+        (Level::Normal, Level::Normal),
+        LIMIT,
+    )
 }
 
 /// computer teams: each team's record is what 200 game pairs against the default team give
 #[test]
 #[ignore = "it plays 4,800 games; run it with --release after a change to the opponent"]
 fn computer_teams_each_teams_record_is_what_200_game_pairs_against_the_default_team_give() {
-    let measured: Vec<SelfPlay> = thread::scope(|scope| {
-        let handles: Vec<_> = COMPUTER_TEAMS
-            .iter()
-            .map(|team| scope.spawn(|| measure(team)))
-            .collect();
-        handles
-            .into_iter()
-            .map(|handle| {
-                handle
-                    .join()
-                    .expect("a team's games play without panicking")
-            })
-            .collect()
-    });
+    let measured: Vec<SelfPlay> = COMPUTER_TEAMS.iter().map(measure).collect();
     let kept: Vec<SelfPlay> = COMPUTER_TEAMS
         .iter()
         .map(|team| team.against_default)

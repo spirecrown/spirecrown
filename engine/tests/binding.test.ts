@@ -24,7 +24,7 @@ import type { Abilities, Command, GameState, Level, Placement, Side } from "../s
 // The binding: what crosses between JavaScript and the WebAssembly, and how. The rules themselves
 // are tested in crates/spirecrown-engine.
 
-const LEVELS: Level[] = ["easy", "normal", "hard"];
+const LEVELS: Level[] = ["beginner", "easy", "normal", "hard"];
 
 const pass: Command = { type: "pass" };
 
@@ -218,8 +218,8 @@ describe("binding: values cross as plain data", () => {
     expect(COMPUTER_TEAMS[0]?.id).toBe("flank-march");
     for (const team of COMPUTER_TEAMS) expect(validateTeam(team.formation), team.id).toEqual([]);
     const levels = (id: string) => COMPUTER_TEAMS.find((team) => team.id === id)?.levels;
-    expect(levels("flank-march")).toEqual(["easy", "normal"]);
-    expect(levels("twin-menders")).toEqual(["easy", "normal", "hard"]);
+    expect(levels("flank-march")).toEqual(["beginner", "easy", "normal"]);
+    expect(levels("twin-menders")).toEqual(["beginner", "easy", "normal", "hard"]);
     expect(levels("drake-rush")).toEqual(["normal", "hard"]);
     expect(levels("wildwood")).toEqual([]);
   });
@@ -555,12 +555,15 @@ describe("binding: the opponent", () => {
     return (((seed + 0x6d2b79f5) | 0) - 0x6d2b79f5) >>> 0;
   }
 
-  /** The commands Easy chooses in a game of 40 commands, every choice from the one seed. */
+  /**
+   * The commands Beginner, the play that was Easy, chooses in a game of 40 commands, every choice
+   * from the one seed.
+   */
   function choices(seed: number): Command[] {
     let state = game(DEFAULT_TEAM);
     const chosen: Command[] = [];
     while (chosen.length < 40 && !state.result) {
-      const command = chooseCommand(state, { level: "easy", seed });
+      const command = chooseCommand(state, { level: "beginner", seed });
       state = apply(state, command, () => 50).state;
       chosen.push(command);
     }
@@ -616,8 +619,8 @@ describe("binding: the opponent", () => {
   }
 
   // Plan: two of the recorded games, played through the binding, reach their recorded states.
-  // These two have all three levels and three of the four teams between them.
-  it.each(["golems (hard) against dragon (normal)", "mixed (easy) against dragon (hard)"])(
+  // These two have all four levels and all four teams between them.
+  it.each(["mixed (beginner) against dragon (hard)", "default (normal) against golems (easy)"])(
     "binding: the recorded game %s reaches its recorded state",
     (name) => {
       const file = new URL(
@@ -633,6 +636,42 @@ describe("binding: the opponent", () => {
     },
     120_000,
   );
+
+  /** The first 30 positions of a game from the default team where every command is Normal's. */
+  function normalGame(): GameState[] {
+    let state = game(DEFAULT_TEAM);
+    const positions: GameState[] = [];
+    while (positions.length < 30 && !state.result) {
+      positions.push(state);
+      state = apply(state, chooseCommand(state, { level: "normal", seed: 7 }), () => 50).state;
+    }
+    return positions;
+  }
+
+  // Plan: with no time, Hard keeps the one-turn search it always finishes, Normal's.
+  it("binding: with thinkMs 0, Hard plays Normal's command", () => {
+    for (const [index, state] of normalGame().entries()) {
+      expect(
+        chooseCommand(state, { level: "hard", seed: 7, thinkMs: 0 }),
+        `position ${index}`,
+      ).toStrictEqual(chooseCommand(state, { level: "normal", seed: 7 }));
+    }
+  });
+
+  // Plan: only the count of positions limits Hard without thinkMs, so the clock can't change its
+  // choice; a minute is far more than it needs, so it chooses the same.
+  it("binding: without thinkMs, Hard's choice doesn't depend on the clock", () => {
+    for (const [index, state] of normalGame().entries()) {
+      const command = chooseCommand(state, { level: "hard", seed: 7 });
+      expect(chooseCommand(state, { level: "hard", seed: 7 }), `position ${index}`).toStrictEqual(
+        command,
+      );
+      expect(
+        chooseCommand(state, { level: "hard", seed: 7, thinkMs: 60_000 }),
+        `position ${index}`,
+      ).toStrictEqual(command);
+    }
+  }, 60_000);
 });
 
 describe("binding: the size of the WebAssembly", () => {

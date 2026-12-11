@@ -59,7 +59,7 @@ describe("play.html", () => {
     // The online row adds a third opponent and may add groups of its own, checked below.
     const values = (legend: string) => groups.find((group) => group.legend === legend)?.values;
     expect(values("Opponent")?.slice(0, 2)).toEqual(["computer", "human"]);
-    expect(values("Level")).toEqual(["easy", "normal", "hard"]);
+    expect(values("Level")).toEqual(["beginner", "easy", "normal", "hard"]);
     expect(values("Your side")).toEqual(["north", "south", "random"]);
     expect(
       doc.querySelector('dialog#setup form[method="dialog"] button[type="submit"]'),

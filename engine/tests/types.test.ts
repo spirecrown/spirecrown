@@ -81,14 +81,14 @@ describe("types: the shapes generated from Rust", () => {
 });
 
 describe("types: the package's interface", () => {
-  // Plan, the package's interface: chooseCommand(state, { level, seed }) takes a seed instead of a
-  // random function.
-  it("types: chooseCommand takes a state and { level, seed }, and gives a Command", () => {
+  // Plan, the package's interface: chooseCommand(state, { level, seed, thinkMs? }) takes a seed
+  // instead of a random function, and Hard's time to search.
+  it("types: chooseCommand takes a state and { level, seed, thinkMs? }, and gives a Command", () => {
     expectTypeOf<Engine["chooseCommand"]>().parameters.toEqualTypeOf<
-      [GameState, { level: Level; seed: number }]
+      [GameState, { level: Level; seed: number; thinkMs?: number }]
     >();
     expectTypeOf<Engine["chooseCommand"]>().returns.toEqualTypeOf<Command>();
-    expectTypeOf<Level>().toEqualTypeOf<"easy" | "normal" | "hard">();
+    expectTypeOf<Level>().toEqualTypeOf<"beginner" | "easy" | "normal" | "hard">();
   });
 
   // Plan, the package's interface: abilities(state, unit) gives { move, attack, special, face }.

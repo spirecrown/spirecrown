@@ -5,7 +5,7 @@ import type { GameState, Level, Result, Side } from "@spirecrown/engine";
 export type GameMode = "computer" | "screen" | "online";
 
 /** The computer's levels, easiest first. */
-export const LEVELS = ["easy", "normal", "hard"] as const satisfies readonly Level[];
+export const LEVELS = ["beginner", "easy", "normal", "hard"] as const satisfies readonly Level[];
 
 export const ENDINGS = [
   "units",

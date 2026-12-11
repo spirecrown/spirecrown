@@ -136,17 +136,17 @@ describe("index.html", () => {
     expect(year).toBe(String(new Date().getUTCFullYear()));
   });
 
-  // Storefront plan: Play now starts a game at once, against the computer on Easy, as South.
-  it("14: Play now is a link to a game against the computer on Easy as South, with its note below", () => {
+  // Storefront plan: Play now starts a game at once, against the computer at its gentlest level, as South.
+  it("14: Play now is a link to a game against the computer on Beginner as South, with its note below", () => {
     const links = page().querySelectorAll("a.play-now");
     expect(links).toHaveLength(1);
     const link = links[0];
     expect(words(link)).toBe("Play now");
     expect(link?.getAttribute("href")).toBe(
-      "/play.html?opponent=computer&level=easy&side=south&start",
+      "/play.html?opponent=computer&level=beginner&side=south&start",
     );
     expect(words(link?.closest("p")?.nextElementSibling)).toBe(
-      "Starts a game against the computer on Easy.",
+      "Starts a game against the computer on Beginner.",
     );
   });
 
@@ -166,7 +166,7 @@ describe("index.html", () => {
       [
         "Against the computer",
         "/play.html?opponent=computer",
-        "Against the computer, at Easy, Normal, or Hard, as North or South.",
+        "Against the computer, at Beginner, Easy, Normal, or Hard, as North or South.",
       ],
       [
         "Two players at one screen",

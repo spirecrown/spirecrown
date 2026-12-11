@@ -145,9 +145,11 @@ const offered = () => offeredTeams(loadTeams(storage), linked);
 
 /**
  * Puts a game on the board, with its log so far, which the announcer doesn't read out again. A game
- * at this screen that it replaces before the end is counted as left.
+ * at this screen that it replaces before the end is counted as left, and the computer's search for
+ * it is ended.
  */
 function show(next: Match | null): void {
+  thinker.stop();
   counts.start(null);
   match = next;
   const lines = next?.log ?? [];
@@ -220,7 +222,6 @@ function startLocal(setup: Setup): void {
 }
 
 function start(setup: Setup, room: string | null): void {
-  thinker.stop();
   leaveOnline();
   if (room) {
     enterRoom(room, findTeam(setup.teams[0], offered()), "host");
@@ -234,7 +235,6 @@ function start(setup: Setup, room: string | null): void {
 /** The lobby paired the player: the game on the board, if any, gives way to the room. */
 function onPaired(room: string): void {
   const team = findTeam(arenas?.view.team() ?? "default", offered());
-  thinker.stop();
   leaveArenas();
   setAddress({ room, arenas: null });
   flagTitle(document, "Opponent found");
@@ -260,7 +260,6 @@ function waitWithComputer(): void {
  * team and turn time chosen there are kept in the stored setup.
  */
 function showArenas(seek?: RoomOptions, notice?: string): void {
-  thinker.stop();
   leaveOnline();
   opponent = null;
   show(null);

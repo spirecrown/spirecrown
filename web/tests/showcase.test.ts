@@ -1,4 +1,4 @@
-// The home page's picture of the board: a position the computer reached playing itself at Hard,
+// The home page's picture of the board: a position the computer reached playing itself at Normal,
 // drawn by the board's own code, with one of South's units aiming an attack. The first test keeps
 // src/showcase.html equal to what the game draws now; when the board's look or the engine changes,
 // it fails, and `pnpm --filter @spirecrown/web exec vitest run tests/showcase.test.ts -u` redraws
@@ -26,7 +26,7 @@ const COMMANDS = 93;
 
 const natural = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
 
-/** The game after COMMANDS of the computer's commands at Hard, on both sides. */
+/** The game after COMMANDS of the computer's commands at Normal, on both sides. */
 function play(): Match {
   let draws = 0;
   const match = new Match({
@@ -38,7 +38,7 @@ function play(): Match {
     now: () => 0,
   });
   for (let index = 0; index < COMMANDS; index += 1) {
-    const command = chooseCommand(match.state, { level: "hard", seed: index });
+    const command = chooseCommand(match.state, { level: "normal", seed: index });
     expect(match.play(command), `command ${index}`).toBe(true);
   }
   return match;

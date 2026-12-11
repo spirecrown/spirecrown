@@ -26,14 +26,16 @@
 //!   attack has no choice of target, and [`forecast`] the chance, damage, and heal for every unit
 //!   the attack would touch.
 //! - [`can_special`] says whether the unit can make its special attack now.
-//! - [`choose_command`] gives the computer opponent's next command for the side to move, at an
-//!   easy, normal, or hard [`Level`]. It looks one turn ahead and draws only from the `random` it
-//!   is given, so a seed replays its choices; [`Mulberry32`] is such a generator, and [`worth`] is
-//!   the value it puts on each unit type.
+//! - [`choose_command`] gives the computer opponent's next command for the side to move, at a
+//!   beginner, easy, normal, or hard [`Level`]. The first three look one turn ahead; Hard looks
+//!   three turns ahead, its own, the opponent's reply, and its own next, within [`SEARCH_NODES`]
+//!   positions and the time `out_of_time` allows. It draws only from the `random` it is given, so
+//!   a seed replays its choices; [`Mulberry32`] is such a generator, and [`worth`] is the value it
+//!   puts on each unit type.
 //! - [`COMPUTER_TEAMS`] are the computer's prepared teams, each with its self-play result against
-//!   the default team, and [`computer_teams`] the ones a level fields: the simple teams at Easy,
-//!   the teams not measurably weaker than the default team at Normal, and the strongest third at
-//!   Hard.
+//!   the default team, and [`computer_teams`] the ones a level fields: the simple teams at
+//!   Beginner and Easy, the teams not measurably weaker than the default team at Normal, and the
+//!   strongest third at Hard.
 //! - [`effects`] gives a unit's status effects, worked out from every focus on the board.
 //! - [`turn_time_limit`] gives the turn's limit in seconds.
 //! - [`is_tile`], [`board_tiles`], [`distance`], [`UnitType::stats`], the stats table, and
@@ -80,7 +82,7 @@ pub use board::{board_tiles, distance, is_tile};
 pub use computer_teams::{COMPUTER_TEAMS, ComputerTeam, SelfPlay, computer_teams};
 pub use effects::effects;
 pub use movement::movable_tiles;
-pub use opponent::{Level, choose_command, worth};
+pub use opponent::{Level, SEARCH_NODES, choose_command, worth};
 pub use random::Mulberry32;
 pub use team::{
     DEFAULT_TEAM, TEAM_PLACES, add_blocker, create_game, formation_tiles, places_for, places_used,

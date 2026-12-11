@@ -46,12 +46,12 @@ const ROWS: SummaryRow[] = [
 
 const EXPECTED = `Spirecrown game counts: From dev.log
 
-Against the computer: 4 started (easy 3, normal 0, hard 1); 2 finished, 1 left, 1 not heard from.
+Against the computer: 4 started (beginner 0, easy 3, normal 0, hard 1); 2 finished, 1 left, 1 not heard from.
 At one screen: 1 started; 1 finished, 0 left, 0 not heard from.
 Online, counted by seat: 2 started; 2 finished, 0 left, 0 not heard from.
 
 Finished games ended by: units 2, surrender 0, timeout 2, draw-units 0, draw-passes 1, draw-no-contact 0.
-The player beat the computer: easy 2 of 2 (100%), normal 0 of 0, hard 0 of 0.
+The player beat the computer: beginner 0 of 0, easy 2 of 2 (100%), normal 0 of 0, hard 0 of 0.
 Left games stopped on turn: 1-2: 0, 3-5: 1, 6-10: 0, 11-20: 0, 21 or more: 0.
 Languages, by games started: en-US 5, es 1, pt-BR 1; by language alone: en 5, es 1, pt 1.
 `;

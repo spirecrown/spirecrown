@@ -27,7 +27,7 @@ lto = "fat"
 codegen-units = 1
 
 # The WebAssembly build. Measured after wasm-opt -Oz, "z" gives 86 KB gzipped against 98 KB for
-# "s", and Hard's choices take 8 percent longer, still well under a millisecond at the median.
+# "s", and Normal's choices take 8 percent longer, still well under a millisecond at the median.
 # It panics by aborting, which is all wasm32-unknown-unknown can do anyway. Nothing is stripped
 # here: wasm-bindgen reads the module's target features from a custom section, and wasm-opt
 # strips afterwards.

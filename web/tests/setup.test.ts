@@ -4,7 +4,7 @@
 //   saveSetup(storage: Pick<Storage, "setItem">, setup: Setup): void
 //   Setup = { opponent: "human" | "computer"; level: Level; side: "north" | "south" | "random";
 //             teams: [string, string]; computerTeam: string; turnTimes: TurnTimes }
-// A missing or malformed stored choice loads as the default, { computer, normal, random } with
+// A missing or malformed stored choice loads as the default, { computer, easy, random } with
 // the default team on both sides, a prepared team at random for the computer, and no time limit
 // at this screen.
 import { readFileSync } from "node:fs";
@@ -33,7 +33,7 @@ const TURN_TIMES: TurnTimes = { computer: "off", human: "off", online: "standard
 
 const DEFAULT: Setup = {
   opponent: "computer",
-  level: "normal",
+  level: "easy",
   side: "random",
   teams: ["default", "default"],
   computerTeam: "random",
@@ -76,6 +76,23 @@ describe("setup: the new-game dialog's stored choice", () => {
     for (const stored of ["not json {", "42", JSON.stringify({ opponent: "robot", level: 5 })]) {
       expect(loadSetup({ getItem: () => stored })).toEqual(DEFAULT);
     }
+  });
+
+  // Plan (opponent-search): a new visitor meets the play that was Normal, now called Easy.
+  it("setup: nothing stored starts a game against the computer on Easy", () => {
+    expect(loadSetup(memory()).level).toBe("easy");
+    const { doc, setup } = setupDialog(memory());
+    setup.open(true);
+    const checked = doc.querySelector<HTMLInputElement>('input[name="level"]:checked');
+    expect(checked?.value).toBe("easy");
+  });
+
+  // Plan (opponent-search): Beginner is a level a stored choice can name.
+  it("setup: a stored level of beginner loads and starts at Beginner", () => {
+    const stored = JSON.stringify({ opponent: "computer", level: "beginner", side: "north" });
+    const loaded = loadSetup({ getItem: () => stored });
+    expect(loaded.level).toBe("beginner");
+    expect(resolveSetup(loaded, () => 0, []).level).toBe("beginner");
   });
 });
 

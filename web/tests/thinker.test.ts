@@ -95,6 +95,34 @@ describe("thinker: asking the worker", () => {
     expect(worker.terminated).toBe(true);
   });
 
+  // Review: a new game's first question, asked while the last game's search ran, took that search's
+  // answer, and the old question's deadline later ended the worker under a third. The new question
+  // ends the old search and gets an answer of its own.
+  it("thinker: a question asked while another is unanswered ends that search", async () => {
+    const workers: ReturnType<typeof fakeWorker>[] = [];
+    const thinker = createThinker(() => {
+      workers.push(fakeWorker());
+      return workers.at(-1) as unknown as Worker;
+    }, 10_000);
+    const old = thinker.think(request());
+    workers[0]?.answer("ready");
+    vi.advanceTimersByTime(5_000);
+    const fresh = thinker.think(request());
+    await expect(old).rejects.toThrow();
+    expect(workers[0]?.terminated).toBe(true);
+    workers[0]?.answer({ type: "timeout" });
+    workers[1]?.answer("ready");
+    workers[1]?.answer(PASS);
+    await expect(fresh).resolves.toEqual(PASS);
+
+    const third = thinker.think(request());
+    vi.advanceTimersByTime(9_999);
+    expect(workers[1]?.terminated).toBe(false);
+    workers[1]?.answer(PASS);
+    await expect(third).resolves.toEqual(PASS);
+    expect(workers).toHaveLength(2);
+  });
+
   it("thinker: stop rejects the question in flight", async () => {
     const worker = fakeWorker();
     const thinker = createThinker(() => worker as unknown as Worker);

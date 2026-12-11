@@ -87,7 +87,7 @@ const DEFAULT_TEAMS: Setup["teams"] = ["default", "default"];
 
 const DEFAULT: Omit<Setup, "turnTimes"> = {
   opponent: "computer",
-  level: "normal",
+  level: "easy",
   side: "random",
   teams: DEFAULT_TEAMS,
   computerTeam: RANDOM,

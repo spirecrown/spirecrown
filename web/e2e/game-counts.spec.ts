@@ -38,7 +38,7 @@ function countsOf(page: Page): Request[] {
   return sent;
 }
 
-test("game counts: Play now counts a game against the computer on Easy, and leaving the page counts it left", async ({
+test("game counts: Play now counts a game against the computer on Beginner, and leaving the page counts it left", async ({
   page,
 }) => {
   await keepCounts(page);
@@ -50,7 +50,7 @@ test("game counts: Play now counts a game against the computer on Easy, and leav
   expect(started.postDataJSON()).toEqual({
     event: "game-started",
     mode: "computer",
-    level: "easy",
+    level: "beginner",
     ending: "",
     winner: "",
     turns: 0,
@@ -65,7 +65,7 @@ test("game counts: Play now counts a game against the computer on Easy, and leav
   expect(ended).toMatchObject({
     event: "game-ended",
     mode: "computer",
-    level: "easy",
+    level: "beginner",
     ending: "left",
     winner: "",
   });

@@ -88,9 +88,14 @@ export function apply(state: GameState, command: Command, roll?: Roll): Applied 
 
 /**
  * The computer opponent's next command for the side to move. Its draws come from `seed`, any
- * number, so the same seed gives the same command.
+ * number. Hard searches deeper within a fixed count of positions, and, given `thinkMs`, stops
+ * deepening once that many milliseconds have passed; without it the same seed always gives the
+ * same command.
  */
-export function chooseCommand(state: GameState, options: { level: Level; seed: number }): Command {
+export function chooseCommand(
+  state: GameState,
+  options: { level: Level; seed: number; thinkMs?: number },
+): Command {
   return settled(wasm.chooseCommand(state, options));
 }
 

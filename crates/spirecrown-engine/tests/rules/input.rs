@@ -40,9 +40,9 @@ fn off_board_units_a_unit_off_the_grid_moves_is_asked_about_and_is_planned_for_w
     let moved = applied(&state, &mv("n1", 0, 5)).state;
     assert_unit(&moved, "n1", serde_json::json!({ "x": 0, "y": 5 }));
     expect_refused_any(try_apply(&state, &mv("n2", 19, 20)));
-    for level in [Level::Easy, Level::Normal, Level::Hard] {
+    for level in Level::ALL {
         let mut random = Mulberry32::new(1);
-        let command = choose_command(&state, level, &mut || random.draw());
+        let command = choose_command(&state, level, &mut || random.draw(), &mut || false);
         assert!(command.is_ok(), "{level:?}: {command:?}");
     }
 }
