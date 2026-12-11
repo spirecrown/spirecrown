@@ -1508,5 +1508,205 @@
       },
       "result": null
     }
+  },
+  {
+    "name": "the Dark Magic Witch's line hits every unit on it: the nearer does not shield the farther",
+    "rules": ["9.5", "5.8"],
+    "setup": {
+      "north": [
+        {
+          "type": "dark-magic-witch",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 2,
+          "facing": "S"
+        },
+        "s1": {
+          "x": 5,
+          "y": 3
+        },
+        "s2": {
+          "x": 5,
+          "y": 5
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 3
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 32
+        },
+        "s2": {
+          "hp": 32
+        }
+      }
+    }
+  },
+  {
+    "name": "the Lightning Ward's turn ends when it attacks, and it waits its full Recovery",
+    "rules": ["9.6", "3.10", "6.3"],
+    "setup": {
+      "north": [
+        {
+          "type": "lightning-ward",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 3
+        },
+        "s1": {
+          "x": 5,
+          "y": 5
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 27
+        },
+        "n1": {
+          "wait": 4
+        }
+      },
+      "toMove": "south"
+    }
+  },
+  {
+    "name": "a Barrier Ward holding a Barrier cannot block, and a hit ends the Barrier",
+    "rules": ["9.7", "7.4", "5.11"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "barrier-ward",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4,
+          "facing": "S"
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "focus": {
+            "kind": "barrier",
+            "targets": ["s2"]
+          }
+        },
+        "s2": {
+          "x": 8,
+          "y": 8
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 10,
+          "focus": null
+        }
+      },
+      "effects": {
+        "s2": {
+          "barriered": false
+        }
+      }
+    }
   }
 ]

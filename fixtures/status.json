@@ -1119,5 +1119,145 @@
       "toMove": "north",
       "result": null
     }
+  },
+  {
+    "name": "a focus spell passes through a Barrier: a Frost Golem paralyzes a unit under one",
+    "rules": ["5.9", "7.8"],
+    "setup": {
+      "north": [
+        {
+          "type": "frost-golem",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "barrier-ward",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 4,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 3
+        },
+        "s1": {
+          "x": 5,
+          "y": 8,
+          "focus": {
+            "kind": "barrier",
+            "targets": ["s2"]
+          }
+        },
+        "s2": {
+          "x": 5,
+          "y": 5
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "effects": {
+        "s2": {
+          "paralyzed": true,
+          "barriered": true
+        }
+      },
+      "units": {
+        "n1": {
+          "focus": {
+            "kind": "paralyze",
+            "targets": ["s2"]
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "a paralyzed unit's wait still counts down",
+    "rules": ["7.7", "6.4"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "frost-golem",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4,
+          "wait": 2
+        },
+        "s1": {
+          "x": 5,
+          "y": 6,
+          "focus": {
+            "kind": "paralyze",
+            "targets": ["n1"]
+          }
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "wait": 1
+        }
+      },
+      "effects": {
+        "n1": {
+          "paralyzed": true
+        }
+      },
+      "toMove": "south"
+    }
   }
 ]

@@ -1,7 +1,17 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { apply, createGame, effects, RuleError } from "../src/index";
-import type { Command, Effects, GameState, Placement, Result, Side, UnitState } from "../src/index";
+import { apply, createGame, effects, forecast, RuleError, turnTimeLimit } from "../src/index";
+import type {
+  Command,
+  Effects,
+  Forecast,
+  GameState,
+  Placement,
+  Result,
+  Side,
+  Tile,
+  UnitState,
+} from "../src/index";
 
 // The fixtures of fixtures/*.json, run through the WebAssembly. fixtures/README.md describes them.
 
@@ -25,6 +35,8 @@ interface Expected {
   effects?: Record<string, Partial<Effects>>;
   toMove?: Side;
   result?: Result | null;
+  turnTimeLimit?: number;
+  forecast?: { unit: string; aimed: Tile; reached: Forecast[] };
 }
 
 /** One case of fixtures/*.json. */
@@ -100,23 +112,32 @@ function take(state: GameState, step: Step, crossed?: unknown[]): GameState {
   return applied.state;
 }
 
+/** What `work` threw, or undefined when it threw nothing. */
+function thrownBy(work: () => unknown): unknown {
+  try {
+    work();
+  } catch (error) {
+    return error;
+  }
+  return undefined;
+}
+
 /**
  * Replays a case: the position its steps reach. When the case expects a refusal, its last step
- * is tried from there, and what that threw is returned with the position.
+ * is tried from there, or creating the game when it has no steps, and what that threw is
+ * returned instead of the position.
  */
-function replay(fixture: Fixture, crossed?: unknown[]): { state: GameState; thrown: unknown } {
+function replay(fixture: Fixture, crossed?: unknown[]): GameState | { thrown: unknown } {
   const steps = [...fixture.steps];
+  if (fixture.expect.error !== undefined && steps.length === 0) {
+    crossed?.push(fixture.setup);
+    return { thrown: thrownBy(() => createGame(fixture.setup)) };
+  }
   const last = fixture.expect.error === undefined ? undefined : steps.pop();
   let state = position(fixture.setup);
   crossed?.push(fixture.setup, state);
   for (const step of steps) state = take(state, step, crossed);
-  if (!last) return { state, thrown: undefined };
-  try {
-    take(state, last, crossed);
-  } catch (error) {
-    return { state, thrown: error };
-  }
-  return { state, thrown: undefined };
+  return last ? { thrown: thrownBy(() => take(state, last, crossed)) } : state;
 }
 
 function check(state: GameState, expected: Expected): void {
@@ -129,20 +150,24 @@ function check(state: GameState, expected: Expected): void {
   }
   if ("toMove" in expected) expect(state.toMove).toBe(expected.toMove);
   if ("result" in expected) expect(state.result).toEqual(expected.result);
-}
-
-function run(fixture: Fixture): void {
-  const { state, thrown } = replay(fixture);
-  const { error } = fixture.expect;
-  if (error === undefined) {
-    check(state, fixture.expect);
-  } else {
-    expect(thrown).toBeInstanceOf(RuleError);
-    expect(thrown).toMatchObject({ rule: error });
+  if ("turnTimeLimit" in expected) expect(turnTimeLimit(state)).toBe(expected.turnTimeLimit);
+  if (expected.forecast) {
+    const { unit, aimed, reached } = expected.forecast;
+    expect(forecast(state, unit, aimed)).toEqual(reached);
   }
 }
 
-// Plan: all 101 fixture cases pass, through the WebAssembly.
+function run(fixture: Fixture): void {
+  const replayed = replay(fixture);
+  if ("thrown" in replayed) {
+    expect(replayed.thrown).toBeInstanceOf(RuleError);
+    expect(replayed.thrown).toMatchObject({ rule: fixture.expect.error });
+  } else {
+    check(replayed, fixture.expect);
+  }
+}
+
+// Plan: all 131 fixture cases pass, through the WebAssembly.
 describe.each(files)("fixtures/%s", (file) => {
   for (const fixture of load(file)) {
     it(`${fixture.rules.join(", ")}: ${fixture.name}`, () => {
@@ -152,9 +177,33 @@ describe.each(files)("fixtures/%s", (file) => {
 });
 
 describe("the fixtures, all together", () => {
-  // Plan: all 101 fixture cases pass. A folder read wrongly would pass none.
-  it("fixtures: the folder holds the 101 cases, or more", () => {
-    expect(files.flatMap(load).length).toBeGreaterThanOrEqual(101);
+  // Plan: all 131 fixture cases pass. A folder read wrongly would pass none.
+  it("fixtures: the folder holds the 131 cases, or more", () => {
+    expect(files.flatMap(load).length).toBeGreaterThanOrEqual(131);
+  });
+
+  // Plan: a case that expects a wrong time limit, a wrong forecast, or a refusal for the wrong
+  // rule fails, so the three new checks are checks.
+  it("fixtures: a case whose turnTimeLimit, forecast, or setup refusal is wrong fails", () => {
+    const reached = [{ unit: "s1", chance: 21, damage: 17, heal: 0 }];
+    const wrong: [string, string, Expected][] = [
+      [
+        "turn.json",
+        "a unit lost shortens the limit: two against one gives 80 seconds",
+        { turnTimeLimit: 81 },
+      ],
+      [
+        "blocking.json",
+        "before an attack the game gives its chance to hit and its damage",
+        { forecast: { unit: "n1", aimed: { x: 5, y: 5 }, reached } },
+      ],
+      ["team.json", "a fourth Knight is refused", { error: "2.3" }],
+    ];
+    for (const [file, name, changed] of wrong) {
+      const fixture = load(file).find((each) => each.name === name);
+      if (!fixture) throw new Error(`fixtures/${file} has no case "${name}"`);
+      expect(() => run({ ...fixture, expect: { ...fixture.expect, ...changed } }), name).toThrow();
+    }
   });
 
   // Plan: through the boundary, a fixture replay costs no more than 2 times the bench's JSON

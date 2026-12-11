@@ -175,6 +175,25 @@ fn r3_7_a_paralyzed_unit_cannot_be_commanded() {
     expect_refused(try_apply(&state, &face("s1", E)), "3.7");
 }
 
+/// 3.8: a unit that has moved cannot move back, so a move cannot be taken back
+#[test]
+fn r3_8_a_unit_that_has_moved_cannot_move_back_so_a_move_cannot_be_taken_back() {
+    let moved = play(&duel(), [mv("n1", 4, 4)]);
+    expect_refused(try_apply(&moved, &mv("n1", 5, 4)), "3.3");
+    assert_unit(&moved, "n1", json!({ "x": 4, "y": 4 }));
+}
+
+/// 3.8: a block draw stands: after a blocked attack the unit cannot attack again
+#[test]
+fn r3_8_a_block_draw_stands_after_a_blocked_attack_the_unit_cannot_attack_again() {
+    let state = patched(&duel(), json!({ "s1": { "y": 5, "facing": "N" } }));
+    // A draw of 10 is below the knight's chance to block from the front, 80.
+    let blocked = play_rolls(&state, attack("n1", 5, 5), &[10.0]);
+    assert_unit(&blocked, "s1", json!({ "hp": 50, "blockModifier": -20 }));
+    // No draw is given, so the attack is refused as breaking 3.3 only if none is asked for.
+    expect_refused(try_apply(&blocked, &attack("n1", 5, 5)), "3.3");
+}
+
 /// 3.9: a special attack is the unit's one attack for the turn
 #[test]
 fn r3_9_a_special_attack_is_the_units_one_attack_for_the_turn() {

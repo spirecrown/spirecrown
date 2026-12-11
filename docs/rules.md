@@ -1,6 +1,6 @@
 # Rules
 
-The game's rules, as Tactics Arena Online played them. Each rule is numbered so that a fixture can name the rule it tests. Each rule carries its source, and a rule no source confirms is marked **guess**.
+The game's rules, as Tactics Arena Online played them. Each rule is numbered so that a test and a fixture can name the rule they test; every rule of sections 1 to 9 has both, except 1.4 and 1.7. Each rule carries its source, and a rule no source confirms is marked **guess**.
 
 Unit and ability names here are the original's. Spirecrown's own names, art, and text come later and do not change a rule.
 

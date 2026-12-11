@@ -6,6 +6,8 @@
 
 #![allow(dead_code)]
 
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use spirecrown_engine::{
@@ -19,6 +21,11 @@ pub use spirecrown_engine::{Command, Direction, GameEvent, GameState, Side, Tile
 
 // Rule 2.7: the team the web game gives both sides.
 pub use spirecrown_engine::DEFAULT_TEAM;
+
+/// A path written from the crate's folder, as `../../fixtures`.
+pub fn from_crate(path: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(path)
+}
 
 /// The nineteen unit types of section 9, in the stats table's order.
 pub const TYPES: [UnitType; 19] = [
@@ -495,7 +502,7 @@ pub fn aims_at_self(state: &GameState, unit: &str) -> bool {
 }
 
 /// What an attack would do to one unit it reaches (rule 5.21), with the unit's id as a string.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Reach {
     pub unit: String,
     pub chance: i32,

@@ -364,5 +364,117 @@
         }
       }
     }
+  },
+  {
+    "name": "a Berserker does not step aside, so a friendly unit cannot pass through it",
+    "rules": ["4.4", "4.3", "4.1"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "berserker",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 3
+        },
+        "n2": {
+          "x": 5,
+          "y": 4
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "error": "4.1"
+    }
+  },
+  {
+    "name": "a paralyzed unit does not step aside, so a friendly unit cannot pass through it",
+    "rules": ["4.5", "4.3", "4.1", "7.7"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "frost-golem",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 3
+        },
+        "n2": {
+          "x": 5,
+          "y": 4
+        },
+        "s1": {
+          "x": 5,
+          "y": 7,
+          "focus": {
+            "kind": "paralyze",
+            "targets": ["n2"]
+          }
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "error": "4.1"
+    }
   }
 ]

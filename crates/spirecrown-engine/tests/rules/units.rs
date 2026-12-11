@@ -655,6 +655,19 @@ fn r9_8_the_quake_hits_every_unit_within_distance_3_with_power_15_10_or_5() {
     assert_eq!(unit(&after, "s8").hp, 14);
 }
 
+/// 9.12: a Poison Wisp is immune to the Mud Golem's quake
+// The knight beside it takes 15 less a quarter, 11.25, so 11.
+#[test]
+fn r9_12_a_poison_wisp_is_immune_to_the_mud_golems_quake() {
+    let state = arena(
+        [p(MudGolem, 5, 5), north_spare()],
+        [p(PoisonWisp, 5, 6), p(Knight, 4, 5)],
+    );
+    let after = play(&state, [special("n1")]);
+    assert_eq!(unit(&after, "s1").hp, 30);
+    assert_eq!(unit(&after, "s2").hp, 39);
+}
+
 /// 9.9: the Stone Golem's units keep +30 Armor while it focuses, even after moving away
 #[test]
 fn r9_9_the_stone_golems_units_keep_30_armor_while_it_focuses_even_after_moving_away() {

@@ -21,6 +21,28 @@ fn one_hit_away(spare_north: bool) -> GameState {
     )
 }
 
+/// 3.14: every turn is timed, from 120 seconds at full strength down to 60 as units are lost
+#[test]
+fn r3_14_every_turn_is_timed_from_120_seconds_down_to_60_as_units_are_lost() {
+    let first = create_game(&DEFAULT_TEAM, &DEFAULT_TEAM, North).unwrap();
+    let mut state = play(&first, [PASS, PASS]);
+    let mut limit = turn_time_limit(&state);
+    assert_eq!(limit, 120);
+    for side in [South, North].into_iter().cycle().take(18) {
+        let lost = state
+            .units
+            .iter()
+            .position(|each| each.side == side)
+            .unwrap();
+        state.units.remove(lost);
+        let next = turn_time_limit(&state);
+        assert!((60..=limit).contains(&next), "{next} seconds after {limit}");
+        limit = next;
+    }
+    assert_eq!(state.units.len(), 2);
+    assert_eq!(limit, 60);
+}
+
 /// 3.16: each player's first turn has a limit of 300 seconds
 #[test]
 fn r3_16_each_players_first_turn_has_a_limit_of_300_seconds() {

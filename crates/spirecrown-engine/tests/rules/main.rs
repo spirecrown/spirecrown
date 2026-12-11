@@ -6,11 +6,15 @@
 //! titles can be checked against these comments and show none missing. A TypeScript test that
 //! runs several cases (`it.each`) is one Rust test that loops over them, naming the case in the
 //! failure message, and carries the TypeScript title with its placeholders (`%s`, `%i`).
+//!
+//! Each test's doc comment opens with the numbers of the rules it tests, and `coverage.rs` checks
+//! that every rule of sections 1 to 9 of `docs/rules.md` has a test and a fixture.
 
 mod abilities;
 mod attacks;
 mod blocking;
 mod board;
+mod coverage;
 mod damage;
 mod endings;
 mod fixtures;

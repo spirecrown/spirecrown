@@ -1126,5 +1126,221 @@
         }
       }
     }
+  },
+  {
+    "name": "the Scout's arrow is blockable: it draws a number, and a draw at or above the chance hits",
+    "rules": ["5.7", "5.15", "5.18"],
+    "setup": {
+      "north": [
+        {
+          "type": "scout",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 2,
+          "facing": "S"
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "N"
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        },
+        "rolls": [85]
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 36,
+          "blockModifier": 80
+        }
+      }
+    }
+  },
+  {
+    "name": "a paralyzed unit cannot block: an attack on it draws no number and moves no modifier",
+    "rules": ["5.11", "5.18", "7.7"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "frost-golem",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4,
+          "facing": "S"
+        },
+        "n2": {
+          "x": 4,
+          "y": 3,
+          "focus": {
+            "kind": "paralyze",
+            "targets": ["s1"]
+          }
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "N"
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 33,
+          "blockModifier": 0
+        }
+      }
+    }
+  },
+  {
+    "name": "every unit's blocking modifier starts at 0",
+    "rules": ["5.17"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north"
+    },
+    "steps": [],
+    "expect": {
+      "units": {
+        "n1": {
+          "blockModifier": 0
+        },
+        "s1": {
+          "blockModifier": 0
+        }
+      }
+    }
+  },
+  {
+    "name": "before an attack the game gives its chance to hit and its damage",
+    "rules": ["5.21", "5.14", "5.22"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4,
+          "facing": "S"
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "N"
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [],
+    "expect": {
+      "forecast": {
+        "unit": "n1",
+        "aimed": {
+          "x": 5,
+          "y": 5
+        },
+        "reached": [
+          {
+            "unit": "s1",
+            "chance": 20,
+            "damage": 17,
+            "heal": 0
+          }
+        ]
+      }
+    }
   }
 ]

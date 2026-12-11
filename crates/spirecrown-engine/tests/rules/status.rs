@@ -380,6 +380,57 @@ fn r7_12_a_poisoned_unit_that_moves_leaves_the_poison_but_cannot_attack_that_tur
     assert_eq!(unit(&fourth, "n1").hp, unit(&second, "n1").hp);
 }
 
+/// 7.13: a Power bonus raises a caster's Power and lowers the Dragon's
+// Dragonspeak with two casters: the Pyromancer's 15 becomes 27 and the Dragon's 28 becomes 4.
+// Less the knight's quarter, 20.25 and 3, so 20 and 3.
+#[test]
+fn r7_13_a_power_bonus_raises_a_casters_power_and_lowers_the_dragons() {
+    let state = arena(
+        [
+            p(Pyromancer, 5, 3),
+            p(DragonspeakerMage, 4, 0),
+            p(DragonTyrant, 6, 0),
+        ],
+        [p(Knight, 5, 5)],
+    );
+    assert_eq!(effects(&state, "n1").power_bonus, 12);
+    assert_eq!(effects(&state, "n3").power_bonus, -24);
+    assert_eq!(damage(&state, "n1", "s1"), 20);
+    assert_eq!(damage(&state, "n3", "s1"), 3);
+}
+
+/// 7.13: an Armor bonus lowers the damage a unit takes
+// 22 × (100 − 25) / 100 = 16.5, so 17. With the Golem's 30 more, 22 × 45 / 100 = 9.9, so 10.
+#[test]
+fn r7_13_an_armor_bonus_lowers_the_damage_a_unit_takes() {
+    let golem = |fields: Value| {
+        arena(
+            [p(Knight, 5, 4)],
+            [p(Knight, 5, 5), p(StoneGolem, 5, 7).with(fields)],
+        )
+    };
+    let armor = json!({ "focus": { "kind": "armor", "targets": ["s1"] } });
+    assert_eq!(damage(&golem(json!({})), "n1", "s1"), 17);
+    assert_eq!(damage(&golem(armor), "n1", "s1"), 10);
+}
+
+/// 7.13: a Power bonus has no effect on a unit with no damaging or healing Power
+#[test]
+fn r7_13_a_power_bonus_has_no_effect_on_a_unit_with_no_damaging_or_healing_power() {
+    let state = arena(
+        [
+            p(Enchantress, 5, 4),
+            p(DragonspeakerMage, 4, 0),
+            p(DragonTyrant, 6, 0),
+        ],
+        [p(Knight, 5, 6)],
+    );
+    assert_eq!(effects(&state, "n1").power_bonus, 0);
+    let reached = forecast(&state, "n1", tile(5, 4));
+    assert!(!reached.is_empty());
+    assert!(reached.iter().all(|each| each.damage == 0), "{reached:?}");
+}
+
 /// 7.1: two Poison Wisps holding a unit do 4 each at the end of every turn
 #[test]
 fn r7_1_two_poison_wisps_holding_a_unit_do_4_each_at_the_end_of_every_turn() {

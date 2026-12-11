@@ -131,7 +131,7 @@ pub struct Replay {
 }
 
 fn file() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/opponent-games.json")
+    from_crate("tests/data/opponent-games.json")
 }
 
 fn games() -> Vec<Game> {

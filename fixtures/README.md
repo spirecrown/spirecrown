@@ -26,6 +26,8 @@ Each `.json` file holds an array of cases for one part of the rules: `board`, `t
 - `rules` lists the numbers of the rules it tests, as `docs/rules.md` numbers them. `"9"` stands for the stats and attacks tables of section 9, which have no number of their own.
 - `setup`, `steps`, and `expect` are described below.
 
+Every rule of sections 1 to 9 of `docs/rules.md` is named by at least one case, except two: 1.4, which holds by construction, since a game has a north side and a south side and no other, and 1.7, which describes what the spec leaves out. `crates/spirecrown-engine/tests/rules/coverage.rs` checks it.
+
 ## Setup
 
 Build the starting position in three steps, in this order.
@@ -64,7 +66,7 @@ A turn ends on `face`, on `pass`, on a `timeout` that follows a command, or by i
 
 `expect` takes one of two forms.
 
-**A refusal.** `{ "error": "3.7" }` means every step but the last is applied without error, and the last step is refused as breaking that rule. Nothing else is checked.
+**A refusal.** `{ "error": "3.7" }` means every step but the last is applied without error, and the last step is refused as breaking that rule. When `steps` is empty, creating the game is what is refused: `createGame` with `north`, `south`, and `first` must refuse the formations as breaking that rule. Nothing else is checked.
 
 **A position.** Otherwise every step is applied without error, and the position after the last step is checked against whichever of these keys are present:
 
@@ -72,6 +74,8 @@ A turn ends on `face`, on `pass`, on a `timeout` that follows a command, or by i
 - `effects` maps unit ids to status effects worked out for that unit: `paralyzed`, `poisoned`, `barriered`, and `focusing` are `true` or `false`, and `armorBonus` and `powerBonus` are numbers. Each listed one must match, and the others are not checked.
 - `toMove` is the side whose turn it is, `"north"` or `"south"`.
 - `result` is `null` while the game is still going. A finished game is `{ "kind": "win", "winner": side, "by": "units" or "surrender" }` or `{ "kind": "draw", "by": "units", "passes", or "no-contact" }`.
+- `turnTimeLimit` is the time limit in seconds of the turn the position starts, as rules 3.15 and 3.16 set it. The limit is set when a turn starts, so a case checks it only at the start of a turn: a unit lost during a turn does not change that turn's limit.
+- `forecast` is `{ "unit": id, "aimed": { "x", "y" }, "reached": [...] }`: what the game shows before that unit's attack aimed at that tile (rule 5.21), one `{ "unit", "chance", "damage", "heal" }` for each unit the attack would touch, nearest first, as in rule 5.15. `chance` is the chance in 100 to hit. The list must match exactly, in order.
 
 A key that is absent is not checked. `"result": null` is a check: the game must not have ended.
 

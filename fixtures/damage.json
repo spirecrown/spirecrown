@@ -844,5 +844,150 @@
       },
       "result": null
     }
+  },
+  {
+    "name": "an Armor bonus lowers the damage a unit takes",
+    "rules": ["7.13", "5.22", "9.9"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "stone-golem",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4,
+          "facing": "S"
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "S"
+        },
+        "s2": {
+          "x": 5,
+          "y": 7,
+          "focus": {
+            "kind": "armor",
+            "targets": ["s1"]
+          }
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 40
+        }
+      },
+      "effects": {
+        "s1": {
+          "armorBonus": 30
+        }
+      }
+    }
+  },
+  {
+    "name": "a Power bonus raises Power: Dragonspeak's 12 makes the Pyromancer's fire 27",
+    "rules": ["7.13", "9.10"],
+    "setup": {
+      "north": [
+        {
+          "type": "pyromancer",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "dragonspeaker-mage",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "dragon-tyrant",
+          "x": 4,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 6,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 3
+        },
+        "s1": {
+          "x": 5,
+          "y": 5
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": {
+          "hp": 30
+        }
+      },
+      "effects": {
+        "n1": {
+          "powerBonus": 12
+        },
+        "n3": {
+          "powerBonus": -24
+        }
+      }
+    }
   }
 ]

@@ -621,5 +621,501 @@
         "by": "surrender"
       }
     }
+  },
+  {
+    "name": "the side given as first takes the first turn",
+    "rules": ["3.1"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "south"
+    },
+    "steps": [],
+    "expect": {
+      "toMove": "south",
+      "result": null
+    }
+  },
+  {
+    "name": "changing direction ends the turn at once",
+    "rules": ["3.4"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "face",
+          "unit": "n1",
+          "direction": "E"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "facing": "E"
+        }
+      },
+      "toMove": "south"
+    }
+  },
+  {
+    "name": "a Lightning Ward cannot change direction",
+    "rules": ["3.5"],
+    "setup": {
+      "north": [
+        {
+          "type": "lightning-ward",
+          "x": 5,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "face",
+          "unit": "n1",
+          "direction": "E"
+        }
+      }
+    ],
+    "expect": {
+      "error": "3.5"
+    }
+  },
+  {
+    "name": "a player may pass after moving, which ends the turn",
+    "rules": ["3.6"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 2,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "x": 2,
+          "y": 1
+        }
+      },
+      "toMove": "south"
+    }
+  },
+  {
+    "name": "a move cannot be taken back: moving to the tile it left is refused",
+    "rules": ["3.8", "3.3"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 2,
+            "y": 2
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 2,
+            "y": 0
+          }
+        }
+      }
+    ],
+    "expect": {
+      "error": "3.3"
+    }
+  },
+  {
+    "name": "after the quake the Mud Golem cannot punch in the same turn",
+    "rules": ["3.9", "3.3"],
+    "setup": {
+      "north": [
+        {
+          "type": "mud-golem",
+          "x": 5,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "s1": {
+          "x": 5,
+          "y": 6
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "special",
+          "unit": "n1"
+        }
+      },
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "error": "3.3"
+    }
+  },
+  {
+    "name": "each player's first turn has a limit of 300 seconds",
+    "rules": ["3.16"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "toMove": "south",
+      "turnTimeLimit": 300
+    }
+  },
+  {
+    "name": "ten against ten, the third turn has a limit of 120 seconds",
+    "rules": ["3.14", "3.15"],
+    "setup": {
+      "north": [
+        {
+          "type": "cleric",
+          "x": 5,
+          "y": 0
+        },
+        {
+          "type": "dark-magic-witch",
+          "x": 2,
+          "y": 1
+        },
+        {
+          "type": "pyromancer",
+          "x": 3,
+          "y": 1
+        },
+        {
+          "type": "pyromancer",
+          "x": 7,
+          "y": 1
+        },
+        {
+          "type": "enchantress",
+          "x": 8,
+          "y": 1
+        },
+        {
+          "type": "assassin",
+          "x": 1,
+          "y": 2
+        },
+        {
+          "type": "knight",
+          "x": 4,
+          "y": 2
+        },
+        {
+          "type": "knight",
+          "x": 5,
+          "y": 2
+        },
+        {
+          "type": "knight",
+          "x": 6,
+          "y": 2
+        },
+        {
+          "type": "scout",
+          "x": 9,
+          "y": 2
+        }
+      ],
+      "south": [
+        {
+          "type": "cleric",
+          "x": 5,
+          "y": 0
+        },
+        {
+          "type": "dark-magic-witch",
+          "x": 2,
+          "y": 1
+        },
+        {
+          "type": "pyromancer",
+          "x": 3,
+          "y": 1
+        },
+        {
+          "type": "pyromancer",
+          "x": 7,
+          "y": 1
+        },
+        {
+          "type": "enchantress",
+          "x": 8,
+          "y": 1
+        },
+        {
+          "type": "assassin",
+          "x": 1,
+          "y": 2
+        },
+        {
+          "type": "knight",
+          "x": 4,
+          "y": 2
+        },
+        {
+          "type": "knight",
+          "x": 5,
+          "y": 2
+        },
+        {
+          "type": "knight",
+          "x": 6,
+          "y": 2
+        },
+        {
+          "type": "scout",
+          "x": 9,
+          "y": 2
+        }
+      ],
+      "first": "north"
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "toMove": "north",
+      "turnTimeLimit": 120
+    }
+  },
+  {
+    "name": "a unit lost shortens the limit: two against one gives 80 seconds",
+    "rules": ["3.14", "3.15"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4,
+          "facing": "S"
+        },
+        "s1": {
+          "x": 5,
+          "y": 5,
+          "facing": "S",
+          "hp": 1
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 5,
+            "y": 5
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "s1": null
+      },
+      "toMove": "south",
+      "turnTimeLimit": 80
+    }
   }
 ]

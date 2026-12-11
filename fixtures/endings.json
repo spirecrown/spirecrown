@@ -1825,5 +1825,64 @@
         "by": "surrender"
       }
     }
+  },
+  {
+    "name": "a player who leaves loses: the turn times out, and the next with no command surrenders",
+    "rules": ["8.8", "3.17"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 2,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "timeout"
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "timeout"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": null
+      },
+      "result": {
+        "kind": "win",
+        "winner": "south",
+        "by": "surrender"
+      }
+    }
   }
 ]

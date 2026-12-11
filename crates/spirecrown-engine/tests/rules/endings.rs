@@ -225,6 +225,28 @@ fn r8_7_a_player_may_surrender_on_the_other_players_turn() {
     );
 }
 
+/// 8.8: a player who leaves loses: a timeout ends the turn, and the next one, with no command, surrenders
+#[test]
+fn r8_8_a_player_who_leaves_loses_to_two_timeouts_in_a_row() {
+    let state = arena(
+        [p(Knight, 5, 1), north_spare()],
+        [p(Knight, 5, 9), south_spare()],
+    );
+    let ended = play(&state, [mv("n1", 5, 2), TIMEOUT]);
+    assert_eq!(ended.to_move, South);
+    assert_eq!(ended.result, None);
+
+    let left = play(&ended, [PASS, TIMEOUT]);
+    assert_eq!(
+        left.result,
+        Some(GameResult::Win {
+            winner: South,
+            by: WinBy::Surrender
+        })
+    );
+    assert!(left.units.iter().all(|each| each.side == South));
+}
+
 /// 8.6: a caster that moves and casts the same focus again makes contact
 #[test]
 fn r8_6_a_caster_that_moves_and_casts_the_same_focus_again_makes_contact() {

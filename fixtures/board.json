@@ -125,5 +125,95 @@
       },
       "toMove": "south"
     }
+  },
+  {
+    "name": "a tile cut from a corner is not on the board, so a move there is refused",
+    "rules": ["1.1"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 1,
+          "y": 2
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 0,
+            "y": 1
+          }
+        }
+      }
+    ],
+    "expect": {
+      "error": "1.1"
+    }
+  },
+  {
+    "name": "a tile touches only its four orthogonal neighbors, so a Knight cannot strike a diagonal one",
+    "rules": ["1.2", "5.1"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "patch": {
+        "n1": {
+          "x": 5,
+          "y": 4
+        },
+        "s1": {
+          "x": 6,
+          "y": 5
+        }
+      },
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "attack",
+          "unit": "n1",
+          "target": {
+            "x": 6,
+            "y": 5
+          }
+        }
+      }
+    ],
+    "expect": {
+      "error": "5.1"
+    }
   }
 ]

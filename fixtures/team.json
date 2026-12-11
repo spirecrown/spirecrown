@@ -223,5 +223,154 @@
         "n10": null
       }
     }
+  },
+  {
+    "name": "a team with no unit that moves is refused",
+    "rules": ["2.3"],
+    "setup": {
+      "north": [
+        {
+          "type": "lightning-ward",
+          "x": 5,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "clearWaits": true
+    },
+    "steps": [],
+    "expect": {
+      "error": "2.3"
+    }
+  },
+  {
+    "name": "a team of one unit takes the field",
+    "rules": ["2.4"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 5,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 5,
+          "y": 0
+        }
+      ],
+      "first": "north"
+    },
+    "steps": [],
+    "expect": {
+      "units": {
+        "n1": {
+          "type": "knight",
+          "x": 5,
+          "y": 0
+        },
+        "n2": null,
+        "s1": {
+          "type": "knight",
+          "x": 5,
+          "y": 10
+        }
+      }
+    }
+  },
+  {
+    "name": "a fourth Knight is refused",
+    "rules": ["2.5"],
+    "setup": {
+      "north": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 4,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 5,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "clearWaits": true
+    },
+    "steps": [],
+    "expect": {
+      "error": "2.5"
+    }
+  },
+  {
+    "name": "three Clerics take the field, since the Cleric has no limit of its own",
+    "rules": ["2.6", "2.5"],
+    "setup": {
+      "north": [
+        {
+          "type": "cleric",
+          "x": 4,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 5,
+          "y": 0
+        },
+        {
+          "type": "cleric",
+          "x": 6,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north"
+    },
+    "steps": [],
+    "expect": {
+      "units": {
+        "n1": {
+          "type": "cleric"
+        },
+        "n2": {
+          "type": "cleric"
+        },
+        "n3": {
+          "type": "cleric"
+        }
+      }
+    }
   }
 ]

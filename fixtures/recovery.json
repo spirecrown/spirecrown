@@ -676,5 +676,62 @@
         }
       }
     }
+  },
+  {
+    "name": "a wait is counted in its owner's turns, so the other player's turn leaves it",
+    "rules": ["6.1", "6.2", "6.4"],
+    "setup": {
+      "north": [
+        {
+          "type": "scout",
+          "x": 2,
+          "y": 0
+        },
+        {
+          "type": "knight",
+          "x": 3,
+          "y": 0
+        }
+      ],
+      "south": [
+        {
+          "type": "knight",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "first": "north",
+      "clearWaits": true
+    },
+    "steps": [
+      {
+        "command": {
+          "type": "move",
+          "unit": "n1",
+          "to": {
+            "x": 2,
+            "y": 1
+          }
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      },
+      {
+        "command": {
+          "type": "pass"
+        }
+      }
+    ],
+    "expect": {
+      "units": {
+        "n1": {
+          "wait": 1
+        }
+      },
+      "toMove": "north"
+    }
   }
 ]
