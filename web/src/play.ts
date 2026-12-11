@@ -1,18 +1,21 @@
 import { DEFAULT_TEAM } from "@spirecrown/engine";
 import type { GameState, Level, Placement, Side } from "@spirecrown/engine";
 import { isRoomId } from "@spirecrown/protocol";
+import type { RoomOptions } from "@spirecrown/protocol";
 import { setAddress } from "./address";
+import { Arenas } from "./arenas";
+import { CLOSED, createArenas } from "./arenas-view";
 import { createAwake } from "./awake";
 import { boardSeat, createBoard } from "./board-view";
 import { playTurn } from "./computer";
 import { Connection } from "./connection";
-import { announce, anyDialogOpen, html } from "./dom";
+import { announce, anyDialogOpen, find, flagTitle, html } from "./dom";
 import { KEEPS_RUNNING, wireHowToPlay } from "./how-to-play";
 import { createLobby } from "./lobby-view";
 import { Match } from "./match";
 import type { TurnTimer } from "./match";
 import { OnlineGame } from "./online";
-import type { Screen } from "./online";
+import type { Role, Screen } from "./online";
 import { choose, createPanel, seatText, turnText } from "./panel";
 import { phone } from "./phone";
 import { deviceSettings, onSettings } from "./settings";
@@ -48,6 +51,9 @@ const ON_THE_BOARD: Screen["kind"][] = ["playing", "over", "outdated", "replaced
 
 const BAD_LINK = "That game link isn't complete. Ask for it again, or start a new game here.";
 
+const NO_SHOW =
+  "Your opponent didn't arrive. You're back in the arenas, and your arena is open again.";
+
 function newMatch(
   north: Placement[],
   south: Placement[],
@@ -65,9 +71,7 @@ function newMatch(
 }
 
 function mount<E extends Element>(selector: string): E {
-  const found = document.querySelector<E>(selector);
-  if (!found) throw new Error(`play.html has no ${selector}`);
-  return found;
+  return find<E>(document, selector);
 }
 
 const main = mount<HTMLElement>(".play-main");
@@ -88,6 +92,8 @@ let begun = false;
 
 const device = phone();
 const stayAwake = createAwake(device);
+/** The arenas, while they are on screen or the player waits in them beside a computer game. */
+let arenas: { lobby: Arenas; view: ReturnType<typeof createArenas> } | null = null;
 
 const thinker = createThinker(
   () => new Worker(new URL("./opponent-worker.ts", import.meta.url), { type: "module" }),
@@ -108,22 +114,35 @@ function show(next: Match | null): void {
   seen = null;
 }
 
+/** Closes the lobby's socket, and with it the player's arena. */
+function leaveArenas(): void {
+  // Cleared first: closing the socket reports its status, which draws the page again.
+  const left = arenas;
+  arenas = null;
+  left?.lobby.leave();
+  left?.view.leave();
+  delete main.dataset["screen"];
+}
+
 function leaveOnline(): void {
   online?.game.leave();
   online?.lobby.leave();
   online = null;
-  delete main.dataset["screen"];
+  leaveArenas();
 }
 
-/** Takes a seat in the room: at once as its host, or from the join screen as a guest. */
-function enterRoom(room: string, team: Placement[], host: boolean): void {
+/**
+ * Takes a seat in the room: at once as its host or as a paired player, or from the join screen as
+ * a guest.
+ */
+function enterRoom(room: string, team: Placement[], role: Role): void {
   begun = true;
   computer = null;
   show(null);
   const game = new OnlineGame({
     room,
     team,
-    host,
+    role,
     storage,
     connect: (options) => new Connection(options),
   });
@@ -140,20 +159,81 @@ function enterRoom(room: string, team: Placement[], host: boolean): void {
   render();
 }
 
-function start(setup: Setup, room: string | null): void {
-  thinker.stop();
-  leaveOnline();
-  if (room) {
-    enterRoom(room, findTeam(setup.teams[0], offered()), true);
-    return;
-  }
-  // A game at this screen: the address no longer names a room.
-  setAddress({ room: null });
+/** Puts a game at this screen on the board, against the computer or between two players here. */
+function startLocal(setup: Setup): void {
   const game = resolveSetup(setup, Math.random, offered());
   begun = true;
   computer = game.computer;
   level = game.level;
   show(newMatch(game.north, game.south, game.humans, game.turnTime));
+  render();
+}
+
+function start(setup: Setup, room: string | null): void {
+  thinker.stop();
+  leaveOnline();
+  if (room) {
+    enterRoom(room, findTeam(setup.teams[0], offered()), "host");
+    return;
+  }
+  // A game at this screen: the address no longer names a room or the arenas.
+  setAddress({ room: null, arenas: null });
+  startLocal(setup);
+}
+
+/** The lobby paired the player: the game on the board, if any, gives way to the room. */
+function onPaired(room: string): void {
+  const team = findTeam(arenas?.view.team() ?? "default", offered());
+  thinker.stop();
+  leaveArenas();
+  setAddress({ room, arenas: null });
+  flagTitle(document, "Opponent found");
+  enterRoom(room, team, "paired");
+}
+
+/** A computer game while the player's arena waits, with the arenas' team and the stored rest. */
+function waitWithComputer(): void {
+  if (!arenas) return;
+  const saved = loadSetup(storage);
+  arenas.view.beside(true);
+  startLocal({
+    ...saved,
+    opponent: "computer",
+    side: "random",
+    teams: [arenas.view.team(), saved.teams[1]],
+  });
+  board.focus();
+}
+
+/**
+ * Shows the arenas in place of any game; with `seek`, presses Quick game with it at once. The
+ * team and turn time chosen there are kept in the stored setup.
+ */
+function showArenas(seek?: RoomOptions, notice?: string): void {
+  thinker.stop();
+  leaveOnline();
+  computer = null;
+  show(null);
+  setAddress({ room: null, arenas: "" });
+  const lobby = new Arenas({ connect: (options) => new Connection(options), onPaired });
+  const saved = loadSetup(storage);
+  const view = createArenas(document, lobby, {
+    teams: { offered: offered(), chosen: saved.teams[0] },
+    turnTime: saved.turnTimes.online,
+    onChoice: (team, turnTime) => {
+      const now = loadSetup(storage);
+      saveSetup(storage, {
+        ...now,
+        teams: [team, now.teams[1]],
+        turnTimes: { ...now.turnTimes, online: turnTime },
+      });
+    },
+    waitWithComputer,
+  });
+  arenas = { lobby, view };
+  lobby.onChange(render);
+  if (seek) lobby.quickGame(seek);
+  if (notice) lobby.tell(notice);
   render();
 }
 
@@ -164,8 +244,10 @@ const board = createBoard(document, (tile) =>
 const panel = createPanel(
   document,
   act,
-  () => setup.open(false),
+  // While the player's arena waits, Play again starts the next computer game at once.
+  () => (arenas && arenas.lobby.state.kind !== "idle" ? waitWithComputer() : setup.open(false)),
   () => online?.game.rematch(),
+  () => showArenas(online?.game.options ?? undefined),
 );
 mount("#board .board-scroll").append(board.element);
 wireZoom(mount<HTMLButtonElement>("#zoom-board"), mount<HTMLElement>("#board"), settings);
@@ -205,16 +287,39 @@ function act(command: (current: Match) => void): void {
   render();
 }
 
-/** Draws the game and the online screens, if any; the live region reads what changed. */
+/** Draws the game, the online screens, and the arenas; the live region reads what changed. */
 function render(): void {
-  const screen = online?.game.screen;
-  if (online && online.game.match !== match) show(online.game.match);
+  const game = online?.game;
+  const screen = game?.screen;
+  // A stranger who never arrived: back to the arenas, with the player's arena open again.
+  if (game?.role === "paired" && screen?.kind === "expired" && !game.match) {
+    return showArenas(game.options ?? { turnTime: loadSetup(storage).turnTimes.online }, NO_SHOW);
+  }
+  if (game && game.match !== match) show(game.match);
   if (match && (!screen || ON_THE_BOARD.includes(screen.kind))) draw(match);
   else if (panel.dialog.open) panel.dialog.close();
   // After the board, so that what the lobby says as the game begins is what is read.
   online?.lobby.update();
+  if (arenas) showWaiting(arenas);
   // The screen stays on while a game is played, and only then.
   stayAwake(begun && !!match && !match.state.result && (!screen || screen.kind === "playing"));
+}
+
+/**
+ * The arenas alone, or the bar above a computer game while the player's arena waits. Once the
+ * player closes that arena, the bar goes and the game goes on as a plain computer game; an arena
+ * that closes for any other reason leaves the bar, saying why, with Quick game to open it again.
+ */
+function showWaiting({ lobby, view }: NonNullable<typeof arenas>): void {
+  if (match && lobby.state.kind === "idle" && !lobby.problem) {
+    leaveArenas();
+    setAddress({ room: null, arenas: null });
+    announce(announcer, CLOSED);
+    board.focus();
+    return;
+  }
+  main.dataset["screen"] = match ? "arenas-waiting" : "arenas";
+  view.update();
 }
 
 /** Draws the game and appends the log; the live region reads the new lines and any turn change. */
@@ -268,16 +373,28 @@ setInterval(() => {
   else render();
 }, 250);
 
-// A link to an online game opens its room. Any other visit starts with the new-game dialog, on
-// the choice the link made, if any, which is remembered as Start remembers it; a link with
-// `start` starts the game at once, unless its room was bad, which the dialog has to say. The
-// address keeps only a good room, which a reload rejoins, so a reload never replays the link.
-const room = new URLSearchParams(location.search).get("room");
+// A link to an online game opens its room, and one to the arenas shows them. Any other visit
+// starts with the new-game dialog, on the choice the link made, if any, which is remembered as
+// Start remembers it; a link with `start` starts the game at once, unless its room was bad, which
+// the dialog has to say. The address keeps only a good room or the arenas, which a reload shows
+// again, so a reload never replays the link.
+const search = new URLSearchParams(location.search);
+const room = search.get("room");
 const joining = room !== null && isRoomId(room);
-const chosen = joining ? null : linkedSetup(location.search, loadSetup(storage));
-setAddress({ room: joining ? room : null, opponent: null, level: null, side: null, start: null });
+const arenasLink = !joining && search.has("arenas");
+const chosen = joining || arenasLink ? null : linkedSetup(location.search, loadSetup(storage));
+setAddress({
+  room: joining ? room : null,
+  arenas: arenasLink ? "" : null,
+  opponent: null,
+  level: null,
+  side: null,
+  start: null,
+});
 if (joining) {
-  enterRoom(room, findTeam(loadSetup(storage).teams[0], offered()), false);
+  enterRoom(room, findTeam(loadSetup(storage).teams[0], offered()), "guest");
+} else if (arenasLink) {
+  showArenas();
 } else {
   if (chosen) saveSetup(storage, chosen.setup);
   if (chosen?.start && room === null) {

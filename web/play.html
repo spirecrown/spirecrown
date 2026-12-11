@@ -16,6 +16,7 @@
       <a class="home" href="/">Spirecrown</a>
       <nav aria-label="Pages">
         <a href="/team.html">Teams</a>
+        <a href="/play.html?arenas">Arenas</a>
         <a href="/rules.html">How to play</a>
         <a href="/units.html">Units</a>
       </nav>
@@ -24,6 +25,52 @@
       <h1 class="visually-hidden">Play Spirecrown</h1>
       <noscript><p class="noscript">Spirecrown needs JavaScript to play.</p></noscript>
       <p class="loading" role="status"></p>
+      <section id="arenas" class="arenas" aria-labelledby="arenas-heading" hidden>
+        <h2 id="arenas-heading" tabindex="-1">Arenas</h2>
+        <p class="arenas-intro">
+          Play someone online now. Sit at an open arena to play whoever is waiting there, or press
+          Quick game: it seats you at the longest-waiting arena with your turn time, or opens one
+          for you. Games here are casual, with no names and no ratings.
+        </p>
+        <p class="arenas-other"><a href="/play.html">Play the computer or a friend instead</a></p>
+        <p class="arenas-counts"></p>
+        <p class="connection" role="status"></p>
+        <div class="arenas-start">
+          <label for="arenas-team">Your team</label>
+          <select id="arenas-team"></select>
+          <fieldset>
+            <legend>Turn time</legend>
+            <label>
+              <input type="radio" name="arenas-turn-time" value="standard" /> Standard turns
+            </label>
+            <label>
+              <input type="radio" name="arenas-turn-time" value="long" /> Long turns, three times as
+              long
+            </label>
+          </fieldset>
+          <button type="button" class="quick primary">Quick game</button>
+        </div>
+        <div class="arenas-waiting" hidden>
+          <h3 id="arenas-waiting-heading" tabindex="-1">Your arena is open</h3>
+          <p class="arenas-yours"></p>
+          <button type="button" class="computer">Play the computer while you wait</button>
+          <button type="button" class="close-arena">Close your arena</button>
+          <p class="arenas-warning">
+            If someone sits while you play the computer, that game ends and yours begins.
+          </p>
+        </div>
+        <h3 class="arenas-open">Open arenas</h3>
+        <ol class="arenas-list" role="list"></ol>
+        <p class="arenas-empty">
+          No one is waiting. Press Quick game to open an arena; you can play the computer while you
+          wait.
+        </p>
+        <p class="arenas-news visually-hidden" role="status"></p>
+        <div class="arenas-notice"></div>
+        <p class="notice-actions" hidden>
+          <button type="button" class="reload primary">Reload</button>
+        </p>
+      </section>
       <div id="online" class="online" hidden>
         <p id="seat" class="seat"></p>
         <p id="connection" class="connection" role="status"></p>
@@ -62,6 +109,12 @@
           <p>
             <span class="spinner" aria-hidden="true"></span> The game starts when they open the link
             and join. You will be North.
+          </p>
+        </div>
+        <div class="lobby-arriving" hidden>
+          <p>
+            <span class="spinner" aria-hidden="true"></span> Waiting for them to arrive. The game
+            starts when you are both in; if they aren't within a minute, you go back to the arenas.
           </p>
         </div>
         <div class="lobby-join" hidden>
@@ -109,6 +162,9 @@
           <label><input type="radio" name="opponent" value="human" /> Another player here</label>
           <label><input type="radio" name="opponent" value="online" /> A friend online</label>
         </fieldset>
+        <p class="find-opponent">
+          <a href="/play.html?arenas">Find an opponent online in the arenas</a>
+        </p>
         <fieldset>
           <legend>Turn time</legend>
           <label><input type="radio" name="turn-time" value="standard" /> Standard turns</label>

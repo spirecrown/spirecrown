@@ -1,6 +1,6 @@
 import { DEFAULT_TEAM, placesUsed, TEAM_PLACES, validateTeam } from "@spirecrown/engine";
 import type { Placement } from "@spirecrown/engine";
-import { announce, anyDialogOpen, html } from "./dom";
+import { announce, anyDialogOpen, find, html } from "./dom";
 import { createFormationView } from "./formation-view";
 import { wireHowToPlay } from "./how-to-play";
 import { brokenText, Builder, handText } from "./roster";
@@ -50,11 +50,7 @@ export function createTeamPage(
   go: (url: string) => void = (url) => win.location.assign(url),
 ): void {
   const doc = win.document;
-  const mount = <E extends Element>(selector: string): E => {
-    const found = doc.querySelector<E>(selector);
-    if (!found) throw new Error(`team.html has no ${selector}`);
-    return found;
-  };
+  const mount = <E extends Element>(selector: string): E => find<E>(doc, selector);
 
   const savedList = mount<HTMLUListElement>("#saved-list");
   const newTeamButton = mount<HTMLButtonElement>("#new-team");

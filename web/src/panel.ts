@@ -158,13 +158,15 @@ function canRematch(online: OnlineGame): boolean {
 
 /**
  * The side to move, the timer, the selected unit, the actions, and the result dialog. After an
- * online game the dialog offers `rematch` and checks the dice; `playAgain` opens a new game.
+ * online game the dialog offers `rematch` and checks the dice, and after an arena game it offers
+ * `newOpponent` too; `playAgain` opens a new game.
  */
 export function createPanel(
   doc: Document,
   act: Act,
   playAgain: () => void,
   rematch: () => void = () => undefined,
+  newOpponent: () => void = () => undefined,
 ) {
   const button = (
     text: string,
@@ -263,6 +265,8 @@ export function createPanel(
   rematchButton.addEventListener("click", () => {
     if (rematchButton.getAttribute("aria-disabled") !== "true") rematch();
   });
+  const opponentButton = html(doc, "button", { type: "button" }, "New opponent");
+  opponentButton.addEventListener("click", newOpponent);
   // The ending says how the game ended, which the dialog's name alone doesn't (WCAG 4.1.3).
   const dialog = html(
     doc,
@@ -272,7 +276,7 @@ export function createPanel(
     ending,
     dice,
     asked,
-    html(doc, "p", { class: "result-actions" }, rematchButton, again),
+    html(doc, "p", { class: "result-actions" }, rematchButton, opponentButton, again),
   );
   // The game is over, so Escape leaves the result up rather than an unplayable board.
   dialog.addEventListener("cancel", (event) => event.preventDefault());
@@ -336,6 +340,7 @@ export function createPanel(
     const { screen } = online ?? {};
     const over = screen?.kind === "over" ? screen : null;
     for (const part of [dice, asked, rematchButton]) part.hidden = !over;
+    opponentButton.hidden = !over || online?.role !== "paired";
     again.textContent = online ? "New game" : "Play again";
     again.classList.toggle("primary", !over);
     if (!online || !over) return;

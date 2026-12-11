@@ -18,9 +18,9 @@ import type { NotificationState, Phone } from "../src/phone";
 import { encodeTeam } from "../src/team-code";
 import type { SavedTeam } from "../src/team-store";
 import { TEAM } from "../../protocol/tests/helpers";
-import { button, isShown, polyfillDialogs, showPage, shownText } from "./dom-helpers";
+import { button, frame, isShown, polyfillDialogs, showPage, shownText } from "./dom-helpers";
 import { fakeStorage, ROOM, unitOf } from "./helpers";
-import { hosted, loneLink, MIDDLE, playerOn, started } from "./online-helpers";
+import { hosted, loneLink, MIDDLE, openTable, playerOn, started } from "./online-helpers";
 
 /** play.html with its board in place and the lobby wired to the game, as play.ts would have them. */
 function page(game: OnlineGame) {
@@ -43,14 +43,6 @@ function said(selector: string): string[] {
 /** What screen readers are told without moving focus (WCAG 4.1.3), politely. */
 function politely(): string {
   return said('[role="status"], [aria-live="polite"]').join(" | ");
-}
-
-/**
- * Waits for the next frame. Corrected in review: a notice's alert goes in a frame after the notice
- * is shown, so that screen readers read it whole (WCAG 4.1.3), and the tests that read it wait.
- */
-function frame(): Promise<void> {
-  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
 }
 
 function alerts(): string {
@@ -225,7 +217,7 @@ describe("lobby-view: the game starts", () => {
     copy?.focus();
     expect(document.activeElement).toBe(copy);
 
-    const guest = table.player({ host: false });
+    const guest = table.player({ role: "guest" });
     guest.wire.open();
     table.settle();
     guest.game.join();
@@ -238,7 +230,7 @@ describe("lobby-view: the game starts", () => {
   // Join. On Join both screens show the board".
   it("lobby-view: a guest sees the turn time and Join, and on Join their focus is on the board's tabbable cell", () => {
     const { table } = hosted({ turnTime: "long" });
-    const guest = table.player({ host: false });
+    const guest = table.player({ role: "guest" });
     const lobby = page(guest.game);
     guest.wire.open();
     table.settle();
@@ -266,7 +258,7 @@ describe("lobby-view: the game starts", () => {
     "lobby-view: when the game starts, %s is told who they are and who moves first",
     (who, first, told) => {
       const { table, host } = hosted({ first });
-      const guest = table.player({ host: false });
+      const guest = table.player({ role: "guest" });
       guest.wire.open();
       table.settle();
       const lobby = page(who === "the host" ? host.game : guest.game);
@@ -280,13 +272,62 @@ describe("lobby-view: the game starts", () => {
   );
 });
 
+// Arenas plan: "When the player is paired, focus moves to the room's heading, "Opponent found:
+// Standard turns"", and the game begins as an invite game does.
+describe("lobby-view: a room the lobby made", () => {
+  it("lobby-view: a paired player's arriving screen is headed Opponent found, focused, with the line about a minute", () => {
+    const table = openTable();
+    const paired = table.player({ role: "paired" });
+    const lobby = page(paired.game);
+    paired.wire.open();
+    table.settle();
+    lobby.update();
+    const heading = document.querySelector("#lobby-heading");
+    expect(heading?.textContent).toBe("Opponent found: Standard turns");
+    expect(document.activeElement).toBe(heading);
+    expect(shownText()).toContain(
+      "Waiting for them to arrive. The game starts when you are both in; if they aren't within a minute, you go back to the arenas.",
+    );
+    expect(shownText()).not.toContain("Send this link");
+  });
+
+  it("lobby-view: a paired game says the opponent joined as it begins, from arriving or straight from connecting", () => {
+    const table = openTable();
+    const north = table.player({ role: "paired" });
+    const first = page(north.game);
+    north.wire.open();
+    table.settle();
+    first.update();
+    expect(north.game.screen.kind).toBe("arriving");
+    const south = table.player({ role: "paired" });
+    south.wire.open();
+    table.settle();
+    first.update();
+    expect(politely()).toContain("Your opponent joined. You are North. North moves first.");
+    first.leave();
+
+    const later = openTable({ first: "south" });
+    const early = later.player({ role: "paired" });
+    early.wire.open();
+    later.settle();
+    const arriving = later.player({ role: "paired" });
+    const second = page(arriving.game);
+    arriving.wire.open();
+    later.settle();
+    second.update();
+    expect(arriving.game.screen.kind).toBe("playing");
+    expect(politely()).toContain("Your opponent joined. You are South. South moves first.");
+    expect(politely()).not.toContain("Back in the game");
+  });
+});
+
 describe("lobby-view: the notices", () => {
   // When it fails: "A link for a room that expired or never existed: "This game link has
   // expired. Start a new game."" Decision, Accessibility: "expiry and out-of-date notices are
   // `role="alert"`".
   it("lobby-view: an expired room's notice is an alert", async () => {
     const link = loneLink();
-    const visitor = playerOn(link, { host: false });
+    const visitor = playerOn(link, { role: "guest" });
     const lobby = page(visitor.game);
     link.wire.open();
     expect(alerts()).toBe("");
@@ -324,7 +365,7 @@ describe("lobby-view: the notices", () => {
   // When it fails: "A full room: "This game already has two players.""
   it("lobby-view: a third visitor is told the game already has two players", async () => {
     const { table } = started();
-    const third = table.player({ host: false });
+    const third = table.player({ role: "guest" });
     const lobby = page(third.game);
     third.wire.open();
     table.settle();
@@ -339,7 +380,7 @@ describe("lobby-view: what the build decided where the plan left a gap", () => {
   it("lobby-view: the join panel offers the saved teams under Your team, and Join sends the one chosen", () => {
     const mine: SavedTeam = { id: "t1", name: "Wall", code: encodeTeam(TEAM) };
     const { table } = hosted();
-    const guest = table.player({ host: false });
+    const guest = table.player({ role: "guest" });
     const board = createBoard(document, () => undefined);
     document.querySelector("#board .board-scroll")?.append(board.element);
     const lobby = createLobby(document, guest.game, board, { offered: [mine], chosen: "t1" });
@@ -379,7 +420,7 @@ describe("lobby-view: what the build decided where the plan left a gap", () => {
   // A reload mid-game is no new game: the player is told they are back, with their side.
   it("lobby-view: a reload mid-game says the player is back, not that the opponent joined", () => {
     const { table, guest } = started();
-    const again = table.player({ host: false, storage: guest.storage });
+    const again = table.player({ role: "guest", storage: guest.storage });
     const lobby = page(again.game);
     again.wire.open();
     table.settle();
@@ -439,7 +480,7 @@ describe("lobby-view: what the reviews found", () => {
 
   it("lobby-view: Join pressed while offline says it will go once connected, and Join can't send it twice", () => {
     const { table } = hosted();
-    const guest = table.player({ host: false });
+    const guest = table.player({ role: "guest" });
     const lobby = page(guest.game);
     guest.wire.open();
     table.settle();
@@ -459,7 +500,7 @@ describe("lobby-view: what the reviews found", () => {
 
   it("lobby-view: a join refused for its team says why in an alert, and Join can be pressed again", async () => {
     const { table } = hosted();
-    const guest = table.player({ host: false });
+    const guest = table.player({ role: "guest" });
     const lobby = page(guest.game);
     guest.wire.open();
     table.settle();

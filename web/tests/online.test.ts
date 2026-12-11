@@ -2,7 +2,7 @@
 //
 // OnlineGame, the controller between the connection and a Match, from the online plan's interface
 // (web/src/online.ts):
-//   new OnlineGame({ room, team, host, storage, connect, now? })
+//   new OnlineGame({ room, team, role, storage, connect, now? })
 //   screen, match, status: { connection, attempt, opponentConnected }
 //   join(), rematch(), onChange(listener)
 //   createRoom(options, fetcher?): Promise<string>
@@ -26,6 +26,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DUEL, TEAM } from "../../protocol/tests/helpers";
 import type { Game } from "../../server/src/room";
 import { createRoom, inviteLink, outdatedText, roomFromLink, roomSocket } from "../src/online";
+import type { Screen } from "../src/online";
 import { loadToken } from "../src/seats";
 import { requestOf } from "./dom-helpers";
 import { ROOM, unitOf } from "./helpers";
@@ -90,7 +91,7 @@ function withChangedRoll(setup: Setup, record: Played[]): Played[] {
  */
 function shown(game: Game, record: Played[], live: boolean) {
   const link = loneLink();
-  const { game: watched } = playerOn(link, { host: false });
+  const { game: watched } = playerOn(link, { role: "guest" });
   const { setup, commitment } = game;
   const states: GameState[] = [];
   replay(setup, record, (_before, _entry, applied) => states.push(applied.state));
@@ -126,11 +127,56 @@ const HOW_SHOWN = [
   ["sent whole, to a page opened after the end", false],
 ] as const;
 
+// Arenas plan: "A paired player joins at once, as a host does, and while seated without an
+// opponent sees `arriving` instead of `waiting`, which has no invite link."
+describe("online: a room the lobby made for two strangers", () => {
+  it("online: a paired player joins at once, and while alone sees arriving, with no invite link", () => {
+    const table = openTable();
+    const paired = table.player({ role: "paired" });
+    const screens: Screen[] = [paired.game.screen];
+    paired.game.onChange(() => screens.push(paired.game.screen));
+    paired.wire.open();
+    table.settle();
+    expect(paired.wire.sent.map(({ type }) => type)).toEqual(["hello", "join"]);
+    expect(paired.game.screen).toEqual({ kind: "arriving", turnTime: "standard" });
+    expect([...new Set(screens.map(({ kind }) => kind))]).toEqual(["connecting", "arriving"]);
+    expect(screens.some((screen) => "link" in screen)).toBe(false);
+  });
+
+  it("online: two paired players both join at once and reach playing", () => {
+    const table = openTable();
+    const both = [table.player({ role: "paired" }), table.player({ role: "paired" })];
+    for (const { wire } of both) wire.open();
+    table.settle();
+    for (const { game } of both) expect(game.screen).toEqual({ kind: "playing" });
+    expect(both.map(({ game }) => game.side).sort()).toEqual(["north", "south"]);
+  });
+
+  it("online: role and options are known once the room is heard", () => {
+    const table = openTable({ turnTime: "long" });
+    const { game, wire } = table.player({ role: "paired" });
+    expect(game.role).toBe("paired");
+    expect(game.options).toBeNull();
+    wire.open();
+    table.settle();
+    expect(game.options).toEqual({ turnTime: "long" });
+  });
+
+  it("online: a paired room that expires before the game shows expired with no match", () => {
+    const link = loneLink();
+    const { game } = playerOn(link, { role: "paired" });
+    link.wire.open();
+    link.wire.deliver({ type: "refused", reason: "no-room" });
+    expect(game.screen).toEqual({ kind: "expired" });
+    expect(game.match).toBeNull();
+  });
+});
+
 describe("online: taking a seat", () => {
   // Tests (row 2), online: "The host's screen goes connecting, waiting, playing".
   it("online: the host's screen goes connecting, waiting, playing", () => {
     const table = openTable();
-    const host = table.player({ host: true });
+    const host = table.player({ role: "host" });
     const heard = vi.fn();
     host.game.onChange(heard);
     expect(host.game.screen).toEqual({ kind: "connecting" });
@@ -150,7 +196,7 @@ describe("online: taking a seat", () => {
     expect(heard).toHaveBeenCalled();
     heard.mockClear();
 
-    const guest = table.player({ host: false });
+    const guest = table.player({ role: "guest" });
     guest.wire.open();
     table.settle();
     expect(host.game.screen).toMatchObject({ kind: "waiting" });
@@ -184,7 +230,7 @@ describe("online: taking a seat", () => {
   // Tests (row 2), online: "a guest's goes connecting, join, playing, and its token is saved".
   it("online: a guest's screen goes connecting, join, playing, and its token is saved", () => {
     const { table, host } = hosted({ turnTime: "long" });
-    const guest = table.player({ host: false, team: TEAM });
+    const guest = table.player({ role: "guest", team: TEAM });
     expect(guest.game.screen).toEqual({ kind: "connecting" });
 
     guest.wire.open();
@@ -218,7 +264,7 @@ describe("online: taking a seat", () => {
   // room that expired or never existed". Interface: close() "stops for good (room gone, ...)".
   it("online: refused no-room shows expired, and the connection is closed for good", () => {
     const link = loneLink();
-    const visitor = playerOn(link, { host: false });
+    const visitor = playerOn(link, { role: "guest" });
     link.wire.open();
     expect(link.wire.sent).toEqual([{ type: "hello", token: null }]);
     link.wire.deliver({ type: "refused", reason: "no-room" });
@@ -230,7 +276,7 @@ describe("online: taking a seat", () => {
   // Tests (row 2), online: "`full` shows `full`".
   it("online: a join the room refuses as full shows full", () => {
     const link = loneLink();
-    const visitor = playerOn(link, { host: false });
+    const visitor = playerOn(link, { role: "guest" });
     link.wire.open();
     link.wire.deliver({
       type: "room",
@@ -251,7 +297,7 @@ describe("online: taking a seat", () => {
   // Decision: "A third person opening a full room is told "This game already has two players.""
   it("online: a third visitor to a room in play sees full, and never asks for a seat", () => {
     const { table } = started();
-    const third = table.player({ host: false });
+    const third = table.player({ role: "guest" });
     third.wire.open();
     table.settle();
     expect(third.game.screen).toEqual({ kind: "full" });
@@ -387,7 +433,7 @@ describe("online: coming back", () => {
     opening(table, host, guest);
 
     // The page is opened again: a new game object, the same storage.
-    const again = table.player({ host: false, storage: guest.storage });
+    const again = table.player({ role: "guest", storage: guest.storage });
     again.wire.open();
     table.settle();
     expect(again.wire.sent).toEqual([
@@ -403,7 +449,7 @@ describe("online: coming back", () => {
   // briefly looked like the waiting screen, and the lobby then said "Your opponent joined".
   it("online: a reload mid-game goes from connecting straight to playing, never through waiting or join", () => {
     const { table, guest } = started();
-    const again = table.player({ host: false, storage: guest.storage });
+    const again = table.player({ role: "guest", storage: guest.storage });
     const screens = [again.game.screen.kind];
     again.game.onChange(() => void screens.push(again.game.screen.kind));
     again.wire.open();
@@ -413,7 +459,7 @@ describe("online: coming back", () => {
 
   it("online: as the game begins, the host goes from waiting and the guest from join straight to playing", () => {
     const { table, host } = hosted();
-    const guest = table.player({ host: false });
+    const guest = table.player({ role: "guest" });
     guest.wire.open();
     table.settle();
     const screens = { host: [host.game.screen.kind], guest: [guest.game.screen.kind] };
@@ -579,7 +625,7 @@ describe("online: what the build decided where the plan left a gap", () => {
   // The guest picks their team on the join screen, so join() takes it.
   it("online: a guest joins with the team they chose on the join screen", () => {
     const { table } = hosted();
-    const guest = table.player({ host: false, team: DUEL });
+    const guest = table.player({ role: "guest", team: DUEL });
     guest.wire.open();
     table.settle();
     guest.game.join(TEAM);
@@ -600,7 +646,7 @@ describe("online: what the build decided where the plan left a gap", () => {
     expect(host.game.side).toBe("north");
     expect(host.game.first).toBeNull();
 
-    const guest = table.player({ host: false });
+    const guest = table.player({ role: "guest" });
     guest.wire.open();
     table.settle();
     expect(guest.game.side).toBeNull();
@@ -660,7 +706,7 @@ describe("online: what the build decided where the plan left a gap", () => {
 describe("online: what the reviews found", () => {
   it("online: a host whose join was answered on a socket that dropped keeps the one seat it took", () => {
     const table = openTable();
-    const host = table.player({ host: true });
+    const host = table.player({ role: "host" });
     host.wire.open();
     // Only the answer to the hello arrives; the join's is lost with the socket.
     const deliver = host.wire.deliver.bind(host.wire);
@@ -676,7 +722,7 @@ describe("online: what the reviews found", () => {
     expect(host.game.side).toBe("north");
     expect(host.game.screen.kind).toBe("waiting");
 
-    const guest = table.player({ host: false });
+    const guest = table.player({ role: "guest" });
     guest.wire.open();
     table.settle();
     guest.game.join();
@@ -686,7 +732,7 @@ describe("online: what the reviews found", () => {
 
   it("online: a guest whose join was answered on a socket that dropped plays the seat it took", () => {
     const { table, host } = hosted();
-    const guest = table.player({ host: false });
+    const guest = table.player({ role: "guest" });
     guest.wire.open();
     table.settle();
     const deliver = guest.wire.deliver.bind(guest.wire);
@@ -704,7 +750,7 @@ describe("online: what the reviews found", () => {
 
   it("online: a join asked for while offline is sent once the room is heard again", () => {
     const { table } = hosted();
-    const guest = table.player({ host: false });
+    const guest = table.player({ role: "guest" });
     guest.wire.open();
     table.settle();
     guest.wire.drop();
@@ -783,7 +829,7 @@ describe("online: what the reviews found", () => {
 
   it("online: a join refused for its team says so on the join screen, and Join can be pressed again", () => {
     const { table } = hosted();
-    const guest = table.player({ host: false });
+    const guest = table.player({ role: "guest" });
     guest.wire.open();
     table.settle();
     guest.game.join([]);
@@ -870,7 +916,7 @@ describe("online: in the phone apps", () => {
 
   it("online: a target chosen before the seat goes once the room seats the player", () => {
     const { table, host } = hosted();
-    const guest = table.player({ host: false });
+    const guest = table.player({ role: "guest" });
     guest.game.setPush(TARGET);
     guest.wire.open();
     table.settle();
@@ -894,7 +940,7 @@ describe("online: in the phone apps", () => {
   it("online: the room's notification services are the game's", () => {
     const { host } = started({ push: ["fcm"] });
     expect(host.game.notifies).toEqual(["fcm"]);
-    expect(playerOn(loneLink(), { host: false }).game.notifies).toEqual([]);
+    expect(playerOn(loneLink(), { role: "guest" }).game.notifies).toEqual([]);
   });
 
   it("online: the phone apps let the connection go in the background, and only they", () => {

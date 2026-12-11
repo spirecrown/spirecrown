@@ -13,7 +13,7 @@
 //   - Whether the first retry is attempt 0 or 1 is left open: the tests take whichever the first
 //     delay shows and hold the rest to it.
 import { CLOSE } from "@spirecrown/protocol";
-import type { ClientMessage, ServerMessage } from "@spirecrown/protocol";
+import type { ClientMessage, LobbyClientMessage, ServerMessage } from "@spirecrown/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { backoff, Connection } from "../src/connection";
 import type { ConnectionOptions, Status } from "../src/connection";
@@ -150,19 +150,28 @@ function fakeTimers() {
   return { clock, timers, advance };
 }
 
-const opened: Connection[] = [];
+const opened: Connection<ClientMessage | LobbyClientMessage>[] = [];
 
-/** A connection over fake sockets and timers, with what it reported and the tokens it greets with. */
-function connect(random: () => number = () => 0.5, pauseWhenHidden?: boolean) {
+/**
+ * A connection over fake sockets and timers, with what it reported and the tokens it greets with;
+ * or, given `hello`, a connection that greets as the lobby's does.
+ */
+function connect(
+  random: () => number = () => 0.5,
+  {
+    hello,
+    pauseWhenHidden,
+  }: { hello?: () => LobbyClientMessage | null; pauseWhenHidden?: boolean } = {},
+) {
   const { clock, timers, advance } = fakeTimers();
   const sockets: FakeSocket[] = [];
   const statuses: [Status, number][] = [];
   const messages: ServerMessage[] = [];
   // No seat token until the room gives one, as after the first join.
   const greeting = { token: null as string | null };
-  const connection = new Connection({
+  const connection = new Connection<ClientMessage | LobbyClientMessage>({
     url: URL,
-    hello: () => ({ type: "hello", token: greeting.token }),
+    hello: hello ?? (() => ({ type: "hello", token: greeting.token })),
     onMessage: (message) => void messages.push(message),
     onStatus: (status, attempt) => void statuses.push([status, attempt]),
     socket: (url) => {
@@ -293,6 +302,34 @@ describe("connection: one WebSocket with hello, heartbeat, and backoff", () => {
     expect(latest().url).toBe(URL);
     latest().accept();
     expect(sentOn(latest())).toEqual([{ type: "hello", token: "c2VhdC10b2tlbg" }]);
+  });
+
+  // Arenas plan, connection.ts: "`hello` becomes `() => Send | null`: with null, nothing is sent
+  // first." The lobby speaks first, so the socket is heard and kept.
+  it("connection: a hello of null sends nothing first, and the socket is still open and pinged", () => {
+    const { connection, latest, advance } = connect(undefined, { hello: () => null });
+    latest().accept();
+    expect(latest().sent).toEqual([]);
+    latest().say(JSON.stringify(ROOM_MESSAGE));
+    advance(PING_EVERY);
+    expect(latest().sent).toEqual(["ping"]);
+    const cancel: LobbyClientMessage = { type: "cancel" };
+    expect(connection.send(cancel)).toBe(true);
+    expect(sentOn(latest())).toEqual([cancel]);
+  });
+
+  // Arenas plan: "a page that was waiting when its socket dropped opens its arena again on every
+  // reconnect."
+  it("connection: hello is asked again on every open, so a seek wanted after a drop goes first on the next open", () => {
+    const seek: LobbyClientMessage = { type: "seek", options: { turnTime: "standard" } };
+    let wanted: LobbyClientMessage | null = null;
+    const { latest, retry } = connect(undefined, { hello: () => wanted });
+    latest().accept();
+    expect(latest().sent).toEqual([]);
+    wanted = seek;
+    retry();
+    latest().accept();
+    expect(sentOn(latest())).toEqual([seek]);
   });
 
   // Interface: "send(message: ClientMessage): boolean; // false while not open".
@@ -586,7 +623,9 @@ describe("connection: one WebSocket with hello, heartbeat, and backoff", () => {
   });
 
   it("connection: in the phone apps a hidden page lets its socket go and comes back when shown", () => {
-    const { sockets, advance, latest, status, greeting } = connect(() => 0.5, true);
+    const { sockets, advance, latest, status, greeting } = connect(() => 0.5, {
+      pauseWhenHidden: true,
+    });
     const first = latest();
     first.accept();
     first.say(JSON.stringify(ROOM_MESSAGE));
@@ -607,7 +646,7 @@ describe("connection: one WebSocket with hello, heartbeat, and backoff", () => {
   });
 
   it("connection: a page hidden while a retry waits gives the retry up until it is shown", () => {
-    const { sockets, advance, latest } = connect(() => 0.5, true);
+    const { sockets, advance, latest } = connect(() => 0.5, { pauseWhenHidden: true });
     latest().accept();
     latest().drop();
     browser({ visible: false });
@@ -618,7 +657,7 @@ describe("connection: one WebSocket with hello, heartbeat, and backoff", () => {
   });
 
   it("connection: a hidden page in the phone apps ignores the network coming back", () => {
-    const { sockets, latest } = connect(() => 0.5, true);
+    const { sockets, latest } = connect(() => 0.5, { pauseWhenHidden: true });
     latest().accept();
     browser({ visible: false });
     browser({ online: true });

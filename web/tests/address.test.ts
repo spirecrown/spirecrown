@@ -24,6 +24,15 @@ describe("address: the page's address", () => {
     expect(address()).toBe("/play.html?speed=30&room=abc#t=X");
   });
 
+  // Arenas plan: the room and the arenas take each other's place, and the arenas' flag stays bare.
+  it("address: the room and the arenas take each other's place in the address, keeping the rest", () => {
+    history.replaceState(null, "", "/play.html?speed=30&arenas#team=x");
+    setAddress({ room: ROOM, arenas: null });
+    expect(address()).toBe(`/play.html?speed=30&room=${ROOM}#team=x`);
+    setAddress({ room: null, arenas: "" });
+    expect(address()).toBe("/play.html?speed=30&arenas#team=x");
+  });
+
   it("address: setAddress leaves history alone when nothing changes", () => {
     history.replaceState(null, "", "/play.html?speed=30#t=X");
     const replace = vi.spyOn(history, "replaceState");

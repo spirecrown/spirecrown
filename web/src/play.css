@@ -25,6 +25,12 @@ body.play {
   border-bottom: 1px solid var(--line);
 }
 
+.play-header nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+}
+
 /* The links and Settings sit together at the header's end. */
 .play-header .home {
   margin-inline-end: auto;
@@ -74,13 +80,15 @@ body.play {
   grid-template-rows: auto auto 1fr;
 }
 
-/* Before the game: the lobby alone, with no board yet. */
+/* Before the game, and in the arenas: the lobby or the arenas alone, with no board yet. */
 .play-main:is(
   [data-screen="connecting"],
   [data-screen="waiting"],
+  [data-screen="arriving"],
   [data-screen="join"],
   [data-screen="full"],
-  [data-screen="expired"]
+  [data-screen="expired"],
+  [data-screen="arenas"]
 ) {
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: "online" "lobby";
@@ -90,9 +98,11 @@ body.play {
 .play-main:is(
     [data-screen="connecting"],
     [data-screen="waiting"],
+    [data-screen="arriving"],
     [data-screen="join"],
     [data-screen="full"],
-    [data-screen="expired"]
+    [data-screen="expired"],
+    [data-screen="arenas"]
   )
   :is(.board-wrap, .panel, .log-wrap) {
   display: none;
@@ -108,7 +118,7 @@ body.play {
 
 @media (max-width: 56rem) {
   .play-main,
-  .play-main:is([data-screen="playing"], [data-screen="over"]) {
+  .play-main:is([data-screen="playing"], [data-screen="over"], [data-screen="arenas-waiting"]) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "online" "board" "panel" "log";
   }
@@ -283,6 +293,7 @@ body.play {
 .result button,
 .form-dialog button,
 .lobby button,
+.arenas button,
 .loading button,
 .page-dialog button {
   min-height: 2.5rem;
@@ -298,6 +309,7 @@ body.play {
 .panel button[aria-pressed="true"],
 .result .primary,
 .lobby .primary,
+.arenas .primary,
 .form-dialog .primary {
   background: var(--accent);
   color: var(--bg-deep);
@@ -305,7 +317,8 @@ body.play {
 
 .panel button:disabled,
 .panel button[aria-disabled="true"],
-.result button[aria-disabled="true"] {
+.result button[aria-disabled="true"],
+.arenas button[aria-disabled="true"] {
   border-color: var(--line);
   opacity: 0.5;
   cursor: not-allowed;
@@ -318,6 +331,10 @@ body.play {
 .lobby input:focus-visible,
 .lobby select:focus-visible,
 .lobby a:focus-visible,
+.arenas a:focus-visible,
+.arenas button:focus-visible,
+.arenas input:focus-visible,
+.arenas select:focus-visible,
 .panel button:focus-visible,
 .result button:focus-visible,
 .form-dialog button:focus-visible,
@@ -338,7 +355,8 @@ body.play {
 }
 
 .facing,
-.form-dialog fieldset {
+.form-dialog fieldset,
+.arenas fieldset {
   margin: 0.5rem 0;
   padding: 0.25rem 0.75rem 0.75rem;
   border: 1px solid var(--line);
@@ -346,7 +364,8 @@ body.play {
 }
 
 .facing legend,
-.form-dialog legend {
+.form-dialog legend,
+.arenas legend {
   padding: 0 0.25rem;
   font-size: 0.9rem;
 }
@@ -480,7 +499,8 @@ body.play {
   text-align: center;
 }
 
-.form-dialog label:not([hidden]) {
+.form-dialog label:not([hidden]),
+.arenas fieldset label {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -488,7 +508,8 @@ body.play {
   cursor: pointer;
 }
 
-.form-dialog input {
+.form-dialog input,
+.arenas input {
   width: 1.1rem;
   height: 1.1rem;
   margin: 0;
@@ -516,7 +537,8 @@ body.play {
 }
 
 .setup select,
-.lobby select {
+.lobby select,
+.arenas select {
   width: 100%;
   min-height: 2.75rem;
   margin-bottom: 0.5rem;
@@ -567,7 +589,9 @@ body.play {
 }
 
 .edit-teams a,
-.lobby a {
+.find-opponent a,
+.lobby a,
+.arenas a {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
@@ -634,7 +658,8 @@ body.play {
   font-size: 0.9rem;
 }
 
-.lobby {
+.lobby,
+.arenas {
   grid-area: lobby;
   width: 100%;
   max-width: 34rem;
@@ -645,7 +670,8 @@ body.play {
   background: var(--panel);
 }
 
-.lobby h2 {
+.lobby h2,
+.arenas h2 {
   margin: 0 0 0.75rem;
   font-family: var(--display);
   font-size: 1.6rem;
@@ -653,15 +679,18 @@ body.play {
 }
 
 /* The heading takes the focus only to be read; it is not a control. */
-.lobby h2:focus {
+.lobby h2:focus,
+.arenas :is(h2, h3):focus {
   outline: none;
 }
 
-.lobby p {
+.lobby p,
+.arenas p {
   margin: 0.5rem 0;
 }
 
-.lobby label {
+.lobby label,
+.arenas-start > label {
   display: block;
   margin: 0.75rem 0 0.25rem;
 }
@@ -688,7 +717,8 @@ body.play {
   margin-top: 0.5rem;
 }
 
-.notice p {
+.notice p,
+.arenas-notice p {
   font-size: 1.15rem;
   font-weight: 700;
 }
@@ -714,11 +744,73 @@ body.play {
   gap: 0.5rem 1rem;
 }
 
-.lobby a {
-  display: inline-flex;
-  align-items: center;
+/* The arenas: the start form, the player's own arena, and one button an open arena. */
+
+.arenas h3 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1.15rem;
+}
+
+.arenas-counts {
+  font-weight: 700;
+}
+
+.arenas-start .quick,
+.arenas-waiting button {
+  margin: 0.5rem 0.5rem 0 0;
+}
+
+/* WebKit drops a list's semantics with its markers, so the list says role="list" in play.html,
+   keeping the count and the order for VoiceOver. */
+.arenas-list:not([hidden]) {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Above WCAG 2.5.8's 24 pixels, as a finger needs. */
+.arenas .quick,
+.arenas .sit,
+.arenas-waiting button {
+  min-width: 2.75rem;
   min-height: 2.75rem;
-  color: var(--text);
+}
+
+.arenas .sit {
+  text-align: left;
+}
+
+@media (max-width: 30rem) {
+  .arenas .sit,
+  .arenas .quick {
+    width: 100%;
+  }
+}
+
+/* A computer game while the player's arena waits: the arena is a bar above the board. */
+.play-main[data-screen="arenas-waiting"] .arenas {
+  grid-area: online;
+  max-width: none;
+  margin: 0;
+  padding: 0.5rem 1rem;
+}
+
+.play-main[data-screen="arenas-waiting"] .arenas-waiting:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+}
+
+.play-main[data-screen="arenas-waiting"] .arenas-waiting :is(h3, p, button) {
+  margin: 0;
+}
+
+/* Once the arena has closed beside the board, the bar offers to open it again. */
+.play-main[data-screen="arenas-waiting"] .arenas-start {
+  max-width: 34rem;
 }
 
 /* A ring with one side in the accent; it turns only for those who allow motion. */

@@ -1,14 +1,14 @@
 import type { Side } from "@spirecrown/engine";
 import type { TurnTime } from "@spirecrown/protocol";
 import type { Status } from "./connection";
-import { announce, html, nextFrame, setText } from "./dom";
+import { announce, createNotice, find, setText } from "./dom";
 import { SIDE_NAMES } from "./names";
 import { updateAdvice } from "./online";
 import type { OnlineGame, Screen } from "./online";
 import { turnText } from "./panel";
 import { phone } from "./phone";
 import type { NotificationState, Phone } from "./phone";
-import { teamOptions } from "./setup";
+import { offerTeams } from "./setup";
 import { shell } from "./site";
 import { siteStorage } from "./storage";
 import type { SiteStore } from "./storage";
@@ -23,6 +23,7 @@ export const TURN_TIMES: Record<TurnTime, string> = {
 const HEADINGS: Partial<Record<Screen["kind"], (turnTime: TurnTime) => string>> = {
   connecting: () => "Connecting to the game",
   waiting: () => "Waiting for your opponent",
+  arriving: (turnTime) => `Opponent found: ${TURN_TIMES[turnTime]}`,
   join: (turnTime) => `Join this game: ${TURN_TIMES[turnTime]}`,
 };
 
@@ -48,7 +49,7 @@ const NOTIFY_TEXT = {
   failed: "Notifications couldn't be turned on. Check your connection and try again.",
 } as const;
 
-function connectionText(connection: Status, attempt: number): string {
+export function connectionText(connection: Status, attempt: number): string {
   switch (connection) {
     case "connecting":
       return "Connecting";
@@ -70,20 +71,14 @@ function other(side: Side): Side {
   return side === "north" ? "south" : "north";
 }
 
-function find<E extends Element>(root: ParentNode, selector: string): E {
-  const found = root.querySelector<E>(selector);
-  if (!found) throw new Error(`play.html has no ${selector}`);
-  return found;
-}
-
 /**
  * The online game's screens in play.html: the line saying the player's side, the connection, and
- * the opponent's; the waiting, joining, and connecting panels; and the notices. `update` shows the
- * game as it is now. When the game starts, focus moves to the board and the announcer says who
- * the player is and who moves first. The join panel offers the default team and `offered`, with
- * `chosen` first. In a phone app whose server can notify it, the online bar has the turn switch,
- * whose choice is kept in `storage`, and Share opens the system's share sheet. `leave` unwires the
- * screens, for the page's next game.
+ * the opponent's; the waiting, arriving, joining, and connecting panels; and the notices. `update`
+ * shows the game as it is now. When the game starts, focus moves to the board and the announcer
+ * says who the player is and who moves first. The join panel offers the default team and
+ * `offered`, with `chosen` first. In a phone app whose server can notify it, the online bar has the
+ * turn switch, whose choice is kept in `storage`, and Share opens the system's share sheet. `leave`
+ * unwires the screens, for the page's next game.
  */
 export function createLobby(
   doc: Document,
@@ -103,6 +98,7 @@ export function createLobby(
   const panels = {
     connecting: find<HTMLElement>(lobby, ".lobby-connecting"),
     waiting: find<HTMLElement>(lobby, ".lobby-waiting"),
+    arriving: find<HTMLElement>(lobby, ".lobby-arriving"),
     join: find<HTMLElement>(lobby, ".lobby-join"),
   };
   const turnTime = find(lobby, ".turn-time");
@@ -132,8 +128,7 @@ export function createLobby(
 
   // The last room's "Link copied" is not this one's.
   copied.textContent = "";
-  team.replaceChildren(...teamOptions(doc, teams.offered));
-  team.value = teams.offered.some(({ id }) => id === teams.chosen) ? teams.chosen : "default";
+  offerTeams(team, teams.offered, teams.chosen);
   share.hidden = !device && typeof navigator.share !== "function";
 
   const wiring = new AbortController();
@@ -170,8 +165,7 @@ export function createLobby(
   reload.addEventListener("click", () => location.reload(), { signal });
 
   let shown: Screen["kind"] | null = null;
-  /** The words the notice's alert is to hold, put in a frame after the notice is shown. */
-  let alerted = "";
+  const tell = createNotice(doc, notice);
 
   /** Who the player is and who moves first, said as the game begins. */
   function begun(from: Screen["kind"] | null): void {
@@ -179,12 +173,17 @@ export function createLobby(
     if (!side || !first || !match) return;
     const you = `You are ${SIDE_NAMES[side]}.`;
     const opening = `${SIDE_NAMES[first]} moves first.`;
-    const said =
-      from === "waiting" || from === "join"
-        ? `Your opponent joined. ${you} ${opening}`
-        : from === "over"
-          ? `Rematch. ${you} ${opening}`
-          : `Back in the game. ${you} ${turnText(match)}.`;
+    // A paired player may be seated as the game begins, straight from connecting.
+    const joined =
+      from === "waiting" ||
+      from === "join" ||
+      from === "arriving" ||
+      (from === "connecting" && game.role === "paired");
+    const said = joined
+      ? `Your opponent joined. ${you} ${opening}`
+      : from === "over"
+        ? `Rematch. ${you} ${opening}`
+        : `Back in the game. ${you} ${turnText(match)}.`;
     announce(announcer, said);
     board.focus();
   }
@@ -202,24 +201,6 @@ export function createLobby(
     return game.status.connection === "open"
       ? "Joining…"
       : "Not connected. You will join once the connection is back.";
-  }
-
-  /**
-   * The notice: a screen's own, or what the room refused before the game began. Its alert goes
-   * in a frame after the notice is shown, and focus moves after it, so that it is read whole.
-   */
-  function showNotice(kind: Screen["kind"], words: string, focus: boolean): void {
-    if (words !== alerted) {
-      alerted = words;
-      notice.replaceChildren();
-    }
-    nextFrame(doc, () => {
-      if (alerted !== words || shown !== kind) return;
-      if (words && notice.textContent !== words) {
-        notice.replaceChildren(html(doc, "p", { role: "alert" }, words));
-      }
-      if (focus) focusOn(kind);
-    });
   }
 
   function update(): void {
@@ -248,6 +229,7 @@ export function createLobby(
     setText(heading, title?.(time) ?? "");
     panels.connecting.hidden = kind !== "connecting";
     panels.waiting.hidden = kind !== "waiting";
+    panels.arriving.hidden = kind !== "arriving";
     panels.join.hidden = kind !== "join";
     if (screen.kind === "waiting") invite.value = screen.link;
     setText(turnTime, TURN_TIMES[time]);
@@ -260,7 +242,14 @@ export function createLobby(
     const changed = kind !== shown;
     const from = shown;
     shown = kind;
-    showNotice(kind, note ?? refused, changed && note !== undefined);
+    // The notice: a screen's own, or what the room refused before the game began. Focus moves
+    // after its alert, so that the alert is read whole.
+    const focus = changed && note !== undefined;
+    tell(note ?? refused, {
+      then: () => {
+        if (focus && shown === kind) focusOn(kind);
+      },
+    });
     if (changed && kind === "playing") begun(from);
     else if (changed && !board && note === undefined) focusOn(kind);
   }

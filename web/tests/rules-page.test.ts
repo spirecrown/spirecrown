@@ -57,7 +57,7 @@ describe("rules.html", () => {
   });
 
   // The unit guide: every page's header names the pages in one order, leaving out itself.
-  it("rules.html: the header links home, to Play, to Teams, and to Units", () => {
+  it("rules.html: the header links home, to Play, to Teams, to Arenas, and to Units", () => {
     expect(doc.querySelector('header a[href="/"]')).not.toBeNull();
     const links = [...doc.querySelectorAll("header nav a")].map((link) => [
       words(link),
@@ -66,6 +66,7 @@ describe("rules.html", () => {
     expect(links).toEqual([
       ["Play", "/play.html"],
       ["Teams", "/team.html"],
+      ["Arenas", "/play.html?arenas"],
       ["Units", "/units.html"],
     ]);
   });

@@ -1,0 +1,261 @@
+import type { Counts, SeekView, TurnTime } from "@spirecrown/protocol";
+import { OPENS_LATER } from "./arenas";
+import type { Arenas, ArenasState } from "./arenas";
+import { announce, createNotice, find, html, setText } from "./dom";
+import { connectionText, TURN_TIMES } from "./lobby-view";
+import { outdatedText, UNREADABLE } from "./online";
+import { offerTeams } from "./setup";
+import { shell } from "./site";
+import type { SavedTeam } from "./team-store";
+
+/** Every arena is unrated until ratings come; then the seek's mode takes this word's place. */
+export const CASUAL = "Casual";
+
+/** Said when the player's own arena closes by their choice. */
+export const CLOSED = "Your arena is closed.";
+
+/**
+ * Arenas opened within this long are told in one line, so that a busy lobby doesn't drown a
+ * screen reader (a guess).
+ */
+const ARENA_NEWS_MS = 5000;
+
+function counted(count: number, one: string): string {
+  return `${count} ${one}${count === 1 ? "" : "s"}`;
+}
+
+/** "1 player online, 1 game in play", "12 players online, 3 games in play". */
+export function countsText({ players, games }: Counts): string {
+  return `${counted(players, "player")} online, ${counted(games, "game")} in play`;
+}
+
+/**
+ * The arenas in play.html. `update` draws the state; the start form offers the default team and
+ * `teams.offered`, with `teams.chosen` first, and the turn time `turnTime`. `onChoice` hears a
+ * change of team or turn time, to keep in the stored setup. `waitWithComputer` is pressed from the
+ * waiting panel; `beside(true)` turns the view into the bar above the board, and `leave` unwires it.
+ */
+export function createArenas(
+  doc: Document,
+  arenas: Arenas,
+  options: {
+    teams: { offered: SavedTeam[]; chosen: string };
+    turnTime: TurnTime;
+    onChoice: (team: string, turnTime: TurnTime) => void;
+    waitWithComputer: () => void;
+  },
+): {
+  update(): void;
+  beside(board: boolean): void;
+  /** The team chosen now, by id. */
+  team(): string;
+  leave(): void;
+} {
+  const section = find<HTMLElement>(doc, "#arenas");
+  const heading = find<HTMLElement>(section, "#arenas-heading");
+  const intro = find<HTMLElement>(section, ".arenas-intro");
+  const other = find<HTMLElement>(section, ".arenas-other");
+  const counts = find<HTMLElement>(section, ".arenas-counts");
+  const line = find<HTMLElement>(section, ".connection");
+  const start = find<HTMLElement>(section, ".arenas-start");
+  const team = find<HTMLSelectElement>(start, "#arenas-team");
+  const turnTimes = [...start.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+  const quick = find<HTMLButtonElement>(start, ".quick");
+  const waiting = find<HTMLElement>(section, ".arenas-waiting");
+  const waitingHeading = find<HTMLElement>(waiting, "h3");
+  const yours = find(waiting, ".arenas-yours");
+  const computer = find<HTMLElement>(waiting, ".computer");
+  const close = find<HTMLElement>(waiting, ".close-arena");
+  const warning = find<HTMLElement>(waiting, ".arenas-warning");
+  const listHeading = find<HTMLElement>(section, ".arenas-open");
+  const list = find<HTMLOListElement>(section, ".arenas-list");
+  const empty = find<HTMLElement>(section, ".arenas-empty");
+  const news = find<HTMLElement>(section, ".arenas-news");
+  const notice = find(section, ".arenas-notice");
+  const actions = find<HTMLElement>(section, ".notice-actions");
+  const reload = find<HTMLButtonElement>(actions, ".reload");
+  /** What the bar beside the board leaves out. */
+  const offBoard = [heading, intro, other, counts, listHeading, list, news, computer, warning];
+
+  // The last visit's arenas and words are not this one's.
+  list.replaceChildren();
+  news.textContent = "";
+  notice.replaceChildren();
+  offerTeams(team, options.teams.offered, options.teams.chosen);
+  for (const radio of turnTimes) radio.checked = radio.value === options.turnTime;
+
+  const turnTime = () =>
+    (turnTimes.find(({ checked }) => checked)?.value ?? "standard") as TurnTime;
+  /** Marked unavailable while the room is made, not disabled, so that the focus stays on it. */
+  const pressable = (button: Element) => button.getAttribute("aria-disabled") !== "true";
+  const tell = createNotice(doc, notice);
+  // In an app a reload shows the same old pages, so only the site reloads to update.
+  const reloadMends = shell() === "site" ? [UNREADABLE, outdatedText("site")] : [UNREADABLE];
+
+  let besideBoard = false;
+  /** The state last drawn, so that focus moves only when it changes. */
+  let drawn: ArenasState["kind"] | null = null;
+  /** Whether the waiting panel shows; it stays while the player's arena, taken, becomes a room. */
+  let waits = false;
+  const rows = new Map<string, HTMLLIElement>();
+
+  const wiring = new AbortController();
+  const { signal } = wiring;
+  start.addEventListener("change", () => options.onChoice(team.value, turnTime()), { signal });
+  quick.addEventListener(
+    "click",
+    () => {
+      if (pressable(quick)) arenas.quickGame({ turnTime: turnTime() });
+    },
+    { signal },
+  );
+  computer.addEventListener(
+    "click",
+    () => {
+      if (pressable(computer)) options.waitWithComputer();
+    },
+    { signal },
+  );
+  close.addEventListener(
+    "click",
+    () => {
+      if (!pressable(close)) return;
+      arenas.close();
+      if (!besideBoard) announce(news, CLOSED);
+    },
+    { signal },
+  );
+  reload.addEventListener("click", () => location.reload(), { signal });
+
+  /** The arenas opened since the news line last spoke, told together once ARENA_NEWS_MS is up. */
+  let opened: SeekView[] = [];
+  let newsTimer: ReturnType<typeof setTimeout> | undefined;
+  function tellNews(): void {
+    const [first] = opened;
+    const count = opened.length;
+    newsTimer = undefined;
+    opened = [];
+    // The board's own announcer speaks beside it, and lobby news would interrupt the game.
+    if (besideBoard || !first) return;
+    const time = TURN_TIMES[first.options.turnTime];
+    announce(news, count === 1 ? `An arena opened: ${time}.` : `${count} arenas opened.`);
+  }
+  arenas.onOpened((seek) => {
+    opened.push(seek);
+    newsTimer ??= setTimeout(tellNews, ARENA_NEWS_MS);
+  });
+
+  function row(seek: SeekView): HTMLLIElement {
+    const words = `Sit: ${TURN_TIMES[seek.options.turnTime]}. ${CASUAL}.`;
+    const sit = html(doc, "button", { type: "button", class: "sit" }, words);
+    sit.addEventListener("click", () => {
+      if (pressable(sit)) arenas.sit(seek.id);
+    });
+    return html(doc, "li", {}, sit);
+  }
+
+  /**
+   * One row an arena, oldest first. Rows that stay are kept, so that a pressed Sit keeps the
+   * focus. While the room is made, the focused row stays even once its arena has closed, as a
+   * sat-at arena does before the lobby pairs; when the focused row goes, focus goes to Quick
+   * game, or to the player's own arena while it is open.
+   */
+  function showList(pairing: boolean): void {
+    const { seeks } = arenas;
+    const open = new Set(seeks.map(({ id }) => id));
+    let focusLost = false;
+    for (const [id, gone] of rows) {
+      const focused = gone.contains(doc.activeElement);
+      if (!open.has(id) && !(pairing && focused)) {
+        focusLost ||= focused;
+        gone.remove();
+        rows.delete(id);
+      }
+    }
+    seeks.forEach((seek, index) => {
+      const each = rows.get(seek.id) ?? row(seek);
+      rows.set(seek.id, each);
+      if (list.children[index] !== each) list.insertBefore(each, list.children[index] ?? null);
+    });
+    if (focusLost) (start.hidden ? waitingHeading : quick).focus();
+  }
+
+  /**
+   * What the lobby refused, or why the arena closed, as an alert, with Reload after words that
+   * only a reload mends. A wait for the connection is no failure: it is shown plainly and told
+   * once in the polite news line.
+   */
+  function showNotice(problem: string | null): void {
+    const words = problem ?? "";
+    const wait = words === OPENS_LATER;
+    if (wait && notice.textContent !== words) announce(news, words);
+    actions.hidden = !reloadMends.includes(words);
+    tell(words, { plain: wait });
+  }
+
+  /**
+   * Focus follows the player's arena: to its panel as it opens, to Quick game as it closes. Beside
+   * the board it moves only from the bar, so that the game keeps the focus.
+   */
+  function moveFocus(kind: ArenasState["kind"], focused: boolean): void {
+    const was = drawn;
+    drawn = kind;
+    if ((besideBoard && !focused) || kind === was) return;
+    if (kind === "waiting") waitingHeading.focus();
+    else if (kind === "idle" && was !== null) quick.focus();
+  }
+
+  function update(): void {
+    const { state, status, problem } = arenas;
+    // Read before anything is hidden under the focus.
+    const focused = section.contains(doc.activeElement);
+    waits = state.kind === "waiting" || (state.kind === "pairing" && waits);
+    for (const part of offBoard) part.hidden = besideBoard;
+    setText(counts, arenas.counts ? countsText(arenas.counts) : "");
+    setText(line, connectionText(status.connection, status.attempt));
+    // Beside the board, the line shows only while the arena waits for the connection.
+    line.hidden = besideBoard && status.connection === "open";
+    // Beside the board, the form shows once the arena has closed, so that it can open again.
+    start.hidden = besideBoard ? state.kind !== "idle" : waits;
+    waiting.hidden = !waits;
+    if (state.kind === "waiting") {
+      const time = TURN_TIMES[state.options.turnTime];
+      setText(waitingHeading, besideBoard ? `Your arena is open: ${time}.` : "Your arena is open");
+      setText(
+        yours,
+        besideBoard
+          ? "If someone sits, this game ends and yours begins."
+          : `${time}. The game starts as soon as someone sits.`,
+      );
+    }
+    showList(state.kind === "pairing");
+    // The line holds only once the lobby is heard on an open socket, and offers Quick game only
+    // to an idle player.
+    const known = status.connection === "open" && arenas.counts !== null;
+    empty.hidden = besideBoard || state.kind !== "idle" || !known || list.childElementCount > 0;
+    for (const button of [quick, computer, close, ...list.querySelectorAll("button")]) {
+      button.setAttribute("aria-disabled", String(state.kind === "pairing"));
+    }
+    showNotice(problem);
+    moveFocus(state.kind, focused);
+  }
+
+  section.hidden = false;
+  heading.focus();
+
+  return {
+    update,
+    beside(board: boolean): void {
+      besideBoard = board;
+      // What the notice said was about the arenas the player has just left for the board.
+      if (board) arenas.tell(null);
+      update();
+    },
+    team: () => team.value,
+    leave(): void {
+      clearTimeout(newsTimer);
+      wiring.abort();
+      section.hidden = true;
+    },
+  };
+}

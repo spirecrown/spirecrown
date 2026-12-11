@@ -47,7 +47,7 @@ describe("units.html", () => {
     expect(doc.querySelector('body[data-page="units"]')).not.toBeNull();
   });
 
-  it("units.html: the header links home, to Play, to Teams, and to How to play, in that order", () => {
+  it("units.html: the header links home, to Play, to Teams, to Arenas, and to How to play, in that order", () => {
     expect(doc.querySelector('header a[href="/"]')).not.toBeNull();
     const links = [...doc.querySelectorAll("header nav a")].map((link) => [
       words(link),
@@ -56,6 +56,7 @@ describe("units.html", () => {
     expect(links).toEqual([
       ["Play", "/play.html"],
       ["Teams", "/team.html"],
+      ["Arenas", "/play.html?arenas"],
       ["How to play", "/rules.html"],
     ]);
   });

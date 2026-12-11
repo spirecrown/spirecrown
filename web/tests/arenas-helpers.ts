@@ -1,0 +1,148 @@
+// A stand-in for the tests of the arenas: the table, which is the server's own Lobby
+// (server/src/lobby.ts) behind the stand-in connections of online-helpers.ts, wired as its
+// Durable Object wires it (server/src/lobby-object.ts). The controllers under test are real; only
+// the socket between them and the lobby, and the room a pairing makes, are missing.
+import type {
+  Counts,
+  LobbyClientMessage,
+  LobbyServerMessage,
+  RoomOptions,
+} from "@spirecrown/protocol";
+import { Lobby } from "../../server/src/lobby";
+import type { LobbyOutgoing, Visitor } from "../../server/src/lobby";
+import { counting } from "../../server/tests/helpers";
+import { Arenas } from "../src/arenas";
+import { START } from "./helpers";
+import { linkTo } from "./online-helpers";
+import type { Link, Server, Wire } from "./online-helpers";
+
+export type LobbyWire = Wire<LobbyClientMessage, LobbyServerMessage>;
+export type LobbyLink = Link<LobbyClientMessage, LobbyServerMessage>;
+
+/**
+ * The lobby with nobody in it yet, on a clock at START. Each socket that opens is a new visitor
+ * that hears the whole lobby first; what the pages send waits until `settle`, since a socket never
+ * answers inside `send`. A pairing gets the next room id at once and `paired` goes to both, after
+ * which the lobby closes both sockets.
+ */
+export function lobbyTable() {
+  const clock = { now: START };
+  const random = counting();
+  const visitors = new Map<LobbyWire, Visitor>();
+  const inbox: (() => void)[] = [];
+  let sockets = 0;
+  let rooms = 0;
+  let failing = false;
+
+  /** The lobby as its open sockets hold it, as the Durable Object builds it for each event. */
+  const lobby = () => new Lobby([...visitors.values()], { now: () => clock.now, random });
+
+  const counts = (): Counts => ({ players: visitors.size, games: 0 });
+
+  function deliver(out: LobbyOutgoing[], caller: LobbyWire | null): void {
+    for (const { to, message } of out) {
+      for (const [wire, visitor] of [...visitors]) {
+        const reached = to === visitor.id || to === "all" || (to === "others" && wire !== caller);
+        if (reached && wire.isOpen) wire.deliver(message);
+      }
+    }
+  }
+
+  function answer(wire: LobbyWire, message: LobbyClientMessage): void {
+    const visitor = visitors.get(wire);
+    if (!visitor) return;
+    visitor.heard = clock.now;
+    const here = lobby();
+    const { out, pairing } = here.receive(visitor.id, message);
+    deliver(out, wire);
+    if (!pairing) return;
+    if (failing) {
+      failing = false;
+      return deliver(here.failed(pairing), null);
+    }
+    rooms += 1;
+    deliver(here.paired(pairing, String(rooms).padStart(10, "0")), null);
+    const paired = [...visitors].filter(([, { id }]) => pairing.visitors.includes(id));
+    // The lobby closes a paired player's socket; a page that closed it first hears nothing more.
+    for (const [each] of paired) if (each.isOpen) each.drop();
+  }
+
+  const server: Server<LobbyClientMessage, LobbyServerMessage> = {
+    opened(wire) {
+      sockets += 1;
+      const visitor: Visitor = { id: `visitor${sockets}`, seek: null, heard: clock.now };
+      visitors.set(wire, visitor);
+      inbox.push(() => wire.deliver(lobby().welcome(visitor.id, counts())));
+    },
+    hear: (wire, message) => void inbox.push(() => answer(wire, message)),
+    lost(wire) {
+      const visitor = visitors.get(wire);
+      if (!visitor) return;
+      const out = lobby().leave(visitor.id);
+      visitors.delete(wire);
+      deliver(out, null);
+    },
+  };
+
+  const table = {
+    clock,
+    link: (): LobbyLink => linkTo(server),
+    /** An Arenas over a new link, and what it was paired with and heard open. */
+    arenas() {
+      const link = table.link();
+      const paired: [string, RoomOptions][] = [];
+      const lobbyArenas = new Arenas({
+        connect: link.connect,
+        onPaired: (room, options) => void paired.push([room, options]),
+      });
+      return {
+        arenas: lobbyArenas,
+        paired,
+        get wire() {
+          return link.wire;
+        },
+      };
+    },
+    /** The lobby answers everything sent so far, and whatever those answers bring. */
+    settle(): void {
+      for (let next = inbox.shift(); next; next = inbox.shift()) next();
+    },
+    /** The lobby's alarm: open sockets ping, so only old arenas close. */
+    sweep(): void {
+      for (const visitor of visitors.values()) visitor.heard = clock.now;
+      deliver(lobby().sweep().out, null);
+    },
+    /** The next pairing's room can't be made. */
+    failNextRoom(): void {
+      failing = true;
+    },
+  };
+  return table;
+}
+
+export type LobbyTable = ReturnType<typeof lobbyTable>;
+
+/** An Arenas at the table whose socket has opened and heard the lobby. */
+export function seated(table: LobbyTable) {
+  const player = table.arenas();
+  player.wire.open();
+  table.settle();
+  return player;
+}
+
+export type Seated = ReturnType<typeof seated>;
+
+/** A player at the table who has pressed Quick game and heard the answer. */
+export function opens(table: LobbyTable, options: RoomOptions): Seated {
+  const player = seated(table);
+  player.arenas.quickGame(options);
+  table.settle();
+  return player;
+}
+
+/** The player's own arena's id, once the lobby has opened it. */
+export function seekOf({ arenas }: { arenas: Arenas }): string {
+  const { state } = arenas;
+  if (state.kind !== "waiting" || !state.seek) throw new Error(`no arena open: ${state.kind}`);
+  return state.seek;
+}

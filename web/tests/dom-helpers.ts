@@ -79,6 +79,14 @@ export function isShown(element: Element | null | undefined): element is Element
   return !!element && element.isConnected && !element.closest(UNSHOWN);
 }
 
+/**
+ * Waits for the next frame. A notice's alert goes in a frame after the notice is shown, so that
+ * screen readers read it whole (WCAG 4.1.3), and the tests that read it wait.
+ */
+export function frame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+}
+
 /** The shown button with these words on it. */
 export function button(label: string): HTMLButtonElement | undefined {
   return [...document.querySelectorAll("button")].find(

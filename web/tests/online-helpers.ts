@@ -17,6 +17,7 @@ import { counting } from "../../server/tests/helpers";
 import type { Connection, ConnectionOptions, Status } from "../src/connection";
 import type { Match } from "../src/match";
 import { OnlineGame } from "../src/online";
+import type { Role } from "../src/online";
 import { fakeStorage, ROOM, START } from "./helpers";
 
 /** A message as it is after the socket: text, and read back. */
@@ -24,19 +25,22 @@ function overTheWire<T>(message: T): T {
   return JSON.parse(JSON.stringify(message)) as T;
 }
 
-/** What a wire's messages reach: the room, or nothing. */
-interface Server {
-  hear(wire: Wire, message: ClientMessage): void;
-  lost(wire: Wire): void;
+/** What a wire's messages reach: a room, the lobby, or nothing. */
+export interface Server<Send = ClientMessage, Hear = ServerMessage> {
+  hear(wire: Wire<Send, Hear>, message: Send): void;
+  lost(wire: Wire<Send, Hear>): void;
+  /** The socket opened, before its hello: the lobby speaks first. */
+  opened?(wire: Wire<Send, Hear>): void;
 }
 
 /**
- * One game's connection, as the test sees it. The game was given the other end by `connect`: a
- * Connection whose `send` is false while the wire is not open, and whose `close` ends it.
+ * One page's connection to a room or the lobby, as the test sees it. The page was given the other
+ * end by `connect`: a Connection whose `send` is false while the wire is not open, and whose
+ * `close` ends it.
  */
-export class Wire {
-  /** Everything the game's side sent, hello included, first to last. */
-  readonly sent: ClientMessage[] = [];
+export class Wire<Send = ClientMessage, Hear = ServerMessage> {
+  /** Everything the page sent, hello included, first to last. */
+  readonly sent: Send[] = [];
   /** The game closed the connection for good. */
   closed = false;
   isOpen = false;
@@ -44,15 +48,20 @@ export class Wire {
   token: string | null = null;
 
   constructor(
-    readonly options: ConnectionOptions,
-    private readonly server: Server,
+    readonly options: ConnectionOptions<Send, Hear>,
+    private readonly server: Server<Send, Hear>,
   ) {}
 
-  /** The socket opens, as the first time or after a drop: hello goes first, as Connection sends it. */
+  /**
+   * The socket opens, as the first time or after a drop: hello goes first, as Connection sends
+   * it, unless there is none.
+   */
   open(): void {
     this.isOpen = true;
+    this.server.opened?.(this);
     this.options.onStatus("open", 0);
-    this.say(this.options.hello());
+    const hello = this.options.hello();
+    if (hello !== null) this.say(hello);
   }
 
   /** The socket drops, and the connection starts trying again. */
@@ -67,12 +76,12 @@ export class Wire {
     this.options.onStatus(status, attempt);
   }
 
-  /** The server says this to the game. */
-  deliver(message: ServerMessage): void {
+  /** The server says this to the page. */
+  deliver(message: Hear): void {
     this.options.onMessage(overTheWire(message));
   }
 
-  say(message: ClientMessage): boolean {
+  say(message: Send): boolean {
     if (!this.isOpen || this.closed) return false;
     const sent = overTheWire(message);
     this.sent.push(sent);
@@ -90,35 +99,38 @@ export class Wire {
   }
 }
 
-/** A `connect` for one game, and the wire it made once the game has called it. */
-export interface Link {
-  connect: (options: ConnectionOptions) => Connection;
-  readonly wire: Wire;
+/** A `connect` for one page, and the wire it made once the page has called it. */
+export interface Link<Send = ClientMessage, Hear = ServerMessage> {
+  connect: (options: ConnectionOptions<Send, Hear>) => Connection<Send, Hear>;
+  readonly wire: Wire<Send, Hear>;
 }
 
-function linkTo(server: Server, made: (wire: Wire) => void = () => undefined): Link {
-  let wire: Wire | undefined;
+export function linkTo<Send, Hear>(
+  server: Server<Send, Hear>,
+  made: (wire: Wire<Send, Hear>) => void = () => undefined,
+): Link<Send, Hear> {
+  let wire: Wire<Send, Hear> | undefined;
   return {
     connect(options) {
       wire = new Wire(options, server);
       made(wire);
       const { say, close } = wire;
-      return { send: say.bind(wire), close: close.bind(wire) } as unknown as Connection;
+      return { send: say.bind(wire), close: close.bind(wire) } as unknown as Connection<Send, Hear>;
     },
     get wire() {
-      if (!wire) throw new Error("the game has not connected");
+      if (!wire) throw new Error("the page has not connected");
       return wire;
     },
   };
 }
 
 /** A link with no server behind it: the test delivers every message by hand. */
-export function loneLink(): Link {
-  return linkTo({ hear: () => undefined, lost: () => undefined });
+export function loneLink<Send = ClientMessage, Hear = ServerMessage>(): Link<Send, Hear> {
+  return linkTo<Send, Hear>({ hear: () => undefined, lost: () => undefined });
 }
 
 export interface PlayerOptions {
-  host: boolean;
+  role: Role;
   team?: Placement[];
   storage?: Storage;
   now?: () => number;
@@ -130,7 +142,7 @@ export function playerOn(link: Link, options: PlayerOptions) {
   const game = new OnlineGame({
     room: ROOM,
     team: options.team ?? DUEL,
-    host: options.host,
+    role: options.role,
     storage,
     connect: link.connect,
     ...(options.now && { now: options.now }),
@@ -248,7 +260,7 @@ export type Table = ReturnType<typeof openTable>;
 /** A table whose host has joined and waits: North's seat is taken, South's is free. */
 export function hosted(options: TableOptions = {}) {
   const table = openTable(options);
-  const host = table.player({ host: true });
+  const host = table.player({ role: "host" });
   host.wire.open();
   table.settle();
   return { table, host };
@@ -257,7 +269,7 @@ export function hosted(options: TableOptions = {}) {
 /** A table with a game in play: the host is North, the guest South. */
 export function started(options: TableOptions = {}) {
   const { table, host } = hosted(options);
-  const guest = table.player({ host: false });
+  const guest = table.player({ role: "guest" });
   guest.wire.open();
   table.settle();
   guest.game.join();

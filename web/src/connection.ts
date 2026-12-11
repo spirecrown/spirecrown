@@ -14,11 +14,11 @@ type Timers = Pick<
   "setTimeout" | "clearTimeout" | "setInterval" | "clearInterval"
 >;
 
-export interface ConnectionOptions {
+export interface ConnectionOptions<Send = ClientMessage, Hear = ServerMessage> {
   url: string;
-  /** Sent first on every open. */
-  hello: () => ClientMessage;
-  onMessage: (message: ServerMessage) => void;
+  /** Sent first on every open; null sends nothing. */
+  hello: () => Send | null;
+  onMessage: (message: Hear) => void;
   onStatus: (status: Status, attempt: number) => void;
   /**
    * Lets the socket go while the page is hidden, as the phone apps need: their system freezes a
@@ -40,7 +40,7 @@ const FIRST_WAIT = SECOND / 2;
 /**
  * The heartbeat: browsers can't send WebSocket pings, and a half-open socket never closes by
  * itself, so a "ping" goes up this often and a socket with no "pong" this long after is dead. A
- * new socket the room hasn't answered this long after it was made is dead too.
+ * new socket the server hasn't answered this long after it was made is dead too.
  */
 const PING_EVERY = 20 * SECOND;
 const PONG_WITHIN = 10 * SECOND;
@@ -54,20 +54,20 @@ export function backoff(attempt: number, random: () => number): number {
 }
 
 /**
- * One WebSocket to a room that says hello on every open, keeps a heartbeat, and comes back after
- * a drop: at once when the network or the tab does, else after a backoff. With `pauseWhenHidden`,
- * a hidden page closes its socket and tries nothing until it is shown. It stops for good when
- * closed, when the room gives its seat to a newer connection, or when the server refuses this
- * page's version.
+ * One WebSocket to a room or the lobby that says hello on every open, keeps a heartbeat, and comes
+ * back after a drop: at once when the network or the tab does, else after a backoff. With
+ * `pauseWhenHidden`, a hidden page closes its socket and tries nothing until it is shown. It stops
+ * for good when closed, when a room gives its seat to a newer connection, or when the server
+ * refuses this page's version.
  */
-export class Connection {
-  readonly #options: ConnectionOptions;
+export class Connection<Send = ClientMessage, Hear = ServerMessage> {
+  readonly #options: ConnectionOptions<Send, Hear>;
   readonly #timers: Timers;
   readonly #random: () => number;
   #socket: WebSocket | null = null;
   #open = false;
   #stopped = false;
-  /** The retries since the room was last heard. */
+  /** The retries since the server was last heard. */
   #attempt = 0;
   #retry: ReturnType<typeof setTimeout> | undefined;
   #ping: ReturnType<typeof setInterval> | undefined;
@@ -86,7 +86,7 @@ export class Connection {
     else if (this.#paused()) this.#pause();
   };
 
-  constructor(options: ConnectionOptions) {
+  constructor(options: ConnectionOptions<Send, Hear>) {
     this.#options = options;
     this.#timers = options.timers ?? globalThis;
     this.#random = options.random ?? Math.random;
@@ -97,13 +97,13 @@ export class Connection {
   }
 
   /** Sends the message, or returns false while the socket is not open. */
-  send(message: ClientMessage): boolean {
+  send(message: Send): boolean {
     if (!this.#open || !this.#socket) return false;
     this.#socket.send(JSON.stringify(message));
     return true;
   }
 
-  /** Stops for good: the room is gone, or the page is out of date. */
+  /** Stops for good: the room is gone, the page is out of date, or the player left. */
   close(): void {
     this.#stop("closed");
   }
@@ -129,7 +129,7 @@ export class Connection {
     const make = this.#options.socket ?? ((url: string) => new WebSocket(url));
     const socket = make(this.#options.url);
     this.#socket = socket;
-    // Until the room answers the hello, the socket counts as waiting for a pong.
+    // Until the server says something, the socket counts as waiting for a pong.
     this.#pong = this.#timers.setTimeout(() => this.#lost(), PONG_WITHIN);
     // A socket given up on may still report, and must not start a second retry.
     const current = (listener: (event: Event) => void) => (event: Event) => {
@@ -151,18 +151,19 @@ export class Connection {
 
   #opened(socket: WebSocket): void {
     this.#open = true;
-    socket.send(JSON.stringify(this.#options.hello()));
+    const hello = this.#options.hello();
+    if (hello !== null) socket.send(JSON.stringify(hello));
     this.#ping = this.#timers.setInterval(() => this.#beat(socket), PING_EVERY);
     this.#options.onStatus("open", 0);
   }
 
   #heard(data: string): void {
-    // Anything from the room shows the socket is alive. A socket that opens and is closed before
-    // the room says anything doesn't count, so that the waits between such tries still grow.
+    // Anything from the server shows the socket is alive. A socket that opens and is closed before
+    // the server says anything doesn't count, so that the waits between such tries still grow.
     this.#timers.clearTimeout(this.#pong);
     this.#pong = undefined;
     this.#attempt = 0;
-    if (data !== "pong") this.#options.onMessage(JSON.parse(data) as ServerMessage);
+    if (data !== "pong") this.#options.onMessage(JSON.parse(data) as Hear);
   }
 
   #beat(socket: WebSocket): void {

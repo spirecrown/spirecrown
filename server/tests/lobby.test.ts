@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LobbyServerMessage, RoomOptions, SeekEnd } from "@spirecrown/protocol";
+import { HEARTBEAT_MS } from "../src/limits";
 import type { Lobby, LobbyReply, Visitor } from "../src/lobby";
 import { heardIn, lobbyOf, SECOND, START } from "./helpers";
 
@@ -117,7 +118,7 @@ describe("sitting", () => {
   it("sit at a quiet owner's seat, once swept, is refused gone", () => {
     const { lobby, clock } = lobbyOf("A", "B");
     const seat = opened(seek(lobby, "A"), "A");
-    clock.now = START + 90_001;
+    clock.now = START + HEARTBEAT_MS + 1;
     lobby.sweep();
     const reply = lobby.receive("B", { type: "sit", seek: seat });
     expect(heardIn(reply.out, "B", "B")).toEqual([{ type: "refused", reason: "gone" }]);
@@ -162,12 +163,12 @@ describe("closing", () => {
     });
   });
 
-  it("a visitor not heard for 90 seconds is quiet", () => {
+  it("a visitor not heard within the heartbeat limit is quiet", () => {
     const { lobby, clock } = lobbyOf("A", { id: "B", seek: null, heard: START + 60 * SECOND });
     const seat = opened(seek(lobby, "A"), "A");
-    clock.now = START + 90_000 - 1;
+    clock.now = START + HEARTBEAT_MS - 1;
     expect(lobby.sweep().quiet).toEqual([]);
-    clock.now = START + 90_001;
+    clock.now = START + HEARTBEAT_MS + 1;
     expect(lobby.sweep()).toEqual({
       out: [{ to: "all", message: closed(seat, "left") }],
       quiet: ["A"],
@@ -179,11 +180,26 @@ describe("closing", () => {
   it("a quiet owner's seat is listed until the sweep closes it", () => {
     const { lobby, clock } = lobbyOf("A", "B");
     const seat = opened(seek(lobby, "A"), "A");
-    clock.now = START + 90_001;
+    clock.now = START + HEARTBEAT_MS + 1;
     const counts = { players: 2, games: 0 };
     expect(lobby.welcome("B", counts)).toMatchObject({ seeks: [{ id: seat }] });
     expect(lobby.sweep().out).toEqual([{ to: "all", message: closed(seat, "left") }]);
     expect(lobby.welcome("B", counts)).toMatchObject({ seeks: [] });
+  });
+
+  // A background tab, whose timers the browser wakes only once a minute.
+  it("a visitor heard once a minute is never quiet", () => {
+    const { lobby, clock } = lobbyOf("A");
+    opened(seek(lobby, "A"), "A");
+    const [owner] = lobby.visitors;
+    if (!owner) throw new Error("no owner");
+    for (const minutes of [1, 2]) {
+      clock.now = START + minutes * MINUTE;
+      expect(lobby.sweep().quiet).toEqual([]);
+      owner.heard = clock.now;
+    }
+    clock.now = START + 150 * SECOND;
+    expect(lobby.sweep()).toEqual({ out: [], quiet: [] });
   });
 });
 

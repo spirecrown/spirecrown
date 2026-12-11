@@ -8,5 +8,7 @@ export function setAddress(params: Record<string, string | null>): void {
     if (value === null) address.searchParams.delete(name);
     else address.searchParams.set(name, value);
   }
+  // A parameter with no value is written bare, as `?arenas`, not `?arenas=`.
+  address.search = address.searchParams.toString().replace(/=(?=&|$)/g, "");
   if (address.href !== location.href) history.replaceState(null, "", address);
 }

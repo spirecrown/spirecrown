@@ -9,6 +9,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isRoomId } from "@spirecrown/protocol";
 import type { LobbyClientMessage, LobbyServerMessage } from "@spirecrown/protocol";
+import { HEARTBEAT_MS } from "../src/limits";
 import { lobbyStub } from "../src/lobby-object";
 import {
   createRoom,
@@ -207,7 +208,7 @@ describe("pairing", () => {
     const { seek } = await a.nextOfType("seeking");
 
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(Date.now() + 90_001);
+    vi.setSystemTime(Date.now() + HEARTBEAT_MS + 1);
     // Heard just now, so only A is quiet; B sees A's seat until the sweep closes it.
     const b = await visit();
     expect(b.snapshot.seeks).toEqual([seek]);
@@ -225,7 +226,7 @@ describe("pairing", () => {
     const { seek } = await a.nextOfType("seeking");
 
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(Date.now() + 90_001);
+    vi.setSystemTime(Date.now() + HEARTBEAT_MS + 1);
     const b = await visit();
     b.send({ type: "seek", options: { turnTime: "standard" } });
     expect(JSON.parse(await b.nextText())).toEqual({ type: "closed", seek: seek.id, why: "left" });

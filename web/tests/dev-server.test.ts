@@ -19,11 +19,13 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import type { Side } from "@spirecrown/engine";
-import type { ClientMessage, ServerMessage } from "@spirecrown/protocol";
+import type { RoomOptions } from "@spirecrown/protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DUEL, other } from "../../protocol/tests/helpers";
+import { Arenas } from "../src/arenas";
 import type { Connection, ConnectionOptions } from "../src/connection";
 import { createRoom, OnlineGame } from "../src/online";
+import { seekOf } from "./arenas-helpers";
 import { fakeStorage } from "./helpers";
 import { home, matchOf, MIDDLE, stepUp, strike } from "./online-helpers";
 
@@ -146,6 +148,40 @@ async function allowedOrigin(): Promise<string> {
   throw new Error(`the dev Worker allows none of the origins tried (${statuses.join(", ")})`);
 }
 
+/**
+ * A page on the allowed origin, as the games think they are on: OnlineGame and Arenas build their
+ * addresses from it. Its `connect` is a WebSocket with no heartbeat and no retries that says hello,
+ * if there is one, as it opens.
+ */
+async function openPage() {
+  const pageOrigin = await allowedOrigin();
+  vi.stubGlobal("location", new URL(`${dev.origin}/play.html`));
+  const connect = <Send, Hear>(options: ConnectionOptions<Send, Hear>): Connection<Send, Hear> => {
+    const address = new URL(options.url, dev.origin);
+    address.protocol = "ws:";
+    // Node's WebSocket takes headers, which a browser sets for itself.
+    const socket = new WebSocket(address, { headers: { Origin: pageOrigin } } as never);
+    sockets.push(socket);
+    socket.addEventListener("open", () => {
+      options.onStatus("open", 0);
+      const hello = options.hello();
+      if (hello !== null) socket.send(JSON.stringify(hello));
+    });
+    socket.addEventListener("message", (event) => {
+      options.onMessage(JSON.parse(String(event.data)) as Hear);
+    });
+    return {
+      send(message: Send) {
+        if (socket.readyState !== WebSocket.OPEN) return false;
+        socket.send(JSON.stringify(message));
+        return true;
+      },
+      close: () => socket.close(),
+    } as unknown as Connection<Send, Hear>;
+  };
+  return { pageOrigin, connect };
+}
+
 describe("pnpm dev: the site and the Worker together", () => {
   // Review: a dev server on a port other than 5173, as a second worktree's, couldn't open rooms.
   // This one runs on a free port, and the Worker lets its own pages in.
@@ -179,9 +215,7 @@ describe("pnpm dev: the site and the Worker together", () => {
   });
 
   it("dev: two players play through the dev server, and each game's replay agrees with every state the Worker sends", async () => {
-    const pageOrigin = await allowedOrigin();
-    // The page the games think they are on: OnlineGame builds its addresses from it.
-    vi.stubGlobal("location", new URL(`${dev.origin}/play.html`));
+    const { pageOrigin, connect } = await openPage();
 
     /** `fetch` as a page on the allowed origin sends it. */
     const asPage: typeof fetch = async (input, init) => {
@@ -196,37 +230,13 @@ describe("pnpm dev: the site and the Worker together", () => {
       });
     };
 
-    /** A connection with no heartbeat and no retries: a WebSocket that says hello as it opens. */
-    const connect = (options: ConnectionOptions): Connection => {
-      const address = new URL(options.url, dev.origin);
-      address.protocol = "ws:";
-      // Node's WebSocket takes headers, which a browser sets for itself.
-      const socket = new WebSocket(address, { headers: { Origin: pageOrigin } } as never);
-      sockets.push(socket);
-      socket.addEventListener("open", () => {
-        options.onStatus("open", 0);
-        socket.send(JSON.stringify(options.hello()));
-      });
-      socket.addEventListener("message", (event) => {
-        options.onMessage(JSON.parse(String(event.data)) as ServerMessage);
-      });
-      return {
-        send(message: ClientMessage) {
-          if (socket.readyState !== WebSocket.OPEN) return false;
-          socket.send(JSON.stringify(message));
-          return true;
-        },
-        close: () => socket.close(),
-      } as unknown as Connection;
-    };
-
     const room = await createRoom({ turnTime: "standard" }, asPage);
-    const seat = (host: boolean) => ({
-      game: new OnlineGame({ room, team: DUEL, host, storage: fakeStorage(), connect }),
+    const seat = (role: "host" | "guest") => ({
+      game: new OnlineGame({ room, team: DUEL, role, storage: fakeStorage(), connect }),
     });
-    const north = seat(true);
+    const north = seat("host");
     await until(() => north.game.screen.kind === "waiting", "the host's seat");
-    const south = seat(false);
+    const south = seat("guest");
     await until(() => south.game.screen.kind === "join", "the guest's join screen");
     south.game.join();
     const both = [north, south];
@@ -264,4 +274,76 @@ describe("pnpm dev: the site and the Worker together", () => {
     expect(matchOf(south).state).toEqual(matchOf(north).state);
     expect(matchOf(north).state.result).toEqual({ kind: "win", winner: first, by: "surrender" });
   }, 90_000);
+
+  // Arenas plan: "the two directions of the roadmap's "two browsers find each other" against the
+  // real Worker in `dev-server.test.ts`, using the page's own `Arenas` and `OnlineGame`".
+  describe("dev: strangers in the arenas", () => {
+    /** A player in the arenas, and the rooms the lobby paired them into. */
+    async function stranger(connect: Awaited<ReturnType<typeof openPage>>["connect"]) {
+      const paired: [string, RoomOptions][] = [];
+      const arenas = new Arenas({ connect, onPaired: (...pairing) => void paired.push(pairing) });
+      await until(() => arenas.counts !== null, "the lobby's first message");
+      return { arenas, paired };
+    }
+
+    /** Both paired into one room join it, as play.ts has them, and reach the game. */
+    async function play(
+      connect: Awaited<ReturnType<typeof openPage>>["connect"],
+      pairs: [string, RoomOptions][][],
+      options: RoomOptions,
+    ) {
+      await until(() => pairs.every((paired) => paired.length === 1), "both paired");
+      const [[room, heard] = []] = pairs[0] ?? [];
+      for (const paired of pairs) expect(paired).toEqual([[room, options]]);
+      expect(heard).toEqual(options);
+      const games = pairs.map(([[id = ""] = []]) => ({
+        game: new OnlineGame({
+          room: id,
+          team: DUEL,
+          role: "paired",
+          storage: fakeStorage(),
+          connect,
+        }),
+      }));
+      await until(() => games.every(({ game }) => game.screen.kind === "playing"), "the game");
+      expect(games.map(({ game }) => game.side).sort()).toEqual(["north", "south"]);
+      return games;
+    }
+
+    it("dev: two strangers press Quick game and play each other through the dev server", async () => {
+      const { connect } = await openPage();
+      const standard: RoomOptions = { turnTime: "standard" };
+      const a = await stranger(connect);
+      a.arenas.quickGame(standard);
+      await until(
+        () => a.arenas.state.kind === "waiting" && a.arenas.state.seek !== null,
+        "A's arena",
+      );
+      const b = await stranger(connect);
+      expect(b.arenas.seeks).toContainEqual({ id: seekOf(a), options: standard });
+      b.arenas.quickGame(standard);
+      const games = await play(connect, [a.paired, b.paired], standard);
+
+      const [first] = games;
+      if (!first) throw new Error("no game");
+      matchOf(first).surrender();
+      await until(() => games.every(({ game }) => game.screen.kind === "over"), "the end");
+      for (const { game } of games) game.leave();
+    }, 60_000);
+
+    it("dev: a stranger sits at an open arena and both reach the game", async () => {
+      const { connect } = await openPage();
+      const long: RoomOptions = { turnTime: "long" };
+      const a = await stranger(connect);
+      a.arenas.quickGame(long);
+      await until(
+        () => a.arenas.state.kind === "waiting" && a.arenas.state.seek !== null,
+        "A's arena",
+      );
+      const b = await stranger(connect);
+      expect(b.arenas.sit(seekOf(a))).toBe(true);
+      const games = await play(connect, [a.paired, b.paired], long);
+      for (const { game } of games) game.leave();
+    }, 60_000);
+  });
 });

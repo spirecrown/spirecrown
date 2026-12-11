@@ -10,22 +10,24 @@ import type { OnlineGame } from "../src/online";
 import { createPanel } from "../src/panel";
 import { button, polyfillDialogs, shownText } from "./dom-helpers";
 import { KNIGHT, newMatch } from "./helpers";
-import { loneLink, matchOf, playerOn, started } from "./online-helpers";
+import { loneLink, matchOf, openTable, playerOn, started } from "./online-helpers";
 
 const CHECKED = "Dice checked: every roll came from the seed the server fixed before the game.";
 
 /** The panel's result dialog in the page, shown for this game; Rematch asks as play.ts has it. */
 function dialogFor(match: Match, online: OnlineGame | null) {
   const playAgain = vi.fn();
+  const newOpponent = vi.fn();
   const panel = createPanel(
     document,
     () => undefined,
     playAgain,
     () => online?.rematch(),
+    newOpponent,
   );
   document.body.replaceChildren(panel.element, panel.dialog);
   panel.update(match, online);
-  return { panel, playAgain };
+  return { panel, playAgain, newOpponent };
 }
 
 /** A game at a table that South has surrendered. */
@@ -80,11 +82,39 @@ describe("result dialog: an online game", () => {
     expect(button("Rematch")?.getAttribute("aria-disabled")).toBe("false");
   });
 
+  // Arenas plan: "After an arena game the result dialog offers "New opponent" beside Rematch and
+  // New game."
+  it("result: after an arena game the dialog offers New opponent, and pressing it calls newOpponent", () => {
+    const table = openTable();
+    const north = table.player({ role: "paired" });
+    const south = table.player({ role: "paired" });
+    for (const { wire } of [north, south]) wire.open();
+    table.settle();
+    matchOf(south).surrender();
+    table.settle();
+    const { newOpponent } = dialogFor(matchOf(north), north.game);
+    const shown = [...document.querySelectorAll(".result-actions button")].filter(
+      (each) => !each.closest("[hidden]"),
+    );
+    expect(shown.map((each) => each.textContent)).toEqual(["Rematch", "New opponent", "New game"]);
+    button("New opponent")?.click();
+    expect(newOpponent).toHaveBeenCalledOnce();
+  });
+
+  it("result: after an invite game there is no New opponent", () => {
+    const { host, guest } = ended();
+    for (const player of [host, guest]) {
+      dialogFor(matchOf(player), player.game);
+      expect(button("Rematch")).toBeDefined();
+      expect(button("New opponent")).toBeUndefined();
+    }
+  });
+
   it("result: a seed that doesn't match the commitment fails the dice check, in words", () => {
     const { table } = ended();
     const { setup, commitment, record, state } = table.game;
     const link = loneLink();
-    const { game } = playerOn(link, { host: false });
+    const { game } = playerOn(link, { role: "guest" });
     const taken = { taken: true, connected: true, rematch: false };
     link.wire.open();
     link.wire.deliver({

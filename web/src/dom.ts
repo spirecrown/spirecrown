@@ -31,6 +31,13 @@ export function svg<K extends keyof SVGElementTagNameMap>(
   return fill(doc.createElementNS(SVG, tag), attributes, ...children);
 }
 
+/** The element the page's markup is known to have under `root`. */
+export function find<E extends Element>(root: ParentNode, selector: string): E {
+  const found = root.querySelector<E>(selector);
+  if (!found) throw new Error(`The page has no ${selector}`);
+  return found;
+}
+
 /**
  * Sets an element's text only when the words change, so that a live region rendered again with
  * the same words isn't read again.
@@ -83,4 +90,52 @@ export function failureAlert(
   const action = html(doc, "button", { type: "button" }, button);
   action.addEventListener("click", retry);
   return html(doc, "div", { class: "loading", role: "alert" }, html(doc, "p", {}, words), action);
+}
+
+/**
+ * A notice region's words. An alert goes in a frame after it is asked for, once what this task
+ * showed has been drawn, so that it is read whole; `plain` words, which report no failure, are
+ * shown at once. `then` runs in that frame if the words still stand.
+ */
+export function createNotice(
+  doc: Document,
+  region: Element,
+): (words: string, options?: { plain?: boolean; then?: () => void }) => void {
+  let latest = "";
+  return (words, { plain = false, then } = {}) => {
+    latest = words;
+    if (region.textContent !== words) {
+      region.replaceChildren(...(plain && words ? [html(doc, "p", {}, words)] : []));
+    }
+    nextFrame(doc, () => {
+      if (latest !== words) return;
+      if (words && region.textContent !== words) {
+        region.replaceChildren(html(doc, "p", { role: "alert" }, words));
+      }
+      then?.();
+    });
+  };
+}
+
+/** Documents whose title is flagged until they are next shown. */
+const flagged = new WeakSet<Document>();
+
+/**
+ * While the tab is hidden, puts the words before the title, which is the one thing a hidden tab
+ * shows; the title goes back as it was when the tab is next shown. A title already flagged is
+ * left, so that the one kept to go back to is never a flagged one.
+ */
+export function flagTitle(doc: Document, words: string): void {
+  if (doc.visibilityState !== "hidden" || flagged.has(doc)) return;
+  flagged.add(doc);
+  const { title } = doc;
+  doc.title = `${words} · ${title}`;
+  doc.addEventListener(
+    "visibilitychange",
+    () => {
+      flagged.delete(doc);
+      doc.title = title;
+    },
+    { once: true },
+  );
 }

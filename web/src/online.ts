@@ -18,11 +18,19 @@ import { loadToken, saveToken } from "./seats";
 import { onPhone, shell, siteOrigin } from "./site";
 import type { Shell } from "./site";
 
+/**
+ * Who the player is in the room: the host who made it and sends its link, a guest who opened the
+ * link, or one of two strangers the lobby paired, who both join by themselves.
+ */
+export type Role = "host" | "guest" | "paired";
+
 /** What the player sees of an online game. */
 export type Screen =
   | { kind: "connecting" }
   /** The host is seated and the opponent is not yet. */
   | { kind: "waiting"; link: string; turnTime: TurnTime }
+  /** A paired player is seated and the opponent is not yet. */
+  | { kind: "arriving"; turnTime: TurnTime }
   /** A free seat for this visitor. */
   | { kind: "join"; turnTime: TurnTime }
   | { kind: "playing" }
@@ -38,6 +46,9 @@ type Notice = Extract<Screen, { kind: "full" | "expired" | "outdated" | "replace
 
 type RoomMessage = Extract<ServerMessage, { type: "room" }>;
 
+/** What a room or the lobby says of a message it couldn't read. */
+export const UNREADABLE = "The server couldn't read that. Reload to carry on.";
+
 /**
  * The words for what the server refused; `full` and `no-room` are screens instead. A stale
  * command is one the clock overtook: a stale surrender is sent again, and a stale rematch needs
@@ -50,7 +61,7 @@ const REFUSALS: Record<Exclude<Refusal, "full" | "no-room">, string> = {
   over: "The game is already over.",
   "not-seated": "This page no longer holds a seat in the game. Reload to carry on.",
   rate: "Too many commands at once. Wait a moment and try again.",
-  malformed: "The server couldn't read that. Reload to carry on.",
+  malformed: UNREADABLE,
   team: "Your team breaks a rule, so the server refused it. Choose another.",
 };
 
@@ -64,7 +75,7 @@ function refusalText(reason: Exclude<Refusal, "full" | "no-room">, rules: string
   return REFUSALS[reason];
 }
 
-const NOT_SENT = "Not connected, so that wasn't sent. Try again once connected.";
+export const NOT_SENT = "Not connected, so that wasn't sent. Try again once connected.";
 
 function other(side: Side): Side {
   return side === "north" ? "south" : "north";
@@ -102,11 +113,16 @@ export function outdatedText(where: Shell = shell()): string {
     : `This copy of Spirecrown is too old to play online. ${updateAdvice(where)}`;
 }
 
-/** The room's WebSocket address: wss: on an https page, ws: on an http one. */
-export function roomSocket(room: string): string {
-  const address = apiAddress(`/api/rooms/${room}`);
+/** A WebSocket address of the game server's API: wss: on an https page, ws: on an http one. */
+export function apiSocket(path: string): string {
+  const address = apiAddress(path);
   address.protocol = address.protocol === "https:" ? "wss:" : "ws:";
   return address.href;
+}
+
+/** The room's WebSocket address. */
+export function roomSocket(room: string): string {
+  return apiSocket(`/api/rooms/${room}`);
 }
 
 /** The invite link: the play page with the room in it. It never carries the seat token. */
@@ -147,14 +163,15 @@ interface Held {
 
 /**
  * The controller between the connection and a remote Match, with no DOM. It connects as it is
- * made; a host takes the free seat with its team at once, a guest when `join` is called. It
+ * made; a host or a paired player takes the free seat with its team at once, a guest when `join`
+ * is called. It
  * replays every command the server sends and checks it reached the server's state, and at the
  * end checks the dice against the revealed seed.
  */
 export class OnlineGame {
   readonly #room: string;
   readonly #team: Placement[];
-  readonly #host: boolean;
+  readonly #role: Role;
   readonly #storage: Pick<Storage, "getItem" | "setItem">;
   readonly #now: () => number;
   readonly #random: (bytes: number) => Uint8Array;
@@ -184,7 +201,7 @@ export class OnlineGame {
   constructor(options: {
     room: string;
     team: Placement[];
-    host: boolean;
+    role: Role;
     storage: Pick<Storage, "getItem" | "setItem">;
     connect: (options: ConnectionOptions) => Connection;
     now?: () => number;
@@ -192,7 +209,7 @@ export class OnlineGame {
   }) {
     this.#room = options.room;
     this.#team = options.team;
-    this.#host = options.host;
+    this.#role = options.role;
     this.#storage = options.storage;
     this.#now = options.now ?? Date.now;
     this.#random = options.random ?? ((bytes) => crypto.getRandomValues(new Uint8Array(bytes)));
@@ -206,8 +223,9 @@ export class OnlineGame {
       // A phone's system freezes a page in the background, socket and all.
       pauseWhenHidden: onPhone(),
     });
-    // The host takes the free seat as soon as the room is heard, unless it already holds one.
-    if (this.#host) this.#joinWith = this.#team;
+    // A host or a paired player takes the free seat as soon as the room is heard, unless it
+    // already holds one.
+    if (this.#role !== "guest") this.#joinWith = this.#team;
   }
 
   get screen(): Screen {
@@ -219,9 +237,19 @@ export class OnlineGame {
       return result ? { kind: "over", diceChecked: this.#dice } : { kind: "playing" };
     }
     const { turnTime } = room.options;
+    if (room.you && this.#role === "paired") return { kind: "arriving", turnTime };
     if (room.you) return { kind: "waiting", link: inviteLink(this.#room), turnTime };
-    // A host's own seat is on its way.
-    return this.#host ? { kind: "connecting" } : { kind: "join", turnTime };
+    // A host's or a paired player's own seat is on its way.
+    return this.#role === "guest" ? { kind: "join", turnTime } : { kind: "connecting" };
+  }
+
+  get role(): Role {
+    return this.#role;
+  }
+
+  /** The room's options, once the room is heard. */
+  get options(): RoomOptions | null {
+    return this.#seen?.options ?? null;
   }
 
   get match(): Match | null {

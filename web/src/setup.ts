@@ -183,9 +183,13 @@ export function offeredTeams(saved: SavedTeam[], linked: SavedTeam | null): Save
   return linked && !legal.some((team) => team.id === linked.id) ? [...legal, linked] : legal;
 }
 
-/** The options for a team select: the default team, then the offered teams by name. */
-export function teamOptions(doc: Document, offered: SavedTeam[]): HTMLOptionElement[] {
-  return [
+/**
+ * Fills a team select with the default team, then the offered teams by name, and chooses
+ * `chosen`, or the default team if it is no longer offered.
+ */
+export function offerTeams(select: HTMLSelectElement, offered: SavedTeam[], chosen: string): void {
+  const doc = select.ownerDocument;
+  select.replaceChildren(
     html(doc, "option", { value: "default" }, "Default team (rule 2.7)"),
     ...offered.map(({ id, name }) =>
       html(
@@ -195,7 +199,8 @@ export function teamOptions(doc: Document, offered: SavedTeam[]): HTMLOptionElem
         id === LINKED ? `${shownName(name)} (from the link)` : shownName(name),
       ),
     ),
-  ];
+  );
+  select.value = offered.some(({ id }) => id === chosen) ? chosen : "default";
 }
 
 /**
@@ -248,7 +253,6 @@ export function createSetup(
 ): { open(required: boolean, problem?: string): void } {
   const form = dialog.querySelector("form");
   if (!form) throw new Error("the setup dialog has no form");
-  const doc = dialog.ownerDocument;
   const group = (name: Choice | typeof TURN_TIME) => form.elements.namedItem(name) as RadioNodeList;
   const selects = TEAM_SELECTS.map((name) => form.elements.namedItem(name) as HTMLSelectElement);
   const fieldsets = [...form.querySelectorAll<HTMLFieldSetElement>("fieldset[data-for]")];
@@ -294,9 +298,8 @@ export function createSetup(
     const offered = offeredTeams(loadTeams(storage), linked);
     let replaced = false;
     selects.forEach((select, index) => {
-      select.replaceChildren(...teamOptions(doc, offered));
       const id = setup.teams[index] ?? "default";
-      select.value = offered.some((team) => team.id === id) ? id : "default";
+      offerTeams(select, offered, id);
       replaced ||= select.value !== id;
     });
     // The dialog is described by the note, so a screen reader reads it as the dialog opens: why a
@@ -328,7 +331,7 @@ export function createSetup(
         setBusy(false);
         starts = false;
         dialog.close();
-        setAddress({ room });
+        setAddress({ room, arenas: null });
         start(setup, room);
       },
       (error: unknown) => {

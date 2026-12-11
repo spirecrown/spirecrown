@@ -45,7 +45,10 @@ describe("the desktop app", () => {
     expect(await saved()).toHaveLength(1);
 
     await restart();
-    expect(await path()).toBe("/play.html");
+    // The reopened window is still loading its first page, which a single read can miss.
+    await browser.waitUntil(async () => (await path()) === "/play.html", {
+      timeoutMsg: "the app didn't reopen on the board",
+    });
     await visit("/team.html");
     expect(await saved()).toHaveLength(1);
   });

@@ -129,16 +129,63 @@ describe("play.html", () => {
   });
 
   // How-to-play plan: the header nav gains How to play after Teams. The unit guide: then Units.
-  it("play.html: the header links to Teams, How to play, and Units, in that order", () => {
+  // Arenas plan: Arenas after Teams.
+  it("play.html: the header links to Teams, Arenas, How to play, and Units, in that order", () => {
     const links = [...doc.querySelectorAll("header nav a")].map((link) => [
       link.textContent?.trim(),
       link.getAttribute("href"),
     ]);
     expect(links).toEqual([
       ["Teams", "/team.html"],
+      ["Arenas", "/play.html?arenas"],
       ["How to play", "/rules.html"],
       ["Units", "/units.html"],
     ]);
+  });
+
+  // Arenas plan, web/play.html: the arenas section, hidden until play.ts shows it.
+  it("play.html: the arenas section has its heading, a labelled team choice, the turn-time group, Quick game, an ordered list, a polite news line, and starts hidden", () => {
+    const arenas = doc.querySelector("section#arenas[hidden]");
+    expect(arenas?.getAttribute("aria-labelledby")).toBe("arenas-heading");
+    const heading = doc.querySelector("#arenas-heading");
+    expect(heading?.tagName).toBe("H2");
+    expect(heading?.textContent).toBe("Arenas");
+    expect(heading?.getAttribute("tabindex")).toBe("-1");
+    expect(arenas?.nextElementSibling?.id).toBe("online");
+    expect(doc.querySelector('#arenas label[for="arenas-team"]')?.textContent?.trim()).toBe(
+      "Your team",
+    );
+    expect(doc.querySelector("#arenas select#arenas-team")).not.toBeNull();
+    const group = doc.querySelector("#arenas .arenas-start fieldset");
+    expect(group?.querySelector("legend")?.textContent).toBe("Turn time");
+    const radios = [...(group?.querySelectorAll('input[name="arenas-turn-time"]') ?? [])];
+    expect(radios.map((radio) => radio.getAttribute("value"))).toEqual(["standard", "long"]);
+    expect(doc.querySelector("#arenas button.quick")?.textContent?.trim()).toBe("Quick game");
+    expect(doc.querySelector("#arenas ol.arenas-list")).not.toBeNull();
+    expect(attr("#arenas .arenas-news", "role")).toBe("status");
+    expect(doc.querySelector("#arenas .arenas-news")?.classList.contains("visually-hidden")).toBe(
+      true,
+    );
+    expect(attr("#arenas .connection", "role")).toBe("status");
+    const waiting = doc.querySelector("#arenas .arenas-waiting[hidden]");
+    expect(waiting?.querySelector("h3")?.getAttribute("tabindex")).toBe("-1");
+    expect(doc.querySelector("#lobby .lobby-arriving[hidden] .spinner")).not.toBeNull();
+  });
+
+  it("play.html: the new-game dialog links to the arenas", () => {
+    const link = doc.querySelector('dialog#setup a[href="/play.html?arenas"]');
+    expect(link?.textContent?.trim()).toBe("Find an opponent online in the arenas");
+  });
+
+  // Second review: the arenas had no way to the other games but Back.
+  it("play.html: the arenas link to the other games", () => {
+    const link = doc.querySelector('#arenas a[href="/play.html"]');
+    expect(link?.textContent?.trim()).toBe("Play the computer or a friend instead");
+  });
+
+  // Second review: WebKit drops the semantics of a list without markers, and this order matters.
+  it("play.html: the open arenas are a list to VoiceOver as well", () => {
+    expect(attr("#arenas ol.arenas-list", "role")).toBe("list");
   });
 
   it("play.html: the page never mentions Tactics Arena", () => {
