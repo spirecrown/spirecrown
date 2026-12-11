@@ -94,6 +94,15 @@ pub struct UnitStats {
     pub attack: AttackKind,
 }
 
+/// Rules 3.12 and 4.4 as flags of a unit type, for players' reference.
+#[cfg_attr(feature = "typescript", derive(Tsify))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnitTraits {
+    pub opens_waiting: bool,
+    pub holds_ground: bool,
+}
+
 /// One unit of a formation. Both sides give theirs as the north side would (rule 1.5).
 #[cfg_attr(feature = "typescript", derive(Tsify))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]

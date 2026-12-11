@@ -104,18 +104,25 @@ fn formation(value: JsValue) -> Result<Vec<Placement>, JsError> {
     Ok(members(serde_wasm_bindgen::Deserializer::from(value))?)
 }
 
-/// Section 9's stats table, as an object from each type's name to its numbers.
-struct StatsTable;
+/// A table of every unit type, as an object from each type's name to what `F` gives for it.
+struct TypeTable<F>(F);
 
-impl Serialize for StatsTable {
+impl<F: Fn(UnitType) -> T, T: Serialize> Serialize for TypeTable<F> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_map(UnitType::ALL.map(|kind| (kind, kind.stats())))
+        serializer.collect_map(UnitType::ALL.map(|kind| (kind, (self.0)(kind))))
     }
 }
 
+/// Section 9's stats table.
 #[wasm_bindgen(unchecked_return_type = "Record<UnitType, UnitStats>")]
 pub fn units() -> Result<JsValue, JsError> {
-    plain(&StatsTable)
+    plain(&TypeTable(UnitType::stats))
+}
+
+/// Rules 3.12 and 4.4 for each unit type.
+#[wasm_bindgen(unchecked_return_type = "Record<UnitType, UnitTraits>")]
+pub fn traits() -> Result<JsValue, JsError> {
+    plain(&TypeTable(UnitType::traits))
 }
 
 #[wasm_bindgen(js_name = defaultTeam, unchecked_return_type = "Placement[]")]

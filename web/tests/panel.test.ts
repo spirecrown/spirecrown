@@ -1,8 +1,9 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 import { Match } from "../src/match";
+import { STATS } from "../src/names";
 import { choose, createPanel, seatText, turnText } from "../src/panel";
-import { confirming, KNIGHT, newMatch, unitOf } from "./helpers";
+import { confirming, DEFAULT_TEAM, KNIGHT, newMatch, unitOf } from "./helpers";
 
 /**
  * A panel in a fresh document, with its window, a part by selector, a button by its first words,
@@ -177,5 +178,33 @@ describe("panel: the unit details", () => {
     expect(block()).toBe("80%, modifier +72");
     unitOf(match.state, "s1").blockModifier = -120;
     expect(block()).toBe("80%, modifier −120");
+  });
+});
+
+describe("panel: the selected unit", () => {
+  // The unit guide: the panel's numbers are named and written by STATS, as the roster and the guide's.
+  it("panel: the selected unit's numbers come from STATS, with Hit points as current of starting", () => {
+    const { panel } = drawnPanel();
+    const { match } = newMatch(DEFAULT_TEAM, DEFAULT_TEAM);
+    // The North Longbow, on j3.
+    match.activate({ x: 9, y: 2 });
+    panel.update(match);
+    const terms = [...panel.element.querySelectorAll(".details dt")].map((dt) => dt.textContent);
+    const values = [...panel.element.querySelectorAll(".details dd")].map((dd) => dd.textContent);
+    const shown = Object.fromEntries(terms.map((term, index) => [term, values[index]]));
+    const names = STATS.map(({ name }) => name);
+    expect(terms.filter((term) => names.includes(term ?? ""))).toEqual(names);
+    expect(names.map((name) => shown[name])).toEqual(["40 of 40", "18", "8", "60%", "4", "2"]);
+
+    // A Thornbush has no Hit points, so the row is left out.
+    const grove = newMatch([{ type: "furgon", x: 5, y: 4 }], KNIGHT).match;
+    grove.play({ type: "attack", unit: "n1", target: { x: 5, y: 4 } });
+    grove.play({ type: "pass" });
+    grove.activate({ x: 5, y: 5 });
+    panel.update(grove);
+    const grown = [...panel.element.querySelectorAll(".details dt")].map((dt) => dt.textContent);
+    expect(grown).toContain("Power");
+    expect(grown).not.toContain("Hit points");
+    expect(panel.element.querySelector(".about-unit a")?.textContent).toBe("About the Thornbush");
   });
 });

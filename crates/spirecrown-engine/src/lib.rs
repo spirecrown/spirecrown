@@ -32,8 +32,8 @@
 //!   the value it puts on each unit type.
 //! - [`effects`] gives a unit's status effects, worked out from every focus on the board.
 //! - [`turn_time_limit`] gives the turn's limit in seconds.
-//! - [`is_tile`], [`board_tiles`], [`distance`], and [`UnitType::stats`], the stats table,
-//!   describe the board and the units.
+//! - [`is_tile`], [`board_tiles`], [`distance`], [`UnitType::stats`], the stats table, and
+//!   [`UnitType::traits`], rules 3.12 and 4.4 as flags, describe the board and the units.
 //! - [`RuleError`] is a refused command; it holds the number of the rule broken.
 //!
 //! # State and draws
@@ -84,6 +84,6 @@ pub use turn::{Abilities, abilities, apply, can_special, turn_time_limit};
 pub use types::{
     Acted, Applied, AttackKind, BadUnitId, Command, Direction, DrawBy, Effects, Focus, FocusKind,
     GameEvent, GameResult, GameState, PerSide, Placement, Refused, RuleError, Side, Tile,
-    TurnNotes, UnitId, UnitState, UnitStats, UnitType, WinBy, js_round,
+    TurnNotes, UnitId, UnitState, UnitStats, UnitTraits, UnitType, WinBy, js_round,
 };
 pub use units::{Aim, Area, Attack};

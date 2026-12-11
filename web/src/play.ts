@@ -29,6 +29,7 @@ import type { Setup } from "./setup";
 import { siteStorage } from "./storage";
 import { findTeam, loadTeams } from "./team-store";
 import { createThinker } from "./thinker";
+import { wireUnitGuide } from "./unit-guide";
 import { wireZoom } from "./zoom";
 
 /** Wall-clock time, sped up in development by `?speed=N` to try the turn timer. */
@@ -240,6 +241,10 @@ function draw(game: Match): void {
 }
 
 wireHowToPlay(document, { note: KEEPS_RUNNING });
+wireUnitGuide(document, {
+  note: KEEPS_RUNNING,
+  fallback: () => document.querySelector<HTMLElement>('#board [role="grid"] [tabindex="0"]'),
+});
 // A change in Settings shows at once.
 onSettings(window, render);
 

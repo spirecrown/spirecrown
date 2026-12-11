@@ -170,6 +170,23 @@ fn r4_4_a_shrub_never_steps_aside() {
     assert_eq!(movable_tiles(&grown, "n1"), no_tiles());
 }
 
+/// 4.4: the kinds that never step aside are the Beast Rider, Berserker, Dragon Tyrant, the two wards, and Shrubs
+#[test]
+fn r4_4_holds_ground_names_the_kinds_that_never_step_aside() {
+    let holding = [
+        BeastRider,
+        Berserker,
+        DragonTyrant,
+        LightningWard,
+        BarrierWard,
+        Shrub,
+    ];
+    for kind in UnitType::ALL {
+        let expected = holding.contains(&kind);
+        assert_eq!(kind.traits().holds_ground, expected, "{}", type_name(kind));
+    }
+}
+
 /// 4.5: a Frost Golem that is not focusing steps aside
 #[test]
 fn r4_5_a_frost_golem_that_is_not_focusing_steps_aside() {

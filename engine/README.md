@@ -23,7 +23,7 @@ let state = createGame({ north, south, first: "north" });
 - `chooseCommand(state, { level, seed })` gives the computer opponent's next command for the side to move, at level `"easy"`, `"normal"`, or `"hard"`. It looks one turn ahead and draws only from `seed`, so the same seed gives the same command. Any number is a seed, read as the old `mulberry32` read it: -1 draws as 2^32 − 1 does, 2^32 + 7 as 7.
 - `effects(state, unit)` gives a unit's status effects, worked out from every focus on the board.
 - `turnTimeLimit(state)` gives the turn's limit in seconds.
-- `isTile(x, y)`, `boardTiles()`, `distance(a, b)`, and `UNITS`, the stats table, describe the board and the units.
+- `isTile(x, y)`, `boardTiles()`, `distance(a, b)`, `UNITS`, the stats table, and `TRAITS`, rules 3.12 and 4.4 as flags (`opensWaiting`, `holdsGround`), describe the board and the units.
 - `RuleError` is what a refused command throws; its `rule` is the number of the rule broken.
 
 Two things changed when the rules moved to Rust. `chooseCommand` takes a seed where it took a `random` function, since a number crosses into WebAssembly, to a Worker, and over the network, and a function crosses none of them; and `abilities` is new, so that the board asks once rather than trying a command on every tile. `mulberry32` and `worth` left the package, since only the old engine's own tests used them; the crate keeps both.

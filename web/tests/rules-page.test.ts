@@ -6,19 +6,21 @@
 import { apply, damage, hitChance } from "@spirecrown/engine";
 import type { GameState, Side } from "@spirecrown/engine";
 import axe from "axe-core";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { position, unitAt } from "../src/diagram";
+import type { Piece } from "../src/diagram";
 import { UNIT_NAMES } from "../src/names";
 import { parseTile } from "../src/notation";
-import { DIAGRAMS, drawDiagram, drawDiagrams, position, unitAt } from "../src/rules-diagrams";
-import type { DiagramName, Piece } from "../src/rules-diagrams";
-import { builtPage, read, showPage } from "./dom-helpers";
+import { DIAGRAMS, drawDiagram, drawDiagrams } from "../src/rules-diagrams";
+import type { DiagramName } from "../src/rules-diagrams";
+import { builtPage, read, showPage, stubResize, words } from "./dom-helpers";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const doc = builtPage("rules.html");
 const article = doc.querySelector("article.rules");
-
-function words(element: Element | null | undefined): string {
-  return (element?.textContent ?? "").replace(/\s+/g, " ").trim();
-}
 
 /** The rule numbers of sections 1 to 8 of the spec, in order. */
 const SPEC = [...read("../docs/rules.md").matchAll(/^\*\*([1-8]\.\d+)\*\*/gm)].map(
@@ -54,7 +56,8 @@ describe("rules.html", () => {
     expect(scripts.map((script) => script.getAttribute("src"))).toEqual(["/src/rules.ts"]);
   });
 
-  it("rules.html: the header links home, to Play, and to Teams", () => {
+  // The unit guide: every page's header names the pages in one order, leaving out itself.
+  it("rules.html: the header links home, to Play, to Teams, and to Units", () => {
     expect(doc.querySelector('header a[href="/"]')).not.toBeNull();
     const links = [...doc.querySelectorAll("header nav a")].map((link) => [
       words(link),
@@ -63,6 +66,7 @@ describe("rules.html", () => {
     expect(links).toEqual([
       ["Play", "/play.html"],
       ["Teams", "/team.html"],
+      ["Units", "/units.html"],
     ]);
   });
 
@@ -159,7 +163,7 @@ describe("rules.html", () => {
   });
 
   // Review: at 320 pixels the board's tile names were drawn about 4 pixels tall.
-  it("rules.html: on a narrow screen every diagram keeps at least its own size, in a box that scrolls sideways and takes the keyboard focus", () => {
+  it("rules.html: on a narrow screen every diagram keeps at least its own size, in a box that scrolls sideways", () => {
     const narrow =
       [...read("src/play.css").matchAll(/@media \(max-width: 40rem\) \{([\s\S]*?)\n\}/g)]
         .map(([, block]) => block ?? "")
@@ -177,9 +181,29 @@ describe("rules.html", () => {
         .map(Number);
       expect(Math.min(width / boxWidth, height / boxHeight), name).toBeGreaterThanOrEqual(1);
     }
-    for (const box of doc.querySelectorAll("[data-diagram]")) {
-      expect(box.getAttribute("tabindex")).toBe("0");
-    }
+  });
+
+  // Review: every box was a tab stop, though on a wide screen it doesn't scroll (WCAG 2.4.3).
+  it("rules.html: a diagram's box is a tab stop only while it scrolls sideways", () => {
+    const resize = stubResize();
+    showPage("rules");
+    drawDiagrams(document);
+    const stops = () => document.querySelectorAll('[data-diagram][tabindex="0"]').length;
+    resize(320, 600);
+    expect(stops()).toBe(7);
+    resize(700, 600);
+    expect(stops()).toBe(0);
+    expect(document.querySelectorAll("[data-diagram][tabindex]")).toHaveLength(0);
+    resize(320, 600);
+    expect(stops()).toBe(7);
+  });
+
+  it("rules.html: without ResizeObserver, every drawn diagram's box keeps its tab stop", () => {
+    vi.stubGlobal("ResizeObserver", undefined);
+    showPage("rules");
+    expect(document.querySelectorAll("[data-diagram][tabindex]")).toHaveLength(0);
+    drawDiagrams(document);
+    expect(document.querySelectorAll('[data-diagram][tabindex="0"]')).toHaveLength(7);
   });
 
   // Review: the text alternative said the tiles to the east and west read 60, but h5, d5, h7, and

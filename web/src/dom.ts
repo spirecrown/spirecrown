@@ -54,6 +54,15 @@ export function announce(region: Element, words: string): void {
   region.textContent = region.textContent === words ? `${words}\u00a0` : words;
 }
 
+/**
+ * Scrolls a heading to the top and moves focus to it, so the keyboard and a screen reader start
+ * where the eye does. The heading needs `tabindex="-1"`.
+ */
+export function goToHeading(heading: HTMLElement): void {
+  heading.scrollIntoView({ block: "start" });
+  heading.focus({ preventScroll: true });
+}
+
 /** Whether any dialog in the document is open, so that the page's own keys stand aside. */
 export function anyDialogOpen(doc: Document): boolean {
   return doc.querySelector("dialog[open]") !== null;

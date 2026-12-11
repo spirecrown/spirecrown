@@ -315,6 +315,16 @@ fn r3_12_a_kind_on_the_side_that_moves_first_opens_with_its_wait() {
     }
 }
 
+/// 3.12: opens_waiting is true for exactly the eight kinds that open waiting
+#[test]
+fn r3_12_opens_waiting_names_the_kinds_that_open_waiting() {
+    for kind in UnitType::ALL {
+        let expected = OPENS_WAITING.contains(&kind);
+        assert_eq!(kind.opens_waiting(), expected, "{}", type_name(kind));
+        assert_eq!(kind.traits().opens_waiting, expected, "{}", type_name(kind));
+    }
+}
+
 /// 3.13: a %s on the side that moves second opens ready
 #[test]
 fn r3_13_a_kind_on_the_side_that_moves_second_opens_ready() {

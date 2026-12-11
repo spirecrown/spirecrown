@@ -13,6 +13,7 @@ import {
   movableTiles,
   RuleError,
   TEAM_PLACES,
+  TRAITS,
   UNITS,
   validateTeam,
 } from "../src/index";
@@ -176,6 +177,38 @@ describe("binding: values cross as plain data", () => {
     expect(TEAM_PLACES).toBe(10);
   });
 
+  // The unit guide: TRAITS gives rules 3.12 and 4.4 as flags, beside UNITS.
+  it("binding: TRAITS has the 20 types, rule 3.12's eight that open waiting, and rule 4.4's six that hold their ground", () => {
+    expect(Object.keys(TRAITS).sort()).toEqual(Object.keys(UNITS).sort());
+    const flagged = (flag: keyof (typeof TRAITS)["knight"]) =>
+      Object.entries(TRAITS)
+        .filter(([, traits]) => traits[flag])
+        .map(([type]) => type)
+        .sort();
+    expect(flagged("opensWaiting")).toEqual(
+      [
+        "scout",
+        "pyromancer",
+        "dragonspeaker-mage",
+        "dark-magic-witch",
+        "mud-golem",
+        "golem-ambusher",
+        "dragon-tyrant",
+        "poison-wisp",
+      ].sort(),
+    );
+    expect(flagged("holdsGround")).toEqual(
+      [
+        "beast-rider",
+        "berserker",
+        "dragon-tyrant",
+        "lightning-ward",
+        "barrier-ward",
+        "shrub",
+      ].sort(),
+    );
+  });
+
   // Plan, the package's interface: the exports of engine/src/index.ts. `mulberry32` and `worth`
   // leave the TypeScript API, and every other export keeps its name.
   it("binding: the package exports the plan's names and no others", () => {
@@ -183,6 +216,7 @@ describe("binding: values cross as plain data", () => {
       [
         "RuleError",
         "UNITS",
+        "TRAITS",
         "DEFAULT_TEAM",
         "TEAM_PLACES",
         "createGame",

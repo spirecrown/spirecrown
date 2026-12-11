@@ -17,7 +17,8 @@ import type { Command, GameState } from "@spirecrown/engine";
 import { describe, expect, it } from "vitest";
 import { statusMarks } from "../src/names";
 import { parseTile, tileName } from "../src/notation";
-import { DIAGRAMS, drawDiagram, drawDiagrams, position, unitAt } from "../src/rules-diagrams";
+import { position, unitAt } from "../src/diagram";
+import { DIAGRAMS, drawDiagram, drawDiagrams } from "../src/rules-diagrams";
 import type { DiagramName } from "../src/rules-diagrams";
 
 const NAMES = Object.keys(DIAGRAMS) as DiagramName[];

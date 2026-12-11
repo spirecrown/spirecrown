@@ -3,8 +3,9 @@
 import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 import { withPartials } from "../scripts/partials";
+import { vi } from "vitest";
 
-export type Page = "index" | "play" | "team" | "rules";
+export type Page = "index" | "play" | "team" | "rules" | "units";
 
 /** A file of the web package, by its path from web/. */
 export function read(path: string): string {
@@ -90,4 +91,31 @@ export function requestOf([input, init]: Parameters<typeof fetch>): Request {
   return input instanceof Request
     ? input
     : new Request(new URL(String(input), location.href), init);
+}
+
+/**
+ * jsdom has no ResizeObserver and lays nothing out: this stands in for both. The function it
+ * returns makes every observed element `width` pixels wide, holding content `contentWidth` wide,
+ * and tells its observer.
+ */
+export function stubResize(): (width: number, contentWidth: number) => void {
+  const observed: [Element, () => void][] = [];
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private readonly told: () => void) {}
+      observe(target: Element): void {
+        observed.push([target, this.told]);
+      }
+    },
+  );
+  return (width, contentWidth) => {
+    for (const [target, told] of observed) {
+      Object.defineProperties(target, {
+        clientWidth: { value: width, configurable: true },
+        scrollWidth: { value: Math.max(width, contentWidth), configurable: true },
+      });
+      told();
+    }
+  };
 }

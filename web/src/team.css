@@ -98,6 +98,7 @@
 .team-main button:focus-visible,
 .team-main input:focus-visible,
 .roster-scroll:focus-visible,
+.roster a:focus-visible,
 .on-field-wrap h2:focus-visible,
 .dialog-actions button:focus-visible {
   outline: 3px solid var(--ring);
@@ -281,9 +282,17 @@
   stroke-width: 1.5;
 }
 
-.roster th:last-child,
-.roster td.placed {
+/* Placed and Guide, the two words columns at the end. */
+.roster th:nth-last-child(-n + 2),
+.roster td:nth-last-child(-n + 2) {
   text-align: left;
+}
+
+.roster td a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  color: var(--text);
 }
 
 .blocked {

@@ -126,7 +126,7 @@ fn deploy(formation: &[Placement], side: Side, second: bool) -> impl Iterator<It
             },
         };
         let mut unit = new_unit(side, index as u32 + 1, placement.kind, tile);
-        let opening = if placement.kind.deals_damage() {
+        let opening = if placement.kind.opens_waiting() {
             recovery_wait(placement.kind, true, false)
         } else {
             0

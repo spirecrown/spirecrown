@@ -284,7 +284,7 @@ body.play {
 .form-dialog button,
 .lobby button,
 .loading button,
-.how-to-play button {
+.page-dialog button {
   min-height: 2.5rem;
   padding: 0.35rem 0.9rem;
   border: 1px solid var(--accent);
@@ -324,10 +324,12 @@ body.play {
 .form-dialog input:focus-visible,
 .form-dialog select:focus-visible,
 .form-dialog a:focus-visible,
-.how-to-play button:focus-visible,
-.how-to-play a:focus-visible,
-.how-to-play :is(h2, h3):focus-visible,
+.page-dialog button:focus-visible,
+.page-dialog a:focus-visible,
+.page-dialog :is(h2, h3):focus-visible,
 .rules a:focus-visible,
+.units-main a:focus-visible,
+.about-unit a:focus-visible,
 .diagram:focus-visible,
 .log:focus-visible,
 .home:focus-visible {
@@ -382,19 +384,27 @@ body.play {
   font-weight: 700;
 }
 
-.details dl {
+/* The selected unit's numbers, and a unit's in the guide. */
+.details dl,
+.unit-stats {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 0.15rem 0.75rem;
   margin: 0.25rem 0;
 }
 
-.details dt {
+.details dt,
+.unit-stats dt {
   opacity: 0.85;
 }
 
-.details dd {
+.details dd,
+.unit-stats dd {
   margin: 0;
+}
+
+.about-unit {
+  margin: 0.25rem 0;
 }
 
 .previews {
@@ -426,7 +436,7 @@ body.play {
 
 .result,
 .form-dialog,
-.how-to-play {
+.page-dialog {
   /* A modal dialog keeps clear of the system's bars as the page does. */
   inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
@@ -446,7 +456,7 @@ body.play {
 
 .result::backdrop,
 .form-dialog::backdrop,
-.how-to-play::backdrop {
+.page-dialog::backdrop {
   background: rgb(0 0 0 / 0.55);
 }
 
@@ -736,42 +746,52 @@ body.play {
   font-size: 0.95rem;
 }
 
-/* How to play: the page and the dialog */
+/* How to play and the unit guide: the pages and the dialogs */
 
-.rules-main {
+.rules-main,
+.units-main {
   max-width: 48rem;
   margin-inline: auto;
   padding: 1rem 1.25rem 3rem;
 }
 
-.rules-main h1 {
+.rules-main h1,
+.units-main h1 {
   margin-block: 0.5rem 1rem;
   font-family: var(--display);
   font-size: 2.5rem;
   color: var(--wordmark);
 }
 
-.rules {
+.rules,
+.units,
+.unit-entry {
   max-width: 70ch;
   line-height: 1.55;
 }
 
 .rules h2,
-.rules h3 {
+.rules h3,
+.units h2,
+.unit-entry h3 {
   margin-block: 2rem 0.25rem;
   font-family: var(--display);
   color: var(--wordmark);
 }
 
-.rules h2 {
+.rules h2,
+.units h2 {
   font-size: 1.8rem;
 }
 
-.rules h3 {
+.rules h3,
+.unit-entry h3 {
   font-size: 1.4rem;
 }
 
-.rules a {
+.rules a,
+.units-main a,
+.unit-entry a {
   color: var(--text);
 }
 
@@ -816,12 +836,14 @@ body.play {
   text-align: start;
 }
 
-.rules figure {
+.rules figure,
+.unit-entry figure {
   margin-inline: 0;
   margin-block: 1rem 1.5rem;
 }
 
-.rules figcaption {
+.rules figcaption,
+.unit-entry figcaption {
   margin-block-start: 0.5rem;
   font-size: 0.95rem;
 }
@@ -864,7 +886,7 @@ body.play {
   overflow: hidden;
 }
 
-.how-to-play {
+.page-dialog {
   width: min(48rem, 100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 2rem);
   max-width: none;
   padding: 0;
@@ -872,12 +894,12 @@ body.play {
 }
 
 /* The bar and the note stay in view while the body scrolls. */
-.how-to-play[open] {
+.page-dialog[open] {
   display: flex;
   flex-direction: column;
 }
 
-.how-to-play-bar {
+.page-dialog-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -887,7 +909,7 @@ body.play {
   border-block-end: 1px solid var(--line);
 }
 
-.how-to-play-bar h2 {
+.page-dialog-bar h2 {
   margin: 0;
   margin-inline-end: auto;
   font-family: var(--display);
@@ -895,14 +917,15 @@ body.play {
   color: var(--wordmark);
 }
 
-.how-to-play-bar a {
+.page-dialog-bar a,
+.about-unit a {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
   color: var(--text);
 }
 
-.how-to-play-note {
+.page-dialog-note {
   margin: 0;
   padding-block: 0.5rem;
   padding-inline: 1.25rem;
@@ -911,7 +934,7 @@ body.play {
 }
 
 /* Positioned, so that hidden words in the article stay inside what scrolls. */
-.how-to-play-body {
+.page-dialog-body {
   position: relative;
   flex: 1;
   min-height: 0;
@@ -920,12 +943,12 @@ body.play {
   padding-inline: 1.25rem;
 }
 
-.how-to-play-body > .loading {
+.page-dialog-body > .loading {
   margin-block: 1rem;
 }
 
 /* A heading jumped to stops short of the top, so the scroller doesn't cut its focus ring. */
-.how-to-play-body :is(h2, h3) {
+.page-dialog-body :is(h2, h3) {
   scroll-margin-block-start: 0.5rem;
 }
 
@@ -934,14 +957,40 @@ body.play {
  * lines, so the whole dialog scrolls instead (WCAG 1.4.10).
  */
 @media (max-height: 30rem) {
-  .how-to-play[open] {
+  .page-dialog[open] {
     display: block;
     overflow-y: auto;
   }
 
-  .how-to-play-body {
+  .page-dialog-body {
     overflow-y: visible;
   }
+}
+
+/* The unit guide */
+
+.unit-entry {
+  margin-block-end: 2.5rem;
+}
+
+.page-dialog-body > .unit-entry {
+  margin-block: 1rem 0;
+}
+
+/* An entry opened by its address starts a little below the window's top. */
+.unit-entry h2 {
+  scroll-margin-block-start: 1rem;
+}
+
+.unit-entry h2 svg {
+  width: 2.5rem;
+  height: 2.5rem;
+  vertical-align: middle;
+}
+
+.unit-traits,
+.unit-notes {
+  padding-inline-start: 1.25rem;
 }
 
 @media (max-width: 40rem) {
@@ -960,7 +1009,7 @@ body.play {
   }
 
   /* As wide as the space between the side insets, and as tall as the space between the bars. */
-  .how-to-play {
+  .page-dialog {
     width: auto;
     max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     margin-block-end: 0;

@@ -1,4 +1,6 @@
-use crate::types::{AttackKind, FocusKind, Side, Tile, UnitId, UnitState, UnitStats, UnitType};
+use crate::types::{
+    AttackKind, FocusKind, Side, Tile, UnitId, UnitState, UnitStats, UnitTraits, UnitType,
+};
 
 #[allow(
     clippy::too_many_arguments,
@@ -206,6 +208,20 @@ impl UnitType {
     pub fn deals_damage(self) -> bool {
         let UnitStats { power, attack, .. } = self.stats();
         power > 0 && attack != AttackKind::Heal
+    }
+
+    /// Rule 3.12: whether the unit starts the game with the wait of a move: it deals damage and
+    /// can move.
+    pub fn opens_waiting(self) -> bool {
+        self.deals_damage() && recovery_wait(self, true, false) > 0
+    }
+
+    /// Rules 3.12 and 4.4 as flags, for players' reference.
+    pub fn traits(self) -> UnitTraits {
+        UnitTraits {
+            opens_waiting: self.opens_waiting(),
+            holds_ground: self.holds_ground(),
+        }
     }
 }
 

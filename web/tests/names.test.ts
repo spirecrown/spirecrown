@@ -1,7 +1,8 @@
 import { UNITS } from "@spirecrown/engine";
-import type { UnitType } from "@spirecrown/engine";
+import type { UnitState, UnitType } from "@spirecrown/engine";
 import { describe, expect, it } from "vitest";
-import { blockingText, SIDE_NAMES, SPECIAL_NAMES, UNIT_NAMES } from "../src/names";
+import { blockingText, SIDE_NAMES, SPECIAL_NAMES, STATS, UNIT_NAMES } from "../src/names";
+import { builtPage } from "./dom-helpers";
 
 const TYPES = Object.keys(UNITS) as UnitType[];
 
@@ -62,6 +63,22 @@ describe("names", () => {
     for (const type of TYPES) {
       expect([UNIT_NAMES[type].name, UNIT_NAMES[type].glyph], type).toEqual(table[type]);
     }
+  });
+
+  // The unit guide: the panel, the roster, and the guide name a unit's numbers as How to play does.
+  it("names: STATS names the six numbers as How to play does, in its order, for a type and for a unit on the board", () => {
+    const names = STATS.map(({ name }) => name);
+    expect(names).toEqual(["Hit points", "Power", "Armor", "Block", "Movement", "Recovery"]);
+    const explained = [...builtPage("rules.html").querySelectorAll("#numbers ~ dl.stats dt")].map(
+      (term) => term.textContent,
+    );
+    expect(explained).toEqual(names);
+    const written = (type: keyof typeof UNITS) => STATS.map(({ text }) => text(UNITS[type]));
+    expect(written("knight")).toEqual(["50", "22", "25", "80%", "3", "1"]);
+    expect(written("mud-golem")[4]).toBe("5, by teleport");
+    const unit = { hp: 30, blockModifier: 48 } as UnitState;
+    const [hp, , , block] = STATS.map(({ text }) => text(UNITS.knight, unit));
+    expect([hp, block]).toEqual(["30 of 50", "80%, modifier +48"]);
   });
 
   it("names.ts: the sides are North and South, and the three specials have their names", () => {

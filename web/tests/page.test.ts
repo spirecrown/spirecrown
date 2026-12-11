@@ -384,7 +384,7 @@ describe("public files", () => {
     );
   });
 
-  it("sitemap.xml: lists the home page and the rules, at their canonical addresses, in the sitemaps namespace, with no lastmod", () => {
+  it("sitemap.xml: lists the home page, the rules, and the unit guide, at their canonical addresses, in the sitemaps namespace, with no lastmod", () => {
     const xml = new JSDOM(read("public/sitemap.xml"), { contentType: "application/xml" }).window
       .document;
     const root = xml.documentElement;
@@ -392,7 +392,7 @@ describe("public files", () => {
     expect(root.namespaceURI).toBe("http://www.sitemaps.org/schemas/sitemap/0.9");
     const urls = root.getElementsByTagName("url");
     const locs = [...urls].map((url) => url.getElementsByTagName("loc")[0]?.textContent?.trim());
-    expect(locs).toEqual([ORIGIN, `${ORIGIN}rules`]);
+    expect(locs).toEqual([ORIGIN, `${ORIGIN}rules`, `${ORIGIN}units`]);
     for (const name of ["lastmod", "priority", "changefreq"]) {
       expect(root.getElementsByTagName(name), name).toHaveLength(0);
     }
@@ -446,6 +446,7 @@ describe("the phone apps", () => {
       "rules.html",
       "privacy.html",
       "terms.html",
+      "units.html",
     ]) {
       const viewport = builtPage(name)
         .querySelector('meta[name="viewport"]')

@@ -1,5 +1,5 @@
-// The small boards on the rules page, drawn by the board's own code from positions the engine
-// works out: what a diagram marks comes from the engine's functions, never from a list of tiles.
+// The seven small boards on the rules page: each a position and what the engine marks on it,
+// drawn by diagram.ts.
 import {
   apply,
   attackableTiles,
@@ -8,77 +8,17 @@ import {
   createGame,
   DEFAULT_TEAM,
   distance,
-  formationTiles,
   hitChance,
   movableTiles,
 } from "@spirecrown/engine";
-import type { Direction, GameState, Side, Tile, UnitState, UnitType } from "@spirecrown/engine";
-import { unitFigure } from "./board-view";
-import { documentOf, svg } from "./dom";
-import { drawTiles, highlight, viewBoxFor } from "./grid";
-import type { Pattern } from "./grid";
-import { parseTile, tileName } from "./notation";
+import type { Tile } from "@spirecrown/engine";
+import { drawPosition, position, stopWhileScrolling, tileOf, unitAt } from "./diagram";
+import type { Diagram, Piece } from "./diagram";
+import { documentOf } from "./dom";
+import { tileName } from "./notation";
 
 export type DiagramName =
   "board" | "start" | "moving" | "attacking" | "blocking" | "recovery" | "focus";
-
-export interface Piece {
-  side: Side;
-  type: UnitType;
-  tile: string;
-  facing?: Direction;
-  wait?: number;
-}
-
-export interface Diagram {
-  /** The tiles drawn: every board tile with x in `columns` and y in `rows`, inclusive. */
-  columns: [number, number];
-  rows: [number, number];
-  /** The position: the default teams by createGame, or these pieces, then these commands applied. */
-  state(): GameState;
-  /** Tiles to mark with a highlight pattern, each worked out by the engine from the state. */
-  marks?(state: GameState): { pattern: Pattern; tiles: Tile[] }[];
-  /** Words written on tiles (a tile's name, or a number), keyed by tile name. */
-  words?(state: GameState): Map<string, string>;
-}
-
-function tileOf(name: string): Tile {
-  const tile = parseTile(name);
-  if (!tile) throw new Error(`${name} is not a tile`);
-  return tile;
-}
-
-/** The unit standing on the tile. */
-export function unitAt(state: GameState, name: string): UnitState {
-  const found = state.units.find((unit) => tileName(unit) === name);
-  if (!found) throw new Error(`no unit on ${name}`);
-  return found;
-}
-
-/**
- * A position with these pieces: createGame with them on formation tiles, then each set on its
- * tile, facing, and wait. A side with no pieces lends createGame a Vanguard, since a game needs a
- * team on each side (rule 2.3), and the Vanguard is left off.
- */
-export function position(pieces: Piece[], first: Side = "north"): GameState {
-  const spots = formationTiles();
-  const placed = {
-    north: pieces.filter((piece) => piece.side === "north"),
-    south: pieces.filter((piece) => piece.side === "south"),
-  };
-  const team = (side: Side) =>
-    (placed[side].length > 0 ? placed[side].map(({ type }) => type) : ["knight" as const]).map(
-      (type, index) => ({ type, ...(spots[index] as Tile) }),
-    );
-  const state = createGame({ north: team("north"), south: team("south"), first });
-  const units = state.units.flatMap((unit) => {
-    const piece = placed[unit.side].shift();
-    if (!piece) return [];
-    const facing = piece.facing ?? unit.facing;
-    return [{ ...unit, ...tileOf(piece.tile), facing, wait: piece.wait ?? 0 }];
-  });
-  return { ...state, units, toMove: first };
-}
 
 /** Every board tile `steps` from the tile, for `steps` from 1 to `most`. */
 function around(name: string, most: number): Tile[] {
@@ -177,30 +117,7 @@ export const DIAGRAMS: Record<DiagramName, Diagram> = {
 
 /** The diagram as a picture of the board, hidden from screen readers: its box carries the words. */
 export function drawDiagram(doc: Document, name: DiagramName): SVGSVGElement {
-  const diagram = DIAGRAMS[name];
-  const [west, east] = diagram.columns;
-  const [north, south] = diagram.rows;
-  const tiles = boardTiles().filter(
-    ({ x, y }) => x >= west && x <= east && y >= north && y <= south,
-  );
-  const { element, cells } = drawTiles(doc, {
-    tiles,
-    className: "board",
-    seat: "south",
-    ...viewBoxFor(tiles),
-  });
-  element.setAttribute("aria-hidden", "true");
-
-  const state = diagram.state();
-  const cell = (tile: Tile) => cells.get(tileName(tile));
-  for (const unit of state.units) cell(unit)?.piece.append(unitFigure(doc, state, unit, "south"));
-  for (const { pattern, tiles: marked } of diagram.marks?.(state) ?? []) {
-    for (const tile of marked) cell(tile)?.marks.append(highlight(doc, pattern));
-  }
-  for (const [tile, words] of diagram.words?.(state) ?? []) {
-    cells.get(tile)?.marks.append(svg(doc, "text", { class: "tile-words", y: 3 }, words));
-  }
-  return element;
+  return drawPosition(doc, DIAGRAMS[name]);
 }
 
 /** Draws every `[data-diagram]` box under `root`, each in place of what it held. */
@@ -208,5 +125,6 @@ export function drawDiagrams(root: ParentNode): void {
   const doc = documentOf(root);
   for (const box of root.querySelectorAll<HTMLElement>("[data-diagram]")) {
     box.replaceChildren(drawDiagram(doc, box.dataset["diagram"] as DiagramName));
+    stopWhileScrolling(box);
   }
 }

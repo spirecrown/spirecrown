@@ -4,16 +4,18 @@ import { tokenBody, turned } from "./grid";
 import { html, setText, svg } from "./dom";
 import type { Match, MatchView, Mode } from "./match";
 import {
-  blockingText,
   DIRECTION_NAMES,
   SIDE_NAMES,
   SPECIAL_NAMES,
+  STATS,
   statusMarks,
+  UNIT_NAMES,
   unitName,
 } from "./names";
 import { describeForecast } from "./log";
 import { tileName } from "./notation";
 import type { OnlineGame } from "./online";
+import { unitHref } from "./unit-guide";
 
 /** Rule 8.7: the surrender button is held for one full second. */
 const HOLD_MS = 1000;
@@ -225,6 +227,10 @@ export function createPanel(
   });
   const message = html(doc, "p", { class: "message", role: "status" });
   const details = html(doc, "section", { class: "details", "aria-label": "Selected unit" });
+  // Made once and kept, since the details are made again on every update and the focus comes
+  // back to this link when the unit guide's dialog closes.
+  const aboutLink = html(doc, "a", {});
+  const about = html(doc, "p", { class: "about-unit", hidden: "" }, aboutLink);
 
   const element = html(
     doc,
@@ -243,6 +249,7 @@ export function createPanel(
     html(doc, "div", { class: "actions" }, pass, surrender, confirm),
     message,
     details,
+    about,
   );
 
   const heading = html(doc, "h2", { id: "result-heading" });
@@ -286,14 +293,13 @@ export function createPanel(
       html(doc, "dd", {}, value),
     ];
     const status = statusMarks(effects(state, unit.id)).map(({ words }) => words);
+    // A Thornbush has no Hit points, the first number.
+    const numbers = STATS.flatMap(({ name, text }, index) =>
+      index > 0 || stats.hp > 0 ? row(name, text(stats, unit)) : [],
+    );
     const facts = [
       ...row("Tile", tileName(unit)),
-      ...(stats.hp > 0 ? row("Hit points", `${unit.hp} of ${stats.hp}`) : []),
-      ...row("Power", String(stats.power)),
-      ...row("Armor", String(stats.armor)),
-      ...row("Block", blockingText(stats.blocking, unit.blockModifier)),
-      ...row("Movement", String(stats.movement)),
-      ...row("Recovery", String(stats.recovery)),
+      ...numbers,
       ...(unit.facing ? row("Facing", DIRECTION_NAMES[unit.facing]) : []),
       ...row("Waiting", unit.wait > 0 ? String(unit.wait) : "ready"),
       ...(status.length > 0 ? row("Effects", status.join(", ")) : []),
@@ -356,6 +362,12 @@ export function createPanel(
     attack.setAttribute("aria-pressed", String(view.mode === "attack"));
     attack.textContent = aimed && view.mode === "attack" ? `Attack ${aimed}` : "Attack";
     const type = state.units.find((unit) => unit.id === view.selected)?.type;
+    about.hidden = !type;
+    if (type) {
+      aboutLink.setAttribute("href", unitHref(type));
+      aboutLink.dataset["unit"] = type;
+      setText(aboutLink, `About the ${UNIT_NAMES[type].name}`);
+    }
     const name = type && SPECIAL_NAMES[type];
     special.hidden = !name || !view.commandable;
     special.textContent = name ?? "Special";

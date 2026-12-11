@@ -57,7 +57,7 @@ function playPage(fetchPage = server()) {
 }
 
 function dialog(): HTMLDialogElement | null {
-  return document.querySelector("dialog.how-to-play");
+  return document.querySelector("dialog.page-dialog");
 }
 
 function article(): Element | null | undefined {
@@ -135,7 +135,7 @@ describe("How to play", () => {
       expect(link.getAttribute("target")).toBe("_blank");
       expect(link.querySelector(".visually-hidden")?.textContent).toBe(", in a new tab");
     }
-    const newTab = [...(dialog()?.querySelectorAll(".how-to-play-bar a") ?? [])];
+    const newTab = [...(dialog()?.querySelectorAll(".page-dialog-bar a") ?? [])];
     expect(newTab.map((link) => [link.textContent, link.getAttribute("target")])).toEqual([
       ["Open in a new tab", "_blank"],
     ]);
@@ -144,7 +144,7 @@ describe("How to play", () => {
   it("How to play: in the apps, which have one window, the dialog has no new-tab link and a link to another page is only its words", async () => {
     showPage("play");
     await wireHowToPlay(document, { note: KEEPS_RUNNING, fetchPage: server(), app: true }).open();
-    expect(dialog()?.querySelector(".how-to-play-bar a")).toBeNull();
+    expect(dialog()?.querySelector(".page-dialog-bar a")).toBeNull();
     const links = [...(article()?.querySelectorAll("a") ?? [])];
     expect(links.filter((link) => !link.closest("nav"))).toEqual([]);
     expect(links.filter((link) => link.closest("nav"))).toHaveLength(12);
@@ -196,7 +196,7 @@ describe("How to play", () => {
     const alert = dialog()?.querySelector('[role="alert"]');
     expect(alert?.querySelector("p")?.textContent).toBe(FAILED);
     expect(article()).toBeNull();
-    expect(dialog()?.querySelector(".how-to-play-bar a")?.textContent).toBe("Open in a new tab");
+    expect(dialog()?.querySelector(".page-dialog-bar a")?.textContent).toBe("Open in a new tab");
 
     const retry = [...(alert?.querySelectorAll("button") ?? [])];
     expect(retry.map((button) => button.textContent)).toEqual(["Try again"]);
@@ -231,7 +231,7 @@ describe("How to play", () => {
     expect(dialog()?.open).toBe(true);
     expect(article()).toBe(first);
     expect(fetchPage).toHaveBeenCalledTimes(1);
-    expect(document.querySelectorAll("dialog.how-to-play")).toHaveLength(1);
+    expect(document.querySelectorAll("dialog.page-dialog")).toHaveLength(1);
   });
 
   it("How to play: Close shuts the dialog and returns focus to the link", async () => {
@@ -265,7 +265,7 @@ describe("How to play", () => {
     await loaded();
     expect(fetchPage).toHaveBeenCalledTimes(1);
     expect(dialog()?.hasAttribute("aria-describedby")).toBe(false);
-    expect(dialog()?.querySelector(".how-to-play-note")).toBeNull();
+    expect(dialog()?.querySelector(".page-dialog-note")).toBeNull();
     expect(dialog()?.textContent).not.toContain("keeps running");
   });
 
@@ -278,11 +278,11 @@ describe("How to play", () => {
 
   // Review: a heading jumped to sat flush with the top of the scroller, which cut off its ring.
   it("How to play: a heading jumped to stops short of the scroller's top by more than its focus ring", () => {
-    const ring = /\.how-to-play :is\(h2, h3\):focus-visible,[^{]*\{([^}]*)\}/.exec(CSS)?.[1] ?? "";
+    const ring = /\.page-dialog :is\(h2, h3\):focus-visible,[^{]*\{([^}]*)\}/.exec(CSS)?.[1] ?? "";
     const pixels = (property: string) =>
       Number(new RegExp(`\\s${property}: (\\d+)px`).exec(ring)?.[1]);
     const margin =
-      /\.how-to-play-body :is\(h2, h3\) \{\s*scroll-margin-block-start: ([\d.]+)rem;/.exec(
+      /\.page-dialog-body :is\(h2, h3\) \{\s*scroll-margin-block-start: ([\d.]+)rem;/.exec(
         CSS,
       )?.[1];
     expect(pixels("outline") + pixels("outline-offset")).toBe(5);
@@ -296,8 +296,8 @@ describe("How to play", () => {
     // A 1024-pixel screen at 400 percent zoom is 256 pixels tall; an upright phone, 568, isn't short.
     expect(16 * Number(height)).toBeGreaterThanOrEqual(256);
     expect(16 * Number(height)).toBeLessThan(568);
-    expect(block).toMatch(/\.how-to-play\[open\] \{\s*display: block;\s*overflow-y: auto;\s*\}/);
-    expect(block).toMatch(/\.how-to-play-body \{\s*overflow-y: visible;\s*\}/);
+    expect(block).toMatch(/\.page-dialog\[open\] \{\s*display: block;\s*overflow-y: auto;\s*\}/);
+    expect(block).toMatch(/\.page-dialog-body \{\s*overflow-y: visible;\s*\}/);
   });
 
   it("How to play: if the diagrams can't load, each box says so and the text is untouched", async () => {

@@ -40,6 +40,7 @@ export default defineConfig({
             rules: page("rules.html"),
             team: page("team.html"),
             terms: page("terms.html"),
+            units: page("units.html"),
           },
         },
       },

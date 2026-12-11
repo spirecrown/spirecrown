@@ -11,6 +11,7 @@ import type { Store } from "./storage";
 import { decodeTeam, encodeTeam, readLink, teamLink } from "./team-code";
 import { cleanName, loadTeams, shownName, TEAMS_KEY, updateTeams } from "./team-store";
 import type { SavedTeam } from "./team-store";
+import { wireUnitGuide } from "./unit-guide";
 
 /** The team being edited: saved under an id, or not yet. */
 interface Current {
@@ -411,6 +412,7 @@ export function createTeamPage(
   }
 
   wireHowToPlay(doc);
+  wireUnitGuide(doc);
 
   mount("#copy-code").addEventListener("click", () => void copy(codeField, "Code"));
   mount("#copy-link").addEventListener("click", () => void copy(linkField, "Link"));

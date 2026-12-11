@@ -12,6 +12,7 @@ import type {
   Side,
   Tile,
   UnitStats,
+  UnitTraits,
   UnitType,
 } from "#wasm";
 import { RuleError } from "./error";
@@ -41,6 +42,7 @@ export type {
   TurnNotes,
   UnitState,
   UnitStats,
+  UnitTraits,
   UnitType,
 } from "#wasm";
 export { RuleError };
@@ -56,6 +58,8 @@ function settled<T>(outcome: Outcome<T>): T {
 
 /** Section 9's stats table. */
 export const UNITS: Record<UnitType, UnitStats> = wasm.units();
+/** Rules 3.12 and 4.4 for each unit type. */
+export const TRAITS: Record<UnitType, UnitTraits> = wasm.traits();
 /** Rule 2.7, as the north side places it. */
 export const DEFAULT_TEAM: Placement[] = wasm.defaultTeam();
 /** Rule 2.1: the places a team has. */

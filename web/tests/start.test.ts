@@ -3,15 +3,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { showPage } from "./dom-helpers";
 import type { Page } from "./dom-helpers";
 
-// start.ts is the script play.html and team.html load. It runs as it is imported, against the
-// page it is in, so each test puts a page in the document and then imports it.
+// start.ts is the script play.html, team.html, and units.html load. It runs as it is imported,
+// against the page it is in, so each test puts a page in the document and then imports it.
 
 const LOADING = "Loading the game…";
 const FAILED =
   "The game couldn't start. Reload to try again; if it keeps happening, check your connection.";
 
+const UNITS_LOADING = "Loading the units…";
+const UNITS_FAILED =
+  "The units couldn't load. Reload to try again; if it keeps happening, check your connection.";
+
 /**
- * Opens the page and runs start.ts on it. Both page modules are stood in for: `load` is how the
+ * Opens the page and runs start.ts on it. Every page module is stood in for: `load` is how the
  * one start.ts asks for loads, and `asked` names it. Resolves once start.ts has asked.
  */
 async function open(page: Page, load: () => Promise<void>): Promise<{ asked: Page[] }> {
@@ -24,6 +28,7 @@ async function open(page: Page, load: () => Promise<void>): Promise<{ asked: Pag
   };
   vi.doMock("../src/play", standIn("play"));
   vi.doMock("../src/team", standIn("team"));
+  vi.doMock("../src/units", standIn("units"));
   // However start.ts ends when the load fails, the page is what the tests look at; but if it
   // stops before it asks for a module, that is the failure to report.
   let stopped: unknown;
@@ -41,12 +46,37 @@ function line(): Element | null {
 afterEach(() => {
   vi.doUnmock("../src/play");
   vi.doUnmock("../src/team");
+  vi.doUnmock("../src/units");
   vi.resetModules();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
 describe("start: loading the page", () => {
+  // The unit guide: the units page has its own loading line and failure alert.
+  it("start: the units page says Loading the units…, and if it can't load, the units' alert with Reload", async () => {
+    let fail: (error: Error) => void = () => undefined;
+    const loading = new Promise<void>((_resolve, reject) => (fail = reject));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { asked } = await open("units", () => loading);
+    expect(asked).toEqual(["units"]);
+    expect(line()?.textContent).toBe(UNITS_LOADING);
+
+    fail(new TypeError("Failed to fetch dynamically imported module"));
+    const alert = await vi.waitFor(() => {
+      const found = document.querySelector('[role="alert"]');
+      if (!found) throw new Error("no alert yet");
+      return found;
+    });
+    expect(alert.querySelector("p")?.textContent).toBe(UNITS_FAILED);
+    expect([...alert.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
+      "Reload",
+    ]);
+    expect(document.body.textContent).not.toContain(UNITS_LOADING);
+    expect(document.querySelector("h1")?.textContent).toBe("Units");
+    logged.mockRestore();
+  });
+
   // Plan: start reads data-page and imports ./play or ./team.
   it.each(["play", "team"] as const)(
     "start: on %s.html it loads that page's module and no other",
@@ -78,7 +108,7 @@ describe("start: loading the page", () => {
 
   // Legal pages plan: start.ts writes the footer's year before it loads the page, so the year is
   // right even when the game can't start.
-  it.each(["play", "team"] as const)(
+  it.each(["play", "team", "units"] as const)(
     "start: %s.html's footer reads this year before its module loads",
     async (page) => {
       vi.useFakeTimers({ toFake: ["Date"] });
@@ -133,7 +163,7 @@ describe("start: loading the page", () => {
 describe("start: settings", () => {
   // Settings plan: the Settings button and dialog are built by start.ts, before the page's rules
   // load, so they work on a slow connection and even when the page fails to start.
-  it.each(["play", "team"] as const)(
+  it.each(["play", "team", "units"] as const)(
     "start: %s.html has Settings at the end of its header while its module still loads",
     async (page) => {
       await open(page, () => new Promise<void>(() => undefined));

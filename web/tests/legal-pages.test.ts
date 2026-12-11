@@ -6,7 +6,15 @@ import { writeYears } from "../src/year";
 import { builtHtml, builtPage, links, words } from "./dom-helpers";
 
 const WEB = `${import.meta.dirname}/..`;
-const PAGES = ["index.html", "play.html", "privacy.html", "rules.html", "team.html", "terms.html"];
+const PAGES = [
+  "index.html",
+  "play.html",
+  "privacy.html",
+  "rules.html",
+  "team.html",
+  "terms.html",
+  "units.html",
+];
 
 const read = (path: string) => readFileSync(`${WEB}/${path}`, "utf8");
 
@@ -78,7 +86,7 @@ function legalPage({ file, title, description, canonical, h1 }: Legal): Document
 const headings = (doc: Document) => [...doc.querySelectorAll("h2")].map(words);
 
 describe("pages: what every page shares", () => {
-  it("pages: web/ has exactly the six pages, and the build makes each", () => {
+  it("pages: web/ has exactly the seven pages, and the build makes each", () => {
     expect(
       readdirSync(WEB)
         .filter((file) => file.endsWith(".html"))

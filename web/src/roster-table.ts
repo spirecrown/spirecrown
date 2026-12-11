@@ -1,19 +1,11 @@
 import { placesFor, UNITS } from "@spirecrown/engine";
 import type { UnitType } from "@spirecrown/engine";
 import { html, svg } from "./dom";
-import { unitToken } from "./grid";
-import { UNIT_NAMES } from "./names";
+import { unitSwatch } from "./grid";
+import { STATS, UNIT_NAMES } from "./names";
 import type { Builder } from "./roster";
 import { CODE_TYPES } from "./team-code";
-
-const COLUMNS: { heading: string; value: (type: UnitType) => string }[] = [
-  { heading: "Hit Points", value: (type) => String(UNITS[type].hp) },
-  { heading: "Power", value: (type) => String(UNITS[type].power) },
-  { heading: "Armor", value: (type) => String(UNITS[type].armor) },
-  { heading: "Blocking", value: (type) => `${UNITS[type].blocking}%` },
-  { heading: "Recovery", value: (type) => String(UNITS[type].recovery) },
-  { heading: "Movement", value: (type) => String(UNITS[type].movement) },
-];
+import { unitHref } from "./unit-guide";
 
 /** A closed lock, beside the words that say why a unit can't be added. */
 function lock(doc: Document): SVGSVGElement {
@@ -46,12 +38,7 @@ export function createRosterTable(doc: Document, builder: Builder, onChange: () 
         "aria-pressed": "false",
         "aria-describedby": placedId,
       },
-      svg(
-        doc,
-        "svg",
-        { class: "swatch", viewBox: "-16 -34 32 34", "aria-hidden": "true" },
-        unitToken(doc, type, "north", null, "north"),
-      ),
+      unitSwatch(doc, type),
       UNIT_NAMES[type].name,
     );
     button.addEventListener("click", () => {
@@ -65,8 +52,20 @@ export function createRosterTable(doc: Document, builder: Builder, onChange: () 
       "tr",
       {},
       html(doc, "th", { scope: "row" }, button),
-      ...COLUMNS.map(({ value }) => html(doc, "td", {}, value(type))),
+      ...STATS.map(({ text }) => html(doc, "td", {}, text(UNITS[type]))),
       placed,
+      html(
+        doc,
+        "td",
+        {},
+        html(
+          doc,
+          "a",
+          { href: unitHref(type), "data-unit": type },
+          "About",
+          html(doc, "span", { class: "visually-hidden" }, ` the ${UNIT_NAMES[type].name}`),
+        ),
+      ),
     );
     return { type, row, button, placed };
   });
@@ -84,8 +83,9 @@ export function createRosterTable(doc: Document, builder: Builder, onChange: () 
         "tr",
         {},
         html(doc, "th", { scope: "col" }, "Unit"),
-        ...COLUMNS.map(({ heading }) => html(doc, "th", { scope: "col" }, heading)),
+        ...STATS.map(({ name }) => html(doc, "th", { scope: "col" }, name)),
         html(doc, "th", { scope: "col" }, "Placed"),
+        html(doc, "th", { scope: "col" }, "Guide"),
       ),
     ),
     html(doc, "tbody", {}, ...rows.map(({ row }) => row)),

@@ -1,4 +1,4 @@
-import type { Direction, Effects, Side, UnitState, UnitType } from "@spirecrown/engine";
+import type { Direction, Effects, Side, UnitState, UnitStats, UnitType } from "@spirecrown/engine";
 
 /** Spirecrown's name and two-letter glyph for each of the engine's unit types. */
 export const UNIT_NAMES: Record<UnitType, { name: string; glyph: string }> = {
@@ -23,6 +23,23 @@ export const UNIT_NAMES: Record<UnitType, { name: string; glyph: string }> = {
   furgon: { name: "Thornkeeper", glyph: "Tk" },
   shrub: { name: "Thornbush", glyph: "Tb" },
 };
+
+/**
+ * A unit's six numbers, named and in the order How to play explains them, each as it is written:
+ * for a unit type, or, given a unit on the board, its Hit points as current of starting and its
+ * Block with its blocking modifier.
+ */
+export const STATS: { name: string; text(stats: UnitStats, unit?: UnitState): string }[] = [
+  { name: "Hit points", text: ({ hp }, unit) => (unit ? `${unit.hp} of ${hp}` : String(hp)) },
+  { name: "Power", text: ({ power }) => String(power) },
+  { name: "Armor", text: ({ armor }) => String(armor) },
+  { name: "Block", text: ({ blocking }, unit) => blockingText(blocking, unit?.blockModifier) },
+  {
+    name: "Movement",
+    text: ({ movement, teleports }) => (teleports ? `${movement}, by teleport` : String(movement)),
+  },
+  { name: "Recovery", text: ({ recovery }) => String(recovery) },
+];
 
 export const SIDE_NAMES: Record<Side, string> = { north: "North", south: "South" };
 

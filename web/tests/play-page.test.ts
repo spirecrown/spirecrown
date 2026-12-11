@@ -128,8 +128,8 @@ describe("play.html", () => {
     expect(doc.querySelector('header a[href="/team.html"]')?.textContent?.trim()).toBe("Teams");
   });
 
-  // How-to-play plan: the header nav gains How to play after Teams.
-  it("play.html: the header links to Teams and to How to play", () => {
+  // How-to-play plan: the header nav gains How to play after Teams. The unit guide: then Units.
+  it("play.html: the header links to Teams, How to play, and Units, in that order", () => {
     const links = [...doc.querySelectorAll("header nav a")].map((link) => [
       link.textContent?.trim(),
       link.getAttribute("href"),
@@ -137,6 +137,7 @@ describe("play.html", () => {
     expect(links).toEqual([
       ["Teams", "/team.html"],
       ["How to play", "/rules.html"],
+      ["Units", "/units.html"],
     ]);
   });
 
@@ -166,11 +167,12 @@ describe("what changes, file by file", () => {
   // Storefront plan: one copy of how the board is drawn, in board.css, before what playing adds.
   // Review: play.css imports board.css, and team.css imports play.css, since the build linked a
   // page's own sheet before a sheet it shares with other pages; the browser test checks the order.
-  it("play.html, rules.html, and team.html: load style.css, then their own sheet, which imports the board's first", () => {
+  it("play.html, rules.html, team.html, and units.html: load style.css, then their own sheet, which imports the board's first", () => {
     for (const [file, own] of [
       ["play.html", "play"],
       ["rules.html", "play"],
       ["team.html", "team"],
+      ["units.html", "play"],
     ] as const) {
       const sheets = [...builtPage(file).querySelectorAll('link[rel="stylesheet"]')]
         .map((link) => link.getAttribute("href"))

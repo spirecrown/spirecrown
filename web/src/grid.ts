@@ -111,6 +111,16 @@ export function unitToken(
   return group;
 }
 
+/** A unit's token, North's and facing no way, as a small picture hidden from screen readers. */
+export function unitSwatch(doc: Document, type: UnitType): SVGSVGElement {
+  return svg(
+    doc,
+    "svg",
+    { class: "swatch", viewBox: "-16 -34 32 34", "aria-hidden": "true" },
+    unitToken(doc, type, "north", null, "north"),
+  );
+}
+
 function defs(doc: Document): SVGElement {
   const pattern = (id: string, size: number, angle: number, ...ink: SVGElement[]) =>
     svg(

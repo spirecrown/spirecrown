@@ -15,6 +15,7 @@ import type {
   Tile,
   UnitState,
   UnitStats,
+  UnitTraits,
   UnitType,
 } from "../src/index";
 
@@ -116,5 +117,11 @@ describe("types: the package's interface", () => {
     expectTypeOf<Engine["UNITS"]>().toEqualTypeOf<Record<UnitType, UnitStats>>();
     expectTypeOf<Engine["DEFAULT_TEAM"]>().toEqualTypeOf<Placement[]>();
     expectTypeOf<Engine["TEAM_PLACES"]>().toBeNumber();
+  });
+
+  // The unit guide: TRAITS is Record<UnitType, UnitTraits>, two flags per type.
+  it("types: TRAITS keeps its type", () => {
+    expectTypeOf<Engine["TRAITS"]>().toEqualTypeOf<Record<UnitType, UnitTraits>>();
+    expectTypeOf<UnitTraits>().toEqualTypeOf<{ opensWaiting: boolean; holdsGround: boolean }>();
   });
 });
