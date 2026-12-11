@@ -1,7 +1,8 @@
 import { DEFAULT_TEAM, placesUsed, TEAM_PLACES, validateTeam } from "@spirecrown/engine";
 import type { Placement } from "@spirecrown/engine";
-import { announce, html } from "./dom";
+import { announce, anyDialogOpen, html } from "./dom";
 import { createFormationView } from "./formation-view";
+import { wireHowToPlay } from "./how-to-play";
 import { brokenText, Builder, handText } from "./roster";
 import { createRosterTable } from "./roster-table";
 import { lasts } from "./setup";
@@ -409,11 +410,13 @@ export function createTeamPage(
     }
   }
 
+  wireHowToPlay(doc);
+
   mount("#copy-code").addEventListener("click", () => void copy(codeField, "Code"));
   mount("#copy-link").addEventListener("click", () => void copy(linkField, "Link"));
 
   doc.addEventListener("keydown", (event) => {
-    if (confirm.open || event.altKey) return;
+    if (anyDialogOpen(doc) || event.altKey) return;
     const typing = (event.target as Element | null)?.closest("input, textarea, select");
     const inField = (event.target as Element | null)?.closest('[role="grid"]');
     const plain = !event.ctrlKey && !event.metaKey && !event.shiftKey;

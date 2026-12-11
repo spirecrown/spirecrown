@@ -395,15 +395,15 @@ describe("public files", () => {
     );
   });
 
-  it("sitemap.xml: lists only the home page, in the sitemaps namespace, with no lastmod", () => {
+  it("sitemap.xml: lists the home page and the rules, at their canonical addresses, in the sitemaps namespace, with no lastmod", () => {
     const xml = new JSDOM(read("public/sitemap.xml"), { contentType: "application/xml" }).window
       .document;
     const root = xml.documentElement;
     expect(root.localName).toBe("urlset");
     expect(root.namespaceURI).toBe("http://www.sitemaps.org/schemas/sitemap/0.9");
     const urls = root.getElementsByTagName("url");
-    expect(urls).toHaveLength(1);
-    expect(urls[0]?.getElementsByTagName("loc")[0]?.textContent?.trim()).toBe(ORIGIN);
+    const locs = [...urls].map((url) => url.getElementsByTagName("loc")[0]?.textContent?.trim());
+    expect(locs).toEqual([ORIGIN, `${ORIGIN}rules`]);
     for (const name of ["lastmod", "priority", "changefreq"]) {
       expect(root.getElementsByTagName(name), name).toHaveLength(0);
     }
@@ -439,8 +439,8 @@ describe("style.css", () => {
 describe("the phone apps", () => {
   const load = (name: string) => new JSDOM(read(name)).window.document;
 
-  it("the three pages draw under the system bars", () => {
-    for (const name of ["index.html", "play.html", "team.html"]) {
+  it("the four pages draw under the system bars", () => {
+    for (const name of ["index.html", "play.html", "team.html", "rules.html"]) {
       const viewport = load(name).querySelector('meta[name="viewport"]')?.getAttribute("content");
       expect(viewport?.split(/,\s*/), name).toContain("viewport-fit=cover");
     }

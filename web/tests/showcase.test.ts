@@ -82,6 +82,9 @@ function draw(match: Match, attacker: UnitState, aimed: Tile): string {
   const board = createBoard(doc, () => undefined);
   board.update(match);
   const svg = board.element;
+  // The board shares its highlight patterns with the page; a picture on its own carries them.
+  const patterns = doc.querySelector("svg.patterns > defs");
+  if (patterns) svg.prepend(patterns);
   for (const element of [svg, ...svg.querySelectorAll("*")]) {
     for (const name of element.getAttributeNames()) {
       if (/^(role|tabindex|data-tile|aria-.*)$/.test(name)) element.removeAttribute(name);
@@ -111,6 +114,14 @@ describe("showcase: the home page's picture of the board", () => {
   it("showcase: the picture in src/showcase.html is the one the game draws now", async () => {
     const { match, attacker, aimed } = showcase();
     await expect(draw(match, attacker, aimed)).toMatchFileSnapshot("../src/showcase.html");
+  });
+
+  it("showcase: every pattern the picture fills a tile with is defined in it", () => {
+    const { match, attacker, aimed } = showcase();
+    const picture = draw(match, attacker, aimed);
+    const used = new Set([...picture.matchAll(/url\(#([\w-]+)\)/g)].map(([, id]) => id));
+    expect(used.size).toBeGreaterThan(0);
+    for (const id of used) expect(picture, id).toContain(`id="${id}"`);
   });
 
   it("showcase: the position is mid-game", () => {

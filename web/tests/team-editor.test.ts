@@ -271,6 +271,25 @@ describe("team page: accessibility review", () => {
     expect(view.text("#in-hand")).toBe("In hand: Mender, from the roster.");
   });
 
+  // How-to-play plan: the page's keys stand aside while any dialog is open, not only its own.
+  it("team page: Ctrl Z does nothing while a dialog is open", () => {
+    const view = page(memory());
+    view.start("cleric");
+    const placed = () => view.get('[data-tile="c1"] .piece').childElementCount;
+    const undo = () =>
+      view.doc.body.dispatchEvent(
+        new view.win.KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }),
+      );
+    const dialog = view.doc.createElement("dialog");
+    view.doc.body.append(dialog);
+    dialog.showModal();
+    undo();
+    expect(placed()).toBe(1);
+    dialog.close();
+    undo();
+    expect(placed()).toBe(0);
+  });
+
   // Review: a quick way from the field back to the roster.
   it("team page: R in the field puts the focus on the unit last chosen in the roster", () => {
     const view = page(memory());

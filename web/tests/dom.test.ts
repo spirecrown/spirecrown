@@ -1,0 +1,34 @@
+import { JSDOM } from "jsdom";
+import { describe, expect, it, vi } from "vitest";
+import { anyDialogOpen, documentOf, failureAlert } from "../src/dom";
+
+describe("dom", () => {
+  // Plan: the pages' key handlers ignore every key while any <dialog> is open.
+  it("dom: anyDialogOpen is false with every dialog closed and true while any one is open", () => {
+    const doc = new JSDOM("<!doctype html><body><dialog></dialog><dialog></dialog></body>").window
+      .document;
+    expect(anyDialogOpen(doc)).toBe(false);
+    doc.querySelectorAll("dialog")[1]?.setAttribute("open", "");
+    expect(anyDialogOpen(doc)).toBe(true);
+  });
+
+  it("dom: documentOf gives a node's document, and a document itself", () => {
+    const doc = new JSDOM("<!doctype html><body><p></p></body>").window.document;
+    expect(documentOf(doc)).toBe(doc);
+    expect(documentOf(doc.body)).toBe(doc);
+  });
+
+  // Review: the play and team pages and the How to play dialog each built this alert by hand.
+  it("dom: failureAlert is an alert holding the words and a button that runs retry", () => {
+    const doc = new JSDOM("<!doctype html><body></body>").window.document;
+    const retry = vi.fn();
+    const alert = failureAlert(doc, "It couldn't load.", "Try again", retry);
+    expect(alert.getAttribute("role")).toBe("alert");
+    expect(alert.querySelector("p")?.textContent).toBe("It couldn't load.");
+    const button = alert.querySelector("button");
+    expect(button?.getAttribute("type")).toBe("button");
+    expect(button?.textContent).toBe("Try again");
+    button?.click();
+    expect(retry).toHaveBeenCalledOnce();
+  });
+});

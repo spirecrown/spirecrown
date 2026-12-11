@@ -119,6 +119,18 @@ describe("play.html", () => {
     expect(doc.querySelector('header a[href="/team.html"]')?.textContent?.trim()).toBe("Teams");
   });
 
+  // How-to-play plan: the header nav gains How to play after Teams.
+  it("play.html: the header links to Teams and to How to play", () => {
+    const links = [...doc.querySelectorAll("header nav a")].map((link) => [
+      link.textContent?.trim(),
+      link.getAttribute("href"),
+    ]);
+    expect(links).toEqual([
+      ["Teams", "/team.html"],
+      ["How to play", "/rules.html"],
+    ]);
+  });
+
   it("play.html: the page never mentions Tactics Arena", () => {
     expect(html.toLowerCase()).not.toContain("tactics arena");
   });
@@ -150,8 +162,8 @@ describe("what changes, file by file", () => {
   });
 
   // Storefront plan: one copy of how the board is drawn, in board.css, before what playing adds.
-  it("play.html and team.html: load style.css, board.css, then play.css, in that order", () => {
-    for (const file of ["play.html", "team.html"]) {
+  it("play.html, team.html, and rules.html: load style.css, board.css, then play.css, in that order", () => {
+    for (const file of ["play.html", "team.html", "rules.html"]) {
       const page = new JSDOM(read(file)).window.document;
       const sheets = [...page.querySelectorAll('link[rel="stylesheet"]')]
         .map((link) => link.getAttribute("href"))

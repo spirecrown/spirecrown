@@ -2,10 +2,11 @@ type Attributes = Record<string, string | number>;
 
 const SVG = "http://www.w3.org/2000/svg";
 
-function fill<E extends Element>(
+/** Sets the element's attributes and appends its children. */
+export function fill<E extends Element>(
   element: E,
   attributes: Attributes,
-  children: (Node | string)[],
+  ...children: (Node | string)[]
 ): E {
   for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, String(value));
   element.append(...children);
@@ -18,7 +19,7 @@ export function html<K extends keyof HTMLElementTagNameMap>(
   attributes: Attributes = {},
   ...children: (Node | string)[]
 ): HTMLElementTagNameMap[K] {
-  return fill(doc.createElement(tag), attributes, children);
+  return fill(doc.createElement(tag), attributes, ...children);
 }
 
 export function svg<K extends keyof SVGElementTagNameMap>(
@@ -27,7 +28,7 @@ export function svg<K extends keyof SVGElementTagNameMap>(
   attributes: Attributes = {},
   ...children: (Node | string)[]
 ): SVGElementTagNameMap[K] {
-  return fill(doc.createElementNS(SVG, tag), attributes, children);
+  return fill(doc.createElementNS(SVG, tag), attributes, ...children);
 }
 
 /**
@@ -51,4 +52,26 @@ export function nextFrame(doc: Document, run: () => void): void {
  */
 export function announce(region: Element, words: string): void {
   region.textContent = region.textContent === words ? `${words}\u00a0` : words;
+}
+
+/** Whether any dialog in the document is open, so that the page's own keys stand aside. */
+export function anyDialogOpen(doc: Document): boolean {
+  return doc.querySelector("dialog[open]") !== null;
+}
+
+/** The document a node is in, or the node itself when it is one. */
+export function documentOf(root: ParentNode): Document {
+  return (root as Node).ownerDocument ?? (root as Document);
+}
+
+/** An alert in place of what couldn't load: the words, and a button that runs `retry`. */
+export function failureAlert(
+  doc: Document,
+  words: string,
+  button: string,
+  retry: () => void,
+): HTMLDivElement {
+  const action = html(doc, "button", { type: "button" }, button);
+  action.addEventListener("click", retry);
+  return html(doc, "div", { class: "loading", role: "alert" }, html(doc, "p", {}, words), action);
 }

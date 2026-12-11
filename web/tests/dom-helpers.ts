@@ -2,7 +2,7 @@
 // environment, the page itself.
 import { readFileSync } from "node:fs";
 
-export type Page = "index" | "play" | "team";
+export type Page = "index" | "play" | "team" | "rules";
 
 /** A file of the web package, by its path from web/. */
 export function read(path: string): string {
@@ -34,6 +34,15 @@ export function polyfillDialogs(): void {
     this.removeAttribute("open");
     this.dispatchEvent(new Event("close"));
   };
+}
+
+/** jsdom has no scrollIntoView: this stands in for it, and lists the elements scrolled to. */
+export function stubScroll(): Element[] {
+  const scrolled: Element[] = [];
+  Element.prototype.scrollIntoView = function () {
+    scrolled.push(this);
+  };
+  return scrolled;
 }
 
 const UNSHOWN = "[hidden], dialog:not([open]), noscript, template, script, style";

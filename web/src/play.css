@@ -276,7 +276,8 @@ body.play {
 .result button,
 .setup button,
 .lobby button,
-.loading button {
+.loading button,
+.how-to-play button {
   min-height: 2.5rem;
   padding: 0.35rem 0.9rem;
   border: 1px solid var(--accent);
@@ -316,6 +317,11 @@ body.play {
 .setup input:focus-visible,
 .setup select:focus-visible,
 .setup a:focus-visible,
+.how-to-play button:focus-visible,
+.how-to-play a:focus-visible,
+.how-to-play :is(h2, h3):focus-visible,
+.rules a:focus-visible,
+.diagram:focus-visible,
 .log:focus-visible,
 .home:focus-visible {
   outline: 3px solid var(--ring);
@@ -412,22 +418,28 @@ body.play {
 }
 
 .result,
-.setup {
+.setup,
+.how-to-play {
   /* A modal dialog keeps clear of the system's bars as the page does. */
   inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
   max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 2rem);
-  max-width: 24rem;
-  padding: 1.5rem;
   border: 1px solid var(--accent);
   border-radius: 0.75rem;
   background: var(--bg);
   color: var(--text);
+}
+
+.result,
+.setup {
+  max-width: 24rem;
+  padding: 1.5rem;
   text-align: center;
 }
 
 .result::backdrop,
-.setup::backdrop {
+.setup::backdrop,
+.how-to-play::backdrop {
   background: rgb(0 0 0 / 0.55);
 }
 
@@ -713,6 +725,238 @@ body.play {
 .dice,
 .rematch-line {
   font-size: 0.95rem;
+}
+
+/* How to play: the page and the dialog */
+
+.rules-main {
+  max-width: 48rem;
+  margin-inline: auto;
+  padding: 1rem 1.25rem 3rem;
+}
+
+.rules-main h1 {
+  margin-block: 0.5rem 1rem;
+  font-family: var(--display);
+  font-size: 2.5rem;
+  color: var(--wordmark);
+}
+
+.rules {
+  max-width: 70ch;
+  line-height: 1.55;
+}
+
+.rules h2,
+.rules h3 {
+  margin-block: 2rem 0.25rem;
+  font-family: var(--display);
+  color: var(--wordmark);
+}
+
+.rules h2 {
+  font-size: 1.8rem;
+}
+
+.rules h3 {
+  font-size: 1.4rem;
+}
+
+.rules a {
+  color: var(--text);
+}
+
+/* The numbers of the rules a part explains, small but at full contrast. */
+.rule-numbers {
+  margin-block: 0 0.75rem;
+  font-size: 0.875rem;
+}
+
+.contents ol {
+  padding-inline-start: 1.75rem;
+}
+
+.contents li {
+  padding-block: 0.125rem;
+}
+
+.stats dt {
+  font-weight: 700;
+}
+
+.stats dd {
+  margin-inline: 0;
+  margin-block: 0 0.5rem;
+}
+
+.rules table {
+  margin-block: 0.5rem 1rem;
+  border-collapse: collapse;
+}
+
+.rules caption {
+  padding-block-end: 0.25rem;
+  text-align: start;
+  font-style: italic;
+}
+
+.rules th,
+.rules td {
+  padding: 0.35rem 0.75rem;
+  border-block-end: 1px solid var(--line);
+  text-align: start;
+}
+
+.rules figure {
+  margin-inline: 0;
+  margin-block: 1rem 1.5rem;
+}
+
+.rules figcaption {
+  margin-block-start: 0.5rem;
+  font-size: 0.95rem;
+}
+
+/* The box keeps its shape before the picture is drawn, so nothing moves when it is. */
+.diagram {
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--panel);
+}
+
+.diagram svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.diagram .cell {
+  cursor: default;
+}
+
+.not-drawn {
+  margin: 0;
+  padding: 1rem;
+}
+
+/* The numbers and names written on a diagram's tiles. */
+.tile-words {
+  fill: var(--text);
+  font-size: 9.5px;
+  text-anchor: middle;
+}
+
+/* The highlight patterns every board and diagram shares, drawn nowhere themselves. */
+.patterns {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.how-to-play {
+  width: min(48rem, 100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 2rem);
+  max-width: none;
+  padding: 0;
+  text-align: start;
+}
+
+/* The bar and the note stay in view while the body scrolls. */
+.how-to-play[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.how-to-play-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding-block: 0.5rem;
+  padding-inline: 1.25rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.how-to-play-bar h2 {
+  margin: 0;
+  margin-inline-end: auto;
+  font-family: var(--display);
+  font-size: 1.75rem;
+  color: var(--wordmark);
+}
+
+.how-to-play-bar a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--text);
+}
+
+.how-to-play-note {
+  margin: 0;
+  padding-block: 0.5rem;
+  padding-inline: 1.25rem;
+  border-block-end: 1px solid var(--line);
+  font-size: 0.95rem;
+}
+
+/* Positioned, so that hidden words in the article stay inside what scrolls. */
+.how-to-play-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-block: 0 1.5rem;
+  padding-inline: 1.25rem;
+}
+
+.how-to-play-body > .loading {
+  margin-block: 1rem;
+}
+
+/* A heading jumped to stops short of the top, so the scroller doesn't cut its focus ring. */
+.how-to-play-body :is(h2, h3) {
+  scroll-margin-block-start: 0.5rem;
+}
+
+/*
+ * On a short screen, such as at 400 percent zoom, the bar and the note would leave the rules a few
+ * lines, so the whole dialog scrolls instead (WCAG 1.4.10).
+ */
+@media (max-height: 30rem) {
+  .how-to-play[open] {
+    display: block;
+    overflow-y: auto;
+  }
+
+  .how-to-play-body {
+    overflow-y: visible;
+  }
+}
+
+@media (max-width: 40rem) {
+  /*
+   * A narrow screen would shrink a diagram's words and marks below their own size, so the drawing
+   * keeps the largest diagram's own size, 600 by 348, and its box scrolls sideways (WCAG 1.4.4).
+   */
+  .diagram {
+    height: 22rem;
+    aspect-ratio: auto;
+    overflow-x: auto;
+  }
+
+  .diagram svg {
+    min-width: 37.5rem;
+  }
+
+  /* As wide as the space between the side insets, and as tall as the space between the bars. */
+  .how-to-play {
+    width: auto;
+    max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    margin-block-end: 0;
+    border-radius: 0;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

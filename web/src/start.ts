@@ -2,7 +2,7 @@
 // WebAssembly before any of it runs, so the line saying the game is loading lives here, outside
 // that module, and so does the alert that replaces it if the page can't start: when the rules
 // can't load, or the page's own module throws as it runs.
-import { html } from "./dom";
+import { failureAlert } from "./dom";
 
 const PAGES: Record<string, () => Promise<unknown>> = {
   play: () => import("./play"),
@@ -22,15 +22,6 @@ try {
   await load();
   line?.remove();
 } catch (error) {
-  const reload = html(document, "button", { type: "button" }, "Reload");
-  reload.addEventListener("click", () => location.reload());
-  const alert = html(
-    document,
-    "div",
-    { class: "loading", role: "alert" },
-    html(document, "p", {}, FAILED),
-    reload,
-  );
-  line?.replaceWith(alert);
+  line?.replaceWith(failureAlert(document, FAILED, "Reload", () => location.reload()));
   console.error(error);
 }

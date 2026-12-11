@@ -6,7 +6,7 @@ The rules follow Tactics Arena Online (Digital Seed Entertainment, 2003), which 
 
 ## Status
 
-The home page is built (`web/index.html`), the rules spec is written (`docs/rules.md`), the engine plays it (`crates/spirecrown-engine`, run in the browser and the server as WebAssembly through `engine/`, checked against `fixtures/`), a full game can be played on the board at `/play.html`, against the computer at one of three levels, against a second player at the same screen, or against a friend online through an invite link, and teams can be built at `/team.html`, kept on the device, shared by a code or a link, and played with. The home page links both, with Play now starting a game against the computer on Easy. The game also builds as a desktop app for Mac, Windows, and Linux (`crates/spirecrown-app`), which can be downloaded from the home page once the first release is published. The game server isn't deployed yet.
+The home page is built (`web/index.html`), the rules spec is written (`docs/rules.md`), the engine plays it (`crates/spirecrown-engine`, run in the browser and the server as WebAssembly through `engine/`, checked against `fixtures/`), a full game can be played on the board at `/play.html`, against the computer at one of three levels, against a second player at the same screen, or against a friend online through an invite link, teams can be built at `/team.html`, kept on the device, shared by a code or a link, and played with, and `/rules.html` explains the rules in plain words, with small boards drawn by the game, and opens in a dialog from How to play in either page's header. The home page links the first two, with Play now starting a game against the computer on Easy. The game also builds as a desktop app for Mac, Windows, and Linux (`crates/spirecrown-app`), which can be downloaded from the home page once the first release is published. The game server isn't deployed yet.
 
 ## Layout
 
@@ -33,7 +33,7 @@ Node 24 or later and pnpm (`brew install pnpm`), and Rust through [rustup](https
 cargo install wasm-bindgen-cli --version 0.2.130 --locked
 pnpm install
 pnpm wasm         # builds the rules' WebAssembly into engine/wasm/; dev, test, typecheck, and build run it first
-pnpm dev          # the site and the game server at http://localhost:5173: the board at /play.html, the team builder at /team.html
+pnpm dev          # the site and the game server at http://localhost:5173: the board at /play.html, the team builder at /team.html, how to play at /rules.html
 pnpm test         # every package's tests
 pnpm typecheck && pnpm lint && pnpm format:check && pnpm build
 pnpm --filter @spirecrown/web e2e         # the browser tests and axe-core, on the built site, in your installed Google Chrome

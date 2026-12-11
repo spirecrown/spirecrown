@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>How to play Spirecrown</title>
+    <meta
+      name="description"
+      content="The rules of Spirecrown in plain words: the board, a turn, moving, attacking, blocking, recovery, status effects, and how a game ends."
+    />
+    <link rel="canonical" href="https://spirecrown.com/rules" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#2a1452" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f1e7" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="/fonts/cormorant-sc-600-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/board.css" />
+    <link rel="stylesheet" href="/src/play.css" />
+    <script type="module" src="/src/rules.ts"></script>
+  </head>
+  <body class="play rules-page">
+    <header class="play-header">
+      <a class="home" href="/">Spirecrown</a>
+      <nav aria-label="Pages">
+        <a href="/play.html">Play</a>
+        <a href="/team.html">Teams</a>
+      </nav>
+    </header>
+    <main class="rules-main">
+      <h1>How to play</h1>
+      <article class="rules">
+        <p>
+          Spirecrown is a game for two players. Each leads a team of up to ten units on a board of
+          109 tiles, commanding one unit a turn, and wins by destroying or paralyzing every enemy
+          unit that can move.
+        </p>
+
+        <nav class="contents" aria-labelledby="contents-heading">
+          <h2 id="contents-heading">Contents</h2>
+          <ol>
+            <li><a href="#board">The board</a></li>
+            <li><a href="#team">Your team</a></li>
+            <li><a href="#turn">A turn</a></li>
+            <li><a href="#start">The start of a game</a></li>
+            <li><a href="#timer">The turn timer</a></li>
+            <li><a href="#moving">Moving</a></li>
+            <li><a href="#attacking">Attacking</a></li>
+            <li><a href="#blocking">Blocking</a></li>
+            <li><a href="#damage">Damage and healing</a></li>
+            <li><a href="#recovery">Recovery</a></li>
+            <li><a href="#status">Status effects</a></li>
+            <li><a href="#game-end">How a game ends</a></li>
+          </ol>
+        </nav>
+
+        <h2 id="board">The board</h2>
+        <p class="rule-numbers">Rules 1.1, 1.2, 1.4, and 1.7.</p>
+        <p>
+          The board is a square of 11 by 11 tiles with three tiles cut from each corner, 109 tiles
+          in all. Columns are lettered a to k from west to east, and rows numbered 1 to 11 from
+          north to south, so every tile has a name, such as f6 in the middle. The log names tiles
+          this way.
+        </p>
+        <p>
+          A tile touches four others: the ones to its north, east, south, and west, never the
+          diagonals. Distances in these rules count steps along rows and columns, so a diagonal
+          neighbor is 2 steps away.
+        </p>
+        <p>
+          One player is North and the other South, sitting at opposite ends. The compass on the
+          board shows which way is north.
+        </p>
+        <figure>
+          <div
+            class="diagram"
+            tabindex="0"
+            data-diagram="board"
+            role="img"
+            aria-label="The empty board: 109 tiles, an 11 by 11 square with three tiles cut from each corner. Columns run a to k from west to east and rows 1 to 11 from north to south, so a1, b1, a2, j1, k1, k2, a10, a11, b11, k10, k11, and j11 are missing."
+          ></div>
+          <figcaption>
+            The board. Every tile has a name: its column, a to k, and its row, 1 to 11.
+          </figcaption>
+        </figure>
+
+        <h3 id="facing">Facing</h3>
+        <p class="rule-numbers">Rules 1.3 and 1.6.</p>
+        <p>
+          Every unit faces north, east, south, or west, shown by the arrow on its tile. Facing
+          matters: an attack from behind can't be blocked. Units start the game facing the other
+          side. The Spires (the Storm Spire and the Aegis Spire) face no way.
+        </p>
+
+        <h2 id="team">Your team</h2>
+        <p class="rule-numbers">Rules 1.5 and 2.1 to 2.7.</p>
+        <p>
+          A team has up to ten places, and each unit takes one, except the Elder Drake, which takes
+          two. A team needs at least one unit that can move; the two Spires can't. A team may have
+          fewer than ten.
+        </p>
+        <p>
+          Some units have a limit: up to 3 Vanguards, and only 1 each of the Longbow, Storm Spire,
+          Granite Titan, Elder Drake, Thornkeeper, and Boulder Titan. Any other unit may be taken as
+          often as the places allow.
+        </p>
+        <p>
+          A team stands in its formation on its five home rows; South's formation is North's turned
+          half a circle, and row 6 starts empty. The default team is a Mender, a Hexer, two
+          Flamecasters, a Mesmer, a Shade, three Vanguards, and a Longbow. Build your own on the
+          <a href="/team.html">Teams page</a>.
+        </p>
+
+        <h3 id="numbers">A unit's numbers</h3>
+        <p class="rule-numbers">Rules 4.1, 5.14, 5.22, and 6.2.</p>
+        <dl class="stats">
+          <dt>Hit points</dt>
+          <dd>What it can lose before it is destroyed.</dd>
+          <dt>Power</dt>
+          <dd>The damage it deals, or what it heals.</dd>
+          <dt>Armor</dt>
+          <dd>The share of damage it stops, out of 100.</dd>
+          <dt>Block</dt>
+          <dd>Its chance in 100 to block an attack from the front.</dd>
+          <dt>Movement</dt>
+          <dd>The most steps it can take in a turn.</dd>
+          <dt>Recovery</dt>
+          <dd>How many of your turns it waits after moving and attacking.</dd>
+        </dl>
+
+        <h2 id="turn">A turn</h2>
+        <p class="rule-numbers">Rules 3.1 to 3.11.</p>
+        <p>
+          Who goes first is chosen at random. On your turn you command one unit. It may move once
+          and attack once, in either order. Last, it may turn to face a new way, which ends your
+          turn at once, even if it already faced that way. The Spires can't turn.
+        </p>
+        <p>
+          You may end your turn at any point with End turn, whether or not you did anything. A unit
+          that is waiting (see Recovery) or paralyzed can't be commanded. Nothing can be taken back.
+          A special, such as the Shade's Last Rite, is the unit's attack for the turn.
+        </p>
+        <p>
+          Your turn also ends by itself when the unit can do nothing more, and when you have no unit
+          that can be commanded, your turn passes by itself; it still counts as a turn.
+        </p>
+
+        <h2 id="start">The start of a game</h2>
+        <p class="rule-numbers">Rules 3.12 and 3.13.</p>
+        <p>
+          So that nobody strikes hard before the other side can answer, eight units start the game
+          waiting one turn: the Longbow, Flamecaster, Wyrmcaller, Hexer, Mire Titan, Boulder Titan,
+          Elder Drake, and Blight Moth. The player who goes second has that wait cleared, so the
+          first player opens without those units and the second has every unit.
+        </p>
+        <figure>
+          <div
+            class="diagram"
+            tabindex="0"
+            data-diagram="start"
+            role="img"
+            aria-label="The board at the start of a game. North's ten units stand on rows 1 to 3 facing south, South's on rows 9 to 11 facing north, and rows 4 to 8 are empty. North's Hexer on c2, Flamecasters on d2 and h2, and Longbow on j3 each wait 1 turn; no South unit waits."
+          ></div>
+          <figcaption>
+            The default teams at the start, with North to move first. North's Hexer, two
+            Flamecasters, and Longbow show a 1: they sit out North's first turn. Every South unit is
+            ready.
+          </figcaption>
+        </figure>
+
+        <h2 id="timer">The turn timer</h2>
+        <p class="rule-numbers">Rules 3.14 to 3.17.</p>
+        <p>
+          Every turn is timed. With full teams a turn has 2 minutes, and the limit falls toward 1
+          minute as units are lost on either side. Each player's first turn has 5 minutes. When time
+          runs out, the turn ends if you have given a command; if you haven't, you surrender. In an
+          online game with Long turns, every limit is three times as long.
+        </p>
+
+        <h2 id="moving">Moving</h2>
+        <p class="rule-numbers">Rules 4.1 to 4.5, 4.7, and 4.8.</p>
+        <p>
+          A unit moves one step at a time, north, east, south, or west, up to its Movement, and may
+          stop on any empty tile it can reach. It can never enter a tile with an enemy on it.
+        </p>
+        <p>
+          It can pass through a friend, who steps aside, but some units never step aside: the
+          Lancer, the Ravager, the Elder Drake, the Spires, and Thornbushes. Nor can a unit that is
+          under a Barrier, focusing, paralyzed, or poisoned, or a Thornkeeper that is exhausted.
+        </p>
+        <p>
+          After moving, a unit faces the way of its last step. When several shortest paths lead to a
+          tile, the game takes the one through the fewest friends, and then the one that leaves the
+          unit facing along the shorter leg of the move.
+        </p>
+        <figure>
+          <div
+            class="diagram"
+            tabindex="0"
+            data-diagram="moving"
+            role="img"
+            aria-label="The North Vanguard on f5, with dots on the tiles it can reach in 3 steps. Its friend the Longbow on f6 lets it through, so f8, three steps south, is dotted. The enemy Lancer on e5 blocks the way west, so d5, two steps away, has no dot."
+          ></div>
+          <figcaption>
+            Dots mark every tile the North Vanguard on f5 can move to with its Movement of 3. It
+            passes through the North Longbow on f6, which steps aside, so f8 is in reach. It can't
+            pass the South Lancer on e5, so d5 is not.
+          </figcaption>
+        </figure>
+
+        <h3 id="teleport">Teleporting</h3>
+        <p class="rule-numbers">Rules 4.6 and 4.7.</p>
+        <p>
+          The Mire Titan, the Elder Drake, and the Blight Moth teleport: they land on any empty tile
+          within their Movement, whatever stands between. A unit that teleports faces toward where
+          it landed.
+        </p>
+
+        <h2 id="attacking">Attacking</h2>
+        <p class="rule-numbers">Rules 5.1 to 5.6, 5.10, and 5.21.</p>
+        <p>
+          Each unit's attack reaches its own pattern of tiles, which the board marks when you choose
+          Attack. An attack takes two clicks: the first aims, and shows the area and each unit's
+          chance to be hit and the damage it would take; the second strikes. An attack may be aimed
+          at an empty tile.
+        </p>
+        <p>
+          Attacks don't tell friend from foe: every unit in the area is affected, your own included.
+          Only the Mender's heal picks out its own side. The Longbow's arrow and the Elder Drake's
+          fireball stop at the first unit in their line.
+        </p>
+        <p>
+          After attacking, a unit faces the tile it attacked. When an attack reaches several units,
+          everything it does is worked out from the board as it stood before, then happens at once.
+        </p>
+        <figure>
+          <div
+            class="diagram"
+            tabindex="0"
+            data-diagram="attacking"
+            role="img"
+            aria-label="The North Flamecaster on f5, with stripes on the 25 tiles within 3 steps that it can aim at. Aimed at f7, its fire covers f7 and its four neighbors, f6, g7, f8, and e7, crosshatched, which catches the South Vanguards on f7 and e7."
+          ></div>
+          <figcaption>
+            Stripes mark every tile the North Flamecaster on f5 can aim at, up to 3 steps away, its
+            own included. Aimed at f7, its fire covers the crosshatched cross of five tiles and
+            catches both South Vanguards.
+          </figcaption>
+        </figure>
+
+        <h3 id="attack-kinds">Three kinds of attack</h3>
+        <p class="rule-numbers">Rules 5.7 to 5.9.</p>
+        <p>
+          Blockable attacks can be blocked (see Blocking): the Vanguard's, the Longbow's, the
+          Shade's ordinary attack, the Mire Titan's punch, the Boulder Titan's, the Lancer's, and
+          the Ravager's.
+        </p>
+        <p>
+          Unblockable attacks always hit unless the target is under a Barrier: the Flamecaster's,
+          the Wyrmcaller's, the Hexer's, the Storm Spire's, the Elder Drake's, the Shade's Last
+          Rite, and the Mire Titan's Quake.
+        </p>
+        <p>
+          Focus spells always take effect, even through a Barrier: the Mesmer's and the Rime Titan's
+          paralysis, the Blight Moth's poison, the Aegis Spire's Barrier, and the Granite Titan's
+          armor.
+        </p>
+
+        <h2 id="blocking">Blocking</h2>
+        <p class="rule-numbers">Rules 5.11 to 5.16 and 5.20.</p>
+        <p>
+          A unit's Block is its chance in 100 to block a blockable attack from the front. From the
+          side the chance is half that, rounded down. From behind there is none.
+        </p>
+        <p>
+          Where an attack comes from is judged by the larger of the two gaps between attacker and
+          target, the columns or the rows. On an exact diagonal there is no side: the attack is from
+          behind if it travels the way the target faces, and otherwise from the front.
+        </p>
+        <p>
+          Each unit an attack reaches gets its own chance, nearest first. A blocked attack does
+          nothing at all, and the unit that blocked turns to face its attacker. A unit can't block
+          while it is focusing or paralyzed; a poisoned unit still can. The Spires block alike from
+          every side, and their Block is 100, so a blockable attack never hurts a Spire that isn't
+          focusing.
+        </p>
+        <figure>
+          <div
+            class="diagram"
+            tabindex="0"
+            data-diagram="blocking"
+            role="img"
+            aria-label="The South Vanguard on f6 facing north, with a number on every tile up to 3 steps away. Tiles more rows north of it than columns east or west read 20, and so do the exact diagonals to its north. Tiles more columns east or west of it than rows north or south read 60, such as h5 and d7. Tiles more rows south of it than columns east or west read 100, and so do the exact diagonals to its south."
+          ></div>
+          <figcaption>
+            Each number is the chance in 100 that a Longbow's arrow shot from that tile hits the
+            South Vanguard on f6. The Vanguard faces north and blocks 80 times in 100 from the
+            front, 40 from the side, and never from behind.
+          </figcaption>
+        </figure>
+
+        <h3 id="blocking-modifier">The blocking modifier</h3>
+        <p class="rule-numbers">Rules 5.17 to 5.19.</p>
+        <p>
+          Every unit carries a modifier that starts at 0 and is added to its Block. When a blockable
+          attack from the front or side hits, the modifier rises by the unit's Block. When the unit
+          blocks, it falls by 100 minus its Block from the front, or 200 minus its Block from the
+          side. A hit from behind changes nothing.
+        </p>
+        <p>
+          At the end of every turn, either player's, the modifier shrinks by a tenth, and once it is
+          within 2 of 0 it becomes 0. So a unit that was just hit is harder to hit again, and one
+          that just blocked is easier, until it wears off. Attacking from behind, or a different
+          unit, gets around it.
+        </p>
+        <table class="modifier">
+          <caption>
+            A South Vanguard, Block 80, hit from the side by a North Vanguard
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">When</th>
+              <th scope="col">Modifier</th>
+              <th scope="col">Chance a side attack hits</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Before the attack</td>
+              <td>0</td>
+              <td>60 in 100</td>
+            </tr>
+            <tr>
+              <td>Just after the hit</td>
+              <td>+80</td>
+              <td>20 in 100</td>
+            </tr>
+            <tr>
+              <td>After North's turn ends</td>
+              <td>+72</td>
+              <td>24 in 100</td>
+            </tr>
+            <tr>
+              <td>After South's turn ends</td>
+              <td>+64.8</td>
+              <td>28 in 100</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2 id="damage">Damage and healing</h2>
+        <p class="rule-numbers">Rules 5.22 to 5.26.</p>
+        <p>
+          Damage is the attacker's Power less the target's Armor share: Power times (100 minus
+          Armor) divided by 100, rounded to the nearest whole number, halves up. A Vanguard (Power
+          22) striking a Vanguard (Armor 25) deals 16.5, so 17. A unit whose Hit points reach 0 is
+          destroyed and leaves the board.
+        </p>
+        <p>
+          Armor doesn't reduce healing or poison, and healing never takes a unit above the Hit
+          points it started with. When a unit is destroyed, every focus it held and every focus on
+          it ends.
+        </p>
+
+        <h2 id="recovery">Recovery</h2>
+        <p class="rule-numbers">Rules 6.1 to 6.5.</p>
+        <p>
+          After acting, a unit waits a number of your own turns before you can command it again. The
+          number on the unit counts down at the end of each of your turns.
+        </p>
+        <table class="waits">
+          <thead>
+            <tr>
+              <th scope="col">What the unit did</th>
+              <th scope="col">Wait</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Moved and attacked</td>
+              <td>Its Recovery</td>
+            </tr>
+            <tr>
+              <td>Moved only</td>
+              <td>Half its Recovery, rounded down</td>
+            </tr>
+            <tr>
+              <td>Attacked only</td>
+              <td>Half its Recovery, rounded up</td>
+            </tr>
+            <tr>
+              <td>Only turned, or nothing</td>
+              <td>None</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          A Spire waits its full Recovery after attacking. Some attacks, such as the Ravager's, add
+          to the target's wait when they hit.
+        </p>
+        <figure>
+          <div
+            class="diagram"
+            tabindex="0"
+            data-diagram="recovery"
+            role="img"
+            aria-label="Three North Flamecasters in a row on d5, f5, and h5, showing waits of 3, 1, and 2."
+          ></div>
+          <figcaption>
+            Three North Flamecasters, each with a Recovery of 3. The one on d5 moved and attacked,
+            so it waits 3 turns. The one on f5 only moved: 1 turn. The one on h5 only attacked: 2
+            turns.
+          </figcaption>
+        </figure>
+
+        <h2 id="status">Status effects</h2>
+        <p class="rule-numbers">Rule 7.1.</p>
+        <p>
+          A unit's token shows a letter for each effect on it: Z paralyzed, V poisoned, B under a
+          Barrier, F focusing, A an Armor bonus, P a Power bonus. Effects stack.
+        </p>
+
+        <h3 id="focus">Focus</h3>
+        <p class="rule-numbers">Rules 7.2 to 7.6.</p>
+        <p>
+          A focus spell lasts as long as its caster keeps focusing, with no count of turns. The
+          casters are the Mesmer, the Rime Titan, the Granite Titan, the Aegis Spire, and the Blight
+          Moth. A unit's turn ends when it starts to focus, and while focusing it can't block or
+          step aside.
+        </p>
+        <p>
+          Focus ends when the caster is damaged, paralyzed, or poisoned, when it is given any
+          command (turning included), or when every unit it holds is gone, destroyed or moved away.
+          Then the effect leaves every unit it held; a unit held by two casters stays affected until
+          both let go. A focus spell that catches nobody starts no focus but is still the unit's
+          attack.
+        </p>
+        <figure>
+          <div
+            class="diagram"
+            tabindex="0"
+            data-diagram="focus"
+            role="img"
+            aria-label="The North Mesmer on f6 marked F, for focusing. The North Vanguard on e6, the South Vanguard on f8, and the South Longbow on h6 are marked Z, for paralyzed. The South Ravager on f9 has no mark."
+          ></div>
+          <figcaption>
+            The North Mesmer on f6 has cast Paralyze on every other unit within 2 steps, friend and
+            foe alike. F marks the Mesmer focusing; Z marks the three units it holds. The South
+            Ravager on f9, 3 steps away, is free.
+          </figcaption>
+        </figure>
+
+        <h3 id="paralysis">Paralysis</h3>
+        <p class="rule-numbers">Rule 7.7.</p>
+        <p>
+          A paralyzed unit can't be commanded, block, or step aside. Its wait still counts down.
+        </p>
+
+        <h3 id="barrier">Barrier</h3>
+        <p class="rule-numbers">Rules 7.8 and 7.9.</p>
+        <p>
+          A unit under a Barrier is untouched by every attack except focus spells, and by healing.
+          It loses the Barrier if it moves or attacks; turning keeps it. The Aegis Spire's Barrier
+          on itself lasts as long as its focus.
+        </p>
+
+        <h3 id="poison">Poison</h3>
+        <p class="rule-numbers">Rules 7.10 to 7.12.</p>
+        <p>
+          A poisoned unit can't attack or step aside, but it can move and block. Poison deals 4
+          damage when it lands and 4 more at the end of every turn, either player's, which Armor
+          doesn't reduce and which never takes a unit below 1 Hit point. Two Blight Moths deal 8. A
+          poisoned unit that moves leaves the poison behind and ends that Moth's focus, but it still
+          can't attack that turn.
+        </p>
+
+        <h3 id="bonuses">Bonuses</h3>
+        <p class="rule-numbers">Rule 7.13.</p>
+        <p>
+          Some units raise others' Armor or Power, as the Granite Titan's focus gives +30 Armor. A
+          Power bonus does nothing for a unit with no Power to deal damage or heal. Armor stays
+          between 0 and 100, and Power never goes below 0.
+        </p>
+
+        <h2 id="game-end">How a game ends</h2>
+        <p class="rule-numbers">Rules 8.1 and 8.2.</p>
+        <p>
+          You win when every enemy unit that can move is destroyed or paralyzed, or when your
+          opponent surrenders. The Spires don't have to be destroyed. This is checked after every
+          command, and the losing side's remaining units leave the board.
+        </p>
+
+        <h3 id="draws">Draws</h3>
+        <p class="rule-numbers">Rules 8.3 to 8.6.</p>
+        <p>
+          The game is a draw when every unit that can move, on both sides, is destroyed or paralyzed
+          at once. It is also a draw when both players pass 3 times each in a row without moving or
+          attacking; a turn that passes by itself counts as a pass, and a turn in which a unit only
+          turned does not.
+        </p>
+        <p>
+          And it is a draw after 30 turns in a row, 15 each, with no contact: no attack reaching an
+          enemy unit. Attacks on Thornbushes, attacks the target is immune to, and a caster that
+          hasn't moved renewing the same focus don't count as contact.
+        </p>
+
+        <h3 id="surrender">Surrendering and leaving</h3>
+        <p class="rule-numbers">Rules 8.7 and 8.8.</p>
+        <p>
+          To surrender, press and hold the Hold to surrender button for one full second; every unit
+          of yours is destroyed. Leaving an online game in progress loses it: your turns run out on
+          the timer, and a turn with no command is a surrender.
+        </p>
+      </article>
+    </main>
+  </body>
+</html>

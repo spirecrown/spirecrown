@@ -1,7 +1,7 @@
 import { boardTiles, effects, UNITS } from "@spirecrown/engine";
 import type { GameState, Side, Tile, UnitState } from "@spirecrown/engine";
 import { svg } from "./dom";
-import { createGrid, DIAMOND, place, unitToken } from "./grid";
+import { createGrid, highlight, place, unitToken, viewBoxFor } from "./grid";
 import type { Match, MatchView } from "./match";
 import { DIRECTION_NAMES, marking, SIDE_NAMES, statusMarks, unitName } from "./names";
 import { describeForecast } from "./log";
@@ -26,7 +26,7 @@ const HIGHLIGHTS = [
     note: "in the attack's reach",
     tiles: (view: MatchView) => view.area,
   },
-];
+] as const;
 
 function badge(
   doc: Document,
@@ -51,7 +51,11 @@ interface Before {
   hp: number;
 }
 
-function token(
+/**
+ * A unit as the board draws it: its token with its hit points, wait, and status marks, and, given
+ * where it stood before, its arrival or its hit.
+ */
+export function unitFigure(
   doc: Document,
   state: GameState,
   unit: UnitState,
@@ -118,12 +122,12 @@ export function createBoard(
   doc: Document,
   onActivate: (tile: Tile) => void,
 ): { element: SVGSVGElement; update(match: Match): boolean; focus(): void } {
+  const tiles = boardTiles();
   const grid = createGrid(doc, {
-    tiles: boardTiles(),
+    tiles,
+    ...viewBoxFor(tiles),
     label: "Board",
     className: "board",
-    viewBox: "-300 -36 600 348",
-    compass: { left: -228, top: 26 },
     seat: "south",
     start: "f6",
     onActivate,
@@ -159,17 +163,9 @@ export function createBoard(
       const on = lit.filter((highlight) => highlight.names.has(name));
       for (const highlight of lit)
         cell.element.classList.toggle(highlight.name, on.includes(highlight));
-      cell.marks.replaceChildren(
-        ...on.map(({ pattern }) =>
-          svg(doc, "polygon", {
-            class: `highlight ${pattern}`,
-            points: DIAMOND,
-            fill: `url(#${pattern})`,
-          }),
-        ),
-      );
+      cell.marks.replaceChildren(...on.map(({ pattern }) => highlight(doc, pattern)));
       cell.piece.replaceChildren(
-        ...(unit ? [token(doc, state, unit, seat, before.get(unit.id))] : []),
+        ...(unit ? [unitFigure(doc, state, unit, seat, before.get(unit.id))] : []),
       );
 
       const isSelected = !!selected && unit === selected;

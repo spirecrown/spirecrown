@@ -32,6 +32,18 @@ describe("team.html", () => {
     expect(doc.querySelector('header a[href="/play.html"]')).not.toBeNull();
   });
 
+  // How-to-play plan: the header nav gains How to play after Play.
+  it("team.html: the header links to Play and to How to play", () => {
+    const links = [...doc.querySelectorAll("header nav a")].map((link) => [
+      link.textContent?.trim(),
+      link.getAttribute("href"),
+    ]);
+    expect(links).toEqual([
+      ["Play", "/play.html"],
+      ["How to play", "/rules.html"],
+    ]);
+  });
+
   // Plan: team.html loads /src/start.ts, with data-page; start.ts imports the page's own module.
   it("team.html: the page loads start.ts alone, and names itself team in data-page", () => {
     const scripts = [...doc.querySelectorAll('script[type="module"]')];

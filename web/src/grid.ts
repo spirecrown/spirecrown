@@ -1,5 +1,5 @@
 import type { Direction, Side, Tile, UnitType } from "@spirecrown/engine";
-import { svg } from "./dom";
+import { fill, svg } from "./dom";
 import { UNIT_NAMES } from "./names";
 import { tileName } from "./notation";
 
@@ -8,8 +8,13 @@ const HALF_W = 32;
 const HALF_H = 16;
 /** How thick the board looks along its front edges. */
 const DEPTH = 6;
+/** Room above a tile's center for a token standing on it, its badges included. */
+const RISE = 68;
+/** How far the compass rose reaches up from its center, and toward the tiles, its letters included. */
+const ROSE_UP = 32;
+const ROSE_REACH = 54;
 
-export const DIAMOND = `0,${-HALF_H} ${HALF_W},0 0,${HALF_H} ${-HALF_W},0`;
+const DIAMOND = `0,${-HALF_H} ${HALF_W},0 0,${HALF_H} ${-HALF_W},0`;
 const RING = `0,${-HALF_H + 4} ${HALF_W - 8},0 0,${HALF_H - 4} ${-HALF_W + 8},0`;
 
 /** The last column and row (rule 1.1). */
@@ -154,6 +159,55 @@ function spokes(doc: Document, seat: Side): SVGElement[] {
   });
 }
 
+/**
+ * Adds the highlight patterns to the document once, in a hidden svg every board and diagram in it
+ * shares: ids may not repeat in a document, and a pattern defined inside a closed dialog isn't
+ * painted in some browsers.
+ */
+export function usePatterns(doc: Document): void {
+  if (doc.querySelector("svg.patterns")) return;
+  doc.body.append(svg(doc, "svg", { class: "patterns", "aria-hidden": "true" }, defs(doc)));
+}
+
+export type Pattern = "pattern-dots" | "pattern-stripes" | "pattern-hatch";
+
+/** A tile's highlight, filled with one of the shared patterns. */
+export function highlight(doc: Document, pattern: Pattern): SVGPolygonElement {
+  return svg(doc, "polygon", {
+    class: `highlight ${pattern}`,
+    points: DIAMOND,
+    fill: `url(#${pattern})`,
+  });
+}
+
+/**
+ * A box that fits these tiles, seen from South's seat, with the tokens standing on them, and a
+ * place for the rose. The whole board is the same from North's seat, turned half a circle.
+ */
+export function viewBoxFor(tiles: Tile[]): {
+  viewBox: string;
+  compass: { left: number; top: number };
+} {
+  const places = tiles.map(project);
+  const lefts = places.map(({ left }) => left);
+  const tops = places.map(({ top }) => top);
+  const left = Math.min(...lefts) - HALF_W - 12;
+  const right = Math.max(...lefts) + HALF_W + 12;
+  const rise = Math.min(...tops) - RISE;
+  const bottom = Math.max(...tops) + HALF_H + DEPTH + 2;
+  // The rose stands in the corner above the west tiles. Every tile's floor lies below the line
+  // through the west column's north edges, where top + left / 2 is least, so the rose keeps its
+  // letters short of that line, and the box grows upward if a short window leaves too little room.
+  const edge = Math.min(...places.map((spot) => spot.top + spot.left / 2)) - HALF_H;
+  const roseLeft = left + 72;
+  const roseTop = Math.min(rise + 62, edge - roseLeft / 2 - ROSE_REACH);
+  const top = Math.min(rise, roseTop - ROSE_UP);
+  return {
+    viewBox: `${left} ${top} ${right - left} ${bottom - top}`,
+    compass: { left: roseLeft, top: roseTop },
+  };
+}
+
 export interface GridCell {
   tile: Tile;
   element: SVGGElement;
@@ -161,24 +215,30 @@ export interface GridCell {
   piece: SVGGElement;
 }
 
-export interface GridOptions {
+export interface Drawn {
+  element: SVGSVGElement;
+  cells: Map<string, GridCell>;
+}
+
+export interface TileOptions {
   /** The tiles drawn, row by row. */
   tiles: Tile[];
-  label: string;
   className: string;
   viewBox: string;
   /** Where the compass rose stands. */
   compass: { left: number; top: number };
-  /** The seat the grid is first drawn from. */
+  /** The seat the tiles are first drawn from. */
   seat: Side;
+}
+
+export interface GridOptions extends TileOptions {
+  label: string;
   /** The cell that first takes the keyboard focus. */
   start: string;
   onActivate: (tile: Tile) => void;
 }
 
-export interface Grid {
-  element: SVGSVGElement;
-  cells: Map<string, GridCell>;
+export interface Grid extends Drawn {
   /** The cell an event happened in, if any. */
   cellOf(target: EventTarget | null): GridCell | undefined;
   /** Puts the keyboard focus on the grid's one tabbable cell. */
@@ -189,27 +249,19 @@ export interface Grid {
   turn(seat: Side): void;
 }
 
-/**
- * An isometric ARIA grid of focusable cells, one per tile, with roving focus: the arrow keys walk
- * it as the screen shows it, and a click, Enter, or Space activates a cell.
- */
-export function createGrid(doc: Document, options: GridOptions): Grid {
-  const { tiles, onActivate } = options;
+/** The tiles drawn with their rose, not yet laid out, and the way to lay them out from a seat. */
+function lay(doc: Document, options: TileOptions): Drawn & { layout(seat: Side): void } {
+  usePatterns(doc);
   const rows = new Map<number, { element: SVGGElement; cells: GridCell[] }>();
   const cells = new Map<string, GridCell>();
-  for (const { x, y } of tiles) {
+  for (const { x, y } of options.tiles) {
     const name = tileName({ x, y });
     const marks = svg(doc, "g", { class: "marks" });
     const piece = svg(doc, "g", { class: "piece" });
     const cell = svg(
       doc,
       "g",
-      {
-        role: "gridcell",
-        class: `cell ${(x + y) % 2 === 0 ? "tile-even" : "tile-odd"}`,
-        "data-tile": name,
-        tabindex: -1,
-      },
+      { class: `cell ${(x + y) % 2 === 0 ? "tile-even" : "tile-odd"}`, "data-tile": name },
       svg(doc, "polygon", {
         class: "side",
         points: `${-HALF_W},0 0,${HALF_H} 0,${HALF_H + DEPTH} ${-HALF_W},${DEPTH}`,
@@ -221,18 +273,60 @@ export function createGrid(doc: Document, options: GridOptions): Grid {
       svg(doc, "polygon", { class: "tile", points: DIAMOND }),
       marks,
       piece,
-      svg(doc, "polygon", { class: "focus-ring", points: RING }),
     );
     const gridCell = { tile: { x, y }, element: cell, marks, piece };
     cells.set(name, gridCell);
-    const row = rows.get(y) ?? { element: svg(doc, "g", { role: "row" }), cells: [] };
+    const row = rows.get(y) ?? { element: svg(doc, "g"), cells: [] };
+    row.element.append(cell);
     row.cells.push(gridCell);
     rows.set(y, row);
   }
 
-  const element = svg(doc, "svg", {
-    class: options.className,
-    viewBox: options.viewBox,
+  const element = svg(doc, "svg", { class: options.className, viewBox: options.viewBox });
+  // Which way the arrow keys go: the layout draws its spokes from the seat.
+  const rose = svg(doc, "g", {
+    class: "compass",
+    transform: `translate(${options.compass.left} ${options.compass.top})`,
+    "aria-hidden": "true",
+  });
+  element.append(rose);
+
+  /**
+   * Lays the cells out from the seat, and puts the rows and their cells in the order the screen
+   * shows them, farthest first, so that the reading order, the focus order, and the painting order
+   * all match it.
+   */
+  function layout(seat: Side): void {
+    const order = seat === "south" ? 1 : -1;
+    for (const [, row] of [...rows].sort(([a], [b]) => order * (a - b))) {
+      for (const cell of [...row.cells].sort((a, b) => order * (a.tile.x - b.tile.x))) {
+        const { left, top } = place(cell.tile, seat);
+        cell.element.setAttribute("transform", `translate(${left} ${top})`);
+        row.element.append(cell.element);
+      }
+      element.append(row.element);
+    }
+    rose.replaceChildren(...spokes(doc, seat));
+  }
+  return { element, cells, layout };
+}
+
+/** The tiles in the board's isometric view, row by row, with the compass rose: a picture alone. */
+export function drawTiles(doc: Document, options: TileOptions): Drawn {
+  const { element, cells, layout } = lay(doc, options);
+  layout(options.seat);
+  return { element, cells };
+}
+
+/**
+ * An isometric ARIA grid of focusable cells, one per tile, with roving focus: the arrow keys walk
+ * it as the screen shows it, and a click, Enter, or Space activates a cell.
+ */
+export function createGrid(doc: Document, options: GridOptions): Grid {
+  const { onActivate } = options;
+  const { element, cells, layout } = lay(doc, options);
+  const rows = new Set(options.tiles.map(({ y }) => y));
+  fill(element, {
     role: "grid",
     "aria-label": options.label,
     "aria-rowcount": rows.size,
@@ -240,36 +334,31 @@ export function createGrid(doc: Document, options: GridOptions): Grid {
     // Chrome otherwise gives the svg itself a tab stop before the roving cell.
     tabindex: -1,
   });
+  for (const { element: cell } of cells.values()) {
+    if (cell.parentElement) fill(cell.parentElement, { role: "row" });
+    fill(
+      cell,
+      { role: "gridcell", tabindex: -1 },
+      svg(doc, "polygon", { class: "focus-ring", points: RING }),
+    );
+  }
   let seat = options.seat;
-  // Which way the arrow keys go: the layout draws its spokes from the seat.
-  const rose = svg(doc, "g", {
-    class: "compass",
-    transform: `translate(${options.compass.left} ${options.compass.top})`,
-    "aria-hidden": "true",
-  });
-  element.append(defs(doc), rose);
 
   /**
-   * Lays the cells out from the seat, and puts the rows and their cells in the order the screen
-   * shows them, farthest first, so that the reading order, the focus order, and the painting order
-   * all match it. Moving a focused cell drops its focus, so the cell gets it back.
+   * Lays the grid out from the seat and numbers its rows and columns as the screen shows them.
+   * Moving a focused cell drops its focus, so the cell gets it back.
    */
-  function layout(): void {
+  function turnTo(next: Side): void {
     const focused = element.contains(doc.activeElement) ? cellOf(doc.activeElement) : undefined;
-    const order = seat === "south" ? 1 : -1;
-    const sorted = [...rows].sort(([a], [b]) => order * (a - b));
-    sorted.forEach(([, row], index) => {
-      row.element.setAttribute("aria-rowindex", String(index + 1));
-      for (const cell of [...row.cells].sort((a, b) => order * (a.tile.x - b.tile.x))) {
-        const { left, top } = place(cell.tile, seat);
-        const column = seat === "south" ? cell.tile.x + 1 : LAST + 1 - cell.tile.x;
-        cell.element.setAttribute("transform", `translate(${left} ${top})`);
-        cell.element.setAttribute("aria-colindex", String(column));
-        row.element.append(cell.element);
-      }
-      element.append(row.element);
+    seat = next;
+    layout(seat);
+    element.querySelectorAll('[role="row"]').forEach((row, index) => {
+      row.setAttribute("aria-rowindex", String(index + 1));
     });
-    rose.replaceChildren(...spokes(doc, seat));
+    for (const { tile, element: cell } of cells.values()) {
+      const column = seat === "south" ? tile.x + 1 : LAST + 1 - tile.x;
+      cell.setAttribute("aria-colindex", String(column));
+    }
     focused?.element.focus();
   }
 
@@ -286,7 +375,7 @@ export function createGrid(doc: Document, options: GridOptions): Grid {
     const name = found?.getAttribute("data-tile");
     return name ? cells.get(name) : undefined;
   };
-  layout();
+  turnTo(seat);
 
   element.addEventListener("click", (event) => {
     const cell = cellOf(event.target);
@@ -324,9 +413,7 @@ export function createGrid(doc: Document, options: GridOptions): Grid {
       return seat;
     },
     turn(next: Side) {
-      if (next === seat) return;
-      seat = next;
-      layout();
+      if (next !== seat) turnTo(next);
     },
   };
 }

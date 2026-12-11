@@ -6,7 +6,8 @@ import { createAwake } from "./awake";
 import { createBoard } from "./board-view";
 import { playTurn } from "./computer";
 import { Connection } from "./connection";
-import { announce, html } from "./dom";
+import { announce, anyDialogOpen, html } from "./dom";
+import { KEEPS_RUNNING, wireHowToPlay } from "./how-to-play";
 import { createLobby } from "./lobby-view";
 import { Match } from "./match";
 import { OnlineGame } from "./online";
@@ -230,10 +231,12 @@ function draw(game: Match): void {
   void computerTurn();
 }
 
+wireHowToPlay(document, { note: KEEPS_RUNNING });
+
 document.addEventListener("keydown", (event) => {
-  const dialogOpen = panel.dialog.open || setupDialog.open;
   // A held key repeats, and a repeated A would commit the attack its first press aimed.
-  if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || dialogOpen) return;
+  const held = event.repeat || event.altKey || event.ctrlKey || event.metaKey;
+  if (held || anyDialogOpen(document)) return;
   const key = event.key.toLowerCase();
   if (key === "escape") act((current) => current.cancel());
   else if (key === "m") act((current) => choose(current, "move"));

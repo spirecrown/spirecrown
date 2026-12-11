@@ -56,6 +56,13 @@ describe("contrast: the colour tokens, in both schemes", () => {
         expect(ratio(c("--ring"), c(tile)), tile).toBeGreaterThanOrEqual(3);
       }
     });
+
+    // How-to-play plan: the numbers and names the diagrams write on tiles are text (1.4.3).
+    it(`contrast: ${scheme}: words on tiles are at least 4.5:1 on both tiles`, () => {
+      for (const tile of ["--tile-even", "--tile-odd"]) {
+        expect(ratio(c("--text"), c(tile)), tile).toBeGreaterThanOrEqual(4.5);
+      }
+    });
   }
 });
 
