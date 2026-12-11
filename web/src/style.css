@@ -95,6 +95,61 @@ body {
   text-transform: uppercase;
 }
 
+.download {
+  margin: 2rem 0 0;
+  max-width: 32rem;
+  line-height: 1.6;
+}
+
+.download h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 1.6rem;
+  letter-spacing: 0.08em;
+  color: var(--wordmark);
+}
+
+.download a {
+  color: var(--text);
+}
+
+.download a:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The visitor's system, as a button at least 44 by 44 pixels. */
+.download-main a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.5rem 1.5rem;
+  border-radius: 0.5rem;
+  background: var(--accent);
+  color: var(--bg-deep);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.download-list {
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.download-list li {
+  padding: 0.25rem 0;
+}
+
+.download-version,
+.download-unsigned {
+  font-size: 0.9rem;
+}
+
 footer {
   padding: 1.5rem 1rem;
   font-size: 0.85rem;

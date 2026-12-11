@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Side } from "@spirecrown/engine";
-import { parseClientMessage } from "@spirecrown/protocol";
+import { CLOSE, parseClientMessage } from "@spirecrown/protocol";
 import type { Refusal, RoomOptions, ServerMessage } from "@spirecrown/protocol";
 import {
   HELLO_MS,
@@ -215,7 +215,7 @@ export class RoomObject extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets()) {
       if (ws !== caller && seatOf(room, ws) === seat) {
         ws.serializeAttachment({ ...attachmentOf(ws), token: null });
-        shut(ws, 4000, "This seat was taken back by a newer connection");
+        shut(ws, CLOSE.seatTaken, "This seat was taken back by a newer connection");
       }
     }
   }

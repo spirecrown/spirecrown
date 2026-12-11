@@ -58,3 +58,25 @@ describe("contrast: the colour tokens, in both schemes", () => {
     });
   }
 });
+
+// The app-release plan: the home page's download button is the accent fill with text on it.
+describe("contrast: the home page", () => {
+  /** The custom property a declaration of the rule for this selector uses. */
+  function property(selector: string, declaration: string): string {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const rule =
+      new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`).exec(css("style.css"))?.[1] ?? "";
+    const found = new RegExp(`(?:^|\\s)${declaration}:\\s*var\\((--[\\w-]+)\\)`).exec(rule)?.[1];
+    if (!found) throw new Error(`${selector} has no ${declaration} from a custom property`);
+    return found;
+  }
+
+  for (const scheme of ["dark", "light"] as const) {
+    it(`contrast: ${scheme}: the download button meets AA`, () => {
+      const set = tokens(scheme);
+      const text = colour(set, property(".download-main a", "color"));
+      const fill = colour(set, property(".download-main a", "background"));
+      expect(ratio(text, fill)).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+});

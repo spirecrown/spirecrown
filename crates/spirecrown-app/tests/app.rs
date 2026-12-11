@@ -1,3 +1,6 @@
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use serde_json::json;
 use tauri::Manager;
 use tauri::test::{MockRuntime, mock_builder};
 use tauri::utils::config::{Config, FrontendDist, WebviewUrl, WindowConfig};
@@ -94,4 +97,67 @@ fn opens_the_board_on_the_app_origin() {
         "tauri://localhost/play.html"
     };
     assert_eq!(window.url().expect("an address").as_str(), expected);
+}
+
+/// Whether the text is a minisign public key, as `tauri signer generate` writes it, in base64: an
+/// untrusted comment, then the base64 of 42 bytes starting `Ed`.
+fn is_public_key(text: &str) -> bool {
+    let Some(decoded) = STANDARD
+        .decode(text)
+        .ok()
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+    else {
+        return false;
+    };
+    let lines: Vec<&str> = decoded.lines().collect();
+    let [comment, key] = lines.as_slice() else {
+        return false;
+    };
+    let key = STANDARD.decode(key).unwrap_or_default();
+    comment.starts_with("untrusted comment:") && key.len() == 42 && key.starts_with(b"Ed")
+}
+
+#[test]
+fn configures_the_updater() {
+    let updater = &config().plugins.0["updater"];
+    assert_eq!(
+        updater["endpoints"],
+        json!(["https://spirecrown.com/download/latest.json"])
+    );
+    assert_eq!(updater["requireSignedVersion"], json!(true));
+    assert!(matches!(
+        updater.get("allowDowngrades"),
+        None | Some(serde_json::Value::Bool(false))
+    ));
+    assert!(updater.get("dangerousInsecureTransportProtocol").is_none());
+    let pubkey = updater["pubkey"].as_str().expect("a pubkey");
+    assert!(pubkey.is_empty() || is_public_key(pubkey), "{pubkey}");
+}
+
+// Review: every bundle made the updater's artifacts, which a build without the signing key can't,
+// and a local release build checked for updates, offering to replace itself with a download its
+// empty pubkey couldn't verify. Only the release configuration, which release.yml builds with,
+// does either.
+#[test]
+fn only_the_release_build_checks_for_updates() {
+    // The CLI reads these from the files; the context built into the app leaves them out.
+    let read =
+        |text: &str| serde_json::from_str::<serde_json::Value>(text).expect("a configuration");
+    let base = read(include_str!("../tauri.conf.json"));
+    let release = read(include_str!("../tauri.release.json"));
+    assert!(base["bundle"].get("createUpdaterArtifacts").is_none());
+    assert!(base["build"].get("features").is_none());
+    assert_eq!(release["bundle"]["createUpdaterArtifacts"], json!(true));
+    assert_eq!(release["build"]["features"], json!(["updater"]));
+}
+
+#[test]
+fn reads_a_minisign_public_key() {
+    // A public key made by `tauri signer generate` for this test only.
+    let key = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEVERkQ2MEUzQjFGQTQ2NzAKUldSd1J2cXg0MkQ5N1ZSL3licjQ0U2ZlS0xYeXc2RVVYUDh2Zk1RVzE5Ylhnc01xUklLNHQ3bzAK";
+    assert!(is_public_key(key));
+    assert!(!is_public_key("not a key"));
+    assert!(!is_public_key(
+        &STANDARD.encode("untrusted comment: x\nRWQ=\n")
+    ));
 }

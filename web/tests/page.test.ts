@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DOWNLOADS } from "../../server/tests/release";
 
 let cached: Document | undefined;
 
@@ -136,6 +137,57 @@ describe("index.html", () => {
     expect(went).toEqual(["/play.html"]);
     enterApp(new URL("https://spirecrown.com/"), (url) => went.push(url));
     expect(went).toEqual(["/play.html"]);
+  });
+});
+
+/** Runs main.ts afresh on index.html at this address, with this fetch, and gives the document. */
+async function runMain(address: string, fetcher: typeof fetch): Promise<Document> {
+  vi.resetModules();
+  const dom = new JSDOM(page().documentElement.outerHTML);
+  vi.stubGlobal("window", dom.window);
+  vi.stubGlobal("document", dom.window.document);
+  vi.stubGlobal("location", Object.assign(new URL(address), { replace: vi.fn() }));
+  vi.stubGlobal("fetch", fetcher);
+  await import("../src/main");
+  return dom.window.document;
+}
+
+// The app-release plan: the section stays hidden until the list of downloads loads.
+describe("index.html: the download section", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("the download section is hidden until the downloads load", () => {
+    const section = page().querySelector("section.download");
+    expect(section?.hasAttribute("hidden")).toBe(true);
+    const labelledBy = section?.getAttribute("aria-labelledby") ?? "";
+    expect(page().getElementById(labelledBy)?.tagName).toBe("H2");
+    expect(page().getElementById(labelledBy)?.textContent).toBe("Download Spirecrown");
+    const links = [...(section?.querySelectorAll(".download-list a") ?? [])];
+    const texts = links.map((link) => link.textContent?.replace(/\s+/g, " ").trim());
+    expect(links).toHaveLength(5);
+    expect(new Set(texts).size).toBe(5);
+    for (const link of links) expect(link.getAttribute("href")).toMatch(/^\/download\/[a-z-]+$/);
+    expect(section?.querySelector(".download-main")?.hasAttribute("hidden")).toBe(true);
+  });
+
+  it("the download section has no script in the app", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    await runMain("tauri://localhost/", fetcher);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("on the site, main.ts shows the section once the downloads load", async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json(DOWNLOADS));
+    const doc = await runMain("https://spirecrown.com/", fetcher);
+    expect(fetcher).toHaveBeenCalledWith("/download/downloads.json");
+    await vi.waitFor(() =>
+      expect(doc.querySelector(".download")?.hasAttribute("hidden")).toBe(false),
+    );
+    expect(doc.querySelector(".download-version")?.textContent).toBe(
+      "Version 0.1.0, released 20 December 2026.",
+    );
   });
 });
 

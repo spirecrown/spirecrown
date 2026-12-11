@@ -1,0 +1,177 @@
+name: Release
+
+# A tag, v<version>, tests the desktop app and builds it for macOS, Windows, and Linux into a draft
+# release, which a person tries and then publishes; publishing runs publish.yml (README,
+# Releasing). Run by hand on a branch, it is a dry run: the builds are kept as the run's artifacts,
+# no release is made, and nothing is signed with the release's keys, which only a tag's build
+# can read, from the release environment.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  # Stops at once, before any build, if the release would be wrong.
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      notes: ${{ steps.notes.outputs.notes }}
+    env:
+      TAG: ${{ github.ref_name }}
+      DRY_RUN: ${{ github.event_name != 'push' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: notes
+        run: |
+          if [ "$DRY_RUN" = true ]; then exit 0; fi
+          version="$(cargo pkgid -p spirecrown-app | sed 's/.*[#@]//')"
+          if [ "${TAG#v}" != "$version" ]; then
+            echo "::error::The tag $TAG doesn't match the app's version, $version, in crates/spirecrown-app/Cargo.toml."
+            exit 1
+          fi
+          notes="$RUNNER_TEMP/notes.md"
+          awk -v heading="## $version" '
+            /^## / { if (found) exit; found = $0 == heading || index($0, heading " ") == 1; next }
+            found
+          ' CHANGELOG.md > "$notes"
+          if ! grep -q '[^[:space:]]' "$notes"; then
+            echo "::error::CHANGELOG.md has no section for $version."
+            exit 1
+          fi
+          { echo "notes<<END_OF_NOTES"; cat "$notes"; echo "END_OF_NOTES"; } >> "$GITHUB_OUTPUT"
+      - run: |
+          if [ -z "$(jq -r '.plugins.updater.pubkey' crates/spirecrown-app/tauri.conf.json)" ]; then
+            echo "::error::The updater's public key isn't set; run pnpm app:updater-key (README, Releasing)."
+            exit 1
+          fi
+
+  # The end-to-end tests on the systems ci.yml can't run them on.
+  e2e:
+    needs: verify
+    strategy:
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      # tauri build runs beforeBuildCommand, which builds the site the app carries.
+      - run: pnpm app:e2e
+
+  build:
+    needs: [verify, e2e]
+    # Only the build writes: it makes the draft release and uploads its files.
+    permissions:
+      contents: write
+    # The signing secrets are the release environment's, which only a tag's build names, so a dry
+    # run never holds them and builds unsigned.
+    environment: ${{ github.event_name == 'push' && 'release' || '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # One download for Apple silicon and Intel.
+          - os: macos-latest
+            args: --target universal-apple-darwin
+          - os: windows-latest
+            args: ""
+          # The oldest Ubuntu with WebKitGTK 4.1, so the packages run on the most systems. GitHub
+          # retires the 22.04 runner on 2027-04-17, and the build moves to ubuntu-24.04 then.
+          - os: ubuntu-22.04
+            args: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          tools: cargo-about@0.9.3
+          linux-app: true
+      - if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      # A release signs its updates with the updater's key. A dry run makes no updater artifacts,
+      # so it needs no key (tauri.dry-run.json).
+      - if: github.event_name == 'push'
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::Set TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD in the release environment (README, Releasing)."
+            exit 1
+          fi
+      # Each system signs when its secrets are set, and says which way it went.
+      - if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: |
+          if [ -n "$APPLE_CERTIFICATE" ]; then
+            printf '%s' "$APPLE_API_PRIVATE_KEY" > "$RUNNER_TEMP/AuthKey.p8"
+            export APPLE_API_KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
+            node scripts/github-env.ts APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD \
+              APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_PATH
+            echo "macOS: signed with Developer ID and notarized."
+          else
+            # Apple silicon opens a downloaded app only if it is signed, ad hoc at least.
+            echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
+            echo "macOS: no Apple certificate, so signed ad hoc."
+          fi
+      - if: runner.os == 'Windows'
+        shell: bash
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+        run: |
+          if [ -n "$AZURE_CLIENT_ID" ] && [ -n "$AZURE_CLIENT_SECRET" ] && [ -n "$AZURE_TENANT_ID" ]; then
+            cargo install artifact-signing-cli --version 0.12.0 --locked
+            command="artifact-signing-cli -e $ENDPOINT -a $ACCOUNT -c $PROFILE %1"
+            jq -n --arg command "$command" '{ bundle: { windows: { signCommand: $command } } }' \
+              > "$RUNNER_TEMP/sign.json"
+            SIGN_ARGS="--config $(cygpath -m "$RUNNER_TEMP/sign.json")"
+            export SIGN_ARGS
+            node scripts/github-env.ts AZURE_CLIENT_ID AZURE_CLIENT_SECRET AZURE_TENANT_ID SIGN_ARGS
+            echo "Windows: signed with Artifact Signing."
+          else
+            echo "Windows: no Azure secrets, so unsigned."
+          fi
+      - run: node crates/spirecrown-app/scripts/notices.ts
+      - id: tauri
+        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: crates/spirecrown-app
+          tauriScript: pnpm tauri
+          args: >-
+            ${{ matrix.args }} --config tauri.release.json ${{ env.SIGN_ARGS }}
+            ${{ github.event_name != 'push' && '--config tauri.dry-run.json' || '' }}
+          # A dry run names no release, so none is made, and keeps the builds as artifacts.
+          tagName: ${{ github.event_name == 'push' && 'v__VERSION__' || '' }}
+          releaseName: ${{ github.event_name == 'push' && 'Spirecrown __VERSION__' || '' }}
+          releaseBody: ${{ needs.verify.outputs.notes }}
+          releaseDraft: true
+          updaterJsonPreferNsis: true
+          retryAttempts: 1
+          uploadWorkflowArtifacts: ${{ github.event_name != 'push' }}
+      # The notices are a file of the release too, which publish.yml copies beside the downloads.
+      - if: github.event_name == 'push' && runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.tauri.outputs.appVersion }}
+        run: gh release upload "v$VERSION" crates/spirecrown-app/THIRD-PARTY-NOTICES.txt --clobber

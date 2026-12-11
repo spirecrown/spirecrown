@@ -1,15 +1,22 @@
 import { env, exports } from "cloudflare:workers";
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isRoomId } from "@spirecrown/protocol";
 import type { ClientMessage, ServerMessage } from "@spirecrown/protocol";
 import { opening, other, TEAM } from "../../protocol/tests/helpers";
 import worker from "../src/worker";
 import { drawToken } from "./helpers";
+import { DOWNLOADS, LATEST } from "./release";
 
-// The origin wrangler.jsonc allows, and one it does not.
+// The origin wrangler.jsonc allows, and the rooms' address at the protocol's version.
 const ORIGIN = "https://spirecrown.com";
-const BASE = "https://spirecrown.com/api/rooms";
+const ROOMS = "https://spirecrown.com/api/rooms";
+const BASE = `${ROOMS}?v=1`;
+
+/** A room's socket address, at the protocol's version unless another is given. */
+function roomAddress(room: string, version = "1", site = ORIGIN): string {
+  return `${site}/api/rooms/${room}?v=${version}`;
+}
 
 afterEach(() => {
   vi.useRealTimers();
@@ -65,8 +72,8 @@ function limitedCreate() {
     );
 }
 
-function upgrade(room: string, origin: string): Promise<Response> {
-  return exports.default.fetch(`${BASE}/${room}`, {
+function upgrade(room: string, origin: string, version = "1"): Promise<Response> {
+  return exports.default.fetch(roomAddress(room, version), {
     headers: { Upgrade: "websocket", Origin: origin },
   });
 }
@@ -175,7 +182,7 @@ describe("the Worker", () => {
   // served by the Worker itself may, on whatever port it was served.
   it("a page on the Worker's own origin may create and open rooms, on any port", async () => {
     const site = "http://127.0.0.1:4173";
-    const created = await exports.default.fetch(`${site}/api/rooms`, {
+    const created = await exports.default.fetch(`${site}/api/rooms?v=1`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -186,13 +193,13 @@ describe("the Worker", () => {
     });
     expect(created.status).toBe(201);
     const { room } = (await created.json()) as { room: string };
-    const socket = await exports.default.fetch(`${site}/api/rooms/${room}`, {
+    const socket = await exports.default.fetch(roomAddress(room, "1", site), {
       headers: { Upgrade: "websocket", Origin: site },
     });
     expect(socket.status).toBe(101);
     socket.webSocket?.accept();
     socket.webSocket?.close();
-    const neighbour = await exports.default.fetch(`${site}/api/rooms/${room}`, {
+    const neighbour = await exports.default.fetch(roomAddress(room, "1", site), {
       headers: { Upgrade: "websocket", Origin: "http://127.0.0.1:4174" },
     });
     expect(neighbour.status).toBe(403);
@@ -204,7 +211,7 @@ describe("the Worker", () => {
       typeof worker.fetch
     >[1];
     const response = await worker.fetch(
-      new Request(`${BASE}/${room}`, { headers: { Upgrade: "websocket" } }),
+      new Request(roomAddress(room), { headers: { Upgrade: "websocket" } }),
       loose,
     );
     expect(response.status).toBe(403);
@@ -296,6 +303,201 @@ describe("the Worker, for the desktop app", () => {
     expect(response.status).toBe(101);
     response.webSocket?.accept();
     response.webSocket?.close();
+  });
+});
+
+const OUTDATED = "This version of Spirecrown is out of date.";
+
+// Every online request carries the protocol's version, `?v=`, and the Worker serves one version.
+describe("the Worker, for another version of the protocol", () => {
+  it("a room is created only at the protocol's version", async () => {
+    const post = (address: string, origin = ORIGIN) =>
+      exports.default.fetch(address, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "cf-connecting-ip": "203.0.113.20",
+          Origin: origin,
+        },
+        body: JSON.stringify({ turnTime: "standard" }),
+      });
+    expect((await post(`${ROOMS}?v=1`)).status).toBe(201);
+    for (const address of [`${ROOMS}?v=0`, `${ROOMS}?v=2`, `${ROOMS}?v=x`, ROOMS]) {
+      const refused = await post(address);
+      expect(refused.status, address).toBe(410);
+      expect(await refused.text()).toBe(OUTDATED);
+    }
+    const fromApp = await post(`${ROOMS}?v=0`, "tauri://localhost");
+    expect(fromApp.status).toBe(410);
+    expect(fromApp.headers.get("access-control-allow-origin")).toBe("tauri://localhost");
+  });
+
+  it("a preflight passes whatever the version", async () => {
+    const response = await exports.default.fetch(`${ROOMS}?v=0`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: "tauri://localhost",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type",
+      },
+    });
+    expect(response.status).toBe(204);
+    expect(Object.fromEntries(response.headers)).toMatchObject({
+      "access-control-allow-origin": "tauri://localhost",
+      "access-control-allow-methods": "POST",
+      "access-control-allow-headers": "Content-Type",
+      "access-control-max-age": "7200",
+    });
+  });
+
+  it("an old version's socket closes with 4012", async () => {
+    const room = await createRoom();
+    const response = await upgrade(room, ORIGIN, "0");
+    expect(response.status).toBe(101);
+    const socket = response.webSocket;
+    if (!socket) throw new Error("no WebSocket");
+    const closed = new Promise<CloseEvent>((resolve) => {
+      socket.addEventListener("close", resolve);
+    });
+    socket.accept();
+    const { code, reason } = await closed;
+    expect([code, reason]).toEqual([4012, OUTDATED]);
+
+    const current = await open(room);
+    current.send({ type: "hello", token: null });
+    expect(await current.nextOfType("room")).toMatchObject({ type: "room", phase: "waiting" });
+  });
+
+  it("an old version from another origin is refused as before", async () => {
+    const room = await createRoom();
+    expect((await upgrade(room, "https://evil.example", "0")).status).toBe(403);
+  });
+});
+
+const DMG = "0.1.0/Spirecrown_0.1.0_universal.dmg";
+const FILE_HEADERS = {
+  "content-type": "application/x-apple-diskimage",
+  "content-disposition": "attachment",
+  "cache-control": "public, max-age=31536000, immutable",
+  "accept-ranges": "bytes",
+};
+
+function download(path: string, init: RequestInit = {}): Promise<Response> {
+  return exports.default.fetch(`https://spirecrown.com/download/${path}`, {
+    redirect: "manual",
+    ...init,
+  });
+}
+
+async function emptyBucket(): Promise<void> {
+  const { objects } = await env.DOWNLOADS.list();
+  await Promise.all(objects.map(({ key }) => env.DOWNLOADS.delete(key)));
+}
+
+// The desktop app's downloads, from the DOWNLOADS bucket that publish.yml fills.
+describe("the downloads", () => {
+  beforeEach(async () => {
+    await env.DOWNLOADS.put("downloads.json", JSON.stringify(DOWNLOADS), {
+      httpMetadata: { contentType: "application/json" },
+    });
+    await env.DOWNLOADS.put("latest.json", JSON.stringify(LATEST), {
+      httpMetadata: { contentType: "application/json" },
+    });
+    await env.DOWNLOADS.put(DMG, new Uint8Array(1000).fill(7), {
+      httpMetadata: {
+        contentType: "application/x-apple-diskimage",
+        contentDisposition: "attachment",
+        cacheControl: "public, max-age=31536000, immutable",
+      },
+    });
+  });
+
+  afterEach(emptyBucket);
+
+  it("a platform address redirects to its current file", async () => {
+    for (const [platform, { name }] of Object.entries(DOWNLOADS.files)) {
+      const response = await download(platform);
+      expect(response.status, platform).toBe(302);
+      expect(response.headers.get("location")).toBe(`/download/0.1.0/${name}`);
+      expect(response.headers.get("cache-control")).toBe("no-cache");
+    }
+    expect((await download("macos")).headers.get("location")).toBe(`/download/${DMG}`);
+  });
+
+  it("no download before the first release", async () => {
+    await emptyBucket();
+    const response = await download("windows");
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe("No download yet.");
+  });
+
+  it("a file is served with its metadata, ranges, and validators", async () => {
+    const whole = await download(DMG);
+    expect(whole.status).toBe(200);
+    expect(Object.fromEntries(whole.headers)).toMatchObject(FILE_HEADERS);
+    const etag = whole.headers.get("etag");
+    expect(etag).toBeTruthy();
+    expect((await whole.arrayBuffer()).byteLength).toBe(1000);
+
+    const part = await download(DMG, { headers: { Range: "bytes=0-99" } });
+    expect(part.status).toBe(206);
+    expect(part.headers.get("content-range")).toBe("bytes 0-99/1000");
+    expect((await part.arrayBuffer()).byteLength).toBe(100);
+
+    const last = await download(DMG, { headers: { Range: "bytes=-100" } });
+    expect(last.status).toBe(206);
+    expect(last.headers.get("content-range")).toBe("bytes 900-999/1000");
+
+    const current = await download(DMG, { headers: { "If-None-Match": etag ?? "" } });
+    expect(current.status).toBe(304);
+    expect(current.headers.get("etag")).toBe(etag);
+    const changed = await download(DMG, { headers: { "If-Match": '"another"' } });
+    expect(changed.status).toBe(412);
+
+    const head = await download(DMG, { method: "HEAD" });
+    expect(head.status).toBe(200);
+    expect(Object.fromEntries(head.headers)).toMatchObject({
+      ...FILE_HEADERS,
+      etag,
+      "content-length": "1000",
+    });
+    expect(await head.text()).toBe("");
+  });
+
+  it("a range the file can't give is refused, and a ranged HEAD gives the range's length", async () => {
+    for (const range of ["bytes=5000-", "bytes=1000-1099"]) {
+      const response = await download(DMG, { headers: { Range: range } });
+      expect(response.status, range).toBe(416);
+      expect(response.headers.get("content-range")).toBe("bytes */1000");
+    }
+    const head = await download(DMG, { method: "HEAD", headers: { Range: "bytes=0-99" } });
+    expect(head.status).toBe(206);
+    expect(head.headers.get("content-range")).toBe("bytes 0-99/1000");
+    expect(head.headers.get("content-length")).toBe("100");
+  });
+
+  it("the manifests are never cached", async () => {
+    for (const [name, seeded] of [
+      ["latest.json", LATEST],
+      ["downloads.json", DOWNLOADS],
+    ] as const) {
+      const response = await download(name);
+      expect(response.status, name).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("no-cache");
+      expect(response.headers.get("content-type")).toBe("application/json");
+      expect(await response.json()).toEqual(seeded);
+    }
+  });
+
+  it("unknown downloads and methods are refused", async () => {
+    for (const path of ["beos", "0.1.0/../secret", "0.1.0/missing.dmg", "latest/x.dmg"]) {
+      const response = await download(path);
+      expect(response.status, path).toBe(404);
+      expect(await response.text()).toBe("No such download.");
+    }
+    const posted = await download("macos", { method: "POST" });
+    expect(posted.status).toBe(405);
+    expect(posted.headers.get("allow")).toBe("GET, HEAD");
   });
 });
 

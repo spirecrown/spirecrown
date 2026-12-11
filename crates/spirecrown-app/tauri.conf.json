@@ -49,5 +49,12 @@
     "homepage": "https://spirecrown.com",
     "license": "LicenseRef-Proprietary",
     "macOS": { "minimumSystemVersion": "11.0" }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": ["https://spirecrown.com/download/latest.json"],
+      "requireSignedVersion": true
+    }
   }
 }

@@ -1,0 +1,26 @@
+# cargo about, for THIRD-PARTY-NOTICES.txt (scripts/notices.ts). Which licenses the dependencies may
+# use is deny.toml's to say; this list only orders the choice in a crate's `OR`, most preferred
+# first, and must hold every license deny.toml allows.
+accepted = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-3-Clause",
+  "CDLA-Permissive-2.0",
+  "ISC",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Zlib",
+]
+# What the app and its pages are built from, on the systems deny.toml checks.
+targets = [
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "x86_64-pc-windows-msvc",
+  "x86_64-unknown-linux-gnu",
+  "wasm32-unknown-unknown",
+]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+# The workspace's own crates are not published and carry no license field.
+private = { ignore = true }

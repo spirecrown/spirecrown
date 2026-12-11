@@ -1,7 +1,7 @@
 // Helpers for the tests that run in Vitest's jsdom environment, against a page of the site.
 import { readFileSync } from "node:fs";
 
-export type Page = "play" | "team";
+export type Page = "index" | "play" | "team";
 
 /** Makes the page's HTML the document. jsdom runs no module script, so none of the page's has run. */
 export function showPage(page: Page): void {

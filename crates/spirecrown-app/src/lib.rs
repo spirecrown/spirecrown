@@ -1,8 +1,11 @@
 //! Spirecrown as a desktop app: the site's pages, built into the binary, in the system webview.
+//! A build for release checks for a newer version at launch and asks before installing it.
 
 use tauri::webview::NewWindowResponse;
 use tauri::{App, Context, Runtime, Url, WebviewWindowBuilder};
 
+#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
+pub mod update;
 mod zoom;
 
 /// Gives the app's configuration and its pages, built in from `web/dist`.
@@ -91,8 +94,20 @@ pub fn run() {
     let builder = zoom::add(tauri::Builder::default());
     #[cfg(feature = "webdriver")]
     let builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
+    #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
+    let builder = builder
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build());
     builder
-        .setup(|app| Ok(open_window(app)?))
+        .setup(|app| {
+            open_window(app)?;
+            // Only release.yml's builds check; local builds and the end-to-end tests never do.
+            #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
+            if cfg!(feature = "updater") {
+                tauri::async_runtime::spawn(update::offer_update(app.handle().clone()));
+            }
+            Ok(())
+        })
         .run(context())
         .expect("the app failed to start");
 }

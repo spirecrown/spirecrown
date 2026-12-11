@@ -1,10 +1,13 @@
+import { CLOSE } from "@spirecrown/protocol";
 import type { ClientMessage, ServerMessage } from "@spirecrown/protocol";
 
 /**
  * Where the connection stands: `replaced` when the room gave this seat to a newer connection,
- * such as the same game opened in another tab, and `closed` once it was closed for good.
+ * such as the same game opened in another tab, `outdated` when the server no longer serves this
+ * page's version of the protocol, and `closed` once it was closed for good.
  */
-export type Status = "connecting" | "open" | "reconnecting" | "offline" | "closed" | "replaced";
+export type Status =
+  "connecting" | "open" | "reconnecting" | "offline" | "closed" | "replaced" | "outdated";
 
 type Timers = Pick<
   typeof globalThis,
@@ -37,9 +40,6 @@ const FIRST_WAIT = SECOND / 2;
 const PING_EVERY = 20 * SECOND;
 const PONG_WITHIN = 10 * SECOND;
 
-/** The close code the room sends when a newer connection takes this socket's seat. */
-const SEAT_TAKEN = 4000;
-
 /**
  * The wait before retry number `attempt`, counted from 0: exponential backoff with full jitter,
  * a time drawn evenly from 0 up to 0.5 seconds doubled `attempt` times, at most 10 seconds.
@@ -51,7 +51,8 @@ export function backoff(attempt: number, random: () => number): number {
 /**
  * One WebSocket to a room that says hello on every open, keeps a heartbeat, and comes back after
  * a drop: at once when the network or the tab does, else after a backoff. It stops for good when
- * closed, or when the room gives its seat to a newer connection.
+ * closed, when the room gives its seat to a newer connection, or when the server refuses this
+ * page's version.
  */
 export class Connection {
   readonly #options: ConnectionOptions;
@@ -149,7 +150,8 @@ export class Connection {
   }
 
   #closed(code: number): void {
-    if (code === SEAT_TAKEN) this.#stop("replaced");
+    if (code === CLOSE.seatTaken) this.#stop("replaced");
+    else if (code === CLOSE.outdated) this.#stop("outdated");
     else this.#lost();
   }
 
@@ -178,7 +180,7 @@ export class Connection {
     this.#socket = null;
   }
 
-  #stop(status: "closed" | "replaced"): void {
+  #stop(status: "closed" | "replaced" | "outdated"): void {
     if (this.#stopped) return;
     this.#stopped = true;
     this.#drop();

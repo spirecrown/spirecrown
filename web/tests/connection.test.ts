@@ -12,6 +12,7 @@
 //     it hears that the network or the tab is back; `navigator.onLine` says the network is gone.
 //   - Whether the first retry is attempt 0 or 1 is left open: the tests take whichever the first
 //     delay shows and hold the rest to it.
+import { CLOSE } from "@spirecrown/protocol";
 import type { ClientMessage, ServerMessage } from "@spirecrown/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { backoff, Connection } from "../src/connection";
@@ -554,7 +555,7 @@ describe("connection: one WebSocket with hello, heartbeat, and backoff", () => {
   it("connection: when a newer connection takes the seat (close code 4000), it stops for good and reports replaced", () => {
     const { connection, sockets, advance, latest, status } = connect();
     latest().accept();
-    latest().drop(4000);
+    latest().drop(CLOSE.seatTaken);
     expect(status()).toEqual(["replaced", 0]);
     expect(connection.send({ type: "rematch" })).toBe(false);
 
@@ -565,6 +566,19 @@ describe("connection: one WebSocket with hello, heartbeat, and backoff", () => {
     browser({ visible: true });
     expect(sockets).toHaveLength(1);
     expect(status()[0]).toBe("replaced");
+  });
+
+  // The app-release plan: the server closes a socket that asks for a version it doesn't serve
+  // with 4012. Retrying would ask for the same version, so the connection stops and says so.
+  it("connection: a close with 4012 stops as outdated", () => {
+    const { connection, sockets, advance, latest, status } = connect();
+    latest().accept();
+    latest().drop(CLOSE.outdated);
+    expect(status()).toEqual(["outdated", 0]);
+    expect(connection.send({ type: "rematch" })).toBe(false);
+    advance(10 * CAP);
+    browser({ online: true });
+    expect(sockets).toHaveLength(1);
   });
 
   it("connection: close() while a retry waits cancels the retry", () => {

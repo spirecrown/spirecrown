@@ -12,7 +12,7 @@
 //   - The game connects as it is made. A host takes the free seat by itself, with its team; a
 //     guest takes it when `join()` is called.
 //   - The invite link is the page's origin, then /play.html?room=<id>; the address given to
-//     `connect` ends /api/rooms/<id>. Neither carries the seat token.
+//     `connect` ends /api/rooms/<id>?v=1, the protocol's version. Neither carries the seat token.
 //   - A room with no free seat shows a visitor `full` from the room's first message, with no join
 //     sent; a join the room refuses as `full` shows it too.
 //   - On `expired` and `outdated` the game closes its connection for good.
@@ -25,7 +25,7 @@ import type { Played, SeatView, Setup } from "@spirecrown/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DUEL, TEAM } from "../../protocol/tests/helpers";
 import type { Game } from "../../server/src/room";
-import { addressRoom, createRoom, inviteLink, roomSocket } from "../src/online";
+import { addressRoom, createRoom, inviteLink, outdatedText, roomSocket } from "../src/online";
 import { loadToken } from "../src/seats";
 import { requestOf } from "./dom-helpers";
 import { ROOM, unitOf } from "./helpers";
@@ -171,7 +171,8 @@ describe("online: taking a seat", () => {
 
     const address = new URL(host.wire.options.url, location.href);
     expect(address.pathname).toBe(`/api/rooms/${ROOM}`);
-    expect(address.search).toBe("");
+    // The app-release plan: every API address carries the protocol's version.
+    expect(address.search).toBe("?v=1");
     expect(address.hash).toBe("");
 
     const token = table.room.record.seats.north?.token;
@@ -557,13 +558,13 @@ describe("online: in the desktop app", () => {
     async (address) => {
       vi.stubGlobal("location", new URL(address));
       expect(inviteLink(ROOM)).toBe(`https://spirecrown.com/play.html?room=${ROOM}`);
-      expect(roomSocket(ROOM)).toBe(`wss://spirecrown.com/api/rooms/${ROOM}`);
+      expect(roomSocket(ROOM)).toBe(`wss://spirecrown.com/api/rooms/${ROOM}?v=1`);
 
       const fetcher = vi.fn<Fetch>(async () => Response.json({ room: ROOM }, { status: 201 }));
       await expect(createRoom({ turnTime: "standard" }, fetcher)).resolves.toBe(ROOM);
       const [call] = fetcher.mock.calls;
       if (!call) throw new Error("no request");
-      expect(requestOf(call).url).toBe("https://spirecrown.com/api/rooms");
+      expect(requestOf(call).url).toBe("https://spirecrown.com/api/rooms?v=1");
     },
   );
 });
@@ -645,8 +646,8 @@ describe("online: what the build decided where the plan left a gap", () => {
   });
 
   it.each([
-    ["https:", "wss://spirecrown.com/api/rooms/k7m2q9xr4t"],
-    ["http:", "ws://spirecrown.com/api/rooms/k7m2q9xr4t"],
+    ["https:", "wss://spirecrown.com/api/rooms/k7m2q9xr4t?v=1"],
+    ["http:", "ws://spirecrown.com/api/rooms/k7m2q9xr4t?v=1"],
   ])("online: on an %s page the room's socket is %s", (protocol, address) => {
     vi.stubGlobal("location", new URL(`${protocol}//spirecrown.com/play.html?room=${ROOM}`));
     expect(roomSocket(ROOM)).toBe(address);
@@ -804,5 +805,50 @@ describe("online: what the reviews found", () => {
     expect(guest.game.problem).toBeNull();
     table.settle();
     expect(guest.game.screen.kind).toBe("playing");
+  });
+});
+
+// The app-release plan: every online request carries the protocol's version, and a server that no
+// longer serves it says so, which the page turns into words for the site or the app.
+describe("online: the protocol's version", () => {
+  type Fetch = (...call: Parameters<typeof fetch>) => Promise<Response>;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("online: every API address carries the protocol version", async () => {
+    for (const page of ["https://spirecrown.com/play.html", "tauri://localhost/play.html"]) {
+      vi.stubGlobal("location", new URL(page));
+      expect(roomSocket(ROOM).endsWith(`/api/rooms/${ROOM}?v=1`), page).toBe(true);
+      const fetcher = vi.fn<Fetch>(async () => Response.json({ room: ROOM }, { status: 201 }));
+      await createRoom({ turnTime: "standard" }, fetcher);
+      const [call] = fetcher.mock.calls;
+      if (!call) throw new Error("no request");
+      expect(requestOf(call).url).toBe("https://spirecrown.com/api/rooms?v=1");
+      expect(new URL(inviteLink(ROOM)).searchParams.has("v")).toBe(false);
+    }
+  });
+
+  it("online: a 410 on creation says to update", async () => {
+    const gone = vi.fn<Fetch>(async () => new Response("out of date", { status: 410 }));
+    vi.stubGlobal("location", new URL("https://spirecrown.com/play.html"));
+    await expect(createRoom({ turnTime: "standard" }, gone)).rejects.toThrow(
+      "Spirecrown has been updated. Reload the page to play online.",
+    );
+    vi.stubGlobal("location", new URL("tauri://localhost/play.html"));
+    await expect(createRoom({ turnTime: "standard" }, gone)).rejects.toThrow(
+      "This copy of Spirecrown is too old to play online. Quit Spirecrown and open it again to install the update.",
+    );
+    expect(outdatedText(new URL("http://tauri.localhost/play.html"))).toBe(
+      "This copy of Spirecrown is too old to play online. Quit Spirecrown and open it again to install the update.",
+    );
+  });
+
+  it("online: a socket closed as out of date shows outdated, and the match takes no input", () => {
+    const { host } = started();
+    host.wire.status("outdated");
+    expect(host.game.screen).toEqual({ kind: "outdated" });
+    expect(matchOf(host).locked).toBe(true);
   });
 });

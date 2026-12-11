@@ -1,5 +1,5 @@
 import type { GameState, Placement, Side } from "@spirecrown/engine";
-import { checkDice, isRoomId, newSeatToken } from "@spirecrown/protocol";
+import { checkDice, isRoomId, newSeatToken, PROTOCOL_VERSION } from "@spirecrown/protocol";
 import type {
   Played,
   PlayerCommand,
@@ -12,7 +12,7 @@ import type {
 import type { Connection, ConnectionOptions, Status } from "./connection";
 import { Match } from "./match";
 import { loadToken, saveToken } from "./seats";
-import { siteOrigin } from "./site";
+import { inApp, siteOrigin } from "./site";
 
 /** What the player sees of an online game. */
 export type Screen =
@@ -66,14 +66,29 @@ function other(side: Side): Side {
   return side === "north" ? "south" : "north";
 }
 
-/** An address on the site, as a URL to change: this page's origin, or the site's in the app. */
-function onTheSite(path: string): URL {
-  return new URL(path, siteOrigin());
+/**
+ * An address of the game server's API, as a URL to change: on this page's origin, or the site's in
+ * the app, and at the protocol's version, which the server checks.
+ */
+function apiAddress(path: string): URL {
+  const address = new URL(path, siteOrigin());
+  address.searchParams.set("v", String(PROTOCOL_VERSION));
+  return address;
+}
+
+/** How the desktop app is brought up to date. */
+export const REOPEN = "Quit Spirecrown and open it again to install the update.";
+
+/** What starting an online game says when the server no longer serves this page's version. */
+export function outdatedText(where: Pick<Location, "protocol" | "hostname"> = location): string {
+  return inApp(where)
+    ? `This copy of Spirecrown is too old to play online. ${REOPEN}`
+    : "Spirecrown has been updated. Reload the page to play online.";
 }
 
 /** The room's WebSocket address: wss: on an https page, ws: on an http one. */
 export function roomSocket(room: string): string {
-  const address = onTheSite(`/api/rooms/${room}`);
+  const address = apiAddress(`/api/rooms/${room}`);
   address.protocol = address.protocol === "https:" ? "wss:" : "ws:";
   return address.href;
 }
@@ -88,7 +103,7 @@ export function addressRoom(room: string | null): void {
 
 /** The invite link: the play page with the room in it. It never carries the seat token. */
 export function inviteLink(room: string): string {
-  return onTheSite(`/play.html?room=${room}`).href;
+  return new URL(`/play.html?room=${room}`, siteOrigin()).href;
 }
 
 /** The game whose server answers have been checked, and what the dice check needs. */
@@ -248,7 +263,7 @@ export class OnlineGame {
 
   #onStatus(connection: Status, attempt: number): void {
     this.#status = { connection, attempt };
-    if (connection === "replaced") this.#halt("replaced");
+    if (connection === "replaced" || connection === "outdated") this.#halt(connection);
     if (connection === "open") this.#synced = false;
     this.#changed();
   }
@@ -413,7 +428,7 @@ export async function createRoom(
 ): Promise<string> {
   let response: Response;
   try {
-    response = await fetcher(onTheSite("/api/rooms"), {
+    response = await fetcher(apiAddress("/api/rooms"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(options),
@@ -421,6 +436,7 @@ export async function createRoom(
   } catch {
     throw new Error("The server couldn't be reached. Check your connection and try again.");
   }
+  if (response.status === 410) throw new Error(outdatedText());
   if (response.status === 429) {
     throw new Error("Too many games were started from here in the last minute. Try again soon.");
   }

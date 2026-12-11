@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { inApp, SITE, siteOrigin } from "../src/site";
+import { SITE } from "@spirecrown/protocol/downloads";
+import { inApp, siteOrigin } from "../src/site";
 
 const APP = [
   "tauri://localhost/play.html",

@@ -2,6 +2,21 @@ import { isTile, UNITS } from "@spirecrown/engine";
 import type { Command, GameState, Placement, Side, UnitType } from "@spirecrown/engine";
 import * as z from "zod";
 
+/**
+ * The version of the messages and the rules that the server serves, which every online request
+ * carries as `?v=`. Raise it when a change to the messages or the rules means a page built before
+ * the change can't play against the server after it. The server serves exactly this version.
+ */
+export const PROTOCOL_VERSION = 1;
+
+/** The codes the room closes a socket with, from RFC 6455's range for applications, 4000 to 4999. */
+export const CLOSE = {
+  /** A newer connection took the socket's seat, as when the game is open in another tab. */
+  seatTaken: 4000,
+  /** The socket asked for a version of the protocol the server doesn't serve. */
+  outdated: 4012,
+} as const;
+
 /** Lowercase Crockford base32: no i, l, o, or u, so that an id reads aloud without confusion. */
 const ROOM_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
 const ROOM_LENGTH = 10;

@@ -3,6 +3,7 @@ declare namespace Cloudflare {
   interface Env {
     ROOMS: DurableObjectNamespace<import("./room-object").RoomObject>;
     CREATE_LIMIT: RateLimit;
+    DOWNLOADS: R2Bucket;
     ORIGINS: string;
     TIME_SCALE: string;
   }

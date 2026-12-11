@@ -51,6 +51,13 @@ exceptions = [
   { crate = "target-lexicon", allow = ["Apache-2.0 WITH LLVM-exception"] },
   # The router of the WebDriver server the end-to-end tests build in.
   { crate = "matchit", allow = ["BSD-3-Clause"] },
+  # The updater's TLS (rustls, through reqwest in tauri-plugin-updater).
+  { crate = "ring", allow = ["ISC"] },
+  { crate = "rustls-webpki", allow = ["ISC"] },
+  { crate = "untrusted", allow = ["ISC"] },
+  { crate = "subtle", allow = ["BSD-3-Clause"] },
+  # The root certificates rustls checks the updater's server against.
+  { crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] },
 ]
 
 [licenses.private]
@@ -69,6 +76,7 @@ skip = [
   { crate = "syn@2", reason = "serde_derive_internals 0.29, through tsify-macros" },
   { crate = "base64@0.21.7", reason = "swift-rs, through tauri-utils (macOS)" },
   { crate = "base64@0.22.1", reason = "the test-only WebDriver server" },
+  { crate = "getrandom@0.2.17", reason = "ring, through rustls in tauri-plugin-updater" },
   { crate = "getrandom@0.3.4", reason = "tauri" },
   { crate = "hashbrown@0.12.3", reason = "indexmap 1, through schemars 0.8 in tauri-plugin" },
   { crate = "indexmap@1.9.3", reason = "schemars 0.8, through tauri-plugin" },
@@ -76,6 +84,14 @@ skip = [
   { crate = "system-deps@7.0.8", reason = "soup3-sys (Linux)" },
   { crate = "windows-sys@0.61.2", reason = "tao and dbus (Windows)" },
   { crate = "windows-link@0.2.1", reason = "the 0.61 windows-sys line (Windows)" },
+  {
+    crate = "windows-result@0.101.0",
+    reason = "windows-registry, through hyper-util in tauri-plugin-updater (Windows)",
+  },
+  {
+    crate = "windows-strings@0.101.0",
+    reason = "windows-registry, through hyper-util in tauri-plugin-updater (Windows)",
+  },
 ]
 
 [sources]

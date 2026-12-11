@@ -472,3 +472,42 @@ describe("lobby-view: what the reviews found", () => {
     expect(button("Join")?.getAttribute("aria-disabled")).toBe("false");
   });
 });
+
+// The app-release plan: in the desktop app a reload shows the same old pages, so the out-of-date
+// notice says to quit and reopen the app, and offers no Reload.
+describe("lobby-view: out of date, on the site and in the app", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("lobby-view: the outdated notice offers Reload on the site", async () => {
+    vi.stubGlobal("location", new URL("https://spirecrown.com/play.html"));
+    const { host } = started();
+    const lobby = page(host.game);
+    host.wire.status("outdated");
+    lobby.update();
+    await frame();
+    expect(alerts()).toBe("Spirecrown was updated during your game. Reload to carry on.");
+    expect(isShown(button("Reload"))).toBe(true);
+    expect(document.activeElement).toBe(button("Reload"));
+    // The connection line, hidden under the notice, says so too.
+    expect(document.querySelector("#connection")?.textContent).toBe("Disconnected");
+  });
+
+  it("lobby-view: the outdated notice in the app says to reopen, with no Reload", async () => {
+    vi.stubGlobal("location", new URL("tauri://localhost/play.html"));
+    const { host } = started();
+    const lobby = page(host.game);
+    host.wire.status("outdated");
+    lobby.update();
+    await frame();
+    expect(alerts()).toBe(
+      "This copy of Spirecrown is too old to play this game online. Quit Spirecrown and open it again to install the update.",
+    );
+    expect(isShown(document.querySelector(".reload"))).toBe(false);
+    // As for a full room: the focus goes to the notice's way on, Start a new game.
+    const onward = document.activeElement;
+    expect(onward?.closest(".notice-actions")).not.toBeNull();
+    expect(onward?.textContent).toBe("Start a new game");
+  });
+});

@@ -104,14 +104,14 @@ describe("the desktop app", () => {
 
   it("creates a room on a server that allows the app", async () => {
     const result = await browser.execute(async (server) => {
-      const response = await fetch(`${server}/api/rooms`, {
+      const response = await fetch(`${server}/api/rooms?v=1`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ turnTime: "standard" }),
       });
       const { room } = (await response.json()) as { room: string };
       const opened = await new Promise<boolean>((resolve) => {
-        const socket = new WebSocket(`${server.replace("http", "ws")}/api/rooms/${room}`);
+        const socket = new WebSocket(`${server.replace("http", "ws")}/api/rooms/${room}?v=1`);
         socket.onopen = () => {
           socket.close();
           resolve(true);
@@ -123,6 +123,18 @@ describe("the desktop app", () => {
     expect(result.status).toBe(201);
     expect(result.room).toMatch(/^[a-z0-9]{10}$/);
     expect(result.opened).toBe(true);
+  });
+
+  it("an old version is told to update", async () => {
+    const result = await browser.execute(async (server) => {
+      const response = await fetch(`${server}/api/rooms?v=0`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ turnTime: "standard" }),
+      });
+      return { status: response.status, text: await response.text() };
+    }, SERVER);
+    expect(result).toEqual({ status: 410, text: "This version of Spirecrown is out of date." });
   });
 
   it("goes to the board from the home address", async () => {

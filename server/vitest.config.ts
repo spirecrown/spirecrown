@@ -6,7 +6,11 @@ export default defineConfig({
   test: {
     projects: [
       {
-        test: { name: "room", environment: "node", include: ["tests/room.test.ts"] },
+        test: {
+          name: "room",
+          environment: "node",
+          include: ["tests/room.test.ts", "tests/downloads.test.ts"],
+        },
       },
       {
         plugins: [

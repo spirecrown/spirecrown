@@ -3,9 +3,11 @@ import type { TurnTime } from "@spirecrown/protocol";
 import type { Status } from "./connection";
 import { announce, html, nextFrame, setText } from "./dom";
 import { SIDE_NAMES } from "./names";
+import { REOPEN } from "./online";
 import type { OnlineGame, Screen } from "./online";
 import { turnText } from "./panel";
 import { teamOptions } from "./setup";
+import { inApp } from "./site";
 import { findTeam } from "./team-store";
 import type { SavedTeam } from "./team-store";
 
@@ -31,6 +33,12 @@ const NOTICES: Partial<Record<Screen["kind"], string>> = {
 /** The notices a reload mends; the rest need a new game. */
 const RELOADED: Screen["kind"][] = ["outdated", "replaced"];
 
+/**
+ * The out-of-date notice in the desktop app, where a reload shows the same old pages: reopening
+ * the app offers the update as it opens.
+ */
+const APP_OUTDATED = `This copy of Spirecrown is too old to play this game online. ${REOPEN}`;
+
 function connectionText(connection: Status, attempt: number): string {
   switch (connection) {
     case "connecting":
@@ -43,6 +51,7 @@ function connectionText(connection: Status, attempt: number): string {
       return "Offline: waiting for the network";
     case "closed":
     case "replaced":
+    case "outdated":
       return "Disconnected";
   }
 }
@@ -95,6 +104,9 @@ export function createLobby(
   const reload = find<HTMLButtonElement>(lobby, ".reload");
   const newGame = find<HTMLElement>(lobby, ".new-game");
   const announcer = find(doc, "#announcer");
+  const app = inApp();
+  const notices = app ? { ...NOTICES, outdated: APP_OUTDATED } : NOTICES;
+  const reloaded = app ? RELOADED.filter((kind) => kind !== "outdated") : RELOADED;
 
   // The last room's "Link copied" is not this one's.
   copied.textContent = "";
@@ -158,8 +170,8 @@ export function createLobby(
   /** Where focus goes on a screen other than the board's. */
   function focusOn(kind: Screen["kind"]): void {
     if (kind in HEADINGS) heading.focus();
-    else if (RELOADED.includes(kind)) reload.focus();
-    else if (kind in NOTICES) newGame.focus();
+    else if (reloaded.includes(kind)) reload.focus();
+    else if (kind in notices) newGame.focus();
   }
 
   /** What the join panel says of a join asked for: on its way, or waiting for the connection. */
@@ -192,7 +204,7 @@ export function createLobby(
     const { screen, side, status, problem } = game;
     const { kind } = screen;
     const board = kind === "playing" || kind === "over";
-    const note = NOTICES[kind];
+    const note = notices[kind];
     const refused = (kind === "join" || kind === "connecting") && problem ? problem : "";
     main.dataset["screen"] = kind;
 
@@ -219,7 +231,7 @@ export function createLobby(
     setText(joinStatus, joinText());
     // A host refused on the way to its seat can only start again.
     actions.hidden = !note && !(refused && kind === "connecting");
-    reload.hidden = !RELOADED.includes(kind);
+    reload.hidden = !reloaded.includes(kind);
 
     const changed = kind !== shown;
     const from = shown;

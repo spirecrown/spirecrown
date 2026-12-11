@@ -16,6 +16,8 @@ engine/wasm/
 # The desktop app: Tauri's generated capability schemas, and the icon generator's output beyond the
 # five files the bundle lists.
 crates/spirecrown-app/gen/
+# The third-party notices, written by crates/spirecrown-app/scripts/notices.ts for each release.
+crates/spirecrown-app/THIRD-PARTY-NOTICES.txt
 crates/spirecrown-app/icons/*
 !crates/spirecrown-app/icons/32x32.png
 !crates/spirecrown-app/icons/128x128.png

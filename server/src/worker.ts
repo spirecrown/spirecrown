@@ -1,13 +1,17 @@
-import { isRoomId, newRoomId, parseRoomOptions } from "@spirecrown/protocol";
+import {
+  CLOSE,
+  isRoomId,
+  newRoomId,
+  parseRoomOptions,
+  PROTOCOL_VERSION,
+} from "@spirecrown/protocol";
+import { serveDownload } from "./downloads";
 import { CREATE_BYTES } from "./limits";
+import { status } from "./status";
 
 export { RoomObject } from "./room-object";
 
 const ROOM_PATH = /^\/api\/rooms\/([^/]+)$/;
-
-function status(code: number, text: string | null = null): Response {
-  return new Response(text, { status: code });
-}
 
 /** A request's Origin, and whether it is this Worker's own. */
 interface Origin {
@@ -101,19 +105,54 @@ async function createAllowed(request: Request, env: Env): Promise<Response> {
   }
 }
 
+function isUpgrade(request: Request): boolean {
+  return request.headers.get("Upgrade")?.toLowerCase() === "websocket";
+}
+
 /** `GET /api/rooms/:room`: the room's WebSocket, for an allowed Origin only. */
 async function connect(request: Request, env: Env, room: string): Promise<Response> {
   if (!isRoomId(room)) return status(400, "That is not a room id.");
   if (!allowedOrigin(request, env)) return status(403);
-  if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
-    return status(426, "Expected a WebSocket upgrade.");
-  }
+  if (!isUpgrade(request)) return status(426, "Expected a WebSocket upgrade.");
   return env.ROOMS.getByName(room).fetch(request);
+}
+
+/** The protocol version an API request asks for, `?v=`, or null when it is missing or malformed. */
+export function apiVersion(url: URL): number | null {
+  const v = url.searchParams.get("v");
+  return v !== null && /^\d+$/.test(v) ? Number(v) : null;
+}
+
+const OUTDATED = "This version of Spirecrown is out of date.";
+
+/**
+ * The answer to an allowed page that asks for another version of the protocol: a POST gets 410,
+ * and a socket is opened and closed at once with CLOSE.outdated, since a page never sees the
+ * status of a refused handshake. Anything else, and any other origin, is routed as usual.
+ */
+function outdated(request: Request, env: Env): Response | null {
+  const origin = allowedOrigin(request, env);
+  if (!origin) return null;
+  if (request.method === "POST") return withCors(status(410, OUTDATED), origin);
+  if (!isUpgrade(request)) return null;
+  const { 0: client, 1: server } = new WebSocketPair();
+  server.accept();
+  server.close(CLOSE.outdated, OUTDATED);
+  return new Response(null, { status: 101, webSocket: client });
 }
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const { pathname } = new URL(request.url);
+    const url = new URL(request.url);
+    const { pathname } = url;
+    if (pathname.startsWith("/download/")) return serveDownload(request, env);
+    // Every API route serves one version of the protocol; a preflight is answered whatever its
+    // version, so that the page can read the refusal.
+    const api = pathname.startsWith("/api/");
+    if (api && request.method !== "OPTIONS" && apiVersion(url) !== PROTOCOL_VERSION) {
+      const refused = outdated(request, env);
+      if (refused) return refused;
+    }
     if (pathname === "/api/rooms" && request.method === "POST") return create(request, env);
     if (pathname === "/api/rooms" && request.method === "OPTIONS") return preflight(request, env);
     const room = ROOM_PATH.exec(pathname)?.[1];

@@ -1,10 +1,12 @@
 export { checkDice, commitTo, newSeed, rollAt } from "./dice";
 export {
+  CLOSE,
   isRoomId,
   newRoomId,
   newSeatToken,
   parseClientMessage,
   parseRoomOptions,
+  PROTOCOL_VERSION,
 } from "./messages";
 export type {
   ClientMessage,

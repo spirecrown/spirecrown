@@ -6,6 +6,7 @@ import { readFileSync, rmSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { steps } from "../../scripts/steps.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const out = fileURLToPath(new URL("../wasm/", import.meta.url));
@@ -14,13 +15,7 @@ const bound = `${out}spirecrown_wasm_bg.wasm`;
 /** wasm-opt from the npm package binaryen, which pnpm-lock.yaml pins. */
 const wasmOpt = createRequire(import.meta.url).resolve("binaryen/bin/wasm-opt");
 
-function say(line: string): void {
-  console.log(`build-wasm: ${line}`);
-}
-
-function run(command: string, args: string[], env: NodeJS.ProcessEnv = process.env): void {
-  execFileSync(command, args, { cwd: root, stdio: "inherit", env });
-}
+const { say, run } = steps("build-wasm");
 
 /**
  * The module is served to everyone, and the panic messages compiled into it name the source files
@@ -82,7 +77,7 @@ run(
     "wasm32-unknown-unknown",
     "--locked",
   ],
-  neutralPaths(),
+  { cwd: root, env: neutralPaths() },
 );
 
 if (modified(bound) > modified(compiled)) {

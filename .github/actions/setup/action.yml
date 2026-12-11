@@ -15,7 +15,7 @@ runs:
   using: composite
   steps:
     # The version and components in rust-toolchain.toml, with the build cached between runs.
-    - uses: actions-rust-lang/setup-rust-toolchain@v1
+    - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
     # Tauri's Linux prerequisites, less the tray library, and a display server for the tests.
     - if: inputs.linux-app == 'true' && runner.os == 'Linux'
       shell: bash
@@ -26,11 +26,11 @@ runs:
     - id: wasm-bindgen
       shell: bash
       run: echo "version=$(cargo pkgid wasm-bindgen | sed 's/.*@//')" >> "$GITHUB_OUTPUT"
-    - uses: taiki-e/install-action@v2
+    - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
       with:
         tool: wasm-bindgen@${{ steps.wasm-bindgen.outputs.version }}${{ inputs.tools != '' && format(',{0}', inputs.tools) || '' }}
-    - uses: pnpm/action-setup@v4
-    - uses: actions/setup-node@v4
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version-file: .nvmrc
         cache: pnpm

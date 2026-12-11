@@ -1,6 +1,12 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { Command } from "@spirecrown/engine";
-import { newSeatToken, parseClientMessage, parseRoomOptions } from "../src/index";
+import {
+  CLOSE,
+  newSeatToken,
+  parseClientMessage,
+  parseRoomOptions,
+  PROTOCOL_VERSION,
+} from "../src/index";
 import type { ClientMessage, PlayerCommand } from "../src/index";
 import { TEAM, TOKEN } from "./helpers";
 
@@ -112,5 +118,21 @@ describe("the messages a client may send", () => {
   it("PlayerCommand is assignable to the engine's Command", () => {
     expectTypeOf<Exclude<PlayerCommand, { type: "surrender" }>>().toExtend<Command>();
     expectTypeOf<Extract<PlayerCommand, { type: "timeout" }>>().toBeNever();
+  });
+});
+
+describe("versions and close codes", () => {
+  it("the protocol version is a positive integer", () => {
+    expect(Number.isInteger(PROTOCOL_VERSION)).toBe(true);
+    expect(PROTOCOL_VERSION).toBeGreaterThanOrEqual(1);
+  });
+
+  it("close codes are in the application range and distinct", () => {
+    const codes = Object.values(CLOSE);
+    for (const code of codes) {
+      expect(code).toBeGreaterThanOrEqual(4000);
+      expect(code).toBeLessThanOrEqual(4999);
+    }
+    expect(new Set(codes).size).toBe(codes.length);
   });
 });

@@ -1,3 +1,4 @@
+import { loadDownloads, platformOf, showDownload } from "./download";
 import { inApp } from "./site";
 import { copyrightYear } from "./year";
 
@@ -19,6 +20,12 @@ function writeYear(): void {
 }
 
 enterApp(location, (url) => location.replace(url));
+// In the app the home page is never shown, so it asks for no downloads.
+if (!inApp(location)) {
+  void loadDownloads().then(
+    (downloads) => downloads && showDownload(document, platformOf(navigator), downloads),
+  );
+}
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", writeYear);
 } else {

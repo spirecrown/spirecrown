@@ -1,9 +1,7 @@
 // Where the pages run: on the site, or inside the desktop app, which serves the same pages from
 // its own origin. Online play and shared links always go through the site, which a friend
 // without the app can open.
-
-/** The site, which runs the game server and opens every shared link. */
-export const SITE = "https://spirecrown.com";
+import { SITE } from "@spirecrown/protocol/downloads";
 
 /** A page's address: `location`, or a URL standing in for it. */
 type Where = Pick<Location, "protocol" | "hostname" | "origin">;

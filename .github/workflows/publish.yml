@@ -1,0 +1,64 @@
+name: Publish
+
+# Publishing a release copies its files to the DOWNLOADS bucket and then switches the manifests to
+# it, so the home page offers it and every installed copy updates to it. Run by hand with an older
+# tag, it rolls the downloads back to that release (README, Releasing).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release's tag, as v0.1.0.
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      # The Cloudflare secrets go only to the steps that use them, never to the setup's actions.
+      - id: token
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "No Cloudflare token: the release stays on GitHub only."
+            echo "set=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "set=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.token.outputs.set == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: steps.token.outputs.set == 'true'
+        uses: ./.github/actions/setup
+      # Every file of the release, the notices among them.
+      - if: steps.token.outputs.set == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$TAG" --dir release
+      # The script asks GitHub for the names behind latest.json's addresses, then uploads.
+      - if: steps.token.outputs.set == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node server/scripts/publish-downloads.ts release "$TAG"
+      - if: steps.token.outputs.set == 'true'
+        run: |
+          location="$(curl -fsSI https://spirecrown.com/download/macos | grep -i '^location:' | tr -d '\r')"
+          echo "$location"
+          case "$location" in
+            *"/download/${TAG#v}/"*) ;;
+            *)
+              echo "::error::spirecrown.com still points at another version."
+              exit 1
+              ;;
+          esac
