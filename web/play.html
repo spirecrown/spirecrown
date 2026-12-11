@@ -5,7 +5,7 @@
     <title>Play Spirecrown</title>
     <meta
       name="description"
-      content="Play Spirecrown against the computer, a second player at one screen, or a friend online, with the default team or your own, and the full rules."
+      content="Play Spirecrown against the computer, a second player at one screen, or a friend online, with the default team or your own, the full rules, and three short lessons."
     />
     <meta name="robots" content="noindex" />
     <link rel="stylesheet" href="/src/play.css" />
@@ -15,6 +15,7 @@
     <header class="play-header">
       <a class="home" href="/">Spirecrown</a>
       <nav aria-label="Pages">
+        <a href="/learn.html">Learn</a>
         <a href="/team.html">Teams</a>
         <a href="/play.html?arenas">Arenas</a>
         <a href="/rules.html">How to play</a>
@@ -129,6 +130,18 @@
           <a class="new-game" href="/play.html">Start a new game</a>
         </p>
       </section>
+      <section id="lesson" class="lesson" aria-labelledby="lesson-heading" hidden>
+        <h2 id="lesson-heading" tabindex="-1"></h2>
+        <p class="lesson-count"></p>
+        <p id="lesson-say" class="lesson-say"></p>
+        <p class="lesson-hint" hidden></p>
+        <p class="lesson-actions">
+          <a class="next primary" hidden></a>
+          <a class="more" hidden></a>
+          <button type="button" class="restart">Start over</button>
+          <a href="/learn.html">All lessons</a>
+        </p>
+      </section>
       <div id="board" class="board-wrap">
         <button type="button" id="zoom-board" class="zoom" aria-pressed="false">
           Larger board
@@ -232,6 +245,22 @@
           <span class="setup-status" role="status"></span>
         </p>
       </form>
+    </dialog>
+    <dialog
+      id="welcome"
+      class="welcome form-dialog"
+      aria-labelledby="welcome-heading"
+      aria-describedby="welcome-note"
+    >
+      <h2 id="welcome-heading">New to Spirecrown?</h2>
+      <p id="welcome-note">
+        Three short lessons teach moving, attacking, and blocking on the game's own board. You can
+        come back to them at any time from Learn.
+      </p>
+      <p class="welcome-actions">
+        <a class="primary" href="/play.html?lesson=moving">Start the lessons</a>
+        <button type="button" class="skip">Skip to a game</button>
+      </p>
     </dialog>
   </body>
 </html>

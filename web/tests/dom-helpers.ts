@@ -5,7 +5,7 @@ import { JSDOM } from "jsdom";
 import { withPartials } from "../scripts/partials";
 import { vi } from "vitest";
 
-export type Page = "index" | "play" | "team" | "rules" | "units";
+export type Page = "index" | "play" | "team" | "rules" | "units" | "learn";
 
 /** A file of the web package, by its path from web/. */
 export function read(path: string): string {

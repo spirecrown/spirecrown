@@ -1,5 +1,5 @@
 import { DEFAULT_TEAM } from "@spirecrown/engine";
-import type { GameState, Level, Placement, Side } from "@spirecrown/engine";
+import type { Command, GameState, Placement, Side } from "@spirecrown/engine";
 import { isRoomId } from "@spirecrown/protocol";
 import type { RoomOptions } from "@spirecrown/protocol";
 import { setAddress } from "./address";
@@ -9,14 +9,19 @@ import { createAwake } from "./awake";
 import { boardSeat, createBoard } from "./board-view";
 import { playTurn } from "./computer";
 import { Connection } from "./connection";
-import { announce, anyDialogOpen, find, flagTitle, html } from "./dom";
-import { KEEPS_RUNNING, wireHowToPlay } from "./how-to-play";
+import { announce, find, flagTitle, html } from "./dom";
+import { KEEPS_RUNNING, STAYS, wireHowToPlay } from "./how-to-play";
+import { markOffered } from "./learn-store";
+import { LessonRun } from "./lesson";
+import type { Lesson } from "./lesson";
+import { LESSONS } from "./lessons";
+import { createLessonView, offerLessons } from "./lesson-view";
 import { createLobby } from "./lobby-view";
 import { Match } from "./match";
 import type { TurnTimer } from "./match";
 import { OnlineGame } from "./online";
 import type { Role, Screen } from "./online";
-import { choose, createPanel, seatText, turnText } from "./panel";
+import { createPanel, seatText, turnText, wireKeys } from "./panel";
 import { phone } from "./phone";
 import { deviceSettings, onSettings } from "./settings";
 import {
@@ -51,9 +56,17 @@ const PACE_MS = 700;
 const ON_THE_BOARD: Screen["kind"][] = ["playing", "over", "outdated", "replaced"];
 
 const BAD_LINK = "That game link isn't complete. Ask for it again, or start a new game here.";
+const NO_LESSON =
+  "There's no lesson by that name. Start a game here, or choose a lesson from Learn.";
 
 const NO_SHOW =
   "Your opponent didn't arrive. You're back in the arenas, and your arena is open again.";
+
+/** The side played by the computer, or in a lesson by its script, and how it chooses. */
+interface Opponent {
+  side: Side;
+  choose(state: GameState): Promise<Command>;
+}
 
 function newMatch(
   north: Placement[],
@@ -79,11 +92,26 @@ const main = mount<HTMLElement>(".play-main");
 const log = mount("#log");
 const announcer = mount("#announcer");
 const setupDialog = mount<HTMLDialogElement>("#setup");
+const welcome = mount<HTMLDialogElement>("#welcome");
+
+// A link to an online game opens its room, one to the arenas shows them, and one to a lesson
+// starts that lesson. Any other visit starts with the new-game dialog, on the choice the link made, if any,
+// which is remembered as Start remembers it; a link with `start` starts the game at once, unless
+// its room was bad, which the dialog has to say. A device never offered the lessons is offered
+// them first. The address keeps only a good room, the arenas, or a lesson, which a reload shows
+// again, so a reload never replays the link.
+const search = new URLSearchParams(location.search);
+const room = search.get("room");
+const joining = room !== null && isRoomId(room);
+const arenasLink = !joining && search.has("arenas");
+const lessonId = joining || arenasLink ? null : search.get("lesson");
+const addressed = LESSONS.find(({ id }) => id === lessonId);
 
 /** The game on the board: none while an online game has not begun. */
 let match: Match | null = null;
-let computer: Side | null = null;
-let level: Level = "normal";
+let opponent: Opponent | null = null;
+/** The lesson on the board, if any. */
+let run: LessonRun | null = null;
 /** The prepared team the computer fields in the game on the board, if it fields one. */
 let fielded: SavedTeam | null = null;
 let shown = 0;
@@ -140,7 +168,7 @@ function leaveOnline(): void {
  */
 function enterRoom(room: string, team: Placement[], role: Role): void {
   begun = true;
-  computer = null;
+  opponent = null;
   fielded = null;
   show(null);
   const game = new OnlineGame({
@@ -167,8 +195,11 @@ function enterRoom(room: string, team: Placement[], role: Role): void {
 function startLocal(setup: Setup): void {
   const game = resolveSetup(setup, Math.random, offered(), fielded?.id ?? null);
   begun = true;
-  computer = game.computer;
-  level = game.level;
+  const { computer, level } = game;
+  opponent = computer && {
+    side: computer,
+    choose: (state) => thinker.think({ state, level, seed: Math.floor(Math.random() * 2 ** 32) }),
+  };
   fielded = game.computerTeam;
   show(newMatch(game.north, game.south, game.humans, game.turnTime));
   render();
@@ -217,7 +248,7 @@ function waitWithComputer(): void {
 function showArenas(seek?: RoomOptions, notice?: string): void {
   thinker.stop();
   leaveOnline();
-  computer = null;
+  opponent = null;
   show(null);
   setAddress({ room: null, arenas: "" });
   const lobby = new Arenas({ connect: (options) => new Connection(options), onPaired });
@@ -242,6 +273,18 @@ function showArenas(seek?: RoomOptions, notice?: string): void {
   render();
 }
 
+/** Sets the lesson up on the board at its first step; Start over does it again. */
+function startLesson(lesson: Lesson): void {
+  markOffered(storage);
+  const started = new LessonRun(lesson, { now: clock() });
+  begun = true;
+  run = started;
+  opponent = { side: "north", choose: () => Promise.resolve(started.reply()) };
+  lessonView.show(started);
+  show(started.match);
+  render();
+}
+
 const setup = createSetup(setupDialog, storage, start, {
   linked,
   last: () => fielded?.id ?? null,
@@ -262,6 +305,16 @@ wireZoom(mount<HTMLButtonElement>("#zoom-board"), mount<HTMLElement>("#board"), 
 mount("#panel").append(panel.element);
 document.body.append(panel.dialog);
 
+const note = addressed ? STAYS : KEEPS_RUNNING;
+const howToPlay = wireHowToPlay(document, { note });
+const lessonView = createLessonView(document, mount("#lesson"), {
+  restart: () => {
+    if (run) startLesson(run.lesson);
+  },
+  openRules: (part) => void howToPlay.open(part),
+  storage,
+});
+
 /** Shows the last command, then waits before the next. */
 function pace(): Promise<void> {
   render();
@@ -273,14 +326,10 @@ let playing: Match | null = null;
 
 async function computerTurn(): Promise<void> {
   const game = match;
-  if (!game || !computer || !game.locked || playing === game) return;
+  if (!game || !opponent || !game.locked || playing === game) return;
   playing = game;
-  const think = (state: GameState) => {
-    const seed = Math.floor(Math.random() * 2 ** 32);
-    return thinker.think({ state, level, seed });
-  };
   try {
-    await playTurn(game, computer, think, pace, () => game !== match);
+    await playTurn(game, opponent.side, opponent.choose, pace, () => game !== match);
   } finally {
     if (playing === game) playing = null;
     render();
@@ -334,7 +383,8 @@ function showWaiting({ lobby, view }: NonNullable<typeof arenas>): void {
 function draw(game: Match): void {
   const { orientation, look } = settings.get();
   const seat = boardSeat(game, orientation);
-  const swung = board.update(game, seat, look);
+  run?.update();
+  const swung = board.update(game, seat, look, run?.goals());
   panel.update(game, online?.game ?? null, seat, fielded, look);
   const { state } = game;
   const fresh = game.log.slice(shown);
@@ -346,6 +396,7 @@ function draw(game: Match): void {
   // At one screen the board turns with the turn, and the arrow keys with it, so the player is told.
   const seated = swung ? [seatText(seat)] : [];
   const said = turned && !state.result ? [...fresh, `${turnText(game)}.`, ...seated] : fresh;
+  if (run) said.push(...lessonView.update(run));
   if (said.length > 0) announce(announcer, said.join(" "));
   // A button disabled under the focus drops it to the page; the player's turn picks it up again.
   const lost = !document.activeElement || document.activeElement === document.body;
@@ -354,47 +405,32 @@ function draw(game: Match): void {
   void computerTurn();
 }
 
-wireHowToPlay(document, { note: KEEPS_RUNNING });
 wireUnitGuide(document, {
-  note: KEEPS_RUNNING,
+  note,
   fallback: () => document.querySelector<HTMLElement>('#board [role="grid"] [tabindex="0"]'),
 });
 // A change in Settings shows at once.
 onSettings(window, render);
 
-document.addEventListener("keydown", (event) => {
-  // A held key repeats, and a repeated A would commit the attack its first press aimed.
-  const held = event.repeat || event.altKey || event.ctrlKey || event.metaKey;
-  if (held || anyDialogOpen(document)) return;
-  const key = event.key.toLowerCase();
-  if (key === "escape") act((current) => current.cancel());
-  else if (key === "m") act((current) => choose(current, "move"));
-  else if (key === "a") act((current) => choose(current, "attack"));
-});
+wireKeys(document, act);
 
 setInterval(() => {
-  // The game behind the setup dialog waits for it. Settings doesn't stop the clock: the player
-  // chose the time limit with the game, and a pause would stretch a turn already running.
-  if (setupDialog.open || !match) return;
+  // The game behind the setup dialog and the lessons' offer waits for them. Settings doesn't stop
+  // the clock: the player chose the time limit with the game, and a pause would stretch a turn
+  // already running.
+  if (setupDialog.open || welcome.open || !match) return;
   const before = match.state;
   match.tick();
   if (match.state === before) panel.clock(match);
   else render();
 }, 250);
 
-// A link to an online game opens its room, and one to the arenas shows them. Any other visit
-// starts with the new-game dialog, on the choice the link made, if any, which is remembered as
-// Start remembers it; a link with `start` starts the game at once, unless its room was bad, which
-// the dialog has to say. The address keeps only a good room or the arenas, which a reload shows
-// again, so a reload never replays the link.
-const search = new URLSearchParams(location.search);
-const room = search.get("room");
-const joining = room !== null && isRoomId(room);
-const arenasLink = !joining && search.has("arenas");
-const chosen = joining || arenasLink ? null : linkedSetup(location.search, loadSetup(storage));
+const chosen =
+  joining || arenasLink || addressed ? null : linkedSetup(location.search, loadSetup(storage));
 setAddress({
   room: joining ? room : null,
   arenas: arenasLink ? "" : null,
+  lesson: addressed?.id ?? null,
   opponent: null,
   level: null,
   side: null,
@@ -404,13 +440,17 @@ if (joining) {
   enterRoom(room, findTeam(loadSetup(storage).teams[0], offered()), "guest");
 } else if (arenasLink) {
   showArenas();
+} else if (addressed) {
+  startLesson(addressed);
 } else {
   if (chosen) saveSetup(storage, chosen.setup);
-  if (chosen?.start && room === null) {
-    start(chosen.setup, null);
-  } else {
-    show(newMatch(DEFAULT_TEAM, DEFAULT_TEAM, ["north", "south"], "off"));
-    render();
-    setup.open(true, room === null ? undefined : BAD_LINK);
-  }
+  show(newMatch(DEFAULT_TEAM, DEFAULT_TEAM, ["north", "south"], "off"));
+  render();
+  if (room !== null) setup.open(true, BAD_LINK);
+  else if (lessonId !== null) setup.open(true, NO_LESSON);
+  else
+    offerLessons(welcome, storage, () => {
+      if (chosen?.start) start(chosen.setup, null);
+      else setup.open(true);
+    });
 }

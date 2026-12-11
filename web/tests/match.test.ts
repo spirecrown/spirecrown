@@ -7,12 +7,14 @@ import {
   forecast,
   hitChance,
   movableTiles,
+  RuleError,
   turnTimeLimit,
 } from "@spirecrown/engine";
-import type { Placement } from "@spirecrown/engine";
+import type { Command, Placement } from "@spirecrown/engine";
 import { describe, expect, it } from "vitest";
 import { describeEvents } from "../src/log";
 import { Match } from "../src/match";
+import type { Allow } from "../src/match";
 import {
   aimedVolley,
   BLOCKS,
@@ -670,5 +672,88 @@ describe("match: settings", () => {
     expect(match.view()).toMatchObject({ aimed: null, selected: "n1", mode: "move" });
     match.cancel();
     expect(match.view().selected).toBeNull();
+  });
+});
+
+describe("match: a lesson's hooks", () => {
+  // Tutorial plan: `Match` gains a `state` option to start from a given position.
+  it("match: a match can start from a given state", () => {
+    const state = createGame({ north: KNIGHT, south: KNIGHT, first: "south" });
+    const match = new Match({ state });
+    expect(match.state).toBe(state);
+    expect(match.log).toEqual([]);
+  });
+
+  // Tutorial plan: `allow(before, command, outcome)`, consulted for commands from the screen;
+  // false leaves the game as it was.
+  it("match: allow is asked about each command from the screen, and false leaves the game as it was", () => {
+    const state = createGame({ north: KNIGHT, south: KNIGHT, first: "north" });
+    const asked: Parameters<Allow>[] = [];
+    const match = new Match({
+      state,
+      roll: HITS,
+      allow: (...args) => {
+        asked.push(args);
+        return false;
+      },
+    });
+    match.activate(NORTH_KNIGHT);
+    match.activate(BETWEEN);
+    expect(match.state).toBe(state);
+    expect(match.log).toEqual([]);
+    expect(match.view().message).toBeNull();
+    const command: Command = { type: "move", unit: "n1", to: BETWEEN };
+    expect(asked).toEqual([[state, command, apply(state, command, HITS)]]);
+  });
+
+  // Review: choosing a unit the rules refuse went straight to the message, so a lesson showed
+  // "Can't command that unit (rule 3.2)." in place of its hint.
+  it("match: choosing a unit the rules won't let the player command is put to allow, with no rule number shown", () => {
+    const state = createGame({
+      north: [...KNIGHT, { type: "cleric", x: 5, y: 0 }],
+      south: KNIGHT,
+      first: "north",
+    });
+    const refused: Command[] = [];
+    const match = new Match({
+      state,
+      roll: HITS,
+      allow: (_before, command, outcome) => {
+        if (outcome instanceof RuleError) refused.push(command);
+        return !(outcome instanceof RuleError);
+      },
+    });
+    const cleric = state.units.find(({ type }) => type === "cleric")?.id;
+    match.activate(NORTH_KNIGHT);
+    match.activate(BETWEEN);
+    match.activate({ x: 5, y: 0 });
+    expect(refused).toEqual([{ type: "face", unit: cleric, direction: "N" }]);
+    expect(match.view().message).toBeNull();
+    expect(match.view().selected).not.toBe(cleric);
+  });
+
+  it("match: allow is never asked about play or the clock", () => {
+    const { clock } = newMatch(KNIGHT, KNIGHT);
+    const state = createGame({ north: KNIGHT, south: KNIGHT, first: "north" });
+    const match = new Match({ state, now: () => clock.ms, allow: () => false });
+    expect(match.play({ type: "pass" })).toBe(true);
+    expect(match.state.toMove).toBe("south");
+    const passed = match.state;
+    clock.ms += turnTimeLimit(passed) * 1000;
+    match.tick();
+    expect(match.state).not.toBe(passed);
+  });
+
+  it("match: a match with allow is coached", () => {
+    const state = createGame({ north: KNIGHT, south: KNIGHT, first: "north" });
+    expect(new Match({ state, allow: () => true }).coached).toBe(true);
+    expect(new Match({ state }).coached).toBe(false);
+  });
+
+  it("match: a coached match has no surrender", () => {
+    const state = createGame({ north: KNIGHT, south: KNIGHT, first: "north" });
+    const match = new Match({ state, humans: ["north"], allow: () => true });
+    match.surrender();
+    expect(match.state).toBe(state);
   });
 });

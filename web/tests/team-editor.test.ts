@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Placement, UnitType } from "@spirecrown/engine";
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
+import { find } from "../src/dom";
 import { UNIT_NAMES } from "../src/names";
 import { siteStorage } from "../src/storage";
 import type { Store } from "../src/storage";
@@ -38,11 +39,7 @@ function page(storage: Store, hash = "", origin = "http://localhost") {
   };
   const left: string[] = [];
   createTeamPage(win as unknown as typeof window, storage, (url) => left.push(url));
-  const get = <E extends HTMLElement>(selector: string) => {
-    const found = doc.querySelector<E>(selector);
-    if (!found) throw new Error(`no ${selector}`);
-    return found;
-  };
+  const get = <E extends HTMLElement>(selector: string) => find<E>(doc, selector);
   const text = (selector: string) => get(selector).textContent ?? "";
   const rename = (name: string) => {
     get<HTMLInputElement>("#team-name").value = name;

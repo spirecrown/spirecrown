@@ -44,6 +44,7 @@ export default defineConfig({
         rolldownOptions: {
           input: {
             index: page("index.html"),
+            learn: page("learn.html"),
             play: page("play.html"),
             privacy: page("privacy.html"),
             rules: page("rules.html"),

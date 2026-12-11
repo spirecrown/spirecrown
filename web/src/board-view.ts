@@ -1,7 +1,7 @@
 import { boardTiles, effects, UNITS } from "@spirecrown/engine";
 import type { GameState, Side, Tile, UnitState } from "@spirecrown/engine";
 import { svg } from "./dom";
-import { createGrid, highlight, place, tokenTop, unitToken, viewBoxFor } from "./grid";
+import { createGrid, goalMark, highlight, place, tokenTop, unitToken, viewBoxFor } from "./grid";
 import type { Match, MatchView } from "./match";
 import { DIRECTION_NAMES, marking, SIDE_NAMES, statusMarks, unitName } from "./names";
 import { describeForecast } from "./log";
@@ -143,15 +143,15 @@ export function boardSeat(match: Match, orientation: Settings["orientation"]): S
 
 /**
  * The isometric board, an ARIA grid of 109 focusable cells, drawn from `seat`, the match's own
- * unless given. `update` says whether it turned the same match's board, as at one screen when the
- * turn passes.
+ * unless given. `update` marks `goals`, the tiles a lesson's step asks for, and says whether it
+ * turned the same match's board, as at one screen when the turn passes.
  */
 export function createBoard(
   doc: Document,
   onActivate: (tile: Tile) => void,
 ): {
   element: SVGSVGElement;
-  update(match: Match, seat?: Side, look?: Look): boolean;
+  update(match: Match, seat?: Side, look?: Look, goals?: Tile[]): boolean;
   focus(): void;
 } {
   const tiles = boardTiles();
@@ -169,7 +169,12 @@ export function createBoard(
   let before = new Map<string, Before>();
   let shown: Match | undefined;
 
-  function update(match: Match, seat = match.seat, look: Look = "figures"): boolean {
+  function update(
+    match: Match,
+    seat = match.seat,
+    look: Look = "figures",
+    goals: Tile[] = [],
+  ): boolean {
     // A new game is drawn from its own seat at once, whichever seat the last game had.
     const swung = match === shown && seat !== grid.seat;
     grid.turn(seat);
@@ -188,13 +193,19 @@ export function createBoard(
     }));
     const selected = state.units.find((unit) => unit.id === view.selected);
     const aimed = view.aimed && tileName(view.aimed);
+    const asked = new Set(goals.map(tileName));
 
     for (const [name, cell] of cells) {
       const unit = units.get(name);
       const on = lit.filter((highlight) => highlight.names.has(name));
       for (const highlight of lit)
         cell.element.classList.toggle(highlight.name, on.includes(highlight));
-      cell.marks.replaceChildren(...on.map(({ pattern }) => highlight(doc, pattern)));
+      const goal = asked.has(name);
+      cell.element.classList.toggle("is-goal", goal);
+      cell.marks.replaceChildren(
+        ...on.map(({ pattern }) => highlight(doc, pattern)),
+        ...(goal ? [goalMark(doc)] : []),
+      );
       cell.piece.replaceChildren(
         ...(unit ? [unitFigure(doc, state, unit, seat, look, before.get(unit.id))] : []),
       );
@@ -212,6 +223,7 @@ export function createBoard(
       if (preview && selected) notes.push(describeForecast(selected, preview));
       notes.push(...on.map((highlight) => highlight.note));
       if (isAimed && view.mode === "move") notes.push("chosen, choose again to move here");
+      if (goal) notes.push("the step's goal");
       cell.element.setAttribute("aria-label", label(name, state, unit, look, notes));
     }
     before = new Map(

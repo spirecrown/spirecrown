@@ -8,6 +8,7 @@ import { builtHtml, builtPage, links, words } from "./dom-helpers";
 const WEB = `${import.meta.dirname}/..`;
 const PAGES = [
   "index.html",
+  "learn.html",
   "play.html",
   "privacy.html",
   "rules.html",
@@ -86,7 +87,7 @@ function legalPage({ file, title, description, canonical, h1 }: Legal): Document
 const headings = (doc: Document) => [...doc.querySelectorAll("h2")].map(words);
 
 describe("pages: what every page shares", () => {
-  it("pages: web/ has exactly the seven pages, and the build makes each", () => {
+  it("pages: web/ has exactly the eight pages, and the build makes each", () => {
     expect(
       readdirSync(WEB)
         .filter((file) => file.endsWith(".html"))

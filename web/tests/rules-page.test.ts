@@ -9,11 +9,11 @@ import axe from "axe-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { position, unitAt } from "../src/diagram";
 import type { Piece } from "../src/diagram";
-import { UNIT_NAMES } from "../src/names";
 import { parseTile } from "../src/notation";
 import { DIAGRAMS, drawDiagram, drawDiagrams } from "../src/rules-diagrams";
 import type { DiagramName } from "../src/rules-diagrams";
 import { builtPage, read, showPage, stubResize, words } from "./dom-helpers";
+import { expectSpirecrownNames } from "./helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -57,7 +57,7 @@ describe("rules.html", () => {
   });
 
   // The unit guide: every page's header names the pages in one order, leaving out itself.
-  it("rules.html: the header links home, to Play, to Teams, to Arenas, and to Units", () => {
+  it("rules.html: the header links home, to Play, to Learn, to Teams, to Arenas, and to Units", () => {
     expect(doc.querySelector('header a[href="/"]')).not.toBeNull();
     const links = [...doc.querySelectorAll("header nav a")].map((link) => [
       words(link),
@@ -65,6 +65,7 @@ describe("rules.html", () => {
     ]);
     expect(links).toEqual([
       ["Play", "/play.html"],
+      ["Learn", "/learn.html"],
       ["Teams", "/team.html"],
       ["Arenas", "/play.html?arenas"],
       ["Units", "/units.html"],
@@ -135,18 +136,7 @@ describe("rules.html", () => {
       (element) => element.getAttribute("aria-label") ?? "",
     );
     const text = [words(article), ...labels].join(" ");
-    const originals = [
-      ...Object.keys(UNIT_NAMES).map((type) => type.replace(/-/g, " ")),
-      ...["ward", "wards", "golem", "golems"],
-    ];
-    for (const original of originals) {
-      expect(text, original).not.toMatch(new RegExp(`\\b${original}\\b`, "i"));
-    }
-    for (const { name } of Object.values(UNIT_NAMES)) {
-      for (const [found] of text.matchAll(new RegExp(`\\b${name}`, "gi"))) {
-        expect(found).toBe(name);
-      }
-    }
+    expectSpirecrownNames(text);
     expect(text).toMatch(/\bVanguard\b/);
     expect(read("rules.html").toLowerCase()).not.toContain("tactics arena");
   });

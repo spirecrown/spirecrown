@@ -1,8 +1,9 @@
 import { JSDOM } from "jsdom";
-import { describe, expect, it } from "vitest";
+import { createGame } from "@spirecrown/engine";
+import { describe, expect, it, vi } from "vitest";
 import { Match } from "../src/match";
 import { STATS } from "../src/names";
-import { choose, createPanel, seatText, turnText } from "../src/panel";
+import { choose, createPanel, seatText, turnText, wireKeys } from "../src/panel";
 import { confirming, DEFAULT_TEAM, KNIGHT, newMatch, unitOf } from "./helpers";
 
 /**
@@ -227,5 +228,55 @@ describe("panel: figures", () => {
     const turn = part(".turn svg.swatch");
     expect(turn?.querySelector(".body")).not.toBeNull();
     expect(turn?.classList.contains("figure-swatch")).toBe(false);
+  });
+});
+
+describe("panel: a lesson", () => {
+  // Tutorial plan: a lesson has no turn timer and no surrender; Start over and All lessons take
+  // its place.
+  it("panel: a coached match shows no surrender and no clock", () => {
+    const { panel, part } = drawnPanel();
+    const hidden = (selector: string) => !!part(selector)?.closest("[hidden]");
+    const { match: game } = newMatch(KNIGHT, KNIGHT);
+    panel.update(game);
+    expect([hidden(".clock"), hidden(".hold"), hidden(".confirm")]).toEqual([false, false, true]);
+
+    const state = createGame({ north: KNIGHT, south: KNIGHT, first: "south" });
+    const lesson = new Match({ state, turnTime: "off", allow: () => true });
+    panel.update(lesson);
+    expect([hidden(".clock"), hidden(".hold"), hidden(".confirm")]).toEqual([true, true, true]);
+    panel.clock(lesson);
+    expect(part(".clock time")?.textContent).not.toMatch(/Infinity|NaN/);
+  });
+
+  it("panel: wireKeys presses Move with M, Attack with A, and clears with Escape, and stands aside while a dialog is open", () => {
+    const { document: doc, KeyboardEvent } = new JSDOM("<!doctype html><body></body>").window;
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    const commands: ((current: Match) => void)[] = [];
+    wireKeys(doc, (command) => {
+      commands.push(command);
+      command(match);
+    });
+    const press = (key: string, init: KeyboardEventInit = {}) =>
+      doc.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...init }));
+
+    // North's knight, then Attack with A: it has no one in reach, so the mode stays Move.
+    match.activate({ x: 5, y: 4 });
+    const setMode = vi.spyOn(match, "setMode");
+    press("a");
+    expect(setMode).toHaveBeenLastCalledWith("attack");
+    press("M");
+    expect(setMode).toHaveBeenLastCalledWith("move");
+    expect(match.view().mode).toBe("move");
+    press("Escape");
+    expect(match.view().selected).toBeNull();
+    expect(commands).toHaveLength(3);
+
+    // A held key, a key with a modifier, and any key while a dialog is open are left alone.
+    press("a", { repeat: true });
+    press("m", { ctrlKey: true });
+    doc.body.append(Object.assign(doc.createElement("dialog"), { open: true }));
+    press("Escape");
+    expect(commands).toHaveLength(3);
   });
 });

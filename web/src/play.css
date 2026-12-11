@@ -226,6 +226,11 @@ body.play {
 
 .panel {
   grid-area: panel;
+}
+
+/* The panel's box, which a lesson's step shares. */
+.panel,
+.lesson {
   padding: 1rem;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
@@ -294,6 +299,9 @@ body.play {
 .form-dialog button,
 .lobby button,
 .arenas button,
+.lesson button,
+.lesson .primary,
+.welcome .primary,
 .loading button,
 .page-dialog button {
   min-height: 2.5rem;
@@ -310,7 +318,8 @@ body.play {
 .result .primary,
 .lobby .primary,
 .arenas .primary,
-.form-dialog .primary {
+.form-dialog .primary,
+.lesson .primary {
   background: var(--accent);
   color: var(--bg-deep);
 }
@@ -336,6 +345,8 @@ body.play {
 .arenas input:focus-visible,
 .arenas select:focus-visible,
 .panel button:focus-visible,
+.lesson :is(a, button):focus-visible,
+.learn-main a:focus-visible,
 .result button:focus-visible,
 .result a:focus-visible,
 .form-dialog button:focus-visible,
@@ -820,6 +831,123 @@ body.play {
   max-width: 34rem;
 }
 
+/* Lessons: the step above the board, its goal on the board, the offer, and the list. */
+
+.play-main[data-lesson] {
+  grid-template-areas:
+    "lesson lesson"
+    "board panel"
+    "board log";
+  grid-template-rows: auto auto 1fr;
+}
+
+@media (max-width: 56rem) {
+  .play-main[data-lesson] {
+    grid-template-areas: "lesson" "board" "panel" "log";
+  }
+}
+
+.lesson {
+  grid-area: lesson;
+}
+
+.lesson h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.4rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+/* The heading takes the focus only to be read; it is not a control. */
+.lesson h2:focus {
+  outline: none;
+}
+
+.lesson p {
+  margin: 0.5rem 0;
+}
+
+.lesson-count {
+  font-weight: 700;
+}
+
+.lesson-say {
+  max-width: 70ch;
+  font-size: 1.1rem;
+  line-height: 1.5;
+}
+
+/* Told by the word Hint and its weight, and set off by a rule, never by color alone. */
+.lesson-hint {
+  max-width: 70ch;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 4px solid var(--accent);
+}
+
+.lesson-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.lesson-actions a:not([hidden]),
+.welcome a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.lesson-actions a:not(.primary) {
+  color: var(--text);
+}
+
+.lesson .primary,
+.welcome .primary {
+  min-height: 2.75rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.goal-mark {
+  fill: none;
+  stroke: var(--ring);
+  stroke-width: 3;
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  .goal-mark {
+    stroke: CanvasText;
+  }
+}
+
+.welcome p {
+  margin: 0.5rem 0;
+}
+
+.lessons {
+  padding-inline-start: 1.75rem;
+}
+
+.lessons li {
+  margin-block: 1rem;
+}
+
+.lessons li > a {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.lessons p {
+  margin-block: 0.25rem 0;
+}
+
+.lesson-done {
+  font-weight: 700;
+}
+
 /* A ring with one side in the accent; it turns only for those who allow motion. */
 .spinner {
   display: inline-block;
@@ -832,7 +960,8 @@ body.play {
   border-radius: 50%;
 }
 
-.result-actions {
+.result-actions,
+.welcome-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -849,14 +978,16 @@ body.play {
 /* How to play and the unit guide: the pages and the dialogs */
 
 .rules-main,
-.units-main {
+.units-main,
+.learn-main {
   max-width: 48rem;
   margin-inline: auto;
   padding: 1rem 1.25rem 3rem;
 }
 
 .rules-main h1,
-.units-main h1 {
+.units-main h1,
+.learn-main h1 {
   margin-block: 0.5rem 1rem;
   font-family: var(--display);
   font-size: 2.5rem;
@@ -865,7 +996,8 @@ body.play {
 
 .rules,
 .units,
-.unit-entry {
+.unit-entry,
+.learn-main {
   max-width: 70ch;
   line-height: 1.55;
 }
@@ -891,7 +1023,8 @@ body.play {
 
 .rules a,
 .units-main a,
-.unit-entry a {
+.unit-entry a,
+.learn-main a {
   color: var(--text);
 }
 

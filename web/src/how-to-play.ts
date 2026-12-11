@@ -1,7 +1,7 @@
 // How to play: the rules page's diagrams, and the dialog that shows the rules page in a game.
 // Nothing here imports the engine as it loads; the diagrams' code, which needs the WebAssembly,
 // is imported when they are drawn, so the page's words never wait for it.
-import { documentOf, failureAlert, goToHeading, html } from "./dom";
+import { documentOf, failureAlert, find, goToHeading, html } from "./dom";
 import { adoptLinks, pageDialog, plainClick } from "./page-dialog";
 
 type Diagrams = typeof import("./rules-diagrams");
@@ -20,6 +20,8 @@ const NOT_DRAWN = "This picture couldn't be drawn. The words beside it say the s
 /** The dialog's note on the play page. */
 export const KEEPS_RUNNING =
   "The game behind this stays as it is, and its turn timer, if it has one, keeps running.";
+/** The note in a lesson, which has no turn timer. */
+export const STAYS = "The game behind this stays as it is.";
 
 const loadDiagrams: Load = () => import("./rules-diagrams");
 
@@ -87,9 +89,7 @@ export function wireHowToPlay(
     const response = await fetchPage(PAGE);
     if (!response.ok) throw new Error(`${PAGE} answered ${response.status}`);
     const page = new DOMParser().parseFromString(await response.text(), "text/html");
-    const found = page.querySelector("article.rules");
-    if (!found) throw new Error(`${PAGE} has no article.rules`);
-    return adopt(doc, found, app);
+    return adopt(doc, find(page, "article.rules"), app);
   }
 
   /** Puts the article in the dialog, fetching it the first time; false if it couldn't load. */

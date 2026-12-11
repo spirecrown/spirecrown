@@ -134,13 +134,15 @@ describe("play.html", () => {
   });
 
   // How-to-play plan: the header nav gains How to play after Teams. The unit guide: then Units.
-  // Arenas plan: Arenas after Teams.
-  it("play.html: the header links to Teams, Arenas, How to play, and Units, in that order", () => {
+  // Arenas plan: Arenas after Teams. The tutorial: Learn after Play's place, first here, since the
+  // page leaves out itself.
+  it("play.html: the header links to Learn, Teams, Arenas, How to play, and Units, in that order", () => {
     const links = [...doc.querySelectorAll("header nav a")].map((link) => [
       link.textContent?.trim(),
       link.getAttribute("href"),
     ]);
     expect(links).toEqual([
+      ["Learn", "/learn.html"],
       ["Teams", "/team.html"],
       ["Arenas", "/play.html?arenas"],
       ["How to play", "/rules.html"],
@@ -193,6 +195,54 @@ describe("play.html", () => {
     expect(attr("#arenas ol.arenas-list", "role")).toBe("list");
   });
 
+  // Tutorial plan: in main, before #board, a hidden section labelled by its heading, holding the
+  // step, the hint, and the actions.
+  it("play.html: the lesson section is hidden, labelled by its heading, and holds the step, the hint, and the actions", () => {
+    const section = doc.querySelector("main section#lesson");
+    expect(section?.hasAttribute("hidden")).toBe(true);
+    expect(section?.nextElementSibling?.id).toBe("board");
+    const heading = doc.getElementById(section?.getAttribute("aria-labelledby") ?? "");
+    expect(heading?.tagName).toBe("H2");
+    expect(heading?.parentElement).toBe(section);
+    expect(section?.querySelector("#lesson-say.lesson-say")).not.toBeNull();
+    expect(section?.querySelector(".lesson-count")).not.toBeNull();
+    expect(section?.querySelector(".lesson-hint")?.hasAttribute("hidden")).toBe(true);
+    const actions = [...(section?.querySelectorAll(".lesson-actions > *") ?? [])].map((each) => [
+      each.tagName,
+      each.className,
+      each.textContent?.trim(),
+      each.getAttribute("href"),
+      each.hasAttribute("hidden"),
+    ]);
+    expect(actions).toEqual([
+      ["A", "next primary", "", null, true],
+      ["A", "more", "", null, true],
+      ["BUTTON", "restart", "Start over", null, false],
+      ["A", "", "All lessons", "/learn.html", false],
+    ]);
+  });
+
+  // Tutorial plan: after #setup, the dialog that offers the lessons.
+  it("play.html: the offer dialog is labelled, described, and offers Start the lessons before Skip to a game", () => {
+    const dialog = doc.querySelector("dialog#welcome");
+    expect(dialog?.previousElementSibling?.id).toBe("setup");
+    expect(words(doc.getElementById(dialog?.getAttribute("aria-labelledby") ?? ""))).toBe(
+      "New to Spirecrown?",
+    );
+    expect(words(doc.getElementById(dialog?.getAttribute("aria-describedby") ?? ""))).toBe(
+      "Three short lessons teach moving, attacking, and blocking on the game's own board. You can come back to them at any time from Learn.",
+    );
+    const choices = [...(dialog?.querySelectorAll(".welcome-actions > *") ?? [])].map((each) => [
+      each.tagName,
+      words(each),
+      each.getAttribute("href"),
+    ]);
+    expect(choices).toEqual([
+      ["A", "Start the lessons", "/play.html?lesson=moving"],
+      ["BUTTON", "Skip to a game", null],
+    ]);
+  });
+
   it("play.html: the page never mentions Tactics Arena", () => {
     expect(html.toLowerCase()).not.toContain("tactics arena");
   });
@@ -219,12 +269,13 @@ describe("what changes, file by file", () => {
   // Storefront plan: one copy of how the board is drawn, in board.css, before what playing adds.
   // Review: play.css imports board.css, and team.css imports play.css, since the build linked a
   // page's own sheet before a sheet it shares with other pages; the browser test checks the order.
-  it("play.html, rules.html, team.html, and units.html: load style.css, then their own sheet, which imports the board's first", () => {
+  it("play.html, rules.html, team.html, units.html, and learn.html: load style.css, then their own sheet, which imports the board's first", () => {
     for (const [file, own] of [
       ["play.html", "play"],
       ["rules.html", "play"],
       ["team.html", "team"],
       ["units.html", "play"],
+      ["learn.html", "play"],
     ] as const) {
       const sheets = [...builtPage(file).querySelectorAll('link[rel="stylesheet"]')]
         .map((link) => link.getAttribute("href"))

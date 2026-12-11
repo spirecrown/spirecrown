@@ -1,7 +1,9 @@
 import { formationTiles } from "@spirecrown/engine";
 import type { GameState, Placement, Side, Tile, UnitState, UnitType } from "@spirecrown/engine";
+import { expect } from "vitest";
 import { Match } from "../src/match";
 import type { Store } from "../src/storage";
+import { UNIT_NAMES } from "../src/names";
 
 export { DEFAULT_TEAM } from "@spirecrown/engine";
 
@@ -124,4 +126,20 @@ export function placeOf(element: Element): { left: number; top: number } {
   );
   if (!found) throw new Error("the element is not placed by a translate");
   return { left: Number(found[1]), top: Number(found[2]) };
+}
+
+/** Expects the text to name units only by Spirecrown's names, never by the original game's. */
+export function expectSpirecrownNames(text: string): void {
+  const originals = [
+    ...Object.keys(UNIT_NAMES).map((type) => type.replace(/-/g, " ")),
+    ...["ward", "wards", "golem", "golems"],
+  ];
+  for (const original of originals) {
+    expect(text, original).not.toMatch(new RegExp(`\\b${original}\\b`, "i"));
+  }
+  for (const { name } of Object.values(UNIT_NAMES)) {
+    for (const [found] of text.matchAll(new RegExp(`\\b${name}`, "gi"))) {
+      expect(found).toBe(name);
+    }
+  }
 }

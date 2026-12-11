@@ -35,14 +35,15 @@ describe("team.html", () => {
   });
 
   // How-to-play plan: the header nav gains How to play after Play. The unit guide: then Units.
-  // Arenas plan: Arenas after Play.
-  it("team.html: the header links to Play, Arenas, How to play, and Units, in that order", () => {
+  // Arenas plan: Arenas after Play. The tutorial: Learn after Play.
+  it("team.html: the header links to Play, Learn, Arenas, How to play, and Units, in that order", () => {
     const links = [...doc.querySelectorAll("header nav a")].map((link) => [
       link.textContent?.trim(),
       link.getAttribute("href"),
     ]);
     expect(links).toEqual([
       ["Play", "/play.html"],
+      ["Learn", "/learn.html"],
       ["Arenas", "/play.html?arenas"],
       ["How to play", "/rules.html"],
       ["Units", "/units.html"],

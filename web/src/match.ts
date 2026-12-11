@@ -31,6 +31,13 @@ export type Mode = "move" | "attack";
 /** A turn time, or none: a game at this screen may have no time limit. */
 export type TurnTimer = TurnTime | "off";
 
+/**
+ * Judges a command from the screen before it is played: false leaves the game as it was. A lesson
+ * turns every command but the one it asks for into a hint. Choosing a unit the rules won't let the
+ * player command is judged too, as that unit's refused command to face north.
+ */
+export type Allow = (before: GameState, command: Command, outcome: Applied | RuleError) => boolean;
+
 /** The engine's forecast for one unit the aimed attack reaches. */
 export type Preview = Forecast;
 
@@ -146,24 +153,31 @@ export class Match {
   private readonly humans: Side[];
   private readonly remote: Remote | null;
   private readonly turnTime: TurnTimer;
+  private readonly allow: Allow | null;
 
-  constructor(options: {
-    north: Placement[];
-    south: Placement[];
-    first: Side;
-    roll?: Roll;
-    now?: () => number;
-    humans?: Side[];
-    send?: Send;
-    turnTime?: TurnTimer;
-  }) {
-    const { north, south, first } = options;
-    this.current = createGame({ north, south, first });
+  /** A game set up by `createGame`, or one that starts from the given state. */
+  constructor(
+    options: ({ north: Placement[]; south: Placement[]; first: Side } | { state: GameState }) & {
+      roll?: Roll;
+      now?: () => number;
+      humans?: Side[];
+      send?: Send;
+      turnTime?: TurnTimer;
+      allow?: Allow;
+    },
+  ) {
+    if ("state" in options) {
+      this.current = options.state;
+    } else {
+      const { north, south, first } = options;
+      this.current = createGame({ north, south, first });
+    }
     this.roll = options.roll ?? (() => Math.random() * 100);
     this.now = options.now ?? Date.now;
     this.humans = options.humans ?? ["north", "south"];
-    this.turnTime = options.turnTime ?? "standard";
     this.remote = options.send ? { send: options.send, played: 0, sent: null, ended: false } : null;
+    this.turnTime = options.turnTime ?? "standard";
+    this.allow = options.allow ?? null;
     this.deadline = this.turnDeadline();
   }
 
@@ -226,6 +240,11 @@ export class Match {
    */
   get timed(): boolean {
     return this.remote !== null || this.turnTime !== "off";
+  }
+
+  /** Whether commands from the screen are judged before they are played, as in a lesson. */
+  get coached(): boolean {
+    return this.allow !== null;
   }
 
   /** Whether the server holds the game and the other side is played elsewhere. */
@@ -320,9 +339,12 @@ export class Match {
     this.order({ type: "pass" });
   }
 
-  /** The player at the screen surrenders: the side to move, unless only one side is human. */
+  /**
+   * The player at the screen surrenders: the side to move, unless only one side is human. A lesson
+   * has no surrender.
+   */
   surrender(): void {
-    if (this.stalled) return;
+    if (this.stalled || this.coached) return;
     const command: Command = { type: "surrender", side: this.seat };
     this.show(command, this.run(command));
   }
@@ -424,8 +446,11 @@ export class Match {
     const { acted, toMove } = this.current;
     if (unit.side === toMove && acted && acted.unit !== unit.id) {
       // One unit a turn: the engine names the rule.
-      const probe = attempt(this.current, { type: "face", unit: unit.id, direction: "N" }, () => 0);
-      if (probe instanceof RuleError) this.message = refusal("select", probe);
+      const command: Command = { type: "face", unit: unit.id, direction: "N" };
+      const probe = attempt(this.current, command, () => 0);
+      if (probe instanceof RuleError && this.allowed(command, () => probe)) {
+        this.message = refusal("select", probe);
+      }
       return;
     }
     this.selected = unit.id;
@@ -456,9 +481,22 @@ export class Match {
     else this.order({ type: "attack", unit: selected, target: at });
   }
 
-  /** A command from the screen, which the computer's turn ignores. */
+  /** A command from the screen, which the computer's turn ignores and `allow` may turn away. */
   private order(command: Command): void {
-    if (!this.locked) this.show(command, this.run(command));
+    if (this.locked) return;
+    if (this.allowed(command, () => attempt(this.current, command, this.roll))) {
+      this.show(command, this.run(command));
+    }
+  }
+
+  /**
+   * Whether a command from the screen may be played, or its refusal shown: `allow` decides, from
+   * the outcome, and what it turns away leaves no message, since a lesson gives its hint instead.
+   */
+  private allowed(command: Command, outcome: () => Applied | RuleError): boolean {
+    if (!this.allow || this.allow(this.current, command, outcome())) return true;
+    this.message = null;
+    return false;
   }
 
   /** Shows the player why the rules refused their command. */

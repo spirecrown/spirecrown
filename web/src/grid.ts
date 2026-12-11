@@ -17,8 +17,38 @@ const RISE = 72;
 const ROSE_UP = 32;
 const ROSE_REACH = 54;
 
-const DIAMOND = `0,${-HALF_H} ${HALF_W},0 0,${HALF_H} ${-HALF_W},0`;
-const RING = `0,${-HALF_H + 4} ${HALF_W - 8},0 0,${HALF_H - 4} ${-HALF_W + 8},0`;
+/**
+ * Half the width and height of a tile's diamond drawn `inset` in from its top and bottom corners
+ * and twice that from the sides.
+ */
+function halves(inset: number): [number, number] {
+  return [HALF_W - 2 * inset, HALF_H - inset];
+}
+
+function diamond(inset: number): string {
+  const [w, h] = halves(inset);
+  return `0,${-h} ${w},0 0,${h} ${-w},0`;
+}
+
+/** A bracket at each corner of the diamond, its arms `reach` of the way along the two edges. */
+function corners(inset: number, reach: number): string {
+  const [w, h] = halves(inset);
+  const [dx, dy] = [w * reach, h * reach];
+  return [1, -1]
+    .flatMap((sign) => [
+      `M ${-dx},${sign * (h - dy)} L 0,${sign * h} L ${dx},${sign * (h - dy)}`,
+      `M ${sign * (w - dx)},${-dy} L ${sign * w},0 L ${sign * (w - dx)},${dy}`,
+    ])
+    .join(" ");
+}
+
+const DIAMOND = diamond(0);
+const RING = diamond(4);
+/**
+ * Corner brackets just inside the tile's edge, where the selection is drawn, and outside the focus
+ * ring: the dashed focus ring and the solid selection run all the way round, these don't.
+ */
+const GOAL_MARK = corners(2, 0.25);
 
 /** The last column and row (rule 1.1). */
 const LAST = 10;
@@ -266,6 +296,11 @@ export function highlight(doc: Document, pattern: Pattern): SVGPolygonElement {
     points: DIAMOND,
     fill: `url(#${pattern})`,
   });
+}
+
+/** The mark at the corners of each tile a lesson's step asks for. */
+export function goalMark(doc: Document): SVGPathElement {
+  return svg(doc, "path", { class: "goal-mark", d: GOAL_MARK, fill: "none" });
 }
 
 /**

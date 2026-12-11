@@ -1,6 +1,6 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
-import { anyDialogOpen, documentOf, failureAlert } from "../src/dom";
+import { anyDialogOpen, documentOf, failureAlert, find } from "../src/dom";
 
 describe("dom", () => {
   // Plan: the pages' key handlers ignore every key while any <dialog> is open.
@@ -30,5 +30,12 @@ describe("dom", () => {
     expect(button?.textContent).toBe("Try again");
     button?.click();
     expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it("dom: find gives the first match under the root, and names the selector the page lacks", () => {
+    const doc = new JSDOM('<!doctype html><body><p class="a">1</p><p class="a">2</p></body>').window
+      .document;
+    expect(find(doc.body, ".a").textContent).toBe("1");
+    expect(() => find(doc, ".b")).toThrow("The page has no .b");
   });
 });

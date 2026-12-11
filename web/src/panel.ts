@@ -1,7 +1,7 @@
 import { effects, UNITS } from "@spirecrown/engine";
 import type { Direction, GameState, Side } from "@spirecrown/engine";
 import { tokenBody, turned, unitSwatch } from "./grid";
-import { html, setText, svg } from "./dom";
+import { anyDialogOpen, html, setText, svg } from "./dom";
 import type { Match, MatchView, Mode } from "./match";
 import {
   DIRECTION_NAMES,
@@ -60,6 +60,22 @@ export function choose(match: Match, mode: Mode): void {
   const view = match.view();
   if (view.mode === mode && view.aimed) match.commit();
   else match.setMode(mode);
+}
+
+/**
+ * The panel's keys, on the whole page: M presses Move, A presses Attack, and Escape clears. They
+ * stand aside while a dialog is open.
+ */
+export function wireKeys(doc: Document, act: Act): void {
+  doc.addEventListener("keydown", (event) => {
+    // A held key repeats, and a repeated A would commit the attack its first press aimed.
+    const held = event.repeat || event.altKey || event.ctrlKey || event.metaKey;
+    if (held || anyDialogOpen(doc)) return;
+    const key = event.key.toLowerCase();
+    if (key === "escape") act((current) => current.cancel());
+    else if (key === "m") act((current) => choose(current, "move"));
+    else if (key === "a") act((current) => choose(current, "attack"));
+  });
 }
 
 /** The status line's prompt while a move waits to be confirmed. */
@@ -412,7 +428,9 @@ export function createPanel(
     // Disabling the button would drop the keyboard focus on it; a locked match ignores it anyway.
     pass.setAttribute("aria-disabled", String(match.locked));
     surrender.disabled = over || match.ended;
-    if (surrender.disabled) confirming(false);
+    // A lesson has no surrender: Start over and All lessons take its place.
+    if (surrender.disabled || match.coached) confirming(false);
+    surrender.hidden = match.coached || !confirm.hidden;
     setText(message, view.message ?? (moveTo ? confirmText(moveTo) : ""));
     showDetails(state, view, look);
     showOnline(online);

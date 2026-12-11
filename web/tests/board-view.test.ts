@@ -582,6 +582,39 @@ describe("board-view: own side down", () => {
     expect(roses()).toEqual([rose]);
     expect(rose?.querySelectorAll("line")).toHaveLength(4);
   });
+  // Tutorial plan: the tiles a step asks for get a mark the board uses for nothing else, and their
+  // label gains "the step's goal". Review: a dashed ring was the focus ring's shape, so the mark
+  // is four corner brackets, where the focus ring and the selection run all the way round.
+  it("board-view: goal tiles get corner brackets, a shape no other mark has, and the step's goal in their label", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    // A unit selected and in move mode, so the other marks are drawn too.
+    match.activate({ x: 5, y: 4 });
+    const { board, cells, cell } = drawn(match);
+    const f6 = parseTile("f6") as Tile;
+    board.update(match, match.seat, "figures", [f6]);
+    const goal = cell("f6");
+    expect(goal.classList.contains("is-goal")).toBe(true);
+    expect(goal.querySelectorAll(".goal-mark")).toHaveLength(1);
+    // Four open brackets, where the focus ring is one closed diamond, drawn dashed.
+    expect(goal.querySelector(".focus-ring")?.tagName).toBe("polygon");
+    const mark = goal.querySelector(".goal-mark")?.getAttribute("d") ?? "";
+    expect(mark.match(/M/g)).toHaveLength(4);
+    expect(mark).not.toMatch(/Z/i);
+    expect(read("src/play.css")).toMatch(/\.goal-mark \{[^}]*stroke: var\(--ring\)/);
+    expect(read("src/play.css")).not.toMatch(/\.goal-mark \{[^}]*stroke-dasharray/);
+    expect(goal.getAttribute("aria-label")).toMatch(/, the step's goal$/);
+    const others = cells().filter((each) => each !== goal);
+    expect(others.filter((each) => each.classList.contains("is-goal"))).toEqual([]);
+    expect(others.filter((each) => each.querySelector(".goal-mark"))).toEqual([]);
+    expect(
+      others.filter((each) => /the step's goal/.test(each.getAttribute("aria-label") ?? "")),
+    ).toEqual([]);
+    // The move dots are drawn as highlights, not as goal marks.
+    expect(board.element.querySelectorAll(".marks .highlight").length).toBeGreaterThan(0);
+
+    board.update(match);
+    expect(board.element.querySelectorAll(".goal-mark, .is-goal")).toHaveLength(0);
+  });
 });
 
 describe("board-view: settings", () => {
