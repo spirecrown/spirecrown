@@ -249,7 +249,7 @@ describe("panel: a lesson", () => {
     expect(part(".clock time")?.textContent).not.toMatch(/Infinity|NaN/);
   });
 
-  it("panel: wireKeys presses Move with M, Attack with A, and clears with Escape, and stands aside while a dialog is open", () => {
+  it("panel: wireKeys presses Move with M, Attack with A, and clears with Escape, and stands aside for a key a control took or while a dialog is open", () => {
     const { document: doc, KeyboardEvent } = new JSDOM("<!doctype html><body></body>").window;
     const { match } = newMatch(KNIGHT, KNIGHT);
     const commands: ((current: Match) => void)[] = [];
@@ -272,9 +272,12 @@ describe("panel: a lesson", () => {
     expect(match.view().selected).toBeNull();
     expect(commands).toHaveLength(3);
 
-    // A held key, a key with a modifier, and any key while a dialog is open are left alone.
+    // A held key, a key with a modifier, a key a control took, as the phrases' list takes Escape,
+    // and any key while a dialog is open are left alone.
     press("a", { repeat: true });
     press("m", { ctrlKey: true });
+    doc.body.addEventListener("keydown", (event) => event.preventDefault(), { once: true });
+    press("Escape", { cancelable: true });
     doc.body.append(Object.assign(doc.createElement("dialog"), { open: true }));
     press("Escape");
     expect(commands).toHaveLength(3);

@@ -32,6 +32,8 @@ export type {
   SeekEnd,
   SeekView,
 } from "./lobby";
+export { PHRASES } from "./phrases";
+export type { Phrase } from "./phrases";
 export { applyPlayed, recordedRoll, replay } from "./record";
 export { turnLimit } from "./turns";
 export { REPORT_BYTES, withoutQueries } from "./report";

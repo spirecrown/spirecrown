@@ -1,9 +1,10 @@
+import { otherSide } from "@spirecrown/engine";
 import { env, exports } from "cloudflare:workers";
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isRoomId } from "@spirecrown/protocol";
 import type { ErrorReport } from "@spirecrown/protocol";
-import { opening, other, TEAM } from "../../protocol/tests/helpers";
+import { opening, TEAM } from "../../protocol/tests/helpers";
 import worker from "../src/worker";
 import {
   BASE,
@@ -577,7 +578,7 @@ describe("a room's sockets", () => {
     players[first].send({ type: "command", command: opening(first), at: 0 });
     const [mine, theirs] = await Promise.all([
       players[first].nextOfType("played"),
-      players[other(first)].nextOfType("played"),
+      players[otherSide(first)].nextOfType("played"),
     ]);
     expect(mine).toEqual(theirs);
     expect(mine.entry).toEqual({ by: first, command: opening(first), rolls: [] });
@@ -634,6 +635,31 @@ describe("who is in a room", () => {
     const watcher = await visitor(game.room);
     await surrender(game);
     expect(await heardNothing(watcher)).toBe(true);
+  });
+
+  it("a phrase reaches both seats' sockets and no visitor", async () => {
+    const { room, players } = await startedGame();
+    const watcher = await visitor(room);
+    players.north.send({ type: "phrase", phrase: "thanks" });
+    const said = { type: "phrase", side: "north", phrase: "thanks" };
+    expect(await players.north.nextOfType("phrase")).toEqual(said);
+    expect(await players.south.nextOfType("phrase")).toEqual(said);
+    expect(await heardNothing(watcher)).toBe(true);
+  });
+
+  it("a phrase not on the list or with free text is refused malformed and reaches no one", async () => {
+    const { players } = await startedGame();
+    players.north.send(JSON.stringify({ type: "phrase", phrase: "you lose" }));
+    players.north.send(JSON.stringify({ type: "phrase", phrase: "oops", text: "x" }));
+    for (let refused = 0; refused < 2; refused++) {
+      expect(await players.north.nextText()).toBe('{"type":"refused","reason":"malformed"}');
+    }
+    players.north.send({ type: "phrase", phrase: "oops" });
+    expect(await players.south.nextOfType("phrase")).toEqual({
+      type: "phrase",
+      side: "north",
+      phrase: "oops",
+    });
   });
 
   it.each([
@@ -720,8 +746,8 @@ describe("who is in a room", () => {
     const marker = Date.now() + 99 * 60 * 1000;
     await runInDurableObject(stubOf(room), (_instance, state) => state.storage.setAlarm(marker));
 
-    players[other(first)].send({ type: "command", command: { type: "pass" }, at: 0 });
-    expect(await players[other(first)].nextOfType("refused")).toMatchObject({
+    players[otherSide(first)].send({ type: "command", command: { type: "pass" }, at: 0 });
+    expect(await players[otherSide(first)].nextOfType("refused")).toMatchObject({
       reason: "not-your-turn",
     });
     const alarm = await runInDurableObject(stubOf(room), (_instance, state) =>
@@ -835,7 +861,7 @@ describe("a room's object", () => {
     for (const client of clients) {
       const { entry, state } = await client.nextOfType("played");
       expect(entry).toEqual({ by: "clock", command: { type: "timeout" }, rolls: [] });
-      expect(state.result).toEqual({ kind: "win", winner: other(first), by: "surrender" });
+      expect(state.result).toEqual({ kind: "win", winner: otherSide(first), by: "surrender" });
     }
   });
 
@@ -844,7 +870,7 @@ describe("a room's object", () => {
     players[first].send({ type: "command", command: opening(first), at: 0 });
     await Promise.all([
       players[first].nextOfType("played"),
-      players[other(first)].nextOfType("played"),
+      players[otherSide(first)].nextOfType("played"),
     ]);
 
     await evictDurableObject(stubOf(room), { webSockets: "hibernate" });
@@ -852,6 +878,6 @@ describe("a room's object", () => {
     players[first].send({ type: "command", command: { type: "pass" }, at: 1 });
     const { entry } = await players[first].nextOfType("played");
     expect(entry).toEqual({ by: first, command: { type: "pass" }, rolls: [] });
-    expect((await players[other(first)].nextOfType("played")).entry).toEqual(entry);
+    expect((await players[otherSide(first)].nextOfType("played")).entry).toEqual(entry);
   });
 });

@@ -23,6 +23,7 @@ import { OnlineGame } from "./online";
 import type { Role, Screen } from "./online";
 import { createPanel, seatText, turnText, wireKeys } from "./panel";
 import { phone } from "./phone";
+import { createPhrases } from "./phrases-view";
 import { deviceSettings, onSettings } from "./settings";
 import {
   createSetup,
@@ -117,7 +118,11 @@ let fielded: SavedTeam | null = null;
 let shown = 0;
 let seen: GameState | null = null;
 /** The online game this page is in, and its screens. */
-let online: { game: OnlineGame; lobby: ReturnType<typeof createLobby> } | null = null;
+let online: {
+  game: OnlineGame;
+  lobby: ReturnType<typeof createLobby>;
+  phrases: ReturnType<typeof createPhrases>;
+} | null = null;
 /** Whether the player has started a game, not just the one behind the dialog the page opens on. */
 let begun = false;
 
@@ -158,6 +163,7 @@ function leaveArenas(): void {
 function leaveOnline(): void {
   online?.game.leave();
   online?.lobby.leave();
+  online?.phrases.leave();
   online = null;
   leaveArenas();
 }
@@ -186,7 +192,7 @@ function enterRoom(room: string, team: Placement[], role: Role): void {
     device,
     storage,
   );
-  online = { game, lobby };
+  online = { game, lobby, phrases: createPhrases(document, game, panel.dialog) };
   game.onChange(render);
   render();
 }
@@ -357,6 +363,7 @@ function render(): void {
   else if (panel.dialog.open) panel.dialog.close();
   // After the board, so that what the lobby says as the game begins is what is read.
   online?.lobby.update();
+  online?.phrases.update();
   if (arenas) showWaiting(arenas);
   // The screen stays on while a game is played, and only then.
   stayAwake(begun && !!match && !match.state.result && (!screen || screen.kind === "playing"));

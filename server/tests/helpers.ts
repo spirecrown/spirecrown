@@ -1,7 +1,7 @@
 import type { Placement, Side } from "@spirecrown/engine";
 import { newSeatToken } from "@spirecrown/protocol";
 import type { PlayerCommand, PushSender, RoomOptions, ServerMessage } from "@spirecrown/protocol";
-import { candidate, other, TEAM } from "../../protocol/tests/helpers";
+import { candidate, TEAM } from "../../protocol/tests/helpers";
 import { Lobby } from "../src/lobby";
 import type { LobbyOutgoing, Visitor } from "../src/lobby";
 import { Room } from "../src/room";
@@ -194,5 +194,3 @@ export function heardIn(out: LobbyOutgoing[], visitor: string, caller: string | 
     .filter(({ to }) => to === visitor || to === "all" || (to === "others" && visitor !== caller))
     .map(({ message }) => message);
 }
-
-export { other };

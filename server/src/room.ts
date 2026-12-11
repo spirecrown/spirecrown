@@ -1,9 +1,10 @@
-import { apply, createGame, RuleError, validateTeam } from "@spirecrown/engine";
+import { apply, createGame, otherSide, RuleError, validateTeam } from "@spirecrown/engine";
 import type { Command, GameState, Placement, Side } from "@spirecrown/engine";
 import { commitTo, newSeed, rollAt, turnLimit } from "@spirecrown/protocol";
 import type {
   ClientMessage,
   Phase,
+  Phrase,
   Played,
   PlayerCommand,
   PushSender,
@@ -14,6 +15,7 @@ import type {
   ServerMessage,
   Setup,
 } from "@spirecrown/protocol";
+import { PHRASE_WINDOW_MS, PHRASES_PER_WINDOW } from "./limits";
 import { logError } from "./log";
 import { senderOf } from "./push";
 import type { Nudge } from "./push";
@@ -47,6 +49,8 @@ export interface Seat {
   rematch: boolean;
   /** Where the seat's phone app is notified on its turn; absent in rooms stored before. */
   push?: PushTarget | null;
+  /** When this seat's phrases in the last window were said; absent in records stored before. */
+  phrased?: number[];
 }
 
 export interface Game {
@@ -104,10 +108,6 @@ export interface Reply {
   out: Outgoing[];
 }
 
-function other(side: Side): Side {
-  return side === "north" ? "south" : "north";
-}
-
 /** One game room: two seats and the game between them, with no Cloudflare API. */
 export class Room {
   readonly #record: RoomRecord;
@@ -148,7 +148,7 @@ export class Room {
     // caller gets the whole game below, so only the other seat is sent the timeout.
     const timeout = this.#timeoutIfDue();
     const seat = this.seatOf(token);
-    const out = seat ? timeout.map(({ message }) => ({ to: other(seat), message })) : timeout;
+    const out = seat ? timeout.map(({ message }) => ({ to: otherSide(seat), message })) : timeout;
     out.push({ to: "caller", message: this.#room(seat, seat) });
     // The seats hear that this one is back, or that the caller left the one it held.
     if (seat || from) {
@@ -191,6 +191,8 @@ export class Room {
         if (!seat) return this.#refuse(seat, [], "not-seated");
         this.#seat(seat).push = message.target;
         return { seat, out: [] };
+      case "phrase":
+        return this.#phrase(seat, message.phrase);
     }
   }
 
@@ -203,7 +205,7 @@ export class Room {
     if (this.#context.connected(seat)) return [];
     const left = this.#record.seats[seat];
     if (left) left.rematch = false;
-    return this.#tell(other(seat), null);
+    return this.#tell(otherSide(seat), null);
   }
 
   /** The alarm: a timeout once the deadline and the grace have passed, or the room's end. */
@@ -321,7 +323,23 @@ export class Room {
       south: { ...north, rematch: false },
     };
     const sync = this.#begin();
-    return { seat: other(seat), out: [...this.#announce(other(seat)), ...sync] };
+    return { seat: otherSide(seat), out: [...this.#announce(otherSide(seat)), ...sync] };
+  }
+
+  /**
+   * Sends a phrase to both seats once the game has begun, at most PHRASES_PER_WINDOW in any
+   * window. The seat keeps the times, not the words, so the limit holds through a reconnect and a
+   * rematch's swap of sides. The game is left alone.
+   */
+  #phrase(seat: Side | null, phrase: Phrase): Reply {
+    if (!seat) return this.#refuse(seat, [], "not-seated");
+    if (!this.#record.game) return this.#refuse(seat, [], "stale");
+    const now = this.#context.now();
+    const held = this.#seat(seat);
+    const phrased = (held.phrased ?? []).filter((at) => now - at < PHRASE_WINDOW_MS);
+    if (phrased.length >= PHRASES_PER_WINDOW) return this.#refuse(seat, [], "phrase-rate");
+    held.phrased = [...phrased, now];
+    return { seat, out: [{ to: "both", message: { type: "phrase", side: seat, phrase } }] };
   }
 
   /** Rule 3.1: the first player is drawn, and the dice get a new secret seed. */
@@ -430,7 +448,7 @@ export class Room {
   #announce(caller: Side): Outgoing[] {
     return [
       { to: "caller", message: this.#room(caller, caller) },
-      ...this.#tell(other(caller), caller),
+      ...this.#tell(otherSide(caller), caller),
     ];
   }
 

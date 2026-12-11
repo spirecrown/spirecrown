@@ -1,4 +1,4 @@
-import type { Side } from "@spirecrown/engine";
+import { otherSide } from "@spirecrown/engine";
 import type { TurnTime } from "@spirecrown/protocol";
 import type { Status } from "./connection";
 import { announce, createNotice, find, setText } from "./dom";
@@ -65,10 +65,6 @@ export function connectionText(connection: Status, attempt: number): string {
     case "outdated":
       return "Disconnected";
   }
-}
-
-function other(side: Side): Side {
-  return side === "north" ? "south" : "north";
 }
 
 /**
@@ -216,7 +212,7 @@ export function createLobby(
     setText(line, connectionText(status.connection, status.attempt));
     const gone =
       board && side && status.connection === "open" && !status.opponentConnected
-        ? `${SIDE_NAMES[other(side)]} lost connection.`
+        ? `${SIDE_NAMES[otherSide(side)]} lost connection.`
         : "";
     setText(away, gone && kind === "playing" ? `${gone} Their turn timer keeps running.` : gone);
 

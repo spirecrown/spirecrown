@@ -179,6 +179,48 @@ describe("play.html", () => {
     expect(doc.querySelector("#lobby .lobby-arriving[hidden] .spinner")).not.toBeNull();
   });
 
+  // Quick-phrases plan, web/play.html: Phrases and its list in the online bar, a bubble above
+  // and below the board, and a polite news line.
+  it("play.html: the online bar has Phrases, a hidden list it controls, and a status line; the board has a bubble above and below; the page has a polite phrase news line", () => {
+    const phrases = doc.querySelector("#online .phrases[hidden]");
+    expect(phrases?.previousElementSibling?.id).toBe("opponent");
+    const toggle = phrases?.querySelector("button.phrases-toggle");
+    expect(toggle?.textContent?.trim()).toBe("Phrases");
+    expect(toggle?.getAttribute("type")).toBe("button");
+    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle?.getAttribute("aria-controls")).toBe("phrase-list");
+    const list = doc.querySelector("#phrase-list[hidden]");
+    expect(list?.parentElement).toBe(phrases);
+    expect(list?.getAttribute("role")).toBe("group");
+    expect(list?.getAttribute("aria-label")).toBe("Phrases");
+    expect(attr("#online .phrase-status", "role")).toBe("status");
+
+    const board = doc.querySelector("#board .board-scroll");
+    expect(board?.previousElementSibling?.matches(".said.said-far[hidden]")).toBe(true);
+    expect(board?.nextElementSibling?.matches(".said.said-near[hidden]")).toBe(true);
+    expect(attr("#phrase-news", "role")).toBe("status");
+    expect(doc.querySelector("#phrase-news")?.classList.contains("visually-hidden")).toBe(true);
+    expect(doc.querySelector("#announcer")?.nextElementSibling?.id).toBe("phrase-news");
+  });
+
+  it("play.css: the phrases' buttons are at least 44 pixels, and a fresh bubble fades only with motion allowed", () => {
+    const css = read("src/play.css");
+    const [still, moving] = css.split(':root:is([data-motion="normal"], [data-motion="fast"]) {');
+    expect(still).toMatch(
+      /\.phrases button,\s*\.result-phrases button\s*\{[^}]*min-width: 2\.75rem;[^}]*min-height: 2\.75rem;/,
+    );
+    expect(still).toMatch(/\.said\.is-fresh\s*\{[^}]*var\(--accent\)/);
+    expect(still).not.toMatch(/\.said\s*\{[^}]*transition/);
+    expect(moving).toMatch(/\.said\s*\{[^}]*transition/);
+  });
+
+  // Review: the result dialog's phrase line grew with its first words and moved the buttons.
+  it("play.css: under the phrases, the result dialog's phrase line keeps room for two lines", () => {
+    expect(read("src/play.css")).toMatch(
+      /\.result-phrases:not\(\[hidden\]\) \+ \.result-said\s*\{[^}]*min-height: 3em;[^}]*line-height: 1\.5;/,
+    );
+  });
+
   it("play.html: the new-game dialog links to the arenas", () => {
     const link = doc.querySelector('dialog#setup a[href="/play.html?arenas"]');
     expect(link?.textContent?.trim()).toBe("Find an opponent online in the arenas");
@@ -305,7 +347,9 @@ describe("play.html: accessibility review", () => {
   it("play.html: the board has a zoom toggle before it and a box that scrolls", () => {
     const toggle = doc.querySelector("#board > button#zoom-board[aria-pressed]");
     expect(toggle?.textContent?.trim()).toBe("Larger board");
-    expect(toggle?.nextElementSibling?.classList.contains("board-scroll")).toBe(true);
+    // Corrected for quick phrases: the opponent's bubble sits between the toggle and the board.
+    const board = doc.querySelector("#board > .board-scroll");
+    expect(toggle?.nextElementSibling?.nextElementSibling).toBe(board);
   });
 
   // Settings plan: motion is gated by data-motion, which appearance.js always sets, so that Off

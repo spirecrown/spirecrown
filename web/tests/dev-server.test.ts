@@ -1,3 +1,4 @@
+import { otherSide } from "@spirecrown/engine";
 // The dev setup, run for real: this starts the site's Vite dev server as `pnpm dev` does and
 // talks to it over HTTP and WebSockets.
 //
@@ -22,10 +23,11 @@ import type { Side } from "@spirecrown/engine";
 import { PROTOCOL_VERSION } from "@spirecrown/protocol";
 import type { RoomOptions } from "@spirecrown/protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { DUEL, other } from "../../protocol/tests/helpers";
+import { DUEL } from "../../protocol/tests/helpers";
 import { Arenas } from "../src/arenas";
 import type { Connection, ConnectionOptions } from "../src/connection";
-import { createRoom, OnlineGame } from "../src/online";
+import { createRoom, OnlineGame, roomSocket } from "../src/online";
+import { loadToken } from "../src/seats";
 import { seekOf } from "./arenas-helpers";
 import { fakeStorage } from "./helpers";
 import { home, matchOf, MIDDLE, stepUp, strike } from "./online-helpers";
@@ -149,6 +151,16 @@ async function allowedOrigin(): Promise<string> {
   throw new Error(`the dev Worker allows none of the origins tried (${statuses.join(", ")})`);
 }
 
+/** A WebSocket to this address on the dev server, from a page on `pageOrigin`, closed at the end. */
+function socketTo(url: string, pageOrigin: string): WebSocket {
+  const address = new URL(url, dev.origin);
+  address.protocol = "ws:";
+  // Node's WebSocket takes headers, which a browser sets for itself.
+  const socket = new WebSocket(address, { headers: { Origin: pageOrigin } } as never);
+  sockets.push(socket);
+  return socket;
+}
+
 /**
  * A page on the allowed origin, as the games think they are on: OnlineGame and Arenas build their
  * addresses from it. Its `connect` is a WebSocket with no heartbeat and no retries that says hello,
@@ -158,11 +170,7 @@ async function openPage() {
   const pageOrigin = await allowedOrigin();
   vi.stubGlobal("location", new URL(`${dev.origin}/play.html`));
   const connect = <Send, Hear>(options: ConnectionOptions<Send, Hear>): Connection<Send, Hear> => {
-    const address = new URL(options.url, dev.origin);
-    address.protocol = "ws:";
-    // Node's WebSocket takes headers, which a browser sets for itself.
-    const socket = new WebSocket(address, { headers: { Origin: pageOrigin } } as never);
-    sockets.push(socket);
+    const socket = socketTo(options.url, pageOrigin);
     socket.addEventListener("open", () => {
       options.onStatus("open", 0);
       const hello = options.hello();
@@ -183,11 +191,26 @@ async function openPage() {
   return { pageOrigin, connect };
 }
 
+/** `fetch` as a page on the allowed origin sends it. */
+function asPage(pageOrigin: string): typeof fetch {
+  return async (input, init) => {
+    const request = new Request(
+      input instanceof Request ? input : new URL(String(input), dev.origin),
+      init,
+    );
+    return fetch(request.url, {
+      method: request.method,
+      headers: { ...Object.fromEntries(request.headers), Origin: pageOrigin },
+      body: request.method === "POST" ? await request.text() : null,
+    });
+  };
+}
+
 /** A report posted as a page on an allowed origin posts it. */
 async function postReport(body: unknown): Promise<Response> {
-  return fetch(`${dev.origin}/api/errors?v=${PROTOCOL_VERSION}`, {
+  return asPage(await allowedOrigin())(`/api/errors?v=${PROTOCOL_VERSION}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Origin: await allowedOrigin() },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 }
@@ -254,21 +277,7 @@ describe("pnpm dev: the site and the Worker together", () => {
 
   it("dev: two players play through the dev server, and each game's replay agrees with every state the Worker sends", async () => {
     const { pageOrigin, connect } = await openPage();
-
-    /** `fetch` as a page on the allowed origin sends it. */
-    const asPage: typeof fetch = async (input, init) => {
-      const request = new Request(
-        input instanceof Request ? input : new URL(String(input), dev.origin),
-        init,
-      );
-      return fetch(request.url, {
-        method: request.method,
-        headers: { ...Object.fromEntries(request.headers), Origin: pageOrigin },
-        body: request.method === "POST" ? await request.text() : null,
-      });
-    };
-
-    const room = await createRoom({ turnTime: "standard" }, asPage);
+    const room = await createRoom({ turnTime: "standard" }, asPage(pageOrigin));
     const seat = (role: "host" | "guest") => ({
       game: new OnlineGame({ room, team: DUEL, role, storage: fakeStorage(), connect }),
     });
@@ -298,9 +307,9 @@ describe("pnpm dev: the site and the Worker together", () => {
     const first: Side = matchOf(north).state.toMove;
     const [mover, waiter] = first === "north" ? [north, south] : [south, north];
     await answered(() => stepUp(matchOf(mover), first));
-    await answered(() => strike(matchOf(mover), MIDDLE, home(other(first))));
+    await answered(() => strike(matchOf(mover), MIDDLE, home(otherSide(first))));
     await answered(() => matchOf(mover).endTurn());
-    await answered(() => strike(matchOf(waiter), home(other(first)), MIDDLE));
+    await answered(() => strike(matchOf(waiter), home(otherSide(first)), MIDDLE));
     // Knight on knight draws a block roll, so the Worker's dice were in play.
     expect(matchOf(north).log.some((line) => /blocks\.|takes \d+ damage\./.test(line))).toBe(true);
 
@@ -312,6 +321,47 @@ describe("pnpm dev: the site and the Worker together", () => {
     expect(matchOf(south).state).toEqual(matchOf(north).state);
     expect(matchOf(north).state.result).toEqual({ kind: "win", winner: first, by: "surrender" });
   }, 90_000);
+
+  // Quick-phrases plan: "two pages through the real Worker".
+  it("dev: a phrase said by one player reaches the other through the dev server, and one off the list is refused", async () => {
+    const { pageOrigin, connect } = await openPage();
+    const room = await createRoom({ turnTime: "standard" }, asPage(pageOrigin));
+    const storage = fakeStorage();
+    const host = new OnlineGame({ room, team: DUEL, role: "host", storage, connect });
+    await until(() => host.screen.kind === "waiting", "the host's seat");
+    const guest = new OnlineGame({
+      room,
+      team: DUEL,
+      role: "guest",
+      storage: fakeStorage(),
+      connect,
+    });
+    await until(() => guest.screen.kind === "join", "the guest's join screen");
+    guest.join();
+    await until(
+      () => host.screen.kind === "playing" && guest.screen.kind === "playing",
+      "the game",
+    );
+
+    expect(host.say("good-luck")).toBe(true);
+    const side = host.side;
+    if (!side) throw new Error("the host has no side");
+    await until(() => guest.said[side]?.phrase === "good-luck", "the phrase on the guest's page");
+
+    // A socket in the host's seat, by its token, as a tool would send.
+    const socket = socketTo(roomSocket(room), pageOrigin);
+    const heard: string[] = [];
+    socket.addEventListener("message", (event) => void heard.push(String(event.data)));
+    await new Promise((resolve) => socket.addEventListener("open", resolve, { once: true }));
+    socket.send(JSON.stringify({ type: "hello", token: loadToken(storage, room) }));
+    await until(() => heard.some((text) => text.includes(`"you":"${side}"`)), "the seat");
+    socket.send(JSON.stringify({ type: "phrase", phrase: "gl" }));
+    await until(
+      () => heard.includes('{"type":"refused","reason":"malformed"}'),
+      "the refusal of a phrase off the list",
+    );
+    for (const game of [host, guest]) game.leave();
+  }, 60_000);
 
   // Arenas plan: "the two directions of the roadmap's "two browsers find each other" against the
   // real Worker in `dev-server.test.ts`, using the page's own `Arenas` and `OnlineGame`".

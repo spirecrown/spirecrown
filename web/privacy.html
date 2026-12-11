@@ -75,7 +75,7 @@
             <td>Local storage</td>
             <td>
               A random seat token for each online game you join, so that a reload puts you back in
-              your seat.
+              your seat, and whether you muted your opponent's phrases in that game.
             </td>
             <td>Until your first online game after two days</td>
           </tr>
@@ -115,11 +115,12 @@
       <p data-binding="ROOMS">
         When you play a friend online, the server keeps the game's room: the two seat tokens, the
         two teams, the turn time, the secret the dice are drawn from, and every move. It holds no
-        names and no addresses. In the phone app, if you turn on notifications for your turn, the
-        room also keeps your phone's notification address, and sends it only to Apple or Google, to
-        tell your phone it's your turn. The room is deleted an hour after the game ends, or 24 hours
-        after it was made if the game never began. The server keeps it to run the game you asked
-        for.
+        names and no addresses. For each player it also keeps the times of their last few quick
+        phrases, but not which phrases they were, so that no one can say more than 3 in any 10
+        seconds. In the phone app, if you turn on notifications for your turn, the room also keeps
+        your phone's notification address, and sends it only to Apple or Google, to tell your phone
+        it's your turn. The room is deleted an hour after the game ends, or 24 hours after it was
+        made if the game never began. The server keeps it to run the game you asked for.
       </p>
       <p data-binding="LOBBY">
         When you open the lobby, the server lists the seats players offer: each seat's random id,

@@ -1,6 +1,8 @@
 import { isTile, UNITS } from "@spirecrown/engine";
 import type { Command, GameState, Placement, Side, UnitType } from "@spirecrown/engine";
 import * as z from "zod";
+import { PHRASES } from "./phrases";
+import type { Phrase } from "./phrases";
 import { REPORT_LIMITS, scrubbed } from "./report";
 import type { ErrorReport } from "./report";
 
@@ -107,6 +109,8 @@ const clientMessage = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("rematch") }),
   // The seat's notification address in a phone app, or null to stop notifications.
   z.strictObject({ type: z.literal("push"), target: pushTarget.nullable() }),
+  // One of the six fixed phrases; there is no free text.
+  z.strictObject({ type: z.literal("phrase"), phrase: z.enum(PHRASES) }),
 ]);
 export type ClientMessage = z.infer<typeof clientMessage>;
 
@@ -176,7 +180,8 @@ export type Refusal =
   | "stale"
   | "rule"
   | "team"
-  | "over";
+  | "over"
+  | "phrase-rate";
 
 export interface SeatView {
   taken: boolean;
@@ -205,4 +210,5 @@ export type ServerMessage =
   | { type: "played"; entry: Played; state: GameState; timeLeftMs: number }
   /** `rules`: the engine's rule for `rule`, or validateTeam's list for `team`. */
   | { type: "refused"; reason: Refusal; rules?: string[] }
-  | { type: "reveal"; seed: string };
+  | { type: "reveal"; seed: string }
+  | { type: "phrase"; side: Side; phrase: Phrase };

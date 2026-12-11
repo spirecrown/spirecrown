@@ -68,9 +68,10 @@ export function choose(match: Match, mode: Mode): void {
  */
 export function wireKeys(doc: Document, act: Act): void {
   doc.addEventListener("keydown", (event) => {
-    // A held key repeats, and a repeated A would commit the attack its first press aimed.
+    // A held key repeats, and a repeated A would commit the attack its first press aimed. A key
+    // a control took, as the phrases' list takes Escape to close, is not the board's.
     const held = event.repeat || event.altKey || event.ctrlKey || event.metaKey;
-    if (held || anyDialogOpen(doc)) return;
+    if (held || event.defaultPrevented || anyDialogOpen(doc)) return;
     const key = event.key.toLowerCase();
     if (key === "escape") act((current) => current.cancel());
     else if (key === "m") act((current) => choose(current, "move"));
@@ -87,7 +88,8 @@ function clockText(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function swatch(doc: Document, side: Side): SVGSVGElement {
+/** The side's mark, its token's shape and color, for a line that names the side. */
+export function swatch(doc: Document, side: Side): SVGSVGElement {
   return svg(
     doc,
     "svg",
@@ -300,6 +302,14 @@ export function createPanel(
     fieldedLine,
     dice,
     asked,
+    // Filled by createPhrases after an online game.
+    html(doc, "div", {
+      class: "result-phrases",
+      role: "group",
+      "aria-label": "Phrases",
+      hidden: "",
+    }),
+    html(doc, "p", { class: "result-said", role: "status" }),
     html(doc, "p", { class: "result-actions" }, rematchButton, opponentButton, again),
   );
   // The game is over, so Escape leaves the result up rather than an unplayable board.

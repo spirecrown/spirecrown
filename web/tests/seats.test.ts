@@ -3,7 +3,7 @@
 //   saveToken(storage: Storage, room: string, token: string, now: number): void
 // kept in `localStorage` under "spirecrown.seats".
 import { describe, expect, it } from "vitest";
-import { loadToken, saveToken } from "../src/seats";
+import { loadMuted, loadToken, saveMuted, saveToken } from "../src/seats";
 import { fakeStorage, ROOM, START } from "./helpers";
 
 const KEY = "spirecrown.seats";
@@ -38,6 +38,7 @@ describe("seats: the seat tokens this browser holds", () => {
   it("seats: the tokens are kept under spirecrown.seats, and nothing else is stored", () => {
     const storage = fakeStorage();
     saveToken(storage, ROOM, "bm9ydGgtc2VhdA", START);
+    saveMuted(storage, ROOM, true, START);
     expect(storage.length).toBe(1);
     expect(storage.key(0)).toBe(KEY);
     expect(storage.getItem(KEY)).toContain("bm9ydGgtc2VhdA");
@@ -61,5 +62,60 @@ describe("seats: the seat tokens this browser holds", () => {
     expect(loadToken(storage, "bbbbbbbbbb")).toBe("eW91bmdlcg");
     expect(loadToken(storage, ROOM)).toBe("bm93");
     expect(loadToken(storage, OTHER_ROOM)).toBe("bGF0ZXI");
+  });
+
+  // Quick-phrases plan: "The mute holds for the room ... It is stored with the room's seat token,
+  // in `spirecrown.seats`, and pruned with it after two days."
+  it("seats: a mute is kept for its room only, beside its token", () => {
+    const storage = fakeStorage();
+    saveToken(storage, ROOM, "bm9ydGgtc2VhdA", START);
+    saveToken(storage, OTHER_ROOM, "c291dGgtc2VhdA", START);
+    expect(loadMuted(storage, ROOM)).toBe(false);
+    saveMuted(storage, ROOM, true, START + 1);
+    expect(loadMuted(storage, ROOM)).toBe(true);
+    expect(loadMuted(storage, OTHER_ROOM)).toBe(false);
+    expect(loadToken(storage, ROOM)).toBe("bm9ydGgtc2VhdA");
+    saveMuted(storage, ROOM, false, START + 2);
+    expect(loadMuted(storage, ROOM)).toBe(false);
+  });
+
+  it("seats: saving the token again keeps the mute", () => {
+    const storage = fakeStorage();
+    saveToken(storage, ROOM, "b2xk", START);
+    saveMuted(storage, ROOM, true, START);
+    saveToken(storage, ROOM, "bmV3", START + 1);
+    expect(loadMuted(storage, ROOM)).toBe(true);
+    expect(loadToken(storage, ROOM)).toBe("bmV3");
+  });
+
+  it("seats: a mute is pruned with its room after two days", () => {
+    const storage = fakeStorage();
+    saveToken(storage, ROOM, "b2xk", START);
+    saveMuted(storage, ROOM, true, START);
+    saveToken(storage, OTHER_ROOM, "bmV3", START + 2 * DAY + 1);
+    expect(loadMuted(storage, ROOM)).toBe(false);
+    expect(loadToken(storage, ROOM)).toBeNull();
+  });
+
+  // What fails: "The browser won't store ... the mute holds as long as the page." Storage that
+  // throws, or a mute with no seat to keep it beside, stores nothing and throws nothing.
+  it("seats: a mute the browser won't keep, or with no seat, is not stored, and nothing throws", () => {
+    const blocked = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+    };
+    expect(() => saveMuted(blocked, ROOM, true, START)).not.toThrow();
+    const storage = fakeStorage();
+    saveMuted(storage, ROOM, true, START);
+    expect(loadMuted(storage, ROOM)).toBe(false);
+  });
+
+  it("seats: an entry whose mute isn't true or false is left out", () => {
+    const storage = fakeStorage();
+    storage.setItem(KEY, JSON.stringify({ [ROOM]: { token: "b2xk", at: START, muted: "yes" } }));
+    expect(loadToken(storage, ROOM)).toBeNull();
+    expect(loadMuted(storage, ROOM)).toBe(false);
   });
 });

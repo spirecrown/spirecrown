@@ -25,11 +25,18 @@ import type { Played, SeatView, Setup } from "@spirecrown/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DUEL, TEAM } from "../../protocol/tests/helpers";
 import type { Game } from "../../server/src/room";
-import { createRoom, inviteLink, outdatedText, roomFromLink, roomSocket } from "../src/online";
+import {
+  createRoom,
+  inviteLink,
+  OnlineGame,
+  outdatedText,
+  roomFromLink,
+  roomSocket,
+} from "../src/online";
 import type { Screen } from "../src/online";
 import { loadToken } from "../src/seats";
 import { requestOf } from "./dom-helpers";
-import { ROOM, unitOf } from "./helpers";
+import { fakeStorage, ROOM, unitOf } from "./helpers";
 import {
   home,
   hosted,
@@ -38,9 +45,11 @@ import {
   MIDDLE,
   openTable,
   playerOn,
+  rematch,
   started,
   stepUp,
   strike,
+  surrender,
 } from "./online-helpers";
 import type { Player, Table } from "./online-helpers";
 
@@ -1024,5 +1033,169 @@ describe("online: own side down", () => {
     expect([host.game.side, guest.game.side]).toEqual(["south", "north"]);
     expect(matchOf(host).seat).toBe("south");
     expect(matchOf(guest).seat).toBe("north");
+  });
+});
+
+// Quick-phrases plan: each player can say one of six fixed phrases, which the room sends back to
+// both seats, and can mute the opponent's for the room.
+describe("online: phrases", () => {
+  it("online: a phrase said by one player arrives on both pages, as said by that side", () => {
+    const { table, host, guest } = started();
+    expect(host.game.say("good-luck")).toBe(true);
+    table.settle();
+    for (const { game } of [host, guest]) {
+      expect(game.said).toEqual({ north: { phrase: "good-luck", n: 1 }, south: null });
+    }
+  });
+
+  it("online: the same phrase twice is heard twice", () => {
+    const { table, host, guest } = started();
+    host.game.say("oops");
+    table.settle();
+    expect(guest.game.said.north?.n).toBe(1);
+    table.clock.now += SECOND;
+    host.game.say("oops");
+    table.settle();
+    expect(guest.game.said.north).toEqual({ phrase: "oops", n: 2 });
+  });
+
+  it("online: a muted opponent's phrases are dropped, the player's own still show, and nothing is sent to say so", () => {
+    const { table, host, guest } = started();
+    host.game.say("well-played");
+    table.settle();
+    const sent = guest.wire.sent.length;
+    guest.game.mute(true);
+    expect(guest.game.muted).toBe(true);
+    // The opponent's last phrase goes with the mute.
+    expect(guest.game.said.north).toBeNull();
+    host.game.say("thanks");
+    table.settle();
+    expect(guest.game.said.north).toBeNull();
+    expect(host.game.said.north?.phrase).toBe("thanks");
+    guest.game.say("oops");
+    table.settle();
+    expect(guest.game.said.south?.phrase).toBe("oops");
+    expect(guest.wire.sent.slice(sent)).toEqual([{ type: "phrase", phrase: "oops" }]);
+  });
+
+  it("online: the mute holds through a rematch with the sides swapped", () => {
+    const { table, host, guest } = started();
+    guest.game.mute(true);
+    surrender(table, guest);
+    rematch(table, host, guest);
+    expect(guest.game.side).toBe("north");
+    host.game.say("thanks");
+    table.settle();
+    expect(host.game.said.south?.phrase).toBe("thanks");
+    expect(guest.game.said.south).toBeNull();
+    expect(guest.game.muted).toBe(true);
+  });
+
+  it("online: the mute holds through a reload of the same room, and not into another room", () => {
+    const { table, guest } = started();
+    expect(guest.game.muted).toBe(false);
+    guest.game.mute(true);
+    const again = table.player({ role: "guest", storage: guest.storage });
+    expect(again.game.muted).toBe(true);
+    const elsewhere = new OnlineGame({
+      room: "0123456789",
+      team: DUEL,
+      role: "guest",
+      storage: guest.storage,
+      connect: loneLink().connect,
+    });
+    expect(elsewhere.muted).toBe(false);
+  });
+
+  it("online: a mute the browser won't keep holds for the page", () => {
+    const { table, host } = hosted();
+    const blocked = fakeStorage();
+    blocked.setItem = () => {
+      throw new Error("QuotaExceededError");
+    };
+    const guest = table.player({ role: "guest", storage: blocked });
+    guest.wire.open();
+    table.settle();
+    guest.game.join();
+    table.settle();
+    guest.game.mute(true);
+    host.game.say("thanks");
+    table.settle();
+    expect(guest.game.muted).toBe(true);
+    expect(guest.game.said.north).toBeNull();
+  });
+
+  it("online: what each side said is cleared when a rematch begins", () => {
+    const { table, host, guest } = started();
+    host.game.say("good-luck");
+    guest.game.say("thanks");
+    table.settle();
+    expect(guest.game.said.north).not.toBeNull();
+    surrender(table, guest);
+    rematch(table, host, guest);
+    for (const { game } of [host, guest]) expect(game.said).toEqual({ north: null, south: null });
+  });
+
+  it("online: what each side said stays through a reconnection to the same game", () => {
+    const { table, host, guest } = started();
+    host.game.say("one-moment");
+    table.settle();
+    guest.wire.drop();
+    guest.wire.open();
+    table.settle();
+    expect(guest.game.said.north?.phrase).toBe("one-moment");
+  });
+
+  it("online: a phrase while not connected is not sent and says so", () => {
+    const { table, host } = started();
+    host.wire.drop();
+    const sent = host.wire.sent.length;
+    expect(host.game.say("thanks")).toBe(false);
+    expect(host.game.phraseProblem?.words).toBe(
+      "Not connected, so that wasn't sent. Try again once connected.",
+    );
+    host.wire.open();
+    table.settle();
+    expect(host.wire.sent.slice(sent).map(({ type }) => type)).toEqual(["hello"]);
+    expect(host.game.phraseProblem).toBeNull();
+  });
+
+  it("online: a phrase refused phrase-rate says to wait, and the game's own message is untouched", () => {
+    const { table, host } = started();
+    const message = matchOf(host).view().message;
+    for (let said = 0; said < 4; said++) host.game.say("good-luck");
+    table.settle();
+    expect(host.game.phraseProblem?.words).toBe(
+      "Too many phrases at once. Wait a few seconds and try again.",
+    );
+    expect(matchOf(host).view().message).toBe(message);
+    table.clock.now += 10 * SECOND;
+    host.game.say("thanks");
+    table.settle();
+    expect(host.game.phraseProblem).toBeNull();
+  });
+
+  // Review: a second refusal in a row had the same words as the first, so nothing told it apart.
+  it("online: each phrase that doesn't go is a new problem, though its words are the last one's", () => {
+    const { table, host } = started();
+    for (let said = 0; said < 4; said++) host.game.say("good-luck");
+    table.settle();
+    const first = host.game.phraseProblem;
+    host.game.say("good-luck");
+    table.settle();
+    expect(host.game.phraseProblem?.words).toBe(first?.words);
+    expect(host.game.phraseProblem?.n).toBeGreaterThan(first?.n ?? Infinity);
+  });
+
+  // Review: a phrase-rate refusal stayed for the rest of the room, through every rematch.
+  it("online: a phrase that didn't go is forgotten when the next game begins", () => {
+    const { table, host, guest } = started();
+    surrender(table, guest);
+    for (let said = 0; said < 4; said++) host.game.say("good-game");
+    table.settle();
+    expect(host.game.phraseProblem).not.toBeNull();
+    rematch(table, host, guest);
+    expect(host.game.screen.kind).toBe("playing");
+    expect(host.game.phraseProblem).toBeNull();
   });
 });

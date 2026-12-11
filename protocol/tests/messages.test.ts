@@ -6,6 +6,7 @@ import {
   parseClientMessage,
   parseErrorReport,
   parseRoomOptions,
+  PHRASES,
   PROTOCOL_VERSION,
   PUSH_SERVICES,
 } from "../src/index";
@@ -153,6 +154,37 @@ describe("the messages a client may send", () => {
       message: "at https://spirecrown.com/play.html",
       stack: "]0;title[2Jat f",
     });
+  });
+
+  it("parseClientMessage accepts each of the six phrases by id", () => {
+    for (const phrase of PHRASES) {
+      const message: ClientMessage = { type: "phrase", phrase };
+      expect(parseClientMessage(sent(message))).toEqual(message);
+    }
+  });
+
+  it("parseClientMessage refuses a phrase not on the list, free text, and any extra field", () => {
+    for (const message of [
+      { type: "phrase", phrase: "gg" },
+      { type: "phrase", phrase: "Good luck" },
+      { type: "phrase", phrase: "" },
+      { type: "phrase", text: "hi" },
+      { type: "phrase", phrase: "thanks", to: "south" },
+      { type: "chat", text: "hi" },
+    ]) {
+      expect(parseClientMessage(sent(message))).toBeNull();
+    }
+  });
+
+  it("PHRASES holds six ids in the order the page offers them", () => {
+    expect(PHRASES).toEqual([
+      "good-luck",
+      "well-played",
+      "good-game",
+      "thanks",
+      "oops",
+      "one-moment",
+    ]);
   });
 
   // Surrender is the one player command without a side: the room supplies the sender's.

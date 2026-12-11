@@ -302,6 +302,7 @@ body.play {
 .lesson button,
 .lesson .primary,
 .welcome .primary,
+.phrases button,
 .loading button,
 .page-dialog button {
   min-height: 2.5rem;
@@ -315,6 +316,8 @@ body.play {
 }
 
 .panel button[aria-pressed="true"],
+.phrases button[aria-pressed="true"],
+.result-phrases button[aria-pressed="true"],
 .result .primary,
 .lobby .primary,
 .arenas .primary,
@@ -344,6 +347,7 @@ body.play {
 .arenas button:focus-visible,
 .arenas input:focus-visible,
 .arenas select:focus-visible,
+.phrases button:focus-visible,
 .panel button:focus-visible,
 .lesson :is(a, button):focus-visible,
 .learn-main a:focus-visible,
@@ -638,6 +642,65 @@ body.play {
 
 .opponent {
   font-weight: 700;
+}
+
+/* The phrases: a button above the board whose list opens below it, in the flow, not over the board. */
+.phrases:not([hidden]),
+.phrase-list:not([hidden]),
+.result-phrases:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.phrase-list:not([hidden]) {
+  flex-basis: 100%;
+}
+
+.result-phrases:not([hidden]) {
+  justify-content: center;
+  margin: 1rem 0 0;
+}
+
+/*
+ * Under the phrases after an online game, the dialog's phrase line keeps room for two lines with
+ * or without words, so news never moves the buttons around it.
+ */
+.result-phrases:not([hidden]) + .result-said {
+  min-height: 3em;
+  line-height: 1.5;
+}
+
+/* Above WCAG 2.5.8's 24 pixels, as a finger needs. */
+.phrases button,
+.result-phrases button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+/*
+ * What each side last said: the opponent's above the board, the player's own below it. Each line
+ * keeps its height with or without words, so a phrase never moves the board.
+ */
+.said:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+  margin: 0 0 0.5rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+}
+
+.said-near:not([hidden]) {
+  margin: 0.5rem 0 0;
+}
+
+.said.is-fresh {
+  border-color: var(--accent);
+  background: var(--panel);
 }
 
 /* The turn switch, in the phone apps: its state shows as a check mark and in the status line's
@@ -1269,6 +1332,12 @@ body.play {
 
   .hold.is-holding::after {
     transition: transform 1s linear;
+  }
+
+  .said {
+    transition:
+      border-color calc(600ms * var(--pace)) ease-out,
+      background-color calc(600ms * var(--pace)) ease-out;
   }
 }
 

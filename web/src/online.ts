@@ -1,6 +1,8 @@
+import { otherSide } from "@spirecrown/engine";
 import type { GameState, Placement, Side } from "@spirecrown/engine";
 import { checkDice, isRoomId, newSeatToken } from "@spirecrown/protocol";
 import type {
+  Phrase,
   Played,
   PlayerCommand,
   PushSender,
@@ -15,7 +17,7 @@ import { SITE } from "@spirecrown/protocol/downloads";
 import { apiAddress } from "./address";
 import type { Connection, ConnectionOptions, Status } from "./connection";
 import { Match } from "./match";
-import { loadToken, saveToken } from "./seats";
+import { loadMuted, loadToken, saveMuted, saveToken } from "./seats";
 import { onPhone, shell, siteOrigin } from "./site";
 import type { Shell } from "./site";
 
@@ -64,6 +66,7 @@ const REFUSALS: Record<Exclude<Refusal, "full" | "no-room">, string> = {
   rate: "Too many commands at once. Wait a moment and try again.",
   malformed: UNREADABLE,
   team: "Your team breaks a rule, so the server refused it. Choose another.",
+  "phrase-rate": "Too many phrases at once. Wait a few seconds and try again.",
 };
 
 function refusalText(reason: Exclude<Refusal, "full" | "no-room">, rules: string[]): string {
@@ -77,10 +80,6 @@ function refusalText(reason: Exclude<Refusal, "full" | "no-room">, rules: string
 }
 
 export const NOT_SENT = "Not connected, so that wasn't sent. Try again once connected.";
-
-function other(side: Side): Side {
-  return side === "north" ? "south" : "north";
-}
 
 /**
  * How an app is brought up to date: the desktop app offers the update as it opens, and the phone
@@ -144,6 +143,18 @@ export function roomFromLink(
     : null;
 }
 
+/** A phrase heard from one side; `n` counts every phrase this page has heard, so a repeat is news. */
+export interface Said {
+  phrase: Phrase;
+  n: number;
+}
+
+/** Why a phrase didn't go, in the page's words; `n` counts every one, so a repeat is news. */
+export interface PhraseProblem {
+  words: string;
+  n: number;
+}
+
 /** The game whose server answers have been checked, and what the dice check needs. */
 interface Held {
   setup: Setup;
@@ -187,6 +198,11 @@ export class OnlineGame {
   #push: PushTarget | null | undefined;
   /** The socket hasn't been seated since it opened, so the room is to be given the target again. */
   #pushOwed = false;
+  #said: Record<Side, Said | null> = { north: null, south: null };
+  #heard = 0;
+  #muted: boolean;
+  #phraseProblem: PhraseProblem | null = null;
+  #phraseProblems = 0;
   #status: { connection: Status; attempt: number } = { connection: "connecting", attempt: 0 };
 
   constructor(options: {
@@ -206,6 +222,7 @@ export class OnlineGame {
     this.#random = options.random ?? ((bytes) => crypto.getRandomValues(new Uint8Array(bytes)));
     // Kept here too, in case the browser won't store it.
     this.#token = loadToken(options.storage, options.room);
+    this.#muted = loadMuted(options.storage, options.room);
     this.#connection = options.connect({
       url: roomSocket(options.room),
       hello: () => ({ type: "hello", token: this.#token }),
@@ -284,6 +301,42 @@ export class OnlineGame {
     return this.#problem;
   }
 
+  /** The last phrase each side said in this game; the opponent's stays null while muted. */
+  get said(): Record<Side, Said | null> {
+    return this.#said;
+  }
+
+  get muted(): boolean {
+    return this.#muted;
+  }
+
+  /**
+   * Why the last phrase didn't go; null once one comes back or the next game begins, and
+   * NOT_SENT's once connected again.
+   */
+  get phraseProblem(): PhraseProblem | null {
+    return this.#phraseProblem;
+  }
+
+  /** Mutes or unmutes the opponent's phrases for this room, kept with its seat token. */
+  mute(muted: boolean): void {
+    this.#muted = muted;
+    saveMuted(this.#storage, this.#room, muted, this.#now());
+    const side = this.side;
+    if (muted && side) this.#said[otherSide(side)] = null;
+    this.#changed();
+  }
+
+  /** Sends a phrase; false, with phraseProblem saying NOT_SENT, while not connected. */
+  say(phrase: Phrase): boolean {
+    const sent = this.#connection.send({ type: "phrase", phrase });
+    if (!sent) {
+      this.#phraseFailed(NOT_SENT);
+      this.#changed();
+    }
+    return sent;
+  }
+
   /**
    * Takes the free seat with this team; a guest chooses theirs on the join screen. A join that
    * can't go now goes once the room is heard again.
@@ -328,7 +381,7 @@ export class OnlineGame {
 
   #opponent() {
     const side = this.side;
-    return side ? this.#seen?.seats[other(side)] : undefined;
+    return side ? this.#seen?.seats[otherSide(side)] : undefined;
   }
 
   #changed(): void {
@@ -341,6 +394,8 @@ export class OnlineGame {
     if (connection === "open") {
       this.#synced = false;
       this.#pushOwed = true;
+      // Connected again, "Not connected" no longer holds; a refusal still stands.
+      if (this.#phraseProblem?.words === NOT_SENT) this.#phraseProblem = null;
     }
     this.#changed();
   }
@@ -391,6 +446,9 @@ export class OnlineGame {
       case "refused":
         this.#refused(message.reason, message.rules);
         break;
+      case "phrase":
+        this.#phrase(message.side, message.phrase);
+        break;
     }
     this.#changed();
   }
@@ -423,6 +481,12 @@ export class OnlineGame {
     const side = this.side;
     if (!side) return;
     const { setup, commitment, record, timeLeftMs } = sync;
+    // A new game, the first or a rematch, starts with nothing said, and no phrase that didn't go:
+    // the sides may have swapped.
+    if (commitment !== this.#held?.commitment) {
+      this.#said = { north: null, south: null };
+      this.#phraseProblem = null;
+    }
     const options = {
       humans: [side],
       send: (command: PlayerCommand, at: number) => {
@@ -468,10 +532,23 @@ export class OnlineGame {
     this.#stop("outdated");
   }
 
+  /** A phrase the room sent: dropped when it is the opponent's and they are muted. */
+  #phrase(side: Side, phrase: Phrase): void {
+    const own = side === this.side;
+    if (!own && this.#muted) return;
+    this.#said[side] = { phrase, n: ++this.#heard };
+    if (own) this.#phraseProblem = null;
+  }
+
+  #phraseFailed(words: string): void {
+    this.#phraseProblem = { words, n: ++this.#phraseProblems };
+  }
+
   #refused(reason: Refusal, rules: string[] = []): void {
     if (reason === "no-room") return this.#stop("expired");
     if (reason === "full") return this.#stop("full");
     const words = refusalText(reason, rules);
+    if (reason === "phrase-rate") return this.#phraseFailed(words);
     const { match } = this;
     if (reason === "stale") {
       // A command still waiting was overtaken; a rematch overtaken by the new game needs nothing.

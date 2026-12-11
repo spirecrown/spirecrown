@@ -145,6 +145,20 @@ describe("result dialog: an online game", () => {
     expect(button("Rematch")).toBeUndefined();
     expect(shownText()).not.toContain("Dice");
   });
+
+  // Quick-phrases plan: the dialog's phrases are filled and shown by createPhrases over an online
+  // game only.
+  it("result: after a local game the dialog offers no phrases", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    match.surrender();
+    const { panel } = dialogFor(match, null);
+    const phrases = panel.dialog.querySelector(".result-phrases");
+    expect(phrases?.hasAttribute("hidden")).toBe(true);
+    expect(phrases?.getAttribute("role")).toBe("group");
+    expect(phrases?.getAttribute("aria-label")).toBe("Phrases");
+    expect(button("Good game")).toBeUndefined();
+    expect(panel.dialog.querySelector(".result-said")?.getAttribute("role")).toBe("status");
+  });
 });
 
 // The reviews of the build, and the accessibility check (WCAG 2.2 AA).

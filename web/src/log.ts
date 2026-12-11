@@ -1,4 +1,4 @@
-import { UNITS } from "@spirecrown/engine";
+import { otherSide, UNITS } from "@spirecrown/engine";
 import type {
   Forecast,
   FocusKind,
@@ -26,14 +26,10 @@ const DRAWS: Record<Draw, string> = {
   "no-contact": "The game is a draw: 30 turns passed with no contact (rule 8.5).",
 };
 
-function other(side: Side): Side {
-  return side === "north" ? "south" : "north";
-}
-
 function describeResult(result: Result): string {
   if (result.kind === "draw") return DRAWS[result.by];
   const winner = SIDE_NAMES[result.winner];
-  const loser = SIDE_NAMES[other(result.winner)];
+  const loser = SIDE_NAMES[otherSide(result.winner)];
   return result.by === "surrender"
     ? `${winner} wins: ${loser} surrendered.`
     : `${winner} wins: every ${loser} unit that could move is destroyed or paralyzed.`;

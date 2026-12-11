@@ -465,7 +465,7 @@ describe("the phone apps", () => {
     const notify = doc.querySelector("#online .notify");
     const toggle = notify?.querySelector("button.notify-toggle");
     expect(notify?.hasAttribute("hidden")).toBe(true);
-    expect(notify?.previousElementSibling?.id).toBe("opponent");
+    expect(notify?.previousElementSibling?.matches(".phrases")).toBe(true);
     expect(toggle?.getAttribute("type")).toBe("button");
     expect(toggle?.getAttribute("aria-pressed")).toBe("false");
     expect(toggle?.getAttribute("aria-describedby")).toBe("notify-hint");

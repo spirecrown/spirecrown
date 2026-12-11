@@ -76,6 +76,18 @@
         <p id="seat" class="seat"></p>
         <p id="connection" class="connection" role="status"></p>
         <p id="opponent" class="opponent" role="status"></p>
+        <div class="phrases" hidden>
+          <button
+            type="button"
+            class="phrases-toggle"
+            aria-expanded="false"
+            aria-controls="phrase-list"
+          >
+            Phrases
+          </button>
+          <div id="phrase-list" class="phrase-list" role="group" aria-label="Phrases" hidden></div>
+          <p class="phrase-status" role="status"></p>
+        </div>
         <div class="notify" hidden>
           <button
             type="button"
@@ -146,7 +158,9 @@
         <button type="button" id="zoom-board" class="zoom" aria-pressed="false">
           Larger board
         </button>
+        <p class="said said-far" hidden></p>
         <div class="board-scroll"></div>
+        <p class="said said-near" hidden></p>
         <p class="keys">
           Arrow keys move between tiles; the rose shows which way is north. Enter or Space chooses a
           tile, Escape clears, and M and A switch between Move and Attack.
@@ -158,6 +172,7 @@
         <ol id="log" class="log" tabindex="0"></ol>
       </section>
       <p id="announcer" class="visually-hidden" aria-live="polite"></p>
+      <p id="phrase-news" class="visually-hidden" role="status"></p>
     </main>
     <!-- footer -->
     <dialog

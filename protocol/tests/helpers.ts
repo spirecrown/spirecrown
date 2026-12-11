@@ -26,10 +26,6 @@ export const DUEL: Placement[] = [{ type: "knight", x: 5, y: 4 }];
 /** A command a player may send that needs no side: every player command but a surrender. */
 export type Play = Exclude<PlayerCommand, { type: "surrender" }>;
 
-export function other(side: Side): Side {
-  return side === "north" ? "south" : "north";
-}
-
 export function setupOf(north: Placement[], south: Placement[], first: Side = "north"): Setup {
   return { north, south, first };
 }

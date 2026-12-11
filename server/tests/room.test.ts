@@ -1,10 +1,12 @@
+import { otherSide } from "@spirecrown/engine";
 import { describe, expect, it, vi } from "vitest";
 import { turnTimeLimit, validateTeam } from "@spirecrown/engine";
 import { commitTo, replay, rollAt } from "@spirecrown/protocol";
-import type { PlayerCommand } from "@spirecrown/protocol";
+import type { Phrase, PlayerCommand } from "@spirecrown/protocol";
 import { DUEL, duelRound, lcg, opening, TEAM } from "../../protocol/tests/helpers";
 import { logging } from "../src/log";
 import { Room } from "../src/room";
+import type { Table } from "./helpers";
 import {
   command,
   constant,
@@ -20,7 +22,6 @@ import {
   ofType,
   openRoom,
   OTHER_TEAM,
-  other,
   refusal,
   SECOND,
   start,
@@ -95,7 +96,7 @@ describe("seating", () => {
       record: gameOf(room).record,
       state: gameOf(room).state,
     });
-    expect(one(heard(reply, other(side)), "room").seats[side].connected).toBe(true);
+    expect(one(heard(reply, otherSide(side)), "room").seats[side].connected).toBe(true);
   });
 
   it("a seated socket's hello with no token leaves the seat, and the other seat hears it", () => {
@@ -112,7 +113,7 @@ describe("seating", () => {
     clock.now = room.nextWake() + 1;
     const reply = room.connect(players[first].token);
     const timeout = { by: "clock", command: { type: "timeout" }, rolls: [] };
-    expect(one(heard(reply, other(first)), "played").entry).toEqual(timeout);
+    expect(one(heard(reply, otherSide(first)), "played").entry).toEqual(timeout);
     expect(one(toCaller(reply), "sync").record).toEqual([timeout]);
   });
 
@@ -124,7 +125,7 @@ describe("seating", () => {
     clock.now = room.nextWake() + 1;
     const reply = room.connect(players[first].token);
     expect(ofType(heard(reply, first), "played")).toEqual([]);
-    expect(one(heard(reply, other(first)), "played").entry.by).toBe("clock");
+    expect(one(heard(reply, otherSide(first)), "played").entry.by).toBe("clock");
   });
 
   it("connect to a finished game sends the seed after the record", () => {
@@ -174,7 +175,7 @@ describe("commands", () => {
     "a %s from the side not to move is refused not-your-turn and changes nothing",
     (kind) => {
       const { room } = start();
-      const waiting = other(gameOf(room).state.toMove);
+      const waiting = otherSide(gameOf(room).state.toMove);
       const before = structuredClone(room.record);
       const reply = command(room, waiting, kind === "pass" ? { type: "pass" } : opening(waiting));
       expect(refusal(reply)).toMatchObject({ reason: "not-your-turn" });
@@ -254,7 +255,7 @@ describe("commands", () => {
   it("8.7: a surrender on the opponent's turn surrenders the sender", () => {
     const { room } = start();
     const first = gameOf(room).state.toMove;
-    const sender = other(first);
+    const sender = otherSide(first);
     const reply = command(room, sender, { type: "surrender" });
     expect(refusal(reply)).toBeUndefined();
 
@@ -312,7 +313,7 @@ describe("the turn timer", () => {
     expect(one(heardBy(out, "south"), "played").entry).toEqual(timeout);
     expect(gameOf(room).state.result).toEqual({
       kind: "win",
-      winner: other(state.toMove),
+      winner: otherSide(state.toMove),
       by: "surrender",
     });
   });
@@ -326,7 +327,7 @@ describe("the turn timer", () => {
 
     const { state, deadline, record } = gameOf(room);
     expect(record.at(-1)).toEqual({ by: "clock", command: { type: "timeout" }, rolls: [] });
-    expect(state).toMatchObject({ toMove: other(first), result: null });
+    expect(state).toMatchObject({ toMove: otherSide(first), result: null });
     expect(deadline).toBe(clock.now + turnTimeLimit(state) * SECOND);
   });
 
@@ -349,7 +350,7 @@ describe("the turn timer", () => {
     const reply = command(room, first, { type: "pass" }, 1);
     expect(refusal(reply)).toMatchObject({ reason: "stale" });
     expect(gameOf(room).record.at(-1)).toMatchObject({ by: "clock", command: { type: "timeout" } });
-    expect(gameOf(room).state.toMove).toBe(other(first));
+    expect(gameOf(room).state.toMove).toBe(otherSide(first));
   });
 
   it("8.8: disconnecting a seat tells the other seat, and the deadline does not change", () => {
@@ -623,5 +624,90 @@ describe("storage", () => {
     expect(copy.record).toEqual(room.record);
     expect(drive(copy, 30, lcg(4))).toEqual(drive(room, 30, lcg(4)));
     expect(copy.record).toEqual(room.record);
+  });
+});
+
+describe("phrases", () => {
+  /** The seat says the phrase at START plus `seconds`. */
+  function say(table: Table, side: "north" | "south", seconds = 0, phrase: Phrase = "good-luck") {
+    table.clock.now = START + seconds * SECOND;
+    return table.room.receive(side, { type: "phrase", phrase });
+  }
+
+  function said(side: "north" | "south", phrase: Phrase = "good-luck") {
+    return [{ type: "phrase", side, phrase }];
+  }
+
+  it("a phrase from a seat reaches both seats with the sender's side, and leaves the game alone", () => {
+    const table = start();
+    const before = structuredClone(gameOf(table.room));
+    const reply = say(table, "north");
+    expect(heard(reply, "north")).toEqual(said("north"));
+    expect(heard(reply, "south")).toEqual(said("north"));
+    expect(gameOf(table.room)).toEqual(before);
+  });
+
+  it("a phrase after the game ends still reaches both seats", () => {
+    const table = start();
+    command(table.room, "south", { type: "surrender" });
+    const reply = say(table, "north", 0, "good-game");
+    for (const side of SIDES) expect(heard(reply, side)).toEqual(said("north", "good-game"));
+  });
+
+  it("a fourth phrase within 10 seconds is refused phrase-rate and reaches no one", () => {
+    const table = start();
+    for (const seconds of [0, 1, 2]) {
+      expect(heard(say(table, "north", seconds), "south")).toEqual(said("north"));
+    }
+    const reply = say(table, "north", 3);
+    expect(toCaller(reply)).toEqual([{ type: "refused", reason: "phrase-rate" }]);
+    expect(heard(reply, "south")).toEqual([]);
+  });
+
+  it("the phrase window slides: once the first is 10 seconds old, one more goes", () => {
+    const table = start();
+    for (const seconds of [0, 1, 2]) say(table, "north", seconds);
+    const reply = say(table, "north", 10);
+    for (const side of SIDES) expect(heard(reply, side)).toEqual(said("north"));
+    expect(refusal(say(table, "north", 10.5))).toEqual({ type: "refused", reason: "phrase-rate" });
+  });
+
+  it("each seat has its own phrase window", () => {
+    const table = start();
+    for (const seconds of [0, 1, 2]) say(table, "north", seconds);
+    expect(heard(say(table, "south", 2), "north")).toEqual(said("south"));
+  });
+
+  it("a refused phrase doesn't count against the window", () => {
+    const table = start();
+    for (const seconds of [0, 1, 2]) say(table, "north", seconds);
+    for (const seconds of [3, 4]) expect(refusal(say(table, "north", seconds))).toBeDefined();
+    expect(heard(say(table, "north", 10), "south")).toEqual(said("north"));
+  });
+
+  it("a phrase before the game began is refused stale, and from no seat not-seated", () => {
+    const { room } = openRoom();
+    join(room);
+    const phrase = { type: "phrase", phrase: "good-luck" } as const;
+    expect(refusal(room.receive("north", phrase))).toEqual({ type: "refused", reason: "stale" });
+    expect(refusal(room.receive(null, phrase))).toEqual({ type: "refused", reason: "not-seated" });
+  });
+
+  it("the phrase window survives a JSON round trip and follows the player through a rematch's swap", () => {
+    const table = start();
+    for (const seconds of [0, 1, 2]) say(table, "north", seconds);
+    const copy = {
+      ...table,
+      room: new Room(JSON.parse(JSON.stringify(table.room.record)), table.context),
+    };
+    expect(refusal(say(copy, "north", 3))).toEqual({ type: "refused", reason: "phrase-rate" });
+
+    command(copy.room, "south", { type: "surrender" });
+    copy.room.receive("north", { type: "rematch" });
+    copy.room.receive("south", { type: "rematch" });
+    // The player who was North now sits South.
+    expect(copy.room.seatOf(table.players.north.token)).toBe("south");
+    expect(refusal(say(copy, "south", 9.9))).toEqual({ type: "refused", reason: "phrase-rate" });
+    expect(heard(say(copy, "south", 10), "north")).toEqual(said("south"));
   });
 });

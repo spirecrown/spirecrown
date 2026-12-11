@@ -283,6 +283,19 @@ export function matchOf(player: { game: OnlineGame }): Match {
   return match;
 }
 
+/** The player surrenders, and the game ends on both pages. */
+export function surrender(table: Table, player: Player): void {
+  matchOf(player).surrender();
+  table.settle();
+}
+
+/** Both players ask for a rematch of the game that ended, and the next game begins. */
+export function rematch(table: Table, host: Player, guest: Player): void {
+  host.game.rematch();
+  guest.game.rematch();
+  table.settle();
+}
+
 /** Where the DUEL's one knight starts: North's on (5, 4), South's across the middle on (5, 6). */
 export function home(side: Side): Tile {
   return side === "north" ? { x: 5, y: 4 } : { x: 5, y: 6 };

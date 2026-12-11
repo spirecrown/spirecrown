@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import { errorReport, REPORTS_PER_VISIT } from "@spirecrown/protocol/report";
+import { PHRASE_WINDOW_MS, PHRASES_PER_WINDOW } from "../../server/src/limits";
 import { FINISHED_LIFE, WAITING_LIFE } from "../../server/src/room";
 import { KEEP_MS, loadToken, saveToken } from "../src/seats";
 import { builtPage, words } from "./dom-helpers";
@@ -204,6 +205,10 @@ describe("privacy: the policy lists what the code keeps", () => {
     expect(KEEP_MS).toBe(2 * 24 * HOUR);
     const seats = storageRows().find((row) => cell(row, 0) === "spirecrown.seats");
     expect(seats && cell(seats, 3)).toBe("Until your first online game after two days");
+    // seats.ts keeps the opponent's mute beside the token.
+    expect(seats && cell(seats, 2)).toContain(
+      "and whether you muted your opponent's phrases in that game",
+    );
     // A token goes when a game is joined after its two days, not when they pass: no clock runs.
     const storage = memory();
     saveToken(storage, "aaaaaaaaaa", "b2xk", 0);
@@ -252,6 +257,14 @@ describe("privacy: the policy lists what the code keeps", () => {
     const rooms = words(policy.querySelector('[data-binding="ROOMS"]'));
     expect(rooms).toContain("an hour after the game ends");
     expect(rooms).toContain("24 hours after it was made");
+  });
+
+  it("privacy: the room keeps the times of a player's phrases, not the phrases, for limits.ts's limit", () => {
+    const rooms = words(policy.querySelector('[data-binding="ROOMS"]'));
+    expect(rooms).toContain("the times of their last few quick phrases, but not which phrases");
+    expect(rooms).toContain(
+      `no one can say more than ${PHRASES_PER_WINDOW} in any ${PHRASE_WINDOW_MS / 1000} seconds`,
+    );
   });
 });
 

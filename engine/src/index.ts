@@ -193,3 +193,8 @@ export function effects(state: GameState, unit: string): Effects {
 export function turnTimeLimit(state: GameState): number {
   return wasm.turnTimeLimit(state);
 }
+
+/** The side across the board from `side`. */
+export function otherSide(side: Side): Side {
+  return side === "north" ? "south" : "north";
+}

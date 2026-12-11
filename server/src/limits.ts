@@ -17,6 +17,15 @@ export const RATE_REFUSE = 20;
 /** A socket that reaches this many in a window is closed (1008). */
 export const RATE_CLOSE = 40;
 
+/**
+ * A player may say at most this many phrases in any window; Hearthstone allows an emote once
+ * every few seconds.
+ */
+export const PHRASES_PER_WINDOW = 3;
+
+/** The window over which a seat's phrases are counted. */
+export const PHRASE_WINDOW_MS = 10_000;
+
 /** One socket a seat, and room for visitors and for reconnecting while an old socket lingers. */
 export const SOCKETS_PER_ROOM = 6;
 

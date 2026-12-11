@@ -17,6 +17,7 @@ import {
   TRAITS,
   UNITS,
   validateTeam,
+  otherSide,
 } from "../src/index";
 import type { Abilities, Command, GameState, Level, Placement, Side } from "../src/index";
 
@@ -257,8 +258,14 @@ describe("binding: values cross as plain data", () => {
         "canSpecial",
         "effects",
         "turnTimeLimit",
+        "otherSide",
       ].sort(),
     );
+  });
+
+  it("binding: otherSide gives the side across the board", () => {
+    expect(otherSide("north")).toBe("south");
+    expect(otherSide("south")).toBe("north");
   });
 });
 
