@@ -22,10 +22,12 @@
   ],
   // The desktop app's downloads and the updater's manifest, written by publish.yml.
   "r2_buckets": [{ "binding": "DOWNLOADS", "bucket_name": "spirecrown-downloads" }],
-  // Room creation, 10 a minute per client address, and lobby connections, 20 a minute.
+  // Room creation and error reports, 10 a minute each per client address, and lobby
+  // connections, 20 a minute.
   "ratelimits": [
     { "name": "CREATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
     { "name": "LOBBY_LIMIT", "namespace_id": "1002", "simple": { "limit": 20, "period": 60 } },
+    { "name": "REPORT_LIMIT", "namespace_id": "1003", "simple": { "limit": 10, "period": 60 } },
   ],
   "vars": {
     // The origins allowed to create and open rooms besides the Worker's own, separated by commas:
@@ -47,6 +49,12 @@
   // Two secrets, set with `wrangler secret put`, turn on notifications to the phone apps:
   // APNS_KEY, the APNs auth key's .p8, and FCM_SERVICE_ACCOUNT, the JSON key of a service account
   // with only the Firebase Cloud Messaging role. Without them the room offers no notifications.
-  // No request logs: errors are read live with `wrangler tail`.
-  "observability": { "enabled": false },
+  // Workers Logs keeps what the Worker logs, error reports and its own errors, for seven days;
+  // invocation logs are off, so nothing else of a request is kept.
+  // `web/privacy.html` says so.
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": { "invocation_logs": false },
+  },
 }

@@ -4,6 +4,7 @@ import type { Counts } from "@spirecrown/protocol";
 import { addressOf, COUNTS_MS, LOBBY_SOCKETS, LOBBY_SOCKETS_PER_ADDRESS, SWEEP_MS } from "./limits";
 import { Lobby } from "./lobby";
 import type { LobbyOutgoing, Pairing, Seek } from "./lobby";
+import { logError, logging } from "./log";
 import { newRoom, randomBytes } from "./rooms";
 import { accept, admit, alarmBy, answerPings, attachmentOf, isOpen, send, shut } from "./sockets";
 import type { Metered } from "./sockets";
@@ -91,7 +92,20 @@ export class LobbyObject extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  override async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
+  // The runtime's own entry points log what they throw and throw it again, as a room's do.
+  override webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
+    return logging("lobby", () => this.#message(ws, data));
+  }
+
+  override webSocketClose(ws: WebSocket): Promise<void> {
+    return logging("lobby", () => this.#close(ws));
+  }
+
+  override alarm(): Promise<void> {
+    return logging("lobby", () => this.#alarm());
+  }
+
+  async #message(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
     const now = Date.now();
     const message = admit(ws, data, now, parseLobbyMessage);
     if (!message) return;
@@ -108,7 +122,7 @@ export class LobbyObject extends DurableObject<Env> {
     if (pairing) await this.#pair(pairing, view);
   }
 
-  override async webSocketClose(ws: WebSocket): Promise<void> {
+  async #close(ws: WebSocket): Promise<void> {
     const view = this.#around(ws);
     const out = view.lobby.leave(attachmentOf<Attachment>(ws).visitor);
     // Answers the peer's Close, as a room does.
@@ -119,7 +133,7 @@ export class LobbyObject extends DurableObject<Env> {
   }
 
   /** Sweeps every socket, and sends the counts if they may have changed. */
-  override async alarm(): Promise<void> {
+  async #alarm(): Promise<void> {
     const view = this.#view(this.#sockets());
     await this.#sweep(view);
 
@@ -153,7 +167,7 @@ export class LobbyObject extends DurableObject<Env> {
     const players = socketsOf(view, pairing.visitors);
     for (const ws of players) this.#pairing.add(ws);
     const room = await newRoom(this.env, pairing.options, "lobby").catch((error: unknown) => {
-      console.error(error);
+      logError("lobby", error);
       return null;
     });
     for (const ws of players) this.#pairing.delete(ws);

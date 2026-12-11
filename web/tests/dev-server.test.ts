@@ -19,6 +19,7 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import type { Side } from "@spirecrown/engine";
+import { PROTOCOL_VERSION } from "@spirecrown/protocol";
 import type { RoomOptions } from "@spirecrown/protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DUEL, other } from "../../protocol/tests/helpers";
@@ -98,7 +99,7 @@ async function startDev() {
       (response) => response.ok,
       () => false,
     );
-    if (served) return { origin, port, stop };
+    if (served) return { origin, port, output, stop };
     await pause(250);
   }
 }
@@ -182,6 +183,15 @@ async function openPage() {
   return { pageOrigin, connect };
 }
 
+/** A report posted as a page on an allowed origin posts it. */
+async function postReport(body: unknown): Promise<Response> {
+  return fetch(`${dev.origin}/api/errors?v=${PROTOCOL_VERSION}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: await allowedOrigin() },
+    body: JSON.stringify(body),
+  });
+}
+
 describe("pnpm dev: the site and the Worker together", () => {
   // Review: a dev server on a port other than 5173, as a second worktree's, couldn't open rooms.
   // This one runs on a free port, and the Worker lets its own pages in.
@@ -212,6 +222,34 @@ describe("pnpm dev: the site and the Worker together", () => {
     // The Worker's own answer (server/src/worker.ts), from the protocol's isRoomId.
     expect(response.status).toBe(400);
     expect(await response.text()).toBe("That is not a room id.");
+  });
+
+  it("dev: an error report reaches the dev server's log", async () => {
+    const message = `Error: dev trial ${crypto.randomUUID()}`;
+    const response = await postReport({
+      kind: "error",
+      message,
+      stack: "",
+      build: "0123456789ab",
+      page: "/play.html",
+    });
+    expect(response.status).toBe(204);
+    await vi.waitFor(
+      () => {
+        const log = dev.output.join("");
+        expect(log).toContain("page-error");
+        expect(log).toContain(message);
+      },
+      { timeout: 10_000, interval: 50 },
+    );
+  });
+
+  it("dev: a malformed report is refused and not logged", async () => {
+    const reports = () => dev.output.join("").split("page-error").length;
+    const before = reports();
+    expect((await postReport({ kind: "error" })).status).toBe(400);
+    await pause(1_000);
+    expect(reports()).toBe(before);
   });
 
   it("dev: two players play through the dev server, and each game's replay agrees with every state the Worker sends", async () => {

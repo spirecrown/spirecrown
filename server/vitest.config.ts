@@ -21,6 +21,7 @@ export default defineConfig({
             "tests/downloads.test.ts",
             "tests/push.test.ts",
             "tests/app-links.test.ts",
+            "tests/browser.test.ts",
           ],
         },
       },

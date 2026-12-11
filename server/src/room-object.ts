@@ -4,6 +4,7 @@ import { CLOSE, parseClientMessage } from "@spirecrown/protocol";
 import type { Refusal, RoomOptions } from "@spirecrown/protocol";
 import { HELLO_MS, REPORT_RETRY_MS, SOCKETS_PER_ROOM } from "./limits";
 import { lobbyStub } from "./lobby-object";
+import { logError, logging } from "./log";
 import { pushServices, sendNudge } from "./push";
 import { Room } from "./room";
 import type { Outgoing, RoomContext, RoomRecord, SeatNudge } from "./room";
@@ -79,7 +80,21 @@ export class RoomObject extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  override async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
+  // The runtime's own entry points log what they throw and throw it again, so that the runtime
+  // still sees it, and retries an alarm as before.
+  override webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
+    return logging("room", () => this.#message(ws, data));
+  }
+
+  override webSocketClose(ws: WebSocket): Promise<void> {
+    return logging("room", () => this.#close(ws));
+  }
+
+  override alarm(): Promise<void> {
+    return logging("room", () => this.#alarm());
+  }
+
+  async #message(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
     const message = admit(ws, data, Date.now(), parseClientMessage);
     if (!message) return;
     const attachment = attachmentOf<Attachment>(ws);
@@ -109,7 +124,7 @@ export class RoomObject extends DurableObject<Env> {
     await this.#report();
   }
 
-  override async webSocketClose(ws: WebSocket): Promise<void> {
+  async #close(ws: WebSocket): Promise<void> {
     // Answers the peer's Close: without it, wrangler dev's runtime left the peer waiting until
     // it gave up with 1006.
     shut(ws, 1000, "");
@@ -124,7 +139,7 @@ export class RoomObject extends DurableObject<Env> {
     await this.#report();
   }
 
-  override async alarm(): Promise<void> {
+  async #alarm(): Promise<void> {
     const room = await this.#load(null);
     if (!room) return;
     const before = JSON.stringify(room.record);
@@ -201,7 +216,7 @@ export class RoomObject extends DurableObject<Env> {
       try {
         await lobbyStub(this.env).report(room.record.id, playing);
       } catch (error) {
-        console.error(error);
+        logError("room", error);
         await alarmBy(this.ctx.storage, Date.now() + REPORT_RETRY_MS);
         return false;
       }

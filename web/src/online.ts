@@ -1,5 +1,5 @@
 import type { GameState, Placement, Side } from "@spirecrown/engine";
-import { checkDice, isRoomId, newSeatToken, PROTOCOL_VERSION } from "@spirecrown/protocol";
+import { checkDice, isRoomId, newSeatToken } from "@spirecrown/protocol";
 import type {
   Played,
   PlayerCommand,
@@ -12,6 +12,7 @@ import type {
   TurnTime,
 } from "@spirecrown/protocol";
 import { SITE } from "@spirecrown/protocol/downloads";
+import { apiAddress } from "./address";
 import type { Connection, ConnectionOptions, Status } from "./connection";
 import { Match } from "./match";
 import { loadToken, saveToken } from "./seats";
@@ -79,16 +80,6 @@ export const NOT_SENT = "Not connected, so that wasn't sent. Try again once conn
 
 function other(side: Side): Side {
   return side === "north" ? "south" : "north";
-}
-
-/**
- * An address of the game server's API, as a URL to change: on this page's origin, or the site's in
- * the app, and at the protocol's version, which the server checks.
- */
-function apiAddress(path: string): URL {
-  const address = new URL(path, siteOrigin());
-  address.searchParams.set("v", String(PROTOCOL_VERSION));
-  return address;
 }
 
 /**

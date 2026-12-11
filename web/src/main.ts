@@ -1,4 +1,5 @@
 import { loadDownloads, platformOf, showDownload } from "./download";
+import { reportErrors } from "./reports";
 import { inApp } from "./site";
 import { writeYears } from "./year";
 
@@ -12,6 +13,8 @@ export function enterApp(
 ): void {
   if (inApp(where)) replace("/play.html");
 }
+
+reportErrors(window);
 
 const write = () => writeYears(document);
 

@@ -1,11 +1,16 @@
 import { fileURLToPath } from "node:url";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vitest/config";
+import { buildId } from "./scripts/build-id.ts";
 import { withPartials } from "./scripts/partials.ts";
+import { sourceMapsAside } from "./scripts/source-maps.ts";
 
 const page = (name: string) => fileURLToPath(new URL(name, import.meta.url));
+const build = buildId();
 
 export default defineConfig({
+  // The commit, which every error report names.
+  define: { __BUILD__: JSON.stringify(build) },
   // ES modules, which can import the engine when a request comes and load its WebAssembly; the
   // default format can't.
   worker: { format: "es" },
@@ -21,6 +26,8 @@ export default defineConfig({
       name: "spirecrown-partials",
       transformIndexHtml: { order: "pre", handler: (html) => withPartials(html) },
     },
+    // Keeps the source maps out of the site, for reading error reports.
+    sourceMapsAside(build),
   ],
   // Under `tauri dev` the app's window loads port 5173, so Vite fails rather than move to another
   // port, where another worktree's server could be answering. Tauri's CLI sets TAURI_ENV_PLATFORM
@@ -32,6 +39,8 @@ export default defineConfig({
       build: {
         outDir: "dist",
         emptyOutDir: true,
+        // Maps with no comment pointing a browser to them, which sourceMapsAside moves aside.
+        sourcemap: "hidden",
         rolldownOptions: {
           input: {
             index: page("index.html"),

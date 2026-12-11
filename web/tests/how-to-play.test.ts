@@ -39,7 +39,7 @@ beforeEach(() => {
   scrolled = stubScroll();
   prevented = [];
   document.addEventListener("click", record);
-  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  vi.stubGlobal("reportError", vi.fn());
 });
 
 afterEach(() => {
@@ -197,6 +197,7 @@ describe("How to play", () => {
     expect(alert?.querySelector("p")?.textContent).toBe(FAILED);
     expect(article()).toBeNull();
     expect(dialog()?.querySelector(".page-dialog-bar a")?.textContent).toBe("Open in a new tab");
+    expect(reportError).toHaveBeenCalledOnce();
 
     const retry = [...(alert?.querySelectorAll("button") ?? [])];
     expect(retry.map((button) => button.textContent)).toEqual(["Try again"]);
@@ -310,6 +311,6 @@ describe("How to play", () => {
     for (const box of boxes) expect(box.textContent).toBe(NOT_DRAWN);
     for (const box of boxes) box.replaceChildren();
     expect(page.outerHTML).toBe(before.outerHTML);
-    expect(console.error).toHaveBeenCalled();
+    expect(reportError).toHaveBeenCalled();
   });
 });

@@ -5,8 +5,8 @@ export {
   newRoomId,
   newSeatToken,
   parseClientMessage,
+  parseErrorReport,
   parseRoomOptions,
-  PROTOCOL_VERSION,
   PUSH_SERVICES,
 } from "./messages";
 export type {
@@ -34,3 +34,6 @@ export type {
 } from "./lobby";
 export { applyPlayed, recordedRoll, replay } from "./record";
 export { turnLimit } from "./turns";
+export { REPORT_BYTES, withoutQueries } from "./report";
+export type { ErrorReport } from "./report";
+export { PROTOCOL_VERSION } from "./version";

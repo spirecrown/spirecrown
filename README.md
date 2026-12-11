@@ -27,7 +27,7 @@ This repo holds the whole working game and runs the site. The same pieces are be
 
 ## Working on it
 
-Node 24 or later and pnpm (`brew install pnpm`), and Rust through [rustup](https://rustup.rs): `rust-toolchain.toml` names the version and its parts, the WebAssembly target among them, and rustup fetches them the first time `cargo` runs here. The WebAssembly build also needs the wasm-bindgen CLI at the version `Cargo.lock` names; the build says so if it is missing or another version.
+Node 24.2 or later and pnpm (`brew install pnpm`), and Rust through [rustup](https://rustup.rs): `rust-toolchain.toml` names the version and its parts, the WebAssembly target among them, and rustup fetches them the first time `cargo` runs here. The WebAssembly build also needs the wasm-bindgen CLI at the version `Cargo.lock` names; the build says so if it is missing or another version.
 
 ```sh
 cargo install wasm-bindgen-cli --version 0.2.130 --locked

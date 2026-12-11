@@ -8,7 +8,7 @@ What the browser and the game server say to each other, and the dice they agree 
 
 ## Versions
 
-`PROTOCOL_VERSION` is the version of the messages and the rules that the server serves, and every online request carries it as `?v=`. A request for another version is refused: `POST /api/rooms` answers `410`, and a socket is closed with `CLOSE.outdated` (4012), so the page tells the player to reload, or, in the desktop app, to quit and reopen it to update. Raise it when a change to the messages or the rules means a page built before the change can't play against the server after it. The desktop app's copies keep the version they were built with until they update, so a raise is released as an app version on the day it deploys (the root README, Releasing). `CLOSE` holds the room's close codes, from RFC 6455's range for applications: `seatTaken` (4000) when a newer connection takes a seat, and `outdated` (4012).
+`PROTOCOL_VERSION` is the version of the messages and the rules that the server serves, and every online request carries it as `?v=`. It is in `version.ts`, which imports nothing, so pages that don't play, such as the home page, import it as `@spirecrown/protocol/version` to send their error reports without loading the engine. A request for another version is refused: a `POST` answers `410`, and a socket is closed with `CLOSE.outdated` (4012), so the page tells the player to reload, or, in the desktop app, to quit and reopen it to update. Raise it when a change to the messages or the rules means a page built before the change can't play against the server after it. The desktop app's copies keep the version they were built with until they update, so a raise is released as an app version on the day it deploys (the root README, Releasing). `CLOSE` holds the room's close codes, from RFC 6455's range for applications: `seatTaken` (4000) when a newer connection takes a seat, and `outdated` (4012).
 
 ## Downloads
 
@@ -17,6 +17,10 @@ What the browser and the game server say to each other, and the dice they agree 
 ## Lobby
 
 `lobby.ts` holds the lobby's messages, checked the same way. `parseLobbyMessage(text)` returns a `LobbyClientMessage` or `null`: `seek` with a room's options takes the oldest open seat with the same options or opens one, `sit` takes a named seat, and `cancel` closes the socket's own. What the lobby sends, `LobbyServerMessage`, is a plain type: the whole lobby once (`lobby`: the open seats, the socket's own, and the counts of players online and games in play), then `seeking` to a seat's owner and `opened` to everyone else, `closed` with why (`taken`, `cancelled`, `left`, or `expired`), `paired` with a room id, `counts`, and `refused` with a reason: `malformed` or `rate`, as in a room, `gone` for a seat that has closed, `own` for the socket's own seat, `busy` when too many seats are open, `unavailable` when the paired room couldn't be made, and `pairing` for a seek or sit from a player already paired whose room is still being made. A seat shows only its id and options, nothing about who opened it. Seek ids, from `newSeekId` and checked by `isSeekId`, are 8 characters of the room ids' alphabet; both are drawn by `newId`.
+
+## Error reports
+
+`report.ts`: the error report a page sends to `POST /api/errors`, imported by pages as `@spirecrown/protocol/report` so they don't load the engine. `errorReport(kind, thrown, page, build)` makes one from what was thrown, cut to `REPORT_LIMITS`, and `scrubbed` cuts the query and the fragment from every URL in it, since an address can carry a room or a team, and drops control characters, which a terminal printing a stack would act on; `parseErrorReport` checks the body the server receives and scrubs it again.
 
 ## Dice
 

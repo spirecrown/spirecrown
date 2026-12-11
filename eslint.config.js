@@ -15,6 +15,7 @@ export default defineConfig(
       "web/test-results/",
       "web/playwright-report/",
       "web/.lighthouseci/",
+      "web/dist-maps/",
     ],
   },
   js.configs.recommended,

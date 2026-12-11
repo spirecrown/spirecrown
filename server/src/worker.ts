@@ -1,8 +1,17 @@
-import { CLOSE, isRoomId, parseRoomOptions, PROTOCOL_VERSION } from "@spirecrown/protocol";
+import {
+  CLOSE,
+  isRoomId,
+  parseErrorReport,
+  parseRoomOptions,
+  PROTOCOL_VERSION,
+  REPORT_BYTES,
+} from "@spirecrown/protocol";
 import { serveAppLinks } from "./app-links";
+import { browserOf } from "./browser";
 import { serveDownload } from "./downloads";
 import { addressOf, CREATE_BYTES } from "./limits";
 import { lobbyStub } from "./lobby-object";
+import { logError, logReport } from "./log";
 import { newRoom } from "./rooms";
 import { status } from "./status";
 
@@ -45,8 +54,8 @@ function withCors(response: Response, { origin, own }: Origin): Response {
 }
 
 /**
- * `OPTIONS /api/rooms`: the preflight a page on another origin sends before posting JSON. Only an
- * allowed origin is told it may.
+ * `OPTIONS` on a path of POSTS: the preflight a page on another origin sends before posting JSON.
+ * Only an allowed origin is told it may.
  */
 function preflight(request: Request, env: Env): Response {
   const origin = allowedOrigin(request, env);
@@ -74,29 +83,71 @@ function refusedSocket(request: Request, env: Env): Response | null {
   return null;
 }
 
-/**
- * `POST /api/rooms`: a new room with the options in the body, or 429 past the creation limit. A
- * page on another allowed origin gets CORS headers on every answer.
- */
-async function create(request: Request, env: Env): Promise<Response> {
-  const origin = allowedOrigin(request, env);
-  if (!origin) return status(403);
-  return withCors(await createAllowed(request, env), origin);
+/** Whether the client's address is still within `limit`, a rate-limiting binding. */
+async function withinLimit(limit: RateLimit, request: Request): Promise<boolean> {
+  const { success } = await limit.limit({ key: addressOf(request) });
+  return success;
 }
 
-/** `create` for an allowed origin. */
-async function createAllowed(request: Request, env: Env): Promise<Response> {
-  const { success } = await env.CREATE_LIMIT.limit({ key: addressOf(request) });
-  if (!success) return status(429, "Too many new rooms; try again in a minute.");
+/**
+ * A POST's JSON body as text, or the answer refusing it: 429 past `limit`, 415 when it isn't
+ * JSON, and 413 over `bytes`.
+ */
+async function posted(
+  request: Request,
+  limit: RateLimit,
+  tooMany: string,
+  bytes: number,
+): Promise<string | Response> {
+  if (!(await withinLimit(limit, request))) return status(429, tooMany);
   const type = request.headers.get("Content-Type")?.split(";")[0]?.trim().toLowerCase();
   if (type !== "application/json") return status(415, "Expected application/json.");
-  if (Number(request.headers.get("Content-Length") ?? 0) > CREATE_BYTES) return status(413);
+  if (Number(request.headers.get("Content-Length") ?? 0) > bytes) return status(413);
   const body = await request.text();
-  if (new TextEncoder().encode(body).byteLength > CREATE_BYTES) return status(413);
+  if (new TextEncoder().encode(body).byteLength > bytes) return status(413);
+  return body;
+}
+
+/** `POST /api/rooms`: a new room with the options in the body, or 429 past the creation limit. */
+async function create(request: Request, env: Env): Promise<Response> {
+  const tooMany = "Too many new rooms; try again in a minute.";
+  const body = await posted(request, env.CREATE_LIMIT, tooMany, CREATE_BYTES);
+  if (body instanceof Response) return body;
   const options = parseRoomOptions(body);
   if (!options) return status(400, "The body is not a room's options.");
   const room = await newRoom(env, options);
   return room ? Response.json({ room }, { status: 201 }) : status(500);
+}
+
+/** `POST /api/errors`: one error report from a page, written to the log; 204. */
+async function report(request: Request, env: Env): Promise<Response> {
+  const tooMany = "Too many error reports; try again in a minute.";
+  const body = await posted(request, env.REPORT_LIMIT, tooMany, REPORT_BYTES);
+  if (body instanceof Response) return body;
+  const parsed = parseErrorReport(body);
+  if (!parsed) return status(400, "The body is not an error report.");
+  logReport(parsed, browserOf(request.headers.get("User-Agent")));
+  return status(204);
+}
+
+/** The API's POSTs, by path. */
+const POSTS: Record<string, (request: Request, env: Env) => Promise<Response>> = {
+  "/api/rooms": create,
+  "/api/errors": report,
+};
+
+/**
+ * A POST to the API, for an allowed origin only (403). A page on another allowed origin gets CORS
+ * headers on every answer.
+ */
+async function post(
+  request: Request,
+  env: Env,
+  answer: (request: Request, env: Env) => Promise<Response>,
+): Promise<Response> {
+  const origin = allowedOrigin(request, env);
+  if (!origin) return status(403);
+  return withCors(await answer(request, env), origin);
 }
 
 /** `GET /api/rooms/:room`: the room's WebSocket, for an allowed Origin only. */
@@ -109,8 +160,9 @@ async function connect(request: Request, env: Env, room: string): Promise<Respon
 async function lobby(request: Request, env: Env): Promise<Response> {
   const refused = refusedSocket(request, env);
   if (refused) return refused;
-  const { success } = await env.LOBBY_LIMIT.limit({ key: addressOf(request) });
-  if (!success) return status(429, "Too many lobby connections; try again in a minute.");
+  if (!(await withinLimit(env.LOBBY_LIMIT, request))) {
+    return status(429, "Too many lobby connections; try again in a minute.");
+  }
   return lobbyStub(env).fetch(request);
 }
 
@@ -138,24 +190,35 @@ function outdated(request: Request, env: Env): Response | null {
   return new Response(null, { status: 101, webSocket: client });
 }
 
+/** The Worker's answer to a request, by its method and path. */
+function route(request: Request, env: Env): Promise<Response> | Response {
+  const url = new URL(request.url);
+  const { pathname } = url;
+  if (pathname.startsWith("/download/")) return serveDownload(request, env);
+  if (pathname.startsWith("/.well-known/")) return serveAppLinks(request, env);
+  // Every API route serves one version of the protocol; a preflight is answered whatever its
+  // version, so that the page can read the refusal.
+  const api = pathname.startsWith("/api/");
+  if (api && request.method !== "OPTIONS" && apiVersion(url) !== PROTOCOL_VERSION) {
+    const refused = outdated(request, env);
+    if (refused) return refused;
+  }
+  const answer = POSTS[pathname];
+  if (answer && request.method === "POST") return post(request, env, answer);
+  if (answer && request.method === "OPTIONS") return preflight(request, env);
+  if (pathname === "/api/lobby" && request.method === "GET") return lobby(request, env);
+  const room = ROOM_PATH.exec(pathname)?.[1];
+  if (room !== undefined && request.method === "GET") return connect(request, env, room);
+  return status(404);
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
-    const { pathname } = url;
-    if (pathname.startsWith("/download/")) return serveDownload(request, env);
-    if (pathname.startsWith("/.well-known/")) return serveAppLinks(request, env);
-    // Every API route serves one version of the protocol; a preflight is answered whatever its
-    // version, so that the page can read the refusal.
-    const api = pathname.startsWith("/api/");
-    if (api && request.method !== "OPTIONS" && apiVersion(url) !== PROTOCOL_VERSION) {
-      const refused = outdated(request, env);
-      if (refused) return refused;
+    try {
+      return await route(request, env);
+    } catch (error) {
+      logError("worker", error);
+      return status(500);
     }
-    if (pathname === "/api/rooms" && request.method === "POST") return create(request, env);
-    if (pathname === "/api/rooms" && request.method === "OPTIONS") return preflight(request, env);
-    if (pathname === "/api/lobby" && request.method === "GET") return lobby(request, env);
-    const room = ROOM_PATH.exec(pathname)?.[1];
-    if (room !== undefined && request.method === "GET") return connect(request, env, room);
-    return status(404);
   },
 } satisfies ExportedHandler<Env>;

@@ -13,6 +13,7 @@ coverage/
 web/test-results/
 web/playwright-report/
 web/.lighthouseci/
+web/dist-maps/
 .DS_Store
 target/
 engine/wasm/

@@ -14,6 +14,7 @@ import type {
   ServerMessage,
   Setup,
 } from "@spirecrown/protocol";
+import { logError } from "./log";
 import { senderOf } from "./push";
 import type { Nudge } from "./push";
 
@@ -171,7 +172,7 @@ export class Room {
     try {
       return this.#receive(seat, message);
     } catch (error) {
-      console.error(error);
+      logError("room", error);
       return this.#refuse(seat, [], "malformed");
     }
   }

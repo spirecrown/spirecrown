@@ -2,11 +2,13 @@ import { env, exports } from "cloudflare:workers";
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isRoomId } from "@spirecrown/protocol";
+import type { ErrorReport } from "@spirecrown/protocol";
 import { opening, other, TEAM } from "../../protocol/tests/helpers";
 import worker from "../src/worker";
 import {
   BASE,
   createRoom,
+  newAddress,
   open,
   ORIGIN,
   roomAddress,
@@ -24,20 +26,28 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/**
- * Creates a room from an address and an Origin, through a stand-in for the rate-limiting binding,
- * which Miniflare may not enforce: 10 a minute from each address.
- */
-function limitedCreate() {
+type WorkerEnv = Parameters<typeof worker.fetch>[1];
+
+/** The Worker's bindings with some replaced, as a test stands them in. */
+function envWith(replaced: Record<string, unknown>): WorkerEnv {
+  return { ...env, ...replaced } as unknown as WorkerEnv;
+}
+
+/** Stands in for a rate-limiting binding, which Miniflare may not enforce: 10 for each key. */
+function tenPerKey() {
   const counts = new Map<string, number>();
-  const CREATE_LIMIT = {
+  return {
     limit: async ({ key }: { key: string }) => {
       const count = (counts.get(key) ?? 0) + 1;
       counts.set(key, count);
       return { success: count <= 10 };
     },
   };
-  const limited = { ...env, CREATE_LIMIT } as unknown as Parameters<typeof worker.fetch>[1];
+}
+
+/** Creates a room from an address and an Origin, 10 a minute from each address. */
+function limitedCreate() {
+  const limited = envWith({ CREATE_LIMIT: tenPerKey() });
   return (address: string, origin = ORIGIN) =>
     worker.fetch(
       new Request(BASE, {
@@ -114,9 +124,7 @@ describe("the Worker", () => {
 
   it("a WebSocket with no Origin gets 403, even when ORIGINS has an empty entry", async () => {
     const room = await createRoom();
-    const loose = { ...env, ORIGINS: "https://spirecrown.com, ," } as unknown as Parameters<
-      typeof worker.fetch
-    >[1];
+    const loose = envWith({ ORIGINS: "https://spirecrown.com, ," });
     const response = await worker.fetch(
       new Request(roomAddress(room), { headers: { Upgrade: "websocket" } }),
       loose,
@@ -131,6 +139,8 @@ describe("the Worker", () => {
     ["that is not JSON", { ...json, "content-type": "text/plain" }, "{}", 415],
     ["over 1 KiB", json, JSON.stringify({ turnTime: "standard", pad: "x".repeat(1024) }), 413],
     ["with an unknown field", json, JSON.stringify({ turnTime: "standard", loud: true }), 400],
+    // Errors-report plan: these checks moved into the one function error reports share.
+    ["with an unknown turn time", json, JSON.stringify({ turnTime: "slow" }), 400],
   ])("POST /api/rooms %s is refused", async (_name, headers, body, code) => {
     const response = await exports.default.fetch(BASE, { method: "POST", headers, body });
     expect(response.status).toBe(code);
@@ -408,6 +418,157 @@ describe("the downloads", () => {
   });
 });
 
+describe("error reports", () => {
+  const REPORT: ErrorReport = {
+    kind: "error",
+    message: "TypeError: x is undefined",
+    stack: "TypeError: x is undefined\n    at f (https://spirecrown.com/assets/play-1a.js:1:40)",
+    build: "0123456789ab",
+    page: "/play.html",
+  };
+  const SAFARI =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
+
+  const ERRORS = `${ORIGIN}/api/errors?v=1`;
+
+  /** A report as Safari on an iPhone posts it, from an address of its own. */
+  function reportRequest(
+    body: string,
+    headers: Record<string, string> = {},
+    address = ERRORS,
+  ): Request {
+    return new Request(address, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "cf-connecting-ip": newAddress(),
+        "User-Agent": SAFARI,
+        Origin: ORIGIN,
+        ...headers,
+      },
+      body,
+    });
+  }
+
+  const postReport = (body: string, headers: Record<string, string> = {}) =>
+    exports.default.fetch(reportRequest(body, headers));
+
+  function spyOnLog() {
+    return vi.spyOn(console, "error").mockImplementation(() => undefined);
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("POST /api/errors logs the report with the browser and answers 204", async () => {
+    const logged = spyOnLog();
+    const request = reportRequest(JSON.stringify(REPORT));
+    const address = request.headers.get("cf-connecting-ip") ?? "";
+    const response = await exports.default.fetch(request);
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe("");
+    expect(logged).toHaveBeenCalledExactlyOnceWith({
+      event: "page-error",
+      ...REPORT,
+      browser: "Safari 18 on iOS",
+    });
+    expect(JSON.stringify(logged.mock.calls)).not.toContain(address);
+  });
+
+  it("an error report from another origin, or none, gets 403 and logs nothing", async () => {
+    const logged = spyOnLog();
+    const body = JSON.stringify(REPORT);
+    expect((await postReport(body, { Origin: "https://evil.test" })).status).toBe(403);
+    const none = reportRequest(body);
+    none.headers.delete("Origin");
+    expect((await exports.default.fetch(none)).status).toBe(403);
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it("an error report that isn't JSON gets 415, one over 32 KiB 413, and one that isn't a report 400", async () => {
+    const logged = spyOnLog();
+    const text = await postReport(JSON.stringify(REPORT), { "content-type": "text/plain" });
+    expect(text.status).toBe(415);
+    expect(await text.text()).toBe("Expected application/json.");
+    const over = await postReport(" ".repeat(32 * 1024 + 1));
+    expect(over.status).toBe(413);
+    const partial = await postReport(JSON.stringify({ kind: "error" }));
+    expect(partial.status).toBe(400);
+    expect(await partial.text()).toBe("The body is not an error report.");
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it("the 11th error report in a minute from one address gets 429", async () => {
+    const logged = spyOnLog();
+    const limited = envWith({ REPORT_LIMIT: tenPerKey() });
+    const send = () =>
+      worker.fetch(
+        reportRequest(JSON.stringify(REPORT), { "cf-connecting-ip": "203.0.113.9" }),
+        limited,
+      );
+    for (let sent = 1; sent <= 10; sent++) expect((await send()).status).toBe(204);
+    const refused = await send();
+    expect(refused.status).toBe(429);
+    expect(await refused.text()).toBe("Too many error reports; try again in a minute.");
+    expect(logged).toHaveBeenCalledTimes(10);
+  });
+
+  it("an error report from the desktop app is let through its preflight, logged, and answered with CORS", async () => {
+    const logged = spyOnLog();
+    const app = "tauri://localhost";
+    const preflight = await exports.default.fetch(ERRORS, {
+      method: "OPTIONS",
+      headers: {
+        Origin: app,
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type",
+      },
+    });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("access-control-allow-origin")).toBe(app);
+    const response = await postReport(JSON.stringify(REPORT), { Origin: app });
+    expect(response.status).toBe(204);
+    expect(response.headers.get("access-control-allow-origin")).toBe(app);
+    expect(logged).toHaveBeenCalledOnce();
+  });
+
+  it("an error report at another version of the protocol, or none, gets 410 and logs nothing", async () => {
+    const logged = spyOnLog();
+    for (const address of [`${ORIGIN}/api/errors?v=0`, `${ORIGIN}/api/errors`]) {
+      const response = await exports.default.fetch(
+        reportRequest(JSON.stringify(REPORT), {}, address),
+      );
+      expect(response.status, address).toBe(410);
+    }
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it("an exception in the Worker is logged as a server error and answered 500", async () => {
+    const logged = spyOnLog();
+    const broken = envWith({
+      ROOMS: {
+        getByName() {
+          throw new Error("trial");
+        },
+      },
+    });
+    const request = new Request(BASE, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "cf-connecting-ip": "203.0.113.10",
+        Origin: ORIGIN,
+      },
+      body: JSON.stringify({ turnTime: "standard" }),
+    });
+    expect((await worker.fetch(request, broken)).status).toBe(500);
+    expect(logged).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ event: "server-error", where: "worker", message: "Error: trial" }),
+    );
+  });
+});
+
 describe("a room's sockets", () => {
   it("two sockets join, both get sync, and a command reaches both as played", async () => {
     const { players, syncs, first } = await startedGame();
@@ -575,8 +736,7 @@ describe("the phone apps", () => {
   const PATHS = ["/.well-known/apple-app-site-association", "/.well-known/assetlinks.json"];
 
   function appLinks(path: string, vars: Partial<Env>, method = "GET") {
-    const configured = { ...env, ...vars } as unknown as Parameters<typeof worker.fetch>[1];
-    return worker.fetch(new Request(`${ORIGIN}${path}`, { method }), configured);
+    return worker.fetch(new Request(`${ORIGIN}${path}`, { method }), envWith(vars));
   }
 
   it("app links are served once configured", async () => {

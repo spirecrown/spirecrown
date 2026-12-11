@@ -224,6 +224,7 @@ describe("the legal pages", () => {
       "Who runs Spirecrown",
       "What stays in your browser",
       "What the server keeps",
+      "Error reports",
       "Our host, Cloudflare",
       "What Spirecrown doesn't do",
       "Children",

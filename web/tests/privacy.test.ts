@@ -4,6 +4,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
+import { errorReport, REPORTS_PER_VISIT } from "@spirecrown/protocol/report";
 import { FINISHED_LIFE, WAITING_LIFE } from "../../server/src/room";
 import { KEEP_MS, loadToken, saveToken } from "../src/seats";
 import { builtPage, words } from "./dom-helpers";
@@ -221,11 +222,15 @@ describe("privacy: the policy lists what the code keeps", () => {
     }
   });
 
-  it("privacy: the limits on new games and lobby connections are the config's, and the counts are Cloudflare's to keep", () => {
+  it("privacy: the limits on new games, lobby connections, and error reports are the config's, and the counts are Cloudflare's to keep", () => {
     const { ratelimits = [] } = wrangler() as {
       ratelimits?: { name: string; simple: { limit: number; period: number } }[];
     };
-    const counted = { CREATE_LIMIT: "the games started", LOBBY_LIMIT: "the lobby connections" };
+    const counted = {
+      CREATE_LIMIT: "the games started",
+      LOBBY_LIMIT: "the lobby connections",
+      REPORT_LIMIT: "the error reports",
+    };
     for (const [name, what] of Object.entries(counted)) {
       const { limit, period: seconds } =
         ratelimits.find((each) => each.name === name)?.simple ?? {};
@@ -247,5 +252,41 @@ describe("privacy: the policy lists what the code keeps", () => {
     const rooms = words(policy.querySelector('[data-binding="ROOMS"]'));
     expect(rooms).toContain("an hour after the game ends");
     expect(rooms).toContain("24 hours after it was made");
+  });
+});
+
+describe("privacy: the policy's error reports are the code's", () => {
+  /** Each field of a report, and the words the policy's line describes it with. */
+  const FIELDS: Record<string, string> = {
+    kind: "error",
+    message: "the error's message",
+    stack: "where in the game's code it happened",
+    build: "which version of the game",
+    page: "which page",
+  };
+
+  const reports = () => words(policy.querySelector('[data-binding="observability"]'));
+
+  it("privacy: Workers Logs keeps no invocation logs, as the policy says", () => {
+    const { observability } = wrangler() as { observability?: { logs?: Record<string, unknown> } };
+    expect(observability?.logs?.["invocation_logs"]).toBe(false);
+    expect(reports()).toContain("the logs keep nothing else from your requests");
+  });
+
+  // The 10 a minute is checked with the other rate limits.
+  it("privacy: the reports' 5 a visit is the code's", () => {
+    expect(REPORTS_PER_VISIT).toBe(5);
+    expect(reports()).toContain("at most 5 reports a visit");
+  });
+
+  it("privacy: what a report holds is what errorReport makes", () => {
+    const line = reports();
+    const made = Object.keys(errorReport("error", new Error("e"), "/", "b"));
+    expect(made).toHaveLength(5);
+    expect(
+      made
+        .filter((field) => !(field in FIELDS) || !line.includes(FIELDS[field] ?? ""))
+        .map((field) => `errorReport makes ${field}, which privacy.html doesn't describe.`),
+    ).toEqual([]);
   });
 });

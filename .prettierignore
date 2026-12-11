@@ -10,6 +10,7 @@ web/src/showcase.html
 web/test-results/
 web/playwright-report/
 web/.lighthouseci/
+web/dist-maps/
 crates/*/tests/data/
 engine/wasm/
 crates/spirecrown-app/gen/

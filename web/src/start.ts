@@ -2,12 +2,15 @@
 // rules' WebAssembly before any of it runs, so the line saying the page is loading lives here,
 // outside that module, and so does the alert that replaces it if the page can't start: when the
 // rules can't load, or the page's own module throws as it runs. The footer's year is written
-// first, so it is right even when the page can't start.
+// first, so it is right even when the page can't start. Errors are reported to the server from
+// here on, and a page that can't start is reported too.
 import { failureAlert } from "./dom";
+import { reportErrors } from "./reports";
 import { deviceSettings } from "./settings";
 import { wireSettings } from "./settings-dialog";
 import { writeYears } from "./year";
 
+reportErrors(window);
 writeYears(document);
 
 interface Page {
@@ -51,5 +54,5 @@ try {
   line?.remove();
 } catch (error) {
   line?.replaceWith(failureAlert(document, page.failed, "Reload", () => location.reload()));
-  console.error(error);
+  reportError(error);
 }

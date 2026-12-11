@@ -1,13 +1,8 @@
 import { isTile, UNITS } from "@spirecrown/engine";
 import type { Command, GameState, Placement, Side, UnitType } from "@spirecrown/engine";
 import * as z from "zod";
-
-/**
- * The version of the messages and the rules that the server serves, which every online request
- * carries as `?v=`. Raise it when a change to the messages or the rules means a page built before
- * the change can't play against the server after it. The server serves exactly this version.
- */
-export const PROTOCOL_VERSION = 1;
+import { REPORT_LIMITS, scrubbed } from "./report";
+import type { ErrorReport } from "./report";
 
 /** The codes the room closes a socket with, from RFC 6455's range for applications, 4000 to 4999. */
 export const CLOSE = {
@@ -115,6 +110,20 @@ const clientMessage = z.discriminatedUnion("type", [
 ]);
 export type ClientMessage = z.infer<typeof clientMessage>;
 
+const errorReport: z.ZodType<ErrorReport> = z.strictObject({
+  kind: z.enum(["error", "rejection"]),
+  message: z.string().min(1).max(REPORT_LIMITS.message).transform(scrubbed),
+  stack: z.string().max(REPORT_LIMITS.stack).transform(scrubbed),
+  build: z
+    .string()
+    .regex(/^[\w.-]+$/)
+    .max(REPORT_LIMITS.build),
+  page: z
+    .string()
+    .regex(/^\/[^?#\s\p{Cc}]*$/u)
+    .max(REPORT_LIMITS.page),
+});
+
 /** The JSON in this text if the schema accepts it exactly, else null. */
 export function parseWith<T>(schema: z.ZodType<T>, text: string): T | null {
   let data: unknown;
@@ -135,6 +144,11 @@ export function parseClientMessage(text: string): ClientMessage | null {
 /** The body of `POST /api/rooms`, or null for anything that is not exactly RoomOptions. */
 export function parseRoomOptions(text: string): RoomOptions | null {
   return parseWith(roomOptions, text);
+}
+
+/** The body of `POST /api/errors`, or null for anything that is not exactly an ErrorReport. */
+export function parseErrorReport(text: string): ErrorReport | null {
+  return parseWith(errorReport, text);
 }
 
 export interface Setup {

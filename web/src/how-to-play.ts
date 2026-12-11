@@ -32,7 +32,7 @@ export async function showDiagrams(root: ParentNode, load: Load = loadDiagrams):
     for (const box of root.querySelectorAll("[data-diagram]")) {
       box.replaceChildren(html(doc, "p", { class: "not-drawn" }, NOT_DRAWN));
     }
-    console.error(error);
+    reportError(error);
   }
 }
 
@@ -111,7 +111,7 @@ export function wireHowToPlay(
             void fillIn(shown);
           }),
         );
-        console.error(error);
+        reportError(error);
         return false;
       } finally {
         loading = null;

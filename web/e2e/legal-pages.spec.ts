@@ -132,7 +132,7 @@ test.describe("with JavaScript off", () => {
 
   test("legal pages: with JavaScript off, both pages read in full", async ({ page }) => {
     await page.goto("/privacy.html");
-    await expect(page.getByRole("heading", { level: 2 })).toHaveCount(9);
+    await expect(page.getByRole("heading", { level: 2 })).toHaveCount(10);
     await expect(page.locator("main table tbody tr")).toHaveCount(5);
     await expect(page.locator("footer")).toContainText("© 2026 Spirecrown");
     await page.goto("/terms.html");

@@ -1,8 +1,9 @@
 // The limits that keep one client from overloading a room or the lobby, after OWASP's WebSocket
 // Security Cheat Sheet. Every number is a guess, generous for two people playing one game. Room
-// creation is limited too: 10 a minute per address, in wrangler.jsonc's CREATE_LIMIT binding. So
-// are lobby connections, 20 a minute per address in LOBBY_LIMIT: a pairing closes two of them,
-// so the rooms the lobby makes for one address stay within CREATE_LIMIT's 10.
+// creation and error reports are limited too, to 10 a minute per address each, in
+// wrangler.jsonc's CREATE_LIMIT and REPORT_LIMIT bindings. So are lobby connections, 20 a minute
+// per address in LOBBY_LIMIT: a pairing closes two of them, so the rooms the lobby makes for one
+// address stay within CREATE_LIMIT's 10.
 
 /** A command is under 200 bytes and a join under 1 KiB; anything larger closes the socket (1009). */
 export const MESSAGE_BYTES = 4 * 1024;

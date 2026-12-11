@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "e2e": "playwright test",
     "lighthouse": "lhci autorun",
-    "share-image": "node scripts/share-image.ts"
+    "share-image": "node scripts/share-image.ts",
+    "stack": "node scripts/stack.ts"
   },
   "dependencies": {
     "@spirecrown/engine": "workspace:*",

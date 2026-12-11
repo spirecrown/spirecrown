@@ -4,11 +4,12 @@ import {
   CLOSE,
   newSeatToken,
   parseClientMessage,
+  parseErrorReport,
   parseRoomOptions,
   PROTOCOL_VERSION,
   PUSH_SERVICES,
 } from "../src/index";
-import type { ClientMessage, PlayerCommand } from "../src/index";
+import type { ClientMessage, ErrorReport, PlayerCommand } from "../src/index";
 import { TEAM, TOKEN } from "./helpers";
 
 const move = { type: "move", unit: "n7", to: { x: 4, y: 3 } };
@@ -113,6 +114,45 @@ describe("the messages a client may send", () => {
     for (const text of ["{", sent({ turnTime: "slow" }), sent({ turnTime: "long", loud: true })]) {
       expect(parseRoomOptions(text)).toBeNull();
     }
+  });
+
+  it("parseErrorReport accepts a report, and refuses anything else", () => {
+    const report: ErrorReport = {
+      kind: "rejection",
+      message: "TypeError: x is undefined",
+      stack: "TypeError: x is undefined\n    at f (https://spirecrown.com/assets/play-1a.js:1:40)",
+      build: "0123456789ab-dirty",
+      page: "/play.html",
+    };
+    expect(parseErrorReport(sent(report))).toEqual(report);
+    for (const text of [
+      "{",
+      sent({ ...report, loud: true }),
+      sent({ ...report, kind: "warning" }),
+      sent({ ...report, message: "" }),
+      sent({ ...report, message: "x".repeat(501) }),
+      sent({ ...report, stack: "x".repeat(4001) }),
+      sent({ ...report, page: "/play.html?room=k7m2q9xr4t" }),
+      sent({ ...report, page: "play.html" }),
+      sent({ ...report, page: "/play\u001b[2J.html" }),
+      sent({ ...report, build: "0123 456789ab" }),
+    ]) {
+      expect(parseErrorReport(text), text.slice(0, 80)).toBeNull();
+    }
+  });
+
+  it("parseErrorReport cuts queries and control characters a forged report carries", () => {
+    const forged = {
+      kind: "error",
+      message: "at https://spirecrown.com/play.html?room=k7m2q9xr4t",
+      stack: "\u001b]0;title\u0007\u001b[2Jat f",
+      build: "b",
+      page: "/",
+    };
+    expect(parseErrorReport(sent(forged))).toMatchObject({
+      message: "at https://spirecrown.com/play.html",
+      stack: "]0;title[2Jat f",
+    });
   });
 
   // Surrender is the one player command without a side: the room supplies the sender's.

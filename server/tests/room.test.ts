@@ -3,6 +3,7 @@ import { turnTimeLimit, validateTeam } from "@spirecrown/engine";
 import { commitTo, replay, rollAt } from "@spirecrown/protocol";
 import type { PlayerCommand } from "@spirecrown/protocol";
 import { DUEL, duelRound, lcg, opening, TEAM } from "../../protocol/tests/helpers";
+import { logging } from "../src/log";
 import { Room } from "../src/room";
 import {
   command,
@@ -223,6 +224,30 @@ describe("commands", () => {
     expect(joined.seat).toBeNull();
     expect(waiting.record.seats).toEqual({});
     expect(logged).toHaveBeenCalledTimes(2);
+    // The engine's own words for a tile that isn't a 32-bit integer.
+    const engine = expect.stringContaining("expected i32");
+    for (const [line] of logged.mock.calls) {
+      expect(line).toMatchObject({ event: "server-error", where: "room", message: engine });
+    }
+    logged.mockRestore();
+  });
+
+  it("logging logs what it throws as a server error and throws it again", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const thrown = new RangeError("deep");
+    await expect(
+      logging("room", async () => {
+        throw thrown;
+      }),
+    ).rejects.toBe(thrown);
+    expect(logged).toHaveBeenCalledExactlyOnceWith({
+      event: "server-error",
+      where: "room",
+      message: "RangeError: deep",
+      stack: expect.stringContaining("RangeError: deep"),
+    });
+    await expect(logging("room", async () => "ran")).resolves.toBe("ran");
+    expect(logged).toHaveBeenCalledOnce();
     logged.mockRestore();
   });
 

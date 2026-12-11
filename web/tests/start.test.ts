@@ -57,7 +57,8 @@ describe("start: loading the page", () => {
   it("start: the units page says Loading the units…, and if it can't load, the units' alert with Reload", async () => {
     let fail: (error: Error) => void = () => undefined;
     const loading = new Promise<void>((_resolve, reject) => (fail = reject));
-    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const reported = vi.fn();
+    vi.stubGlobal("reportError", reported);
     const { asked } = await open("units", () => loading);
     expect(asked).toEqual(["units"]);
     expect(line()?.textContent).toBe(UNITS_LOADING);
@@ -74,7 +75,7 @@ describe("start: loading the page", () => {
     ]);
     expect(document.body.textContent).not.toContain(UNITS_LOADING);
     expect(document.querySelector("h1")?.textContent).toBe("Units");
-    logged.mockRestore();
+    expect(reported).toHaveBeenCalledOnce();
   });
 
   // Plan: start reads data-page and imports ./play or ./team.
@@ -122,19 +123,20 @@ describe("start: loading the page", () => {
   );
 
   // Plan: a rejected load shows the alert and a Reload button that reloads. Review: the alert
-  // is worded to be true for a bug in the page's module as well as a failed download, and the
-  // error is logged to the console either way.
+  // is worded to be true for a bug in the page's module as well as a failed download. Errors-report
+  // plan: the error goes to reportError, which logs it as uncaught and reports it to the server.
   it.each([
     ["play", "can't load", new TypeError("Failed to fetch dynamically imported module")],
     ["team", "can't load", new TypeError("Failed to fetch dynamically imported module")],
     ["play", "throws as it runs", new RangeError("a bug in the page")],
     ["team", "throws as it runs", new RangeError("a bug in the page")],
   ] as const)(
-    "start: when %s.html's module %s, an alert says so, with a Reload button that reloads, and the error is logged",
+    "start: when %s.html's module %s, an alert says so, with a Reload button that reloads, and the error is reported",
     async (page, _how, error) => {
       const reload = vi.fn();
       vi.stubGlobal("location", { reload });
-      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const reported = vi.fn();
+      vi.stubGlobal("reportError", reported);
       await open(page, () => Promise.reject(error));
 
       const alert = await vi.waitFor(() => {
@@ -145,10 +147,9 @@ describe("start: loading the page", () => {
       expect(alert.textContent).toContain(FAILED);
       expect(document.body.textContent).not.toContain(LOADING);
       // Vitest wraps an error thrown by a stood-in module, with the error as its cause.
-      expect(logged).toHaveBeenCalledOnce();
-      const [shown] = logged.mock.calls[0] ?? [];
+      expect(reported).toHaveBeenCalledOnce();
+      const [shown] = reported.mock.calls[0] ?? [];
       expect(shown === error || (shown as Error).cause === error).toBe(true);
-      logged.mockRestore();
 
       const button = [...document.querySelectorAll("button")].find(
         (each) => each.textContent?.trim() === "Reload",

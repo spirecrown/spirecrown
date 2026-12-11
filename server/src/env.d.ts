@@ -6,6 +6,7 @@ declare namespace Cloudflare {
     CREATE_LIMIT: RateLimit;
     LOBBY_LIMIT: RateLimit;
     DOWNLOADS: R2Bucket;
+    REPORT_LIMIT: RateLimit;
     ORIGINS: string;
     TIME_SCALE: string;
     APPLE_TEAM_ID: string;
