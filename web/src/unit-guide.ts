@@ -14,7 +14,7 @@ import {
 import type { UnitType } from "@spirecrown/engine";
 import { drawPosition, position, stopWhileScrolling, tileOf, unitAt } from "./diagram";
 import type { Diagram, Mark, Piece } from "./diagram";
-import { goToHeading, html } from "./dom";
+import { goToHeading, html, term } from "./dom";
 import { unitSwatch } from "./grid";
 import { SPECIAL_NAMES, STATS, UNIT_NAMES } from "./names";
 import { adoptLinks, pageDialog, plainClick } from "./page-dialog";
@@ -287,10 +287,7 @@ export function unitEntry(
           doc,
           "dl",
           { class: "unit-stats" },
-          ...STATS.flatMap((stat) => [
-            html(doc, "dt", {}, stat.name),
-            html(doc, "dd", {}, stat.text(stats)),
-          ]),
+          ...STATS.flatMap((stat) => term(doc, stat.name, stat.text(stats))),
         ),
     ...(attack ? part(`Attack: ${attack.name}`, attack.text) : []),
     ...list(

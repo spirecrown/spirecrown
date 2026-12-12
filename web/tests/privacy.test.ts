@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-import { startedCount } from "@spirecrown/protocol";
+import { lessonEnded, lessonStarted, startedCount } from "@spirecrown/protocol";
 import { errorReport, REPORTS_PER_VISIT } from "@spirecrown/protocol/report";
 import { BLOBS, languageFor } from "../../server/src/counts";
 import { PHRASE_WINDOW_MS, PHRASES_PER_WINDOW } from "../../server/src/limits";
@@ -340,16 +340,38 @@ describe("privacy: the policy's game counts are the code's", () => {
     ).toEqual([]);
   });
 
+  it("privacy: a lesson's count is described, and holds the same fields as a game's", () => {
+    const line = bindingLine("GAMES");
+    const game = Object.keys(startedCount("computer", "easy")).sort();
+    expect(Object.keys(lessonStarted("focus")).sort()).toEqual(game);
+    expect(Object.keys(lessonEnded("focus", 2, false)).sort()).toEqual(game);
+    for (const phrase of [
+      "Lessons are counted the same way",
+      "when you start one and when you finish or leave it",
+      "which lesson it was",
+      "whether you finished it",
+      "how many of its steps you had done",
+    ]) {
+      expect(line).toContain(phrase);
+    }
+    expect(words(section("In short")[0])).toContain(
+      "The server counts games and lessons and how they end",
+    );
+  });
+
   it("privacy: GPC and DNT stop the counts, as the policy says", () => {
     expect(languageFor(new Headers({ "Sec-GPC": "1" }))).toBeNull();
     expect(languageFor(new Headers({ DNT: "1" }))).toBeNull();
     expect(
       section("Game counts").some((element) =>
         words(element).includes(
-          "Global Privacy Control or Do Not Track, the server counts none of your games",
+          "Global Privacy Control or Do Not Track, the server counts none of your games, online or not, and none of your lessons",
         ),
       ),
     ).toBe(true);
+    expect(words(section("What Spirecrown doesn't do")[0])).toContain(
+      "it doesn't count your games or your lessons at all",
+    );
     for (const element of section("What Spirecrown doesn't do")) {
       expect(words(element)).not.toContain("treats your visit the same");
     }

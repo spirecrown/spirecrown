@@ -1,15 +1,16 @@
-// The play page's parts for a lesson, wired as play.ts wires them, and ways to finish a lesson:
+// The play page's parts for a lesson, wired as play.ts wires them, and ways to finish a drill:
 // through Match's own methods, or as a player does with the mouse, by touch, or from the keyboard.
-import type { Direction, GameState, Tile } from "@spirecrown/engine";
+import { chooseCommand } from "@spirecrown/engine";
+import type { Command, Direction, GameState, Level, Tile } from "@spirecrown/engine";
 import { vi } from "vitest";
 import { createBoard } from "../src/board-view";
 import { playTurn } from "../src/computer";
 import { position, tileOf, unitAt } from "../src/diagram";
 import { announce, find, html } from "../src/dom";
-import { LessonRun } from "../src/lesson";
-import type { Goal, Lesson } from "../src/lesson";
-import { LESSONS } from "../src/lessons";
+import { LessonRun, PracticeRun, startRun } from "../src/lesson";
+import type { Drill, Goal, Lesson, Practice, Run } from "../src/lesson";
 import { createLessonView } from "../src/lesson-view";
+import { LESSONS } from "../src/lessons";
 import type { Match } from "../src/match";
 import { tileName } from "../src/notation";
 import { createPanel, turnText, wireKeys } from "../src/panel";
@@ -17,25 +18,51 @@ import type { Store } from "../src/storage";
 import { polyfillDialogs, showPage } from "./dom-helpers";
 import { memory, unitOf } from "./helpers";
 
-/** The lesson with this id. */
-export function lesson(id: string): Lesson {
+export function isDrill(lesson: Lesson): lesson is Drill {
+  return "steps" in lesson;
+}
+
+/** Every lesson but the practice game, in order. */
+export const DRILLS = LESSONS.filter(isDrill);
+
+function lessonById(id: string): Lesson {
   const found = LESSONS.find((each) => each.id === id);
   if (!found) throw new Error(`no lesson ${id}`);
   return found;
 }
 
+export function drill(id: string): Drill {
+  const found = lessonById(id);
+  if (!isDrill(found)) throw new Error(`${id} is not a drill`);
+  return found;
+}
+
+export function practice(id: string): Practice {
+  const found = lessonById(id);
+  if (isDrill(found)) throw new Error(`${id} is not a practice game`);
+  return found;
+}
+
+/** The computer at this level, choosing as the page's worker does for a practice game. */
+export function computer(level: Level): (state: GameState) => Promise<Command> {
+  return (state) => Promise.resolve(chooseCommand(state, { level, seed: 1 }));
+}
+
+/** North's side of the run: a drill's script, or the computer at the practice game's level. */
+function northOf(run: Run): (state: GameState) => Promise<Command> {
+  return run instanceof LessonRun
+    ? () => Promise.resolve(run.reply())
+    : computer(run.lesson.game.level);
+}
+
 /** Plays North's turn as play.ts does, without the pause. */
-export function replies(run: LessonRun): Promise<void> {
-  return playTurn(
-    run.match,
-    "north",
-    () => Promise.resolve(run.reply()),
-    () => Promise.resolve(),
-  );
+export function replies(run: Run): Promise<void> {
+  if (!run.match) return Promise.resolve();
+  return playTurn(run.match, "north", northOf(run), () => Promise.resolve());
 }
 
 /** The id of the unit named by its starting tile. */
-function idOf(run: LessonRun, unit: string): string {
+export function idOf(run: LessonRun, unit: string): string {
   return unitAt(position(run.lesson.pieces, "south"), unit).id;
 }
 
@@ -52,19 +79,24 @@ export function goalOf(run: LessonRun): Goal {
   return step.goal;
 }
 
-/** The play page in a lesson: its board, panel, keys, and lesson section, drawn after each command. */
-export function lessonPage(lesson: Lesson, storage: Store = memory(), now?: () => number) {
+/**
+ * The play page in a lesson: its board, panel, keys, and lesson section, drawn after each command.
+ * A practice game's board is drawn once the team is chosen, and its Start over keeps the team.
+ */
+function page<R extends Run>(lesson: Lesson, storage: Store, now?: () => number) {
   showPage("play");
   polyfillDialogs();
   const log = find(document, "#log");
   const announcer = find(document, "#announcer");
-  let run = new LessonRun(lesson, now ? { now } : {});
+  const timing = now ? { now } : {};
+  let run = startRun(lesson, timing) as R;
   let shown = 0;
   let seen: GameState | null = null;
   /** Everything the announcer has read, in order. */
   const heard: string[] = [];
 
   const act = (command: (match: Match) => void) => {
+    if (!run.match) return;
     command(run.match);
     draw();
   };
@@ -75,13 +107,25 @@ export function lessonPage(lesson: Lesson, storage: Store = memory(), now?: () =
   wireKeys(document, act);
   const openRules = vi.fn<(part: string) => void>();
   const view = createLessonView(document, find(document, "#lesson"), {
-    restart: () => start(new LessonRun(lesson, now ? { now } : {})),
+    restart: () => start(startRun(lesson, timing, run) as R),
+    begin: () => {
+      begin();
+      board.focus();
+    },
     openRules,
+    announce: (words) => say([words]),
     storage,
   });
 
+  function say(said: string[]): void {
+    if (said.length === 0) return;
+    heard.push(said.join(" "));
+    announce(announcer, said.join(" "));
+  }
+
   function draw(): void {
     const { match } = run;
+    if (!match) return;
     run.update();
     board.update(match, match.seat, "figures", run.goals());
     panel.update(match);
@@ -91,20 +135,22 @@ export function lessonPage(lesson: Lesson, storage: Store = memory(), now?: () =
     const turned = !seen || seen.turn !== match.state.turn;
     const said = turned && !match.state.result ? [...fresh, `${turnText(match)}.`] : fresh;
     said.push(...view.update(run));
-    if (said.length > 0) {
-      heard.push(said.join(" "));
-      announce(announcer, said.join(" "));
-    }
+    say(said);
     seen = match.state;
   }
 
-  function start(next: LessonRun): void {
-    run = next;
+  /** Puts the run's game on the board, as play.ts's `show` does. */
+  function begin(): void {
     shown = 0;
     seen = null;
     log.replaceChildren();
-    view.show(run);
     draw();
+  }
+
+  function start(next: R): void {
+    run = next;
+    view.show(run);
+    begin();
   }
 
   start(run);
@@ -128,15 +174,27 @@ export function lessonPage(lesson: Lesson, storage: Store = memory(), now?: () =
   };
 }
 
+export function lessonPage(lesson: Drill, storage: Store = memory(), now?: () => number) {
+  return page<LessonRun>(lesson, storage, now);
+}
+
 export type LessonPage = ReturnType<typeof lessonPage>;
 
-/** How a player gives the match a tile, Attack, the strike, a facing, and End turn. */
+export function practicePage(lesson: Practice, storage: Store = memory(), now?: () => number) {
+  return page<PracticeRun>(lesson, storage, now);
+}
+
+export type PracticePage = ReturnType<typeof practicePage>;
+
+/** How a player gives the match a tile, Attack, the strike, a facing, a special attack, and End turn. */
 export interface Input {
   tile(tile: Tile): void;
   attackMode(): void;
   /** Strikes the tile aimed at. */
   strike(at: Tile): void;
   face(facing: Direction): void;
+  /** The selected unit's special attack. */
+  special(): void;
   pass(): void;
 }
 
@@ -147,6 +205,7 @@ export function methods(match: Match): Input {
     attackMode: () => match.setMode("attack"),
     strike: () => match.commit(),
     face: (facing) => match.face(facing),
+    special: () => match.special(),
     pass: () => match.endTurn(),
   };
 }
@@ -186,6 +245,10 @@ export function meet(run: LessonRun, input: Input = methods(run.match)): void {
     case "face":
       select(goal.unit);
       input.face(goal.facing);
+      break;
+    case "special":
+      select(goal.unit);
+      input.special();
       break;
     case "pass":
       input.pass();

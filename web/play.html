@@ -5,7 +5,7 @@
     <title>Play Spirecrown</title>
     <meta
       name="description"
-      content="Play Spirecrown against the computer, a second player at one screen, or a friend online, with the default team or your own, the full rules, and three short lessons."
+      content="Play Spirecrown against the computer, a second player at one screen, or a friend online, with the default team or your own, the full rules, and ten short lessons."
     />
     <meta name="robots" content="noindex" />
     <link rel="stylesheet" href="/src/play.css" />
@@ -147,9 +147,17 @@
         <p class="lesson-count"></p>
         <p id="lesson-say" class="lesson-say"></p>
         <p class="lesson-hint" hidden></p>
+        <form class="lesson-team" hidden novalidate>
+          <fieldset aria-describedby="team-error">
+            <legend>Choose 4 units for your team</legend>
+            <ul class="team-choices"></ul>
+            <p id="team-error" class="team-error" hidden></p>
+          </fieldset>
+          <p><button type="submit" class="primary">Start the game</button></p>
+        </form>
+        <p class="more" hidden></p>
         <p class="lesson-actions">
           <a class="next primary" hidden></a>
-          <a class="more" hidden></a>
           <button type="button" class="restart">Start over</button>
           <a href="/learn.html">All lessons</a>
         </p>
@@ -270,8 +278,8 @@
     >
       <h2 id="welcome-heading">New to Spirecrown?</h2>
       <p id="welcome-note">
-        Three short lessons teach moving, attacking, and blocking on the game's own board. You can
-        come back to them at any time from Learn.
+        Ten short lessons teach the game on its own board, from moving a unit to a first game
+        against the computer. You can come back to them at any time from Learn.
       </p>
       <p class="welcome-actions">
         <a class="primary" href="/play.html?lesson=moving">Start the lessons</a>

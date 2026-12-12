@@ -1,7 +1,16 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { apply, createGame } from "@spirecrown/engine";
 import type { GameState, Level, Result } from "@spirecrown/engine";
-import { consistent, endedCount, LEVELS, parseGameCount, startedCount } from "../src/index";
+import {
+  consistent,
+  endedCount,
+  LESSON_IDS,
+  lessonEnded,
+  lessonStarted,
+  LEVELS,
+  parseGameCount,
+  startedCount,
+} from "../src/index";
 import type { GameCount } from "../src/index";
 import { DUEL, setupOf } from "./helpers";
 
@@ -37,6 +46,22 @@ const INCONSISTENT: [string, GameCount][] = [
     { ...ENDED, mode: "screen", level: "", ending: "surrender", winner: "player" },
   ],
   ["a left game with a winner", { ...ENDED, ending: "left", winner: "computer" }],
+];
+
+/** Lesson counts whose fields disagree, or game counts with a lesson's, each with what is wrong. */
+const INCONSISTENT_LESSONS: [string, GameCount][] = [
+  ["a game with a lesson's id", { ...startedCount("computer", "easy"), level: "focus" }],
+  ["a game that was finished", { ...ENDED, ending: "finished", winner: "" }],
+  ["a lesson with a level", { ...lessonStarted("focus"), level: "easy" }],
+  ["a lesson against the computer", { ...lessonStarted("focus"), mode: "computer" }],
+  ["a lesson event on a game", { ...startedCount("screen", ""), event: "lesson-started" }],
+  ["a lesson finished with no step", lessonEnded("focus", 0, true)],
+  ["a lesson with a winner", { ...lessonEnded("focus", 2, true), winner: "player" }],
+  ["a lesson started with steps", { ...lessonStarted("focus"), turns: 1 }],
+  ["a lesson that ended at the start", { ...lessonStarted("focus"), ending: "left" }],
+  ["a lesson ended with no ending", { ...lessonEnded("focus", 2, false), ending: "" }],
+  ["a lesson with a game's ending", { ...lessonEnded("focus", 2, false), ending: "units" }],
+  ["a lesson past its steps", lessonEnded("focus", 21, false)],
 ];
 
 describe("game counts", () => {
@@ -95,12 +120,37 @@ describe("game counts", () => {
     for (const [what, count] of INCONSISTENT) expect(consistent(count), what).toBe(false);
   });
 
+  it("counts: lessonStarted and lessonEnded are consistent, and lesson fields on a game are not", () => {
+    expect(lessonStarted("focus")).toEqual({
+      event: "lesson-started",
+      mode: "lesson",
+      level: "focus",
+      ending: "",
+      winner: "",
+      turns: 0,
+    });
+    expect(lessonEnded("focus", 2, false)).toMatchObject({
+      event: "lesson-ended",
+      ending: "left",
+      turns: 2,
+    });
+    expect(lessonEnded("focus", 3, true)).toMatchObject({ ending: "finished", turns: 3 });
+    for (const id of LESSON_IDS) {
+      expect(consistent(lessonStarted(id)), id).toBe(true);
+      expect(consistent(lessonEnded(id, 0, false)), id).toBe(true);
+      expect(consistent(lessonEnded(id, 1, true)), id).toBe(true);
+    }
+    for (const [what, count] of INCONSISTENT_LESSONS) expect(consistent(count), what).toBe(false);
+  });
+
   it("parseGameCount accepts a page's count, and refuses anything else", () => {
     const accepted: GameCount[] = [
       STARTED,
       ENDED,
       startedCount("screen", ""),
       { ...ENDED, mode: "screen", level: "", ending: "draw-passes", winner: "", turns: 31 },
+      lessonStarted("moving"),
+      lessonEnded("first-game", 2, true),
     ];
     for (const count of accepted) expect(parseGameCount(JSON.stringify(count))).toEqual(count);
 
@@ -111,7 +161,9 @@ describe("game counts", () => {
       ["negative turns", { ...ENDED, ending: "left", winner: "", turns: -1 }],
       ["fractional turns", { ...ENDED, turns: 1.5 }],
       ["too many turns", { ...ENDED, turns: 10_001 }],
+      ["an unknown lesson", { ...lessonStarted("moving"), level: "chess" }],
       ...INCONSISTENT,
+      ...INCONSISTENT_LESSONS,
     ];
     expect(parseGameCount("{")).toBeNull();
     for (const [what, body] of refused)

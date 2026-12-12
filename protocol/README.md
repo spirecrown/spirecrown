@@ -24,7 +24,7 @@ What the browser and the game server say to each other, and the dice they agree 
 
 ## Game counts
 
-`counts.ts`: what the server counts of each game, built by the page for local games and by the room for online ones. `startedCount` and `endedCount` make a `GameCount`, and `consistent` says whether its fields agree; `parseGameCount` checks the body of `POST /api/counts`, which a page may send only for a game at its own screen.
+`counts.ts`: what the server counts of each game and lesson, built by the page for local games and lessons and by the room for online games. `startedCount` and `endedCount` make a game's `GameCount`, and `lessonStarted` and `lessonEnded` a lesson's, with its id from `LESSON_IDS` in the level's place and the steps done in the turns'; `consistent` says whether a count's fields agree, and `parseGameCount` checks the body of `POST /api/counts`, which a page may send only for a game at its own screen or a lesson.
 
 ## Dice
 

@@ -133,8 +133,8 @@ async function report(request: Request, env: Env): Promise<Response> {
 }
 
 /**
- * `POST /api/counts`: a game at a page's own screen started or ended, counted unless the browser
- * objects; 204 either way.
+ * `POST /api/counts`: a game at a page's own screen or a lesson started or ended, counted unless
+ * the browser objects; 204 either way.
  */
 async function count(request: Request, env: Env): Promise<Response> {
   const tooMany = "Too many game counts; try again in a minute.";

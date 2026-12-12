@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { startedCount } from "@spirecrown/protocol";
+import { lessonEnded, lessonStarted, startedCount } from "@spirecrown/protocol";
 import type { GameCount } from "@spirecrown/protocol";
 import { fromApi, fromLog, query, summarize } from "../scripts/summary";
 import type { SummaryRow } from "../scripts/summary";
@@ -54,6 +54,18 @@ Finished games ended by: units 2, surrender 0, timeout 2, draw-units 0, draw-pas
 The player beat the computer: beginner 0 of 0, easy 2 of 2 (100%), normal 0 of 0, hard 0 of 0.
 Left games stopped on turn: 1-2: 0, 3-5: 1, 6-10: 0, 11-20: 0, 21 or more: 0.
 Languages, by games started: en-US 5, es 1, pt-BR 1; by language alone: en 5, es 1, pt 1.
+
+Lessons, with the steps done when each was left:
+moving: 0 started, 0 finished, 0 left.
+attacking: 0 started, 0 finished, 0 left.
+blocking: 0 started, 0 finished, 0 left.
+recovery: 0 started, 0 finished, 0 left.
+opening: 0 started, 0 finished, 0 left.
+focus: 0 started, 0 finished, 0 left.
+poison: 0 started, 0 finished, 0 left.
+specials: 0 started, 0 finished, 0 left.
+ending: 0 started, 0 finished, 0 left.
+first-game: 0 started, 0 finished, 0 left.
 `;
 
 /** A fetcher that keeps its one request and gives this answer. */
@@ -69,6 +81,34 @@ function stub(status: number, body: string) {
 describe("summary: the week's totals", () => {
   it("summary: the totals of a fixed set of rows, exactly", () => {
     expect(summarize(ROWS, "From dev.log")).toBe(EXPECTED);
+  });
+
+  it("summary: lessons are listed in order with started, finished, left, and the steps left at", () => {
+    const row = (count: GameCount, times: number): SummaryRow => ({
+      ...count,
+      language: "en",
+      count: times,
+    });
+    const rows = [
+      row(lessonStarted("recovery"), 40),
+      row(lessonEnded("recovery", 5, true), 31),
+      row(lessonEnded("recovery", 4, false), 1),
+      row(lessonEnded("recovery", 0, false), 2),
+      row(lessonEnded("recovery", 2, false), 3),
+      row(lessonStarted("moving"), 2),
+    ];
+    const lines = summarize(rows, "x").split("\n");
+    const listed = lines.slice(
+      lines.indexOf("Lessons, with the steps done when each was left:") + 1,
+    );
+    expect(listed.slice(0, 4)).toEqual([
+      "moving: 2 started, 0 finished, 0 left.",
+      "attacking: 0 started, 0 finished, 0 left.",
+      "blocking: 0 started, 0 finished, 0 left.",
+      "recovery: 40 started, 31 finished, 6 left (step 0: 2, step 2: 3, step 4: 1).",
+    ]);
+    // Lessons are not games.
+    expect(summarize(rows, "x")).toContain("Against the computer: 0 started");
   });
 
   it("summary: no rows say no games were counted", () => {

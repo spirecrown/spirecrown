@@ -38,6 +38,11 @@ export function find<E extends Element>(root: ParentNode, selector: string): E {
   return found;
 }
 
+/** A term and its value, as a pair in a description list. */
+export function term(doc: Document, name: string, value: string): HTMLElement[] {
+  return [html(doc, "dt", {}, name), html(doc, "dd", {}, value)];
+}
+
 /**
  * Sets an element's text only when the words change, so that a live region rendered again with
  * the same words isn't read again.

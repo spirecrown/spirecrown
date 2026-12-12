@@ -2,7 +2,7 @@ import { otherSide } from "@spirecrown/engine";
 import { env, exports } from "cloudflare:workers";
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isRoomId, startedCount } from "@spirecrown/protocol";
+import { isRoomId, lessonEnded, lessonStarted, startedCount } from "@spirecrown/protocol";
 import type { ErrorReport } from "@spirecrown/protocol";
 import { opening, TEAM } from "../../protocol/tests/helpers";
 import type { RoomRecord } from "../src/room";
@@ -532,6 +532,17 @@ describe("game counts", () => {
     expect(await response.text()).toBe("");
     expect(games.points).toEqual([
       { indexes: ["game-started"], blobs: ["computer", "easy", "", "", "pt-BR"], doubles: [0] },
+    ]);
+  });
+
+  it("POST /api/counts takes a lesson count and refuses an unknown lesson", async () => {
+    const { games, env } = countingEnv();
+    const lesson = lessonEnded("focus", 2, false);
+    expect((await postCount(JSON.stringify(lesson), {}, env)).status).toBe(204);
+    const unknown = { ...lessonStarted("moving"), level: "chess" };
+    expect((await postCount(JSON.stringify(unknown), {}, env)).status).toBe(400);
+    expect(games.points).toEqual([
+      { indexes: ["lesson-ended"], blobs: ["lesson", "focus", "left", "", "pt-BR"], doubles: [2] },
     ]);
   });
 

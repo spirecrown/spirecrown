@@ -1,5 +1,14 @@
-export { consistent, endedCount, ENDINGS, LEVELS, startedCount } from "./counts";
-export type { Ending, GameCount, GameMode } from "./counts";
+export {
+  consistent,
+  endedCount,
+  ENDINGS,
+  LESSON_IDS,
+  lessonEnded,
+  lessonStarted,
+  LEVELS,
+  startedCount,
+} from "./counts";
+export type { Ending, GameCount, GameMode, LessonId } from "./counts";
 export { checkDice, commitTo, newSeed, rollAt } from "./dice";
 export {
   CLOSE,

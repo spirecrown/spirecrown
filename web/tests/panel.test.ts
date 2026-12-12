@@ -249,6 +249,32 @@ describe("panel: a lesson", () => {
     expect(part(".clock time")?.textContent).not.toMatch(/Infinity|NaN/);
   });
 
+  it("panel: a coached match that ends opens no result dialog", () => {
+    const doc = new JSDOM("<!doctype html><body></body>").window.document;
+    const panel = createPanel(
+      doc,
+      () => {},
+      () => {},
+    );
+    doc.body.append(panel.element, panel.dialog);
+    // jsdom has no modal dialogs, so showModal opens it as a browser would.
+    panel.dialog.showModal = () => panel.dialog.setAttribute("open", "");
+    const surrendered = (allow?: () => boolean) => {
+      const state = createGame({ north: KNIGHT, south: KNIGHT, first: "south" });
+      const match = new Match({ state, turnTime: "off", ...(allow && { allow }) });
+      match.play({ type: "surrender", side: "south" });
+      expect(match.state.result?.kind).toBe("win");
+      return match;
+    };
+    panel.update(surrendered(() => true));
+    expect(panel.dialog.open).toBe(false);
+    // With no dialog over it, the turn line says how the game ended.
+    expect(panel.element.querySelector(".turn")?.textContent).toBe("North wins");
+    panel.update(surrendered());
+    expect(panel.dialog.open).toBe(true);
+    expect(doc.getElementById("result-heading")?.textContent).toBe("North wins");
+  });
+
   it("panel: wireKeys presses Move with M, Attack with A, and clears with Escape, and stands aside for a key a control took or while a dialog is open", () => {
     const { document: doc, KeyboardEvent } = new JSDOM("<!doctype html><body></body>").window;
     const { match } = newMatch(KNIGHT, KNIGHT);

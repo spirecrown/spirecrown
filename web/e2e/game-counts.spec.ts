@@ -72,7 +72,9 @@ test("game counts: Play now counts a game against the computer on Beginner, and 
   expect(ended?.["turns"]).toBeGreaterThanOrEqual(1);
 });
 
-test("game counts: a lesson counts nothing, played or left", async ({ page }) => {
+test("game counts: a lesson is counted when it starts, and left with its steps done when the page is left", async ({
+  page,
+}) => {
   await keepCounts(page);
   await page.goto("/play.html?lesson=moving");
   const lesson = page.locator("section#lesson");
@@ -81,7 +83,17 @@ test("game counts: a lesson counts nothing, played or left", async ({ page }) =>
   await expect(lesson.locator(".lesson-count")).toHaveText("Step 2 of 4");
   await page.goto("/team.html");
   await expect(page.getByRole("button", { name: "Save to my teams" })).toBeVisible();
-  expect(await keptCounts(page)).toEqual([]);
+  expect(await keptCounts(page)).toEqual([
+    { event: "lesson-started", mode: "lesson", level: "moving", ending: "", winner: "", turns: 0 },
+    {
+      event: "lesson-ended",
+      mode: "lesson",
+      level: "moving",
+      ending: "left",
+      winner: "",
+      turns: 1,
+    },
+  ]);
 });
 
 test("game counts: the new-game dialog alone counts nothing", async ({ page }) => {

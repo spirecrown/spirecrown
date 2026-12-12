@@ -1,5 +1,5 @@
 import { DEFAULT_TEAM } from "@spirecrown/engine";
-import type { Command, GameState, Placement, Side } from "@spirecrown/engine";
+import type { Command, GameState, Level, Placement, Side } from "@spirecrown/engine";
 import { isRoomId } from "@spirecrown/protocol";
 import type { RoomOptions } from "@spirecrown/protocol";
 import { setAddress } from "./address";
@@ -9,12 +9,13 @@ import { createAwake } from "./awake";
 import { boardSeat, createBoard } from "./board-view";
 import { pause, playTurn } from "./computer";
 import { Connection } from "./connection";
-import { countGames } from "./counts";
+import { countGames, lessonPlay, localGame } from "./counts";
+import type { Counted } from "./counts";
 import { announce, find, flagTitle, html } from "./dom";
 import { KEEPS_RUNNING, STAYS, wireHowToPlay } from "./how-to-play";
 import { markOffered } from "./learn-store";
-import { LessonRun } from "./lesson";
-import type { Lesson } from "./lesson";
+import { LessonRun, startRun } from "./lesson";
+import type { Lesson, Run } from "./lesson";
 import { LESSONS } from "./lessons";
 import { createLessonView, offerLessons } from "./lesson-view";
 import { createLobby } from "./lobby-view";
@@ -109,8 +110,8 @@ const addressed = LESSONS.find(({ id }) => id === lessonId);
 /** The game on the board: none while an online game has not begun. */
 let match: Match | null = null;
 let opponent: Opponent | null = null;
-/** The lesson on the board, if any. */
-let run: LessonRun | null = null;
+/** The lesson on the page, if any. */
+let run: Run | null = null;
 /** The prepared team the computer fields in the game on the board, if it fields one. */
 let fielded: SavedTeam | null = null;
 let shown = 0;
@@ -133,6 +134,14 @@ const thinker = createThinker(
   () => new Worker(new URL("./opponent-worker.ts", import.meta.url), { type: "module" }),
 );
 
+/** The computer, thinking in its worker at this level. */
+function computerOpponent(side: Side, level: Level): Opponent {
+  return {
+    side,
+    choose: (state) => thinker.think({ state, level, seed: Math.floor(Math.random() * 2 ** 32) }),
+  };
+}
+
 const storage = siteStorage();
 const settings = deviceSettings();
 const counts = countGames(window);
@@ -141,18 +150,25 @@ const linked = linkedTeam(location.hash, loadTeams(storage));
 const offered = () => offeredTeams(loadTeams(storage), linked);
 
 /**
- * Puts a game on the board, with its log so far, which the announcer doesn't read out again. A game
- * at this screen that it replaces before the end is counted as left, and the computer's search for
- * it is ended.
+ * Puts a game on the board, with its log so far, which the announcer doesn't read out again. The
+ * computer's search for the game it replaces is ended.
  */
-function show(next: Match | null): void {
+function put(next: Match | null): void {
   thinker.stop();
-  counts.start(null);
   match = next;
   const lines = next?.log ?? [];
   log.replaceChildren(...lines.map((line) => html(document, "li", {}, line)));
   shown = lines.length;
   seen = null;
+}
+
+/**
+ * Puts a game on the board and counts what is now played there: `counted`, a game at this screen
+ * or a lesson, or nothing. A game or lesson it replaces before the end is counted as left.
+ */
+function show(next: Match | null, counted: Counted | null = null): void {
+  counts.start(counted);
+  put(next);
 }
 
 /** Closes the lobby's socket, and with it the player's arena. */
@@ -207,14 +223,10 @@ function startLocal(setup: Setup): void {
   const game = resolveSetup(setup, Math.random, offered(), fielded?.id ?? null);
   begun = true;
   const { computer, level } = game;
-  opponent = computer && {
-    side: computer,
-    choose: (state) => thinker.think({ state, level, seed: Math.floor(Math.random() * 2 ** 32) }),
-  };
+  opponent = computer && computerOpponent(computer, level);
   fielded = game.computerTeam;
   const next = newMatch(game.north, game.south, game.humans, game.turnTime);
-  show(next);
-  counts.start({ match: next, computer, level });
+  show(next, localGame(next, computer, level));
   render();
 }
 
@@ -283,15 +295,21 @@ function showArenas(seek?: RoomOptions, notice?: string): void {
   render();
 }
 
-/** Sets the lesson up on the board at its first step; Start over does it again. */
+/**
+ * Sets the lesson up: a drill on the board at its first step, or a practice game at its team form,
+ * with the last team chosen checked. Start over does it again.
+ */
 function startLesson(lesson: Lesson): void {
   markOffered(storage);
-  const started = new LessonRun(lesson, { now: clock() });
+  const started = startRun(lesson, { now: clock() }, run);
   begun = true;
   run = started;
-  opponent = { side: "north", choose: () => Promise.resolve(started.reply()) };
+  opponent =
+    started instanceof LessonRun
+      ? { side: "north", choose: () => Promise.resolve(started.reply()) }
+      : computerOpponent("north", started.lesson.game.level);
   lessonView.show(started);
-  show(started.match);
+  show(started.match, lessonPlay(started));
   render();
 }
 
@@ -323,7 +341,14 @@ const lessonView = createLessonView(document, mount("#lesson"), {
   restart: () => {
     if (run) startLesson(run.lesson);
   },
+  begin: () => {
+    // The lesson is counted from its team form on, so only the board changes.
+    put(run?.match ?? null);
+    render();
+    board.focus();
+  },
   openRules: (part) => void howToPlay.open(part),
+  announce: (words) => announce(announcer, words),
   storage,
 });
 
@@ -470,7 +495,7 @@ if (joining) {
   const played = () => {
     if (setupDialog.open) return;
     setupDialog.removeEventListener("close", played);
-    if (match === behind) counts.start({ match: behind, computer: null, level: "easy" });
+    if (match === behind) counts.start(localGame(behind, null, "easy"));
   };
   setupDialog.addEventListener("close", played);
   if (room !== null) setup.open(true, BAD_LINK);

@@ -32,7 +32,7 @@ describe("learn.html", () => {
     const meta = (name: string) =>
       doc.querySelector(`meta[name="${name}"]`)?.getAttribute("content");
     expect(meta("description")).toBe(
-      "Three short lessons on Spirecrown's own board: moving and facing, attacking, and blocking.",
+      "Ten short lessons on Spirecrown's own board, from moving and facing to a first game against the computer.",
     );
     expect(meta("viewport")).toBeTruthy();
     expect(meta("color-scheme")).toBe("dark light");
@@ -66,7 +66,7 @@ describe("learn.html", () => {
     showPage("learn");
     markDone(localStorage, "blocking");
     await import("../src/learn");
-    expect(lessons().querySelectorAll("li")).toHaveLength(3);
+    expect(lessons().querySelectorAll("li")).toHaveLength(10);
     expect(lessons().querySelectorAll(".lesson-done")).toHaveLength(1);
   });
 
@@ -83,7 +83,7 @@ describe("learn.html", () => {
     expect(lessons().querySelectorAll(".lesson-done")).toHaveLength(1);
   });
 
-  it("learn.html: showLessons lists the lessons in order, each linking to its lesson, with Done on the finished ones", () => {
+  it("learn.html: showLessons lists the ten lessons in order, each linking to its lesson, with Done on the finished ones", () => {
     showPage("learn");
     markDone(localStorage, "attacking");
     showLessons(lessons(), localStorage);
@@ -115,6 +115,48 @@ describe("learn.html", () => {
         "",
         "See why an attack from the side or the back beats one from the front.",
       ],
+      [
+        "Recovery",
+        "/play.html?lesson=recovery",
+        "",
+        "Why a unit sits out turns after it acts, and how its wait counts down.",
+      ],
+      [
+        "The start of a game",
+        "/play.html?lesson=opening",
+        "",
+        "Why some units sit out the first turn, and why going second makes up for it.",
+      ],
+      [
+        "Focus spells",
+        "/play.html?lesson=focus",
+        "",
+        "How a caster holds a spell on a unit for as long as it focuses, and how to break it.",
+      ],
+      [
+        "Poison and the Barrier",
+        "/play.html?lesson=poison",
+        "",
+        "Leave a Blight Moth's poison by moving, and shield a unit with the Aegis Spire's Barrier.",
+      ],
+      [
+        "Special attacks",
+        "/play.html?lesson=specials",
+        "",
+        "The Thornkeeper's Wild Growth, the Shade's Last Rite, and the Mire Titan's Quake.",
+      ],
+      [
+        "How a game ends",
+        "/play.html?lesson=ending",
+        "",
+        "Win by leaving the enemy no unit that can move, and see the draws coming.",
+      ],
+      [
+        "Your first game",
+        "/play.html?lesson=first-game",
+        "",
+        "Choose a team of 4 and play a whole game against the computer on Beginner.",
+      ],
     ]);
     expect(lessons().tagName).toBe("OL");
   });
@@ -125,7 +167,7 @@ describe("learn.html", () => {
     const [heading, opening, noscript, list, closing] = [...(main?.children ?? [])];
     expect(heading?.tagName).toBe("H1");
     expect(words(opening)).toBe(
-      "Each lesson sets up a small position on the game's own board and asks you for a few commands. Nothing is timed, and you can start over at any point.",
+      "Each lesson but the last sets up a small position on the game's own board and asks you for a few commands; the last is a whole game against the computer. Nothing is timed, and you can start over at any point.",
     );
     expect(noscript?.tagName).toBe("NOSCRIPT");
     expect(words(new JSDOM(noscript?.innerHTML ?? "").window.document.body)).toBe(

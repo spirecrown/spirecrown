@@ -1,8 +1,19 @@
-// The lesson runner: a lesson's position on the play page's own match, its steps one at a time,
+// The lesson runner: a drill's position on the play page's own match, its steps one at a time,
 // and North's scripted replies. A command from the screen is played only when it meets the step's
-// goal; any other gets the step's hint and leaves the board as it was.
-import { RuleError, unitIn } from "@spirecrown/engine";
-import type { Applied, Command, Direction, GameState, Tile } from "@spirecrown/engine";
+// goal; any other gets the step's hint and leaves the board as it was. A practice lesson is a whole
+// game against the computer, with a team the player chooses.
+import { RuleError, unitIn, validateTeam } from "@spirecrown/engine";
+import type {
+  Applied,
+  Command,
+  Direction,
+  GameState,
+  Level,
+  Placement,
+  Tile,
+  UnitType,
+} from "@spirecrown/engine";
+import type { LessonId } from "@spirecrown/protocol";
 import { position, tileOf } from "./diagram";
 import type { Piece } from "./diagram";
 import { Match } from "./match";
@@ -17,6 +28,7 @@ export type Goal =
   | { kind: "move"; unit: Unit; to: string[] }
   | { kind: "attack"; unit: Unit; at: string }
   | { kind: "face"; unit: Unit; facing: Direction }
+  | { kind: "special"; unit: Unit }
   | { kind: "pass" };
 
 export type Reply =
@@ -34,20 +46,44 @@ export interface Step {
   reply?: Reply[];
 }
 
-export interface Lesson {
-  /** In the address and the store: "moving". */
-  id: string;
+/** Where to read more: a part of How to play by its id and heading, or units in the unit guide. */
+export type More = { part: string; name: string } | { units: UnitType[] };
+
+interface LessonBase {
+  /** In the address, the store, and the counts: "moving". */
+  id: LessonId;
   title: string;
   /** One line for the list. */
   about: string;
+  /** What the lesson taught, shown when it ends. */
+  done: string;
+  more: More;
+}
+
+export interface Drill extends LessonBase {
   /** The position; South moves first. */
   pieces: Piece[];
   steps: Step[];
-  /** What the lesson taught, shown when it ends. */
-  done: string;
-  /** The part of How to play to read next: its id on the rules page and its heading. */
-  more: { part: string; name: string };
 }
+
+export interface Practice extends LessonBase {
+  game: {
+    /** The units the player may choose from, in the order shown and placed. */
+    offer: UnitType[];
+    /** How many to choose. */
+    choose: number;
+    /** Where the chosen units stand, as North writes a formation (rule 1.5), in the order of `offer`. */
+    tiles: string[];
+    /** North's team, as North writes it. */
+    north: { type: UnitType; tile: string }[];
+    level: Level;
+    /** Shown while the team is chosen, then while the game is played. */
+    team: string;
+    play: string;
+  };
+}
+
+export type Lesson = Drill | Practice;
 
 /** Rule 5.15's block draw in every lesson, so that a lesson always plays the same way. */
 export const LESSON_DRAW = 50;
@@ -56,7 +92,7 @@ export const LESSON_DRAW = 50;
 export type Phase = "step" | "reply" | "done";
 
 export class LessonRun {
-  readonly lesson: Lesson;
+  readonly lesson: Drill;
   /** South is played here; North by `reply`. Untimed, with every draw LESSON_DRAW. */
   readonly match: Match;
   private index = 0;
@@ -68,7 +104,7 @@ export class LessonRun {
   /** North's commands still to come this turn. */
   private replies: Command[] = [];
 
-  constructor(lesson: Lesson, options: { now?: () => number } = {}) {
+  constructor(lesson: Drill, options: { now?: () => number } = {}) {
     this.lesson = lesson;
     const state = position(lesson.pieces, "south");
     this.units = new Map(state.units.map((unit) => [tileName(unit), unit.id]));
@@ -107,7 +143,8 @@ export class LessonRun {
     if (this.stage !== "step" || !goal) return [];
     switch (goal.kind) {
       case "select":
-      case "face": {
+      case "face":
+      case "special": {
         const unit = unitIn(this.match.state, this.id(goal.unit));
         return unit ? [{ x: unit.x, y: unit.y }] : [];
       }
@@ -179,6 +216,8 @@ export class LessonRun {
           command.unit === this.id(goal.unit) &&
           command.direction === goal.facing
         );
+      case "special":
+        return command.type === "special" && command.unit === this.id(goal.unit);
       case "pass":
         return command.type === "pass";
       case "select":
@@ -193,7 +232,8 @@ export class LessonRun {
     if (this.stage !== "step" || !step) return false;
     if (!(outcome instanceof RuleError) && this.meets(step.goal, command, outcome.state)) {
       this.replies = (step.reply ?? []).map((reply) => this.command(reply));
-      this.advance(outcome.state.toMove !== "south");
+      // A step that ends the game ends the lesson, with no reply to wait for.
+      this.advance(!outcome.state.result && outcome.state.toMove !== "south");
       return true;
     }
     this.lastHint = step.hint;
@@ -224,4 +264,94 @@ export class LessonRun {
         return { type: "face", unit, direction: reply.facing };
     }
   }
+}
+
+/** Choosing the team, the game under way, or the game over. */
+export type PracticePhase = "team" | "game" | "done";
+
+/** A practice lesson: a team chosen from the lesson's offer, then a whole game against the computer. */
+export class PracticeRun {
+  readonly lesson: Practice;
+  private game: Match | null = null;
+  private last: UnitType[];
+  private readonly now: (() => number) | undefined;
+
+  constructor(lesson: Practice, options: { now?: () => number; chosen?: UnitType[] } = {}) {
+    this.lesson = lesson;
+    this.now = options.now;
+    this.last = options.chosen ?? [];
+  }
+
+  /** Null until a team is chosen. */
+  get match(): Match | null {
+    return this.game;
+  }
+
+  get phase(): PracticePhase {
+    if (!this.game) return "team";
+    return this.game.state.result ? "done" : "game";
+  }
+
+  /** The last team chosen, kept for Start over. */
+  get chosen(): UnitType[] {
+    return [...this.last];
+  }
+
+  /**
+   * Starts the game with these units: null when it has begun, or the words of the error. The units
+   * stand on `tiles` in `offer`'s order; South moves first; untimed; every command the rules allow
+   * is played.
+   */
+  choose(types: UnitType[]): string | null {
+    const { offer, choose, tiles, north } = this.lesson.game;
+    const picked = offer.filter((type) => types.includes(type));
+    if (types.length !== choose || picked.length !== choose) {
+      return `Choose ${choose} units to start; you have chosen ${picked.length}.`;
+    }
+    const placed = (type: UnitType, tile: string): Placement => ({ type, ...tileOf(tile) });
+    const south = picked.map((type, index) => placed(type, tiles[index] ?? ""));
+    const refused = validateTeam(south);
+    if (refused.length > 0) return refused.join(" ");
+    this.last = [...types];
+    this.game = new Match({
+      north: north.map(({ type, tile }) => placed(type, tile)),
+      south,
+      first: "south",
+      humans: ["south"],
+      turnTime: "off",
+      // Coached, as every lesson is, so the game has no surrender and no result dialog.
+      allow: () => true,
+      ...(this.now && { now: this.now }),
+    });
+    return null;
+  }
+
+  /** The phase follows the game, so there is nothing to bring up to date. */
+  update(): void {}
+
+  /** Steps met, for the counts: 0 choosing, 1 playing, 2 done. */
+  get step(): number {
+    return ["team", "game", "done"].indexOf(this.phase);
+  }
+
+  /** A practice game marks no tile. */
+  goals(): Tile[] {
+    return [];
+  }
+}
+
+export type Run = LessonRun | PracticeRun;
+
+/**
+ * The run for a lesson: a drill's steps, or a practice game. A practice game started over from
+ * `last` keeps its last team checked.
+ */
+export function startRun(
+  lesson: Lesson,
+  options: { now?: () => number } = {},
+  last: Run | null = null,
+): Run {
+  if (!("game" in lesson)) return new LessonRun(lesson, options);
+  const chosen = last instanceof PracticeRun && last.lesson === lesson ? last.chosen : [];
+  return new PracticeRun(lesson, { ...options, chosen });
 }

@@ -1,7 +1,7 @@
 import { effects, unitIn, UNITS } from "@spirecrown/engine";
 import type { Direction, GameState, Result, Side } from "@spirecrown/engine";
 import { tokenBody, turned, unitSwatch } from "./grid";
-import { anyDialogOpen, html, setText, svg } from "./dom";
+import { anyDialogOpen, html, setText, svg, term } from "./dom";
 import type { Match, MatchView, Mode } from "./match";
 import {
   DIRECTION_NAMES,
@@ -47,7 +47,10 @@ export function turnText(match: Match): string {
   return match.online ? `${side} to move (your opponent)` : `${side} (computer) is thinking`;
 }
 
-/** The result dialog's heading, "North wins" or "A draw", which also rises over the board. */
+/**
+ * The result dialog's heading, "North wins" or "A draw", which also rises over the board and is
+ * the turn line once a game is over.
+ */
 export function resultHeading(result: Result): string {
   return result.kind === "win" ? `${SIDE_NAMES[result.winner]} wins` : "A draw";
 }
@@ -331,21 +334,17 @@ export function createPanel(
       return;
     }
     const stats = UNITS[unit.type];
-    const row = (term: string, value: string) => [
-      html(doc, "dt", {}, term),
-      html(doc, "dd", {}, value),
-    ];
     const status = statusMarks(effects(state, unit.id)).map(({ words }) => words);
     // A Thornbush has no Hit points, the first number.
     const numbers = STATS.flatMap(({ name, text }, index) =>
-      index > 0 || stats.hp > 0 ? row(name, text(stats, unit)) : [],
+      index > 0 || stats.hp > 0 ? term(doc, name, text(stats, unit)) : [],
     );
     const facts = [
-      ...row("Tile", tileName(unit)),
+      ...term(doc, "Tile", tileName(unit)),
       ...numbers,
-      ...(unit.facing ? row("Facing", DIRECTION_NAMES[unit.facing]) : []),
-      ...row("Waiting", unit.wait > 0 ? String(unit.wait) : "ready"),
-      ...(status.length > 0 ? row("Effects", status.join(", ")) : []),
+      ...(unit.facing ? term(doc, "Facing", DIRECTION_NAMES[unit.facing]) : []),
+      ...term(doc, "Waiting", unit.wait > 0 ? String(unit.wait) : "ready"),
+      ...(status.length > 0 ? term(doc, "Effects", status.join(", ")) : []),
     ];
     const reach = view.previews.flatMap((preview) => {
       const target = unitIn(state, preview.unit);
@@ -413,7 +412,9 @@ export function createPanel(
     const view = match.view();
     const { state } = match;
     const over = state.result !== null;
-    turn.replaceChildren(swatch(doc, state.toMove), turnText(match));
+    // A lesson's game ends with no dialog over the panel, so the turn line says how it ended.
+    if (state.result) turn.replaceChildren(resultHeading(state.result));
+    else turn.replaceChildren(swatch(doc, state.toMove), turnText(match));
     showClock(match);
     clock.hidden = over || !match.timed;
 
@@ -454,9 +455,10 @@ export function createPanel(
     showFielded(fielded);
 
     // Over an online game, only its "over" screen shows the result: a notice such as "replaced"
-    // takes its place, with its Reload reachable (WCAG 2.1.1, 2.4.3).
+    // takes its place, with its Reload reachable (WCAG 2.1.1, 2.4.3). A lesson says how its game
+    // ended in its own section.
     const { result } = state;
-    const ended = result !== null && (!online || online.screen.kind === "over");
+    const ended = result !== null && !match.coached && (!online || online.screen.kind === "over");
     if (result && ended && still && !dialog.open) {
       heading.textContent = resultHeading(result);
       ending.textContent = match.ending ?? "";

@@ -1,4 +1,4 @@
-// Prints the totals of the game counts: from Analytics Engine's SQL API, or from the `count`
+// Prints the totals of the game and lesson counts: from Analytics Engine's SQL API, or from the `count`
 // lines of a saved `pnpm dev` output.
 //
 //   CLOUDFLARE_ACCOUNT_ID=… CLOUDFLARE_API_TOKEN=… pnpm --filter @spirecrown/server summary [--days 7]
@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { consistent, ENDINGS, LEVELS } from "@spirecrown/protocol/counts";
+import { consistent, ENDINGS, LESSON_IDS, LEVELS } from "@spirecrown/protocol/counts";
 import type { GameMode } from "@spirecrown/protocol/counts";
 import { BLOBS, DATASET } from "../src/counts.ts";
 import type { CountRow } from "../src/counts.ts";
@@ -130,7 +130,8 @@ export function summarize(rows: SummaryRow[], heading: string): string {
     return `${label}: ${begun} started${byLevel}; ${done} finished, ${gone} left, ${silent} not heard from.`;
   });
 
-  const endings = ENDINGS.filter((ending) => ending !== "left")
+  // A lesson, not a game, is finished.
+  const endings = ENDINGS.filter((ending) => ending !== "left" && ending !== "finished")
     .map((ending) => `${ending} ${total(finished, (row) => row.ending === ending)}`)
     .join(", ");
 
@@ -146,6 +147,19 @@ export function summarize(rows: SummaryRow[], heading: string): string {
     return `${label}: ${total(left, (row) => row.turns >= from && row.turns < below)}`;
   }).join(", ");
 
+  const lessons = LESSON_IDS.map((id) => {
+    const ofLesson = (row: SummaryRow) => row.mode === "lesson" && row.level === id;
+    const begun = total(rows, (row) => ofLesson(row) && row.event === "lesson-started");
+    const ends = rows.filter((row) => ofLesson(row) && row.event === "lesson-ended");
+    const done = total(ends, (row) => row.ending === "finished");
+    const gone = ends.filter((row) => row.ending === "left");
+    const steps = [...byKey(gone, (row) => String(row.turns))]
+      .sort(([a], [b]) => Number(a) - Number(b))
+      .map(([step, count]) => `step ${step}: ${count}`);
+    const where = steps.length > 0 ? ` (${steps.join(", ")})` : "";
+    return `${id}: ${begun} started, ${done} finished, ${total(gone)} left${where}.`;
+  });
+
   const languages = ranked(byKey(started, (row) => row.language));
   const alone = ranked(byKey(started, (row) => row.language.split("-")[0] ?? ""));
 
@@ -157,6 +171,9 @@ export function summarize(rows: SummaryRow[], heading: string): string {
     `The player beat the computer: ${beaten}.\n`,
     `Left games stopped on turn: ${stopped}.\n`,
     `Languages, by games started: ${languages}; by language alone: ${alone}.\n`,
+    "\n",
+    "Lessons, with the steps done when each was left:\n",
+    ...lessons.map((line) => `${line}\n`),
   ].join("");
 }
 

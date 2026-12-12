@@ -9,7 +9,7 @@ import { polyfillDialogs, showPage, words } from "./dom-helpers";
 import { memory } from "./helpers";
 
 const NOTE =
-  "Three short lessons teach moving, attacking, and blocking on the game's own board. You can come back to them at any time from Learn.";
+  "Ten short lessons teach the game on its own board, from moving a unit to a first game against the computer. You can come back to them at any time from Learn.";
 
 function welcome(): HTMLDialogElement {
   return document.querySelector("#welcome") as HTMLDialogElement;

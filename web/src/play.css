@@ -457,7 +457,7 @@ body.play {
 .arenas select:focus-visible,
 .phrases button:focus-visible,
 .panel button:focus-visible,
-.lesson :is(a, button):focus-visible,
+.lesson :is(a, button, input):focus-visible,
 .learn-main a:focus-visible,
 .result button:focus-visible,
 .result a:focus-visible,
@@ -480,7 +480,8 @@ body.play {
 
 .facing,
 .form-dialog fieldset,
-.arenas fieldset {
+.arenas fieldset,
+.lesson-team fieldset {
   margin: 0.5rem 0;
   padding: 0.25rem 0.75rem 0.75rem;
   border: 1px solid var(--line);
@@ -489,7 +490,8 @@ body.play {
 
 .facing legend,
 .form-dialog legend,
-.arenas legend {
+.arenas legend,
+.lesson-team legend {
   padding: 0 0.25rem;
   font-size: 0.9rem;
 }
@@ -1018,6 +1020,16 @@ body.play {
   }
 }
 
+/* While a practice game's team is chosen, the lesson's section takes the whole width. */
+.play-main[data-choosing] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "lesson";
+}
+
+.play-main[data-choosing] :is(#board, #panel, .log-wrap) {
+  display: none;
+}
+
 .lesson {
   grid-area: lesson;
 }
@@ -1049,11 +1061,58 @@ body.play {
   line-height: 1.5;
 }
 
-/* Told by the word Hint and its weight, and set off by a rule, never by color alone. */
-.lesson-hint {
+/* Told by their words, and set off by a rule, never by color alone. */
+.lesson-hint,
+.team-error {
   max-width: 70ch;
   padding-inline-start: 0.75rem;
   border-inline-start: 4px solid var(--accent);
+}
+
+/* The units offered for a practice game: a box and its name, the numbers, and the guide's entry. */
+.team-choices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.team-choices li {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 1rem;
+}
+
+/* On a narrow screen each unit's name, numbers, and link stack. */
+@media (max-width: 40rem) {
+  .team-choices li {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block-end: 0.5rem;
+  }
+}
+
+.team-choices label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.team-choices input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.team-numbers {
+  opacity: 0.85;
+}
+
+.team-numbers span {
+  white-space: nowrap;
 }
 
 .lesson-actions {
@@ -1064,13 +1123,16 @@ body.play {
 }
 
 .lesson-actions a:not([hidden]),
+.team-choices a,
 .welcome a {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
 }
 
-.lesson-actions a:not(.primary) {
+.lesson-actions a:not(.primary),
+.lesson .more a,
+.team-choices a {
   color: var(--text);
 }
 

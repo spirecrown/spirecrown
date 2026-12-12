@@ -276,10 +276,46 @@ describe("play.html", () => {
     ]);
     expect(actions).toEqual([
       ["A", "next primary", "", null, true],
-      ["A", "more", "", null, true],
       ["BUTTON", "restart", "Start over", null, false],
       ["A", "", "All lessons", "/learn.html", false],
     ]);
+  });
+
+  // Lessons plan: the more line holds a link to How to play, or one to each unit in the guide.
+  it("play.html: the lesson's Read more is a paragraph, so it can hold several links", () => {
+    const more = doc.querySelector("#lesson .more");
+    expect(more?.tagName).toBe("P");
+    expect(more?.hasAttribute("hidden")).toBe(true);
+    expect(more?.nextElementSibling?.className).toBe("lesson-actions");
+  });
+
+  // Lessons plan: after the hint, a hidden form for the first game's team.
+  it("play.html: the lesson section holds the team form: a fieldset with its legend and error, and Start the game", () => {
+    const form = doc.querySelector("#lesson form.lesson-team");
+    expect(form?.previousElementSibling?.className).toBe("lesson-hint");
+    expect(form?.hasAttribute("hidden")).toBe(true);
+    expect(form?.hasAttribute("novalidate")).toBe(true);
+    const fieldset = form?.querySelector("fieldset");
+    expect(fieldset?.firstElementChild?.tagName).toBe("LEGEND");
+    expect(fieldset?.querySelector("legend")?.textContent).toBe("Choose 4 units for your team");
+    expect(fieldset?.querySelector("ul.team-choices")).not.toBeNull();
+    const error = doc.getElementById(fieldset?.getAttribute("aria-describedby") ?? "");
+    expect([error?.tagName, error?.className, error?.hasAttribute("hidden")]).toEqual([
+      "P",
+      "team-error",
+      true,
+    ]);
+    expect(error?.parentElement).toBe(fieldset);
+    const start = form?.querySelector("button");
+    expect([start?.getAttribute("type"), start?.className, start?.textContent]).toEqual([
+      "submit",
+      "primary",
+      "Start the game",
+    ]);
+  });
+
+  it("play.html: the description offers ten short lessons", () => {
+    expect(attr('meta[name="description"]', "content")).toContain("and ten short lessons.");
   });
 
   // Tutorial plan: after #setup, the dialog that offers the lessons.
@@ -290,7 +326,7 @@ describe("play.html", () => {
       "New to Spirecrown?",
     );
     expect(words(doc.getElementById(dialog?.getAttribute("aria-describedby") ?? ""))).toBe(
-      "Three short lessons teach moving, attacking, and blocking on the game's own board. You can come back to them at any time from Learn.",
+      "Ten short lessons teach the game on its own board, from moving a unit to a first game against the computer. You can come back to them at any time from Learn.",
     );
     const choices = [...(dialog?.querySelectorAll(".welcome-actions > *") ?? [])].map((each) => [
       each.tagName,

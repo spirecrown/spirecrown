@@ -15,6 +15,8 @@ export interface Piece {
   tile: string;
   facing?: Direction;
   wait?: number;
+  /** Hit points, if fewer than the unit starts with. */
+  hp?: number;
 }
 
 /** Tiles to mark with a highlight pattern. */
@@ -53,8 +55,8 @@ export function unitAt(state: GameState, name: string): UnitState {
 
 /**
  * A position with these pieces: createGame with them on formation tiles, then each set on its
- * tile, facing, and wait. A side with no piece that can move lends createGame a Vanguard, since a
- * team needs one (rule 2.3), and the Vanguard is left off.
+ * tile, facing, wait, and hit points. A side with no piece that can move lends createGame a
+ * Vanguard, since a team needs one (rule 2.3), and the Vanguard is left off.
  */
 export function position(pieces: Piece[], first: Side = "north"): GameState {
   const spots = formationTiles();
@@ -72,7 +74,8 @@ export function position(pieces: Piece[], first: Side = "north"): GameState {
     const piece = placed[unit.side].shift();
     if (!piece) return [];
     const facing = piece.facing ?? unit.facing;
-    return [{ ...unit, ...tileOf(piece.tile), facing, wait: piece.wait ?? 0 }];
+    const hp = piece.hp ?? unit.hp;
+    return [{ ...unit, ...tileOf(piece.tile), facing, wait: piece.wait ?? 0, hp }];
   });
   return { ...state, units, toMove: first };
 }
