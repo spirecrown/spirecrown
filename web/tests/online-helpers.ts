@@ -11,7 +11,7 @@ import type {
   TurnTime,
 } from "@spirecrown/protocol";
 import { DUEL } from "../../protocol/tests/helpers";
-import { Room } from "../../server/src/room";
+import { reaches, Room } from "../../server/src/room";
 import type { Game, Outgoing } from "../../server/src/room";
 import { counting } from "../../server/tests/helpers";
 import type { Connection, ConnectionOptions, Status } from "../src/connection";
@@ -164,6 +164,13 @@ export interface TableOptions {
   first?: Side;
   /** The services the room notifies through: none, as in development. */
   push?: PushSender[];
+  /** Spectators see the game a full round behind, as row 37 marks a rated game. */
+  delayed?: true;
+}
+
+/** Whether the wire is a spectator's, opened with `watch`. */
+function watching(wire: Wire): boolean {
+  return new URL(wire.options.url).searchParams.has("watch");
 }
 
 /**
@@ -174,42 +181,55 @@ export function openTable({
   turnTime = "standard",
   first = "north",
   push = [],
+  delayed,
 }: TableOptions = {}) {
   const clock = { now: START };
   const wires: Wire[] = [];
   const inbox: { wire: Wire; message: ClientMessage }[] = [];
+  /** The open sockets that have said hello, as each socket's attachment says. */
+  const greeted = new Set<Wire>();
   let caller: Wire | null = null;
   const bytes = counting();
   const options: RoomOptions = { turnTime };
+  const others = () => wires.filter((wire) => wire !== caller && wire.isOpen);
 
-  const room: Room = new Room(Room.create(ROOM, options, START), {
-    now: () => clock.now,
-    // The one-byte draw is who moves first; the rest are tokens and seeds, never the same twice.
-    random: (count) => (count === 1 ? Uint8Array.of(first === "north" ? 0 : 255) : bytes(count)),
-    connected: (side) =>
-      wires.some((wire) => wire !== caller && wire.isOpen && room.seatOf(wire.token) === side),
-    timeScale: 1,
-    push,
-    // The games here are not what the counts are about: the room counts nothing.
-    language: null,
-    count: () => undefined,
-  });
+  const room: Room = new Room(
+    { ...Room.create(ROOM, options, START), ...(delayed && { delayed }) },
+    {
+      now: () => clock.now,
+      // The one-byte draw is who moves first; the rest are tokens and seeds, never the same twice.
+      random: (count) => (count === 1 ? Uint8Array.of(first === "north" ? 0 : 255) : bytes(count)),
+      connected: (side) => others().some((wire) => room.seatOf(wire.token) === side),
+      watchers: () => others().filter(watching).length,
+      timeScale: 1,
+      push,
+      // The games here are not what the counts are about: the room counts nothing.
+      language: null,
+      count: () => undefined,
+    },
+  );
 
   function route(out: Outgoing[], from: Wire | null): void {
-    const seated = wires
+    const sockets = wires
       .filter((wire) => wire.isOpen)
-      .map((wire) => ({ wire, seat: room.seatOf(wire.token) }));
+      .map((wire) => ({
+        wire,
+        socket: { seat: room.seatOf(wire.token), watching: watching(wire), caller: wire === from },
+      }));
     for (const { to, message } of out) {
-      for (const { wire, seat } of seated) {
-        const reached =
-          to === "caller" ? wire === from : seat !== null && (to === "both" || seat === to);
-        if (reached) wire.deliver(message);
-      }
+      for (const { wire, socket } of sockets) if (reaches(to, socket)) wire.deliver(message);
     }
   }
 
   function answer(wire: Wire, message: ClientMessage): void {
     caller = wire;
+    const first = !greeted.has(wire);
+    if (message.type === "hello") greeted.add(wire);
+    if (watching(wire)) {
+      route(room.watch(message, first).out, wire);
+      caller = null;
+      return;
+    }
     const reply = room.receive(room.seatOf(wire.token), message);
     wire.token = reply.seat ? (room.record.seats[reply.seat]?.token ?? null) : null;
     // One socket a seat: a hello or a join that takes a seat back ends the seat's older socket.
@@ -228,6 +248,8 @@ export function openTable({
   const server: Server = {
     hear: (wire, message) => void inbox.push({ wire, message }),
     lost(wire) {
+      greeted.delete(wire);
+      if (watching(wire)) return route(room.unwatch(), null);
       const seat = room.seatOf(wire.token);
       if (seat) route(room.disconnect(seat), null);
     },
@@ -246,6 +268,13 @@ export function openTable({
     link: (): Link => linkTo(server, (wire) => wires.push(wire)),
     player: (playerOptions: PlayerOptions) =>
       playerOn(table.link(), { now: () => clock.now, ...playerOptions }),
+    /** A spectator's page, its socket opened and its hello answered. */
+    watcher() {
+      const watcher = table.player({ role: "watcher", team: [] });
+      watcher.wire.open();
+      table.settle();
+      return watcher;
+    },
     /** The room answers everything sent so far, and whatever those answers bring. */
     settle(): void {
       for (let next = inbox.shift(); next; next = inbox.shift()) answer(next.wire, next.message);

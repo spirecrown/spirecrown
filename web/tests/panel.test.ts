@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { JSDOM } from "jsdom";
 import { createGame } from "@spirecrown/engine";
 import { describe, expect, it, vi } from "vitest";
@@ -5,6 +6,7 @@ import { Match } from "../src/match";
 import { STATS } from "../src/names";
 import { choose, createPanel, resultHeading, seatText, turnText, wireKeys } from "../src/panel";
 import { confirming, DEFAULT_TEAM, KNIGHT, newMatch, unitOf } from "./helpers";
+import { matchOf, started } from "./online-helpers";
 
 /**
  * A panel in a fresh document, with its window, a part by selector, a button by its first words,
@@ -275,7 +277,7 @@ describe("panel: a lesson", () => {
     expect(doc.getElementById("result-heading")?.textContent).toBe("North wins");
   });
 
-  it("panel: wireKeys presses Move with M, Attack with A, and clears with Escape, and stands aside for a key a control took or while a dialog is open", () => {
+  it("panel: wireKeys presses Move with M, Attack with A, clears with Escape, and flips with F, and stands aside for a key a control took or while a dialog is open", () => {
     const { document: doc, KeyboardEvent } = new JSDOM("<!doctype html><body></body>").window;
     const { match } = newMatch(KNIGHT, KNIGHT);
     const commands: ((current: Match) => void)[] = [];
@@ -296,7 +298,10 @@ describe("panel: a lesson", () => {
     expect(match.view().mode).toBe("move");
     press("Escape");
     expect(match.view().selected).toBeNull();
-    expect(commands).toHaveLength(3);
+    const flip = vi.spyOn(match, "flip");
+    press("f");
+    expect(flip).toHaveBeenCalledOnce();
+    expect(commands).toHaveLength(4);
 
     // A held key, a key with a modifier, a key a control took, as the phrases' list takes Escape,
     // and any key while a dialog is open are left alone.
@@ -306,7 +311,7 @@ describe("panel: a lesson", () => {
     press("Escape", { cancelable: true });
     doc.body.append(Object.assign(doc.createElement("dialog"), { open: true }));
     press("Escape");
-    expect(commands).toHaveLength(3);
+    expect(commands).toHaveLength(4);
   });
 });
 
@@ -326,5 +331,59 @@ describe("panel: animation", () => {
     expect(panel.dialog.querySelector("h2")?.textContent).toBe(resultHeading(result));
     expect(resultHeading(result)).toBe("South wins");
     expect(resultHeading({ kind: "draw", by: "passes" })).toBe("A draw");
+  });
+});
+
+// Spectate plan, web/src/panel.ts: a spectator reads the panel and can act on nothing.
+describe("panel: a spectator", () => {
+  /** The panel drawn for a spectator of a started game, live or delayed. */
+  function watched(delayed: boolean) {
+    const { table } = started(delayed ? { delayed } : {});
+    const watcher = table.watcher();
+    const panel = createPanel(
+      document,
+      () => undefined,
+      () => undefined,
+    );
+    panel.update(matchOf(watcher), watcher.game);
+    const shown = (element: Element | null | undefined) =>
+      element !== null && !element?.closest("[hidden]");
+    return { panel, shown, match: matchOf(watcher) };
+  }
+
+  it("panel: a spectator's panel says whose turn with no (your opponent), and shows no actions", () => {
+    const { panel, shown, match } = watched(false);
+    expect(turnText(match)).toBe("North to move");
+    expect(panel.element.querySelector(".turn")?.textContent).toBe("North to move");
+    const parts = [...panel.element.querySelectorAll(".actions, .facing")];
+    expect(parts).toHaveLength(3);
+    for (const part of parts) expect(shown(part)).toBe(false);
+    for (const words of ["Move", "End turn", "Hold to surrender"]) {
+      const control = [...panel.element.querySelectorAll("button")].find(
+        (each) => each.textContent === words,
+      );
+      expect(shown(control)).toBe(false);
+    }
+    expect(shown(panel.element.querySelector(".clock"))).toBe(true);
+    expect(shown(panel.element.querySelector(".details"))).toBe(true);
+  });
+
+  it("panel: a delayed game's spectator sees no clock", () => {
+    const { panel, shown } = watched(true);
+    expect(shown(panel.element.querySelector(".clock"))).toBe(false);
+  });
+
+  it("panel: a player's panel still shows its actions and its clock", () => {
+    const { table, host } = started({ delayed: true });
+    expect(table.game.state.result).toBeNull();
+    const panel = createPanel(
+      document,
+      () => undefined,
+      () => undefined,
+    );
+    panel.update(matchOf(host), host.game);
+    for (const part of panel.element.querySelectorAll(".actions, .facing, .clock")) {
+      expect(part.closest("[hidden]")).toBeNull();
+    }
   });
 });

@@ -6,6 +6,7 @@
 // shows "Waiting for North to accept" until both have asked.").
 import { COMPUTER_TEAMS } from "@spirecrown/engine";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setAddress } from "../src/address";
 import { PREPARED_TEAMS } from "../src/computer-teams";
 import type { Match } from "../src/match";
 import type { OnlineGame } from "../src/online";
@@ -21,16 +22,19 @@ const CHECKED = "Dice checked: every roll came from the seed the server fixed be
 function dialogFor(match: Match, online: OnlineGame | null) {
   const playAgain = vi.fn();
   const newOpponent = vi.fn();
+  // As play.ts has it: the arenas take the place of the watched game in the address.
+  const watchOthers = vi.fn(() => setAddress({ room: null, watch: null, arenas: "" }));
   const panel = createPanel(
     document,
     () => undefined,
     playAgain,
     () => online?.rematch(),
     newOpponent,
+    watchOthers,
   );
   document.body.replaceChildren(panel.element, panel.dialog);
   panel.update(match, online);
-  return { panel, playAgain, newOpponent };
+  return { panel, playAgain, newOpponent, watchOthers };
 }
 
 /** A game at a table that South has surrendered. */
@@ -127,6 +131,8 @@ describe("result dialog: an online game", () => {
       you: "south",
       seats: { north: taken, south: taken },
       push: [],
+      watchers: 0,
+      delayed: false,
     });
     link.wire.deliver({ type: "sync", setup, commitment, record, state, timeLeftMs: 0 });
     link.wire.deliver({ type: "reveal", seed: "00".repeat(32) });
@@ -333,5 +339,74 @@ describe("result dialog: the computer's team", () => {
     const { host } = ended();
     dialogFor(matchOf(host), host.game);
     expect(document.querySelector(".result-team")?.hasAttribute("hidden")).toBe(true);
+  });
+});
+
+// Spectate plan: a spectator's result dialog has nothing to rematch.
+describe("result dialog: a watched game", () => {
+  /** A game watched to its end: South surrenders. */
+  function watchedToTheEnd() {
+    const seats = started();
+    const watcher = seats.table.watcher();
+    matchOf(seats.guest).surrender();
+    seats.table.settle();
+    return { ...seats, watcher };
+  }
+
+  /** The dialog's buttons a reader sees, in order. */
+  function shownButtons(): string[] {
+    return [...document.querySelectorAll(".result-actions button")]
+      .filter((each) => !each.closest("[hidden]"))
+      .map((each) => each.textContent ?? "");
+  }
+
+  it("result: after a watched game the dialog offers Watch other games and New game, and no Rematch, New opponent, or phrases", () => {
+    const { watcher } = watchedToTheEnd();
+    const { panel } = dialogFor(matchOf(watcher), watcher.game);
+    expect(panel.dialog.open).toBe(true);
+    expect(shownText()).toContain("North wins");
+    expect(shownText()).toContain(CHECKED);
+    expect(shownButtons()).toEqual(["Watch other games", "New game"]);
+    // Review: the focus went to New game, after the primary action.
+    expect(document.activeElement).toBe(button("Watch other games"));
+    expect(button("Watch other games")?.classList.contains("primary")).toBe(true);
+    expect(button("New game")?.classList.contains("primary")).toBe(false);
+    expect(panel.dialog.querySelector(".result-phrases")?.hasAttribute("hidden")).toBe(true);
+  });
+
+  it("result: a spectator reads which player wants a rematch", () => {
+    const { table, host, watcher } = watchedToTheEnd();
+    const { panel } = dialogFor(matchOf(watcher), watcher.game);
+    expect(panel.dialog.querySelector(".rematch-line")?.textContent).toBe("");
+    host.game.rematch();
+    table.settle();
+    panel.update(matchOf(watcher), watcher.game);
+    expect(panel.dialog.querySelector(".rematch-line")?.textContent).toBe("North wants a rematch.");
+  });
+
+  it("result: a spectator's dialog closes as the rematch begins", () => {
+    const { table, host, guest, watcher } = watchedToTheEnd();
+    const { panel } = dialogFor(matchOf(watcher), watcher.game);
+    host.game.rematch();
+    guest.game.rematch();
+    table.settle();
+    panel.update(matchOf(watcher), watcher.game);
+    expect(panel.dialog.open).toBe(false);
+  });
+
+  it("result: Watch other games opens the arenas and takes watch out of the address", () => {
+    history.replaceState(null, "", "/play.html?watch=k7m2q9xr4t");
+    const { watcher } = watchedToTheEnd();
+    const { watchOthers } = dialogFor(matchOf(watcher), watcher.game);
+    button("Watch other games")?.click();
+    expect(watchOthers).toHaveBeenCalledOnce();
+    expect(`${location.pathname}${location.search}`).toBe("/play.html?arenas");
+    history.replaceState(null, "", "/");
+  });
+
+  it("result: a player's dialog never offers Watch other games", () => {
+    const { host } = ended();
+    dialogFor(matchOf(host), host.game);
+    expect(shownButtons()).toEqual(["Rematch", "New game"]);
   });
 });

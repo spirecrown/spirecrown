@@ -12,7 +12,7 @@ import type { OnlineGame } from "../src/online";
 import { createPanel } from "../src/panel";
 import { createPhrases, PHRASE_WORDS, saidText, toldText } from "../src/phrases-view";
 import { button, isShown, polyfillDialogs, showPage, shownText } from "./dom-helpers";
-import { hosted, rematch, started, surrender } from "./online-helpers";
+import { hosted, matchOf, rematch, started, surrender } from "./online-helpers";
 import type { Player, Table } from "./online-helpers";
 
 const SECOND = 1000;
@@ -501,5 +501,54 @@ describe("phrases: pages and games", () => {
     // Unwired: Phrases no longer opens a list.
     find<HTMLButtonElement>(".phrases-toggle").click();
     expect(find(".phrases-toggle").getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
+// Spectate plan, web/src/phrases-view.ts: a spectator hears both sides and says nothing.
+describe("phrases: a spectator", () => {
+  it("phrases: a spectator sees North's phrase above the board and South's below, named by side, and has no Phrases button or mute", () => {
+    const { table, host, guest } = started();
+    const watcher = table.watcher();
+    const { dialog } = viewOf(watcher.game);
+    expect(isShown(find("#online .phrases"))).toBe(false);
+    expect(button("Phrases")).toBeUndefined();
+    expect(button(MUTE)).toBeUndefined();
+
+    say(table, host, "good-luck");
+    const far = find(".said-far");
+    expect(words(far)).toBe("North: Good luck");
+    expect(far.firstElementChild?.matches(".swatch.side-north")).toBe(true);
+    expect(find("#phrase-news").textContent).toBe("North says: Good luck.");
+    say(table, guest, "thanks");
+    const near = find(".said-near");
+    expect(words(near)).toBe("South: Thanks");
+    expect(near.firstElementChild?.matches(".swatch.side-south")).toBe(true);
+    expect(find("#phrase-news").textContent).toBe("South says: Thanks.");
+
+    matchOf(guest).surrender();
+    table.settle();
+    expect(dialog.open).toBe(true);
+    expect(isShown(find(".result-phrases", dialog))).toBe(false);
+    table.clock.now += 20 * SECOND;
+    say(table, host, "good-game");
+    expect(find(".result-said", dialog).textContent).toBe("North says: Good game.");
+  });
+
+  it("phrases: a spectator who flips the board sees North's phrase below it", () => {
+    const { table, host } = started();
+    const watcher = table.watcher();
+    const { phrases } = viewOf(watcher.game);
+    matchOf(watcher).flip();
+    phrases.update();
+    say(table, host, "good-luck");
+    expect(words(find(".said-near"))).toBe("North: Good luck");
+  });
+
+  it("phrases: a spectator before the game sees no bubbles", () => {
+    const { table } = hosted();
+    const watcher = table.watcher();
+    viewOf(watcher.game);
+    expect(isShown(find(".said-far"))).toBe(false);
+    expect(isShown(find(".said-near"))).toBe(false);
   });
 });

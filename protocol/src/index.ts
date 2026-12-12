@@ -38,6 +38,7 @@ export type {
 export { isSeekId, newSeekId, parseLobbyMessage } from "./lobby";
 export type {
   Counts,
+  LiveView,
   LobbyClientMessage,
   LobbyRefusal,
   LobbyServerMessage,

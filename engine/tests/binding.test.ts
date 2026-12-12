@@ -13,6 +13,7 @@ import {
   DEFAULT_TEAM,
   movableTiles,
   RuleError,
+  SIDES,
   TEAM_PLACES,
   TRAITS,
   UNITS,
@@ -266,15 +267,17 @@ describe("binding: values cross as plain data", () => {
         "canSpecial",
         "effects",
         "turnTimeLimit",
+        "SIDES",
         "otherSide",
         "unitIn",
       ].sort(),
     );
   });
 
-  it("binding: otherSide gives the side across the board", () => {
+  it("binding: otherSide gives the side across the board, and SIDES lists both, North first", () => {
     expect(otherSide("north")).toBe("south");
     expect(otherSide("south")).toBe("north");
+    expect(SIDES).toEqual(["north", "south"]);
   });
 
   it("binding: unitIn finds a unit by its id", () => {

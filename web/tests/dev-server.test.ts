@@ -387,6 +387,75 @@ describe("pnpm dev: the site and the Worker together", () => {
     for (const game of [host, guest]) game.leave();
   }, 60_000);
 
+  // Spectate plan: "three pages through the real Worker".
+  it("dev: a third page watches a game live through the dev server, and its socket can't send a command", async () => {
+    const { pageOrigin, connect } = await openPage();
+    const room = await createRoom({ turnTime: "standard" }, asPage(pageOrigin));
+    const host = new OnlineGame({
+      room,
+      team: DUEL,
+      role: "host",
+      storage: fakeStorage(),
+      connect,
+    });
+    await until(() => host.screen.kind === "waiting", "the host's seat");
+    const guest = new OnlineGame({
+      room,
+      team: DUEL,
+      role: "guest",
+      storage: fakeStorage(),
+      connect,
+    });
+    await until(() => guest.screen.kind === "join", "the guest's join screen");
+    guest.join();
+    await until(
+      () => host.screen.kind === "playing" && guest.screen.kind === "playing",
+      "the game",
+    );
+
+    const watcher = new OnlineGame({
+      room,
+      team: [],
+      role: "watcher",
+      storage: fakeStorage(),
+      connect,
+    });
+    await until(() => watcher.screen.kind === "playing", "the spectator's board");
+    expect(matchOf({ game: watcher }).state).toEqual(matchOf({ game: host }).state);
+    await until(() => host.watchers === 1, "the count on the host's page");
+
+    const first: Side = matchOf({ game: host }).state.toMove;
+    const mover = first === host.side ? host : guest;
+    stepUp(matchOf({ game: mover }), first);
+    await until(
+      () => matchOf({ game: watcher }).log.length === 1,
+      "the move on the spectator's page",
+    );
+    expect(matchOf({ game: watcher }).state).toEqual(matchOf({ game: mover }).state);
+
+    // A spectator's socket, as a tool would open one, that sends a command after its hello.
+    const address = new URL(roomSocket(room, true));
+    address.protocol = "ws:";
+    const socket = new WebSocket(address, { headers: { Origin: pageOrigin } } as never);
+    sockets.push(socket);
+    const heard: string[] = [];
+    socket.addEventListener("message", (event) => void heard.push(String(event.data)));
+    const closed = new Promise<number>((resolve) =>
+      socket.addEventListener("close", ({ code }) => resolve(code)),
+    );
+    await new Promise((resolve) => socket.addEventListener("open", resolve, { once: true }));
+    socket.send(JSON.stringify({ type: "hello", token: null }));
+    await until(() => heard.some((text) => text.includes('"type":"sync"')), "the game");
+    socket.send(JSON.stringify({ type: "command", command: { type: "pass" }, at: 1 }));
+    await until(
+      () => heard.includes('{"type":"refused","reason":"watching"}'),
+      "the refusal of a spectator's command",
+    );
+    expect(await closed).toBe(1008);
+    expect(matchOf({ game: host }).log).toHaveLength(1);
+    for (const game of [host, guest, watcher]) game.leave();
+  }, 60_000);
+
   // Arenas plan: "the two directions of the roadmap's "two browsers find each other" against the
   // real Worker in `dev-server.test.ts`, using the page's own `Arenas` and `OnlineGame`".
   describe("dev: strangers in the arenas", () => {

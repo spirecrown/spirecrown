@@ -3,7 +3,7 @@ import type { Direction, Placement, Side, Tile } from "@spirecrown/engine";
 import { describe, expect, it, vi } from "vitest";
 import { boardSeat } from "../src/board-view";
 import { hpWidth } from "../src/grid";
-import type { Match } from "../src/match";
+import { Match } from "../src/match";
 import { SIDE_NAMES, UNIT_NAMES } from "../src/names";
 import { parseTile, tileName } from "../src/notation";
 import { blank, fakeAnimate } from "./board-helpers";
@@ -729,5 +729,62 @@ describe("board-view: animation", () => {
     const lines = [...board.element.querySelectorAll(".overlay .tethers line.tether")];
     expect(lines.map((line) => line.getAttribute("data-tether"))).toEqual(["n1>s1", "n1>s2"]);
     expect(lines[0]?.closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+});
+
+describe("board-view: a spectator", () => {
+  // Spectate review: a spectator's match is always locked, but its board still reads a unit.
+  it("board-view: a spectator's board is never framed as waiting", () => {
+    const match = new Match({
+      north: KNIGHT,
+      south: KNIGHT,
+      first: "north",
+      humans: [],
+      send: () => {},
+    });
+    const { board } = drawn(match);
+    expect(match.locked).toBe(true);
+    expect(board.element.classList.contains("is-waiting")).toBe(false);
+  });
+
+  // A spectator has no side, so the board would turn with every turn as at one screen.
+  it("board-view: a spectator's board is drawn from South's seat whoever moves", () => {
+    const match = new Match({
+      north: KNIGHT,
+      south: KNIGHT,
+      first: "north",
+      humans: [],
+      send: () => {},
+    });
+    expect(match.state.toMove).toBe("north");
+    expect(boardSeat(match, "turns")).toBe("south");
+    expect(drawn(match).gridName()).toBe("Board, seen from South's side");
+  });
+
+  // Spectate plan: North is at the top until the spectator flips the board; a player can't flip.
+  it("board-view: a spectator's flip turns the board to North's seat and back", () => {
+    const watched = new Match({
+      north: KNIGHT,
+      south: KNIGHT,
+      first: "north",
+      humans: [],
+      send: () => {},
+    });
+    watched.flip();
+    expect(watched.isFlipped).toBe(true);
+    expect(boardSeat(watched, "turns")).toBe("north");
+    expect(drawn(watched).gridName()).toBe("Board, seen from North's side");
+    watched.flip();
+    expect(boardSeat(watched, "turns")).toBe("south");
+    const played = new Match({
+      north: KNIGHT,
+      south: KNIGHT,
+      first: "north",
+      humans: ["south"],
+      send: () => {},
+    });
+    played.flip();
+    expect(played.isFlipped).toBe(false);
+    expect(boardSeat(played, "turns")).toBe("south");
   });
 });

@@ -1,9 +1,10 @@
-import { otherSide } from "@spirecrown/engine";
+import type { Side } from "@spirecrown/engine";
 import type { TurnTime } from "@spirecrown/protocol";
 import type { Status } from "./connection";
 import { announce, createNotice, find, setText } from "./dom";
+import type { Match } from "./match";
 import { SIDE_NAMES } from "./names";
-import { updateAdvice } from "./online";
+import { updateAdvice, watchLink } from "./online";
 import type { OnlineGame, Screen } from "./online";
 import { turnText } from "./panel";
 import { phone } from "./phone";
@@ -25,9 +26,12 @@ const HEADINGS: Partial<Record<Screen["kind"], (turnTime: TurnTime) => string>> 
   waiting: () => "Waiting for your opponent",
   arriving: (turnTime) => `Opponent found: ${TURN_TIMES[turnTime]}`,
   join: (turnTime) => `Join this game: ${TURN_TIMES[turnTime]}`,
+  "watch-waiting": () => "This game hasn't begun",
 };
 
-const NOTICES: Partial<Record<Screen["kind"], string>> = {
+type Notices = Partial<Record<Screen["kind"], string>>;
+
+const NOTICES: Notices = {
   full: "This game already has two players.",
   expired: "This game link has expired. Start a new game.",
   outdated: "Spirecrown was updated during your game. Reload to carry on.",
@@ -35,8 +39,48 @@ const NOTICES: Partial<Record<Screen["kind"], string>> = {
     "This game is open in another tab or window, which now has your seat. Reload to play here instead.",
 };
 
+/** A spectator's notices. */
+const WATCHER_NOTICES: Notices = {
+  expired: "This game is over and no longer kept.",
+  outdated: "Spirecrown was updated during this game. Reload to carry on watching.",
+  crowded: "This game has as many spectators as it can take. Try again in a few minutes.",
+};
+
 /** The notices a reload mends; the rest need a new game. */
-const RELOADED: Screen["kind"][] = ["outdated", "replaced"];
+const RELOADED: Screen["kind"][] = ["outdated", "replaced", "crowded"];
+
+/** What a spectator in a game marked delayed reads in place of the clock. */
+const BEHIND = "You see this game one round behind the players, so that no one can coach them.";
+
+/** "1 spectator", "2 spectators": the count and the word, plural but for one. */
+export function counted(count: number, one: string): string {
+  return `${count} ${one}${count === 1 ? "" : "s"}`;
+}
+
+/**
+ * The spectators' line: "2 spectators", and for a player of a delayed game, "2 spectators.
+ * Spectators see this game one round behind."; nothing while there are none.
+ */
+function watchersText(game: OnlineGame): string {
+  const { watchers, delayed, side } = game;
+  if (watchers === 0) return "";
+  const count = counted(watchers, "spectator");
+  return delayed && side ? `${count}. Spectators see this game one round behind.` : count;
+}
+
+/** The line about the players away: the opponent for a player, either side for a spectator. */
+function awayText(game: OnlineGame): string {
+  const { side, screen, status } = game;
+  if (status.connection !== "open" || (screen.kind !== "playing" && screen.kind !== "over")) {
+    return "";
+  }
+  const lost = game.away
+    .filter((each) => each !== side)
+    .map((each) => `${SIDE_NAMES[each]} lost connection.`)
+    .join(" ");
+  if (!lost || screen.kind !== "playing") return lost;
+  return `${lost} ${side ? "Their" : "The"} turn timer keeps running.`;
+}
 
 /** The player's choice to be notified on their turn, kept on the device: "on", or nothing. */
 const NOTIFY_KEY = "spirecrown.turn-notifications";
@@ -89,6 +133,9 @@ export function createLobby(
   const seat = find(bar, "#seat");
   const line = find(bar, "#connection");
   const away = find(bar, "#opponent");
+  const watchers = find(bar, "#watchers");
+  const delay = find<HTMLElement>(bar, ".delay");
+  const flip = find<HTMLButtonElement>(bar, ".flip");
   const lobby = find<HTMLElement>(doc, "#lobby");
   const heading = find<HTMLElement>(lobby, "#lobby-heading");
   const panels = {
@@ -96,6 +143,7 @@ export function createLobby(
     waiting: find<HTMLElement>(lobby, ".lobby-waiting"),
     arriving: find<HTMLElement>(lobby, ".lobby-arriving"),
     join: find<HTMLElement>(lobby, ".lobby-join"),
+    "watch-waiting": find<HTMLElement>(lobby, ".lobby-watch-waiting"),
   };
   const turnTime = find(lobby, ".turn-time");
   const invite = find<HTMLInputElement>(lobby, "#invite");
@@ -109,15 +157,19 @@ export function createLobby(
   const actions = find<HTMLElement>(lobby, ".notice-actions");
   const reload = find<HTMLButtonElement>(lobby, ".reload");
   const newGame = find<HTMLElement>(lobby, ".new-game");
+  const watchGame = find<HTMLAnchorElement>(lobby, ".watch-game");
+  const watchOthers = find<HTMLElement>(lobby, ".watch-others");
   const announcer = find(doc, "#announcer");
   const where = shell();
+  const watcher = game.role === "watcher";
+  const own = watcher ? WATCHER_NOTICES : NOTICES;
   // In an app a reload shows the same old pages, so the notice says how to update instead.
   const notices =
     where === "site"
-      ? NOTICES
+      ? own
       : {
-          ...NOTICES,
-          outdated: `This copy of Spirecrown is too old to play this game online. ${updateAdvice(where)}`,
+          ...own,
+          outdated: `This copy of Spirecrown is too old to ${watcher ? "watch" : "play"} this game online. ${updateAdvice(where)}`,
         };
   const reloaded = where === "site" ? RELOADED : RELOADED.filter((kind) => kind !== "outdated");
   const notify = createSwitch(bar, game, device, storage);
@@ -162,10 +214,23 @@ export function createLobby(
 
   let shown: Screen["kind"] | null = null;
   const tell = createNotice(doc, notice);
+  watchGame.href = watchLink(game.room);
+
+  /** Who moves first, or whose move it is, said to a spectator as the game shows. */
+  function watched(from: Screen["kind"] | null, first: Side, match: Match): string {
+    const opening = `${SIDE_NAMES[first]} moves first.`;
+    if (from === "over") return `Rematch. ${opening}`;
+    return `You are watching. ${match.played === 0 ? opening : `${turnText(match)}.`}`;
+  }
 
   /** Who the player is and who moves first, said as the game begins. */
   function begun(from: Screen["kind"] | null): void {
     const { side, first, match } = game;
+    if (watcher && first && match) {
+      announce(announcer, watched(from, first, match));
+      board.focus();
+      return;
+    }
     if (!side || !first || !match) return;
     const you = `You are ${SIDE_NAMES[side]}.`;
     const opening = `${SIDE_NAMES[first]} moves first.`;
@@ -188,7 +253,8 @@ export function createLobby(
   function focusOn(kind: Screen["kind"]): void {
     if (kind in HEADINGS) heading.focus();
     else if (reloaded.includes(kind)) reload.focus();
-    else if (kind in notices) newGame.focus();
+    else if (kind === "full") watchGame.focus();
+    else if (kind in notices) (watcher ? watchOthers : newGame).focus();
   }
 
   /** What the join panel says of a join asked for: on its way, or waiting for the connection. */
@@ -208,13 +274,14 @@ export function createLobby(
     main.dataset["screen"] = kind;
 
     bar.hidden = note !== undefined;
-    setText(seat, side ? `You are ${SIDE_NAMES[side]}` : "");
+    setText(seat, side ? `You are ${SIDE_NAMES[side]}` : watcher ? "You are watching" : "");
     setText(line, connectionText(status.connection, status.attempt));
-    const gone =
-      board && side && status.connection === "open" && !status.opponentConnected
-        ? `${SIDE_NAMES[otherSide(side)]} lost connection.`
-        : "";
-    setText(away, gone && kind === "playing" ? `${gone} Their turn timer keeps running.` : gone);
+    setText(away, awayText(game));
+    setText(watchers, watchersText(game));
+    delay.hidden = !watcher || !game.delayed;
+    setText(delay, delay.hidden ? "" : BEHIND);
+    flip.hidden = !watcher || !board;
+    flip.setAttribute("aria-pressed", String(game.match?.isFlipped ?? false));
 
     notify.update();
 
@@ -227,6 +294,7 @@ export function createLobby(
     panels.waiting.hidden = kind !== "waiting";
     panels.arriving.hidden = kind !== "arriving";
     panels.join.hidden = kind !== "join";
+    panels["watch-waiting"].hidden = kind !== "watch-waiting";
     if (screen.kind === "waiting") invite.value = screen.link;
     setText(turnTime, TURN_TIMES[time]);
     join.setAttribute("aria-disabled", String(game.joining));
@@ -234,6 +302,9 @@ export function createLobby(
     // A host refused on the way to its seat can only start again.
     actions.hidden = !note && !(refused && kind === "connecting");
     reload.hidden = !reloaded.includes(kind);
+    watchGame.hidden = kind !== "full";
+    newGame.hidden = watcher;
+    watchOthers.hidden = !watcher;
 
     const changed = kind !== shown;
     const from = shown;

@@ -36,6 +36,12 @@ export interface SeekView {
   options: RoomOptions;
 }
 
+/** An arena game in play, as the lobby lists it for watching: nothing about who plays it. */
+export interface LiveView {
+  room: string;
+  options: RoomOptions;
+}
+
 export type LobbyRefusal =
   | "malformed"
   | "rate"
@@ -56,8 +62,11 @@ export interface Counts {
 }
 
 export type LobbyServerMessage =
-  /** The first message on every socket: the open seats, the socket's own, and the counts. */
-  | { type: "lobby"; seeks: SeekView[]; yours: string | null; counts: Counts }
+  /**
+   * The first message on every socket: the open seats, the socket's own, the counts, and the
+   * newest arena games in play, newest first, at most LIVE_GAMES.
+   */
+  | { type: "lobby"; seeks: SeekView[]; yours: string | null; counts: Counts; live: LiveView[] }
   /** To its owner: the seat is open. */
   | { type: "seeking"; seek: SeekView }
   /** To everyone else: a seat opened. */
@@ -66,5 +75,6 @@ export type LobbyServerMessage =
   | { type: "closed"; seek: string; why: SeekEnd }
   /** To the two players; their sockets then close, and each joins the room as with an invite. */
   | { type: "paired"; room: string; options: RoomOptions }
-  | { type: "counts"; counts: Counts }
+  /** The newest arena games in play, newest first, at most LIVE_GAMES, ride with the counts. */
+  | { type: "counts"; counts: Counts; live: LiveView[] }
   | { type: "refused"; reason: LobbyRefusal };

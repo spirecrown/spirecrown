@@ -428,7 +428,7 @@ export function createSetup(
         setBusy(false);
         starts = false;
         dialog.close();
-        setAddress({ room, arenas: null });
+        setAddress({ room, watch: null, arenas: null });
         start(setup, room);
       },
       (error: unknown) => {

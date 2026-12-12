@@ -1,5 +1,6 @@
 import type {
   Counts,
+  LiveView,
   LobbyClientMessage,
   LobbyRefusal,
   LobbyServerMessage,
@@ -61,6 +62,7 @@ export class Arenas {
   #taken = false;
   #seeks: SeekView[] = [];
   #counts: Counts | null = null;
+  #live: LiveView[] = [];
   #status: { connection: Status; attempt: number } = { connection: "connecting", attempt: 0 };
   #problem: string | null = null;
 
@@ -97,6 +99,11 @@ export class Arenas {
   /** Null until the lobby's first message. */
   get counts(): Counts | null {
     return this.#counts;
+  }
+
+  /** The newest arena games in play, newest first; empty before the lobby's first message. */
+  get live(): LiveView[] {
+    return this.#live;
   }
 
   get status(): { connection: Status; attempt: number } {
@@ -195,6 +202,7 @@ export class Arenas {
         this.#seek = message.yours;
         this.#seeks = message.seeks.filter(({ id }) => id !== message.yours);
         this.#counts = message.counts;
+        this.#live = message.live;
         break;
       case "seeking":
         this.#seek = message.seek.id;
@@ -215,6 +223,7 @@ export class Arenas {
         break;
       case "counts":
         this.#counts = message.counts;
+        this.#live = message.live;
         break;
       case "refused":
         this.#refused(message.reason);

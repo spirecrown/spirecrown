@@ -1,9 +1,9 @@
-import type { Counts, SeekView, TurnTime } from "@spirecrown/protocol";
+import type { Counts, LiveView, RoomOptions, SeekView, TurnTime } from "@spirecrown/protocol";
 import { OPENS_LATER } from "./arenas";
 import type { Arenas, ArenasState } from "./arenas";
 import { announce, createNotice, find, html, setText } from "./dom";
-import { connectionText, TURN_TIMES } from "./lobby-view";
-import { outdatedText, UNREADABLE } from "./online";
+import { connectionText, counted, TURN_TIMES } from "./lobby-view";
+import { outdatedText, UNREADABLE, watchLink } from "./online";
 import { offerTeams } from "./setup";
 import { shell } from "./site";
 import type { SavedTeam } from "./team-store";
@@ -20,8 +20,40 @@ export const CLOSED = "Your arena is closed.";
  */
 const ARENA_NEWS_MS = 5000;
 
-function counted(count: number, one: string): string {
-  return `${count} ${one}${count === 1 ? "" : "s"}`;
+/** "Standard turns. Casual.": what a row says of a game, after Sit or Watch. */
+function gameText({ turnTime }: RoomOptions): string {
+  return `${TURN_TIMES[turnTime]}. ${CASUAL}.`;
+}
+
+/**
+ * Draws one row an item, in order, keyed by `key`. Rows that stay are kept, so that a focused
+ * control in one keeps the focus, and with `hold`, the focused row stays even once its item has
+ * gone. Whether a row taken away held the focus.
+ */
+function drawRows<T>(
+  list: HTMLElement,
+  rows: Map<string, HTMLLIElement>,
+  items: T[],
+  key: (item: T) => string,
+  row: (item: T) => HTMLLIElement,
+  hold = false,
+): boolean {
+  const kept = new Set(items.map(key));
+  let focusLost = false;
+  for (const [id, gone] of rows) {
+    const focused = gone.contains(list.ownerDocument.activeElement);
+    if (!kept.has(id) && !(hold && focused)) {
+      focusLost ||= focused;
+      gone.remove();
+      rows.delete(id);
+    }
+  }
+  items.forEach((item, index) => {
+    const each = rows.get(key(item)) ?? row(item);
+    rows.set(key(item), each);
+    if (list.children[index] !== each) list.insertBefore(each, list.children[index] ?? null);
+  });
+  return focusLost;
 }
 
 /** "1 player online, 1 game in play", "12 players online, 3 games in play". */
@@ -30,10 +62,11 @@ export function countsText({ players, games }: Counts): string {
 }
 
 /**
- * The arenas in play.html. `update` draws the state; the start form offers the default team and
- * `teams.offered`, with `teams.chosen` first, and the turn time `turnTime`. `onChoice` hears a
- * change of team or turn time, to keep in the stored setup. `waitWithComputer` is pressed from the
- * waiting panel; `beside(true)` turns the view into the bar above the board, and `leave` unwires it.
+ * The arenas in play.html, with the arena games in play to watch. `update` draws the state; the
+ * start form offers the default team and `teams.offered`, with `teams.chosen` first, and the turn
+ * time `turnTime`. `onChoice` hears a change of team or turn time, to keep in the stored setup.
+ * `waitWithComputer` is pressed from the waiting panel; `beside(true)` turns the view into the bar
+ * above the board, and `leave` unwires it.
  */
 export function createArenas(
   doc: Document,
@@ -70,6 +103,9 @@ export function createArenas(
   const listHeading = find<HTMLElement>(section, ".arenas-open");
   const list = find<HTMLOListElement>(section, ".arenas-list");
   const empty = find<HTMLElement>(section, ".arenas-empty");
+  const liveHeading = find<HTMLElement>(section, "#live-heading");
+  const liveList = find<HTMLOListElement>(section, ".live-list");
+  const liveEmpty = find<HTMLElement>(section, ".live-empty");
   const news = find<HTMLElement>(section, ".arenas-news");
   const notice = find(section, ".arenas-notice");
   const actions = find<HTMLElement>(section, ".notice-actions");
@@ -79,6 +115,7 @@ export function createArenas(
 
   // The last visit's arenas and words are not this one's.
   list.replaceChildren();
+  liveList.replaceChildren();
   news.textContent = "";
   notice.replaceChildren();
   offerTeams(team, options.teams.offered, options.teams.chosen);
@@ -98,6 +135,7 @@ export function createArenas(
   /** Whether the waiting panel shows; it stays while the player's arena, taken, becomes a room. */
   let waits = false;
   const rows = new Map<string, HTMLLIElement>();
+  const liveRows = new Map<string, HTMLLIElement>();
 
   const wiring = new AbortController();
   const { signal } = wiring;
@@ -146,38 +184,41 @@ export function createArenas(
   });
 
   function row(seek: SeekView): HTMLLIElement {
-    const words = `Sit: ${TURN_TIMES[seek.options.turnTime]}. ${CASUAL}.`;
-    const sit = html(doc, "button", { type: "button", class: "sit" }, words);
+    const sit = html(
+      doc,
+      "button",
+      { type: "button", class: "sit" },
+      `Sit: ${gameText(seek.options)}`,
+    );
     sit.addEventListener("click", () => {
       if (pressable(sit)) arenas.sit(seek.id);
     });
     return html(doc, "li", {}, sit);
   }
 
+  /** A game in play, as a link to watch it: watching opens another page. */
+  function liveRow({ room, options }: LiveView): HTMLLIElement {
+    const watch = html(
+      doc,
+      "a",
+      { class: "watch", href: watchLink(room) },
+      `Watch: ${gameText(options)}`,
+    );
+    return html(doc, "li", {}, watch);
+  }
+
   /**
-   * One row an arena, oldest first. Rows that stay are kept, so that a pressed Sit keeps the
-   * focus. While the room is made, the focused row stays even once its arena has closed, as a
-   * sat-at arena does before the lobby pairs; when the focused row goes, focus goes to Quick
-   * game, or to the player's own arena while it is open.
+   * One row an arena, oldest first, and one a game in play, newest first. Rows that stay are
+   * kept, so that a pressed Sit or a focused Watch keeps the focus. While the room is made, the
+   * focused arena row stays even once its arena has closed, as a sat-at arena does before the
+   * lobby pairs; when the focused arena row goes, focus goes to Quick game, or to the player's own
+   * arena while it is open, and when a focused game ends, to the Live games heading.
    */
-  function showList(pairing: boolean): void {
-    const { seeks } = arenas;
-    const open = new Set(seeks.map(({ id }) => id));
-    let focusLost = false;
-    for (const [id, gone] of rows) {
-      const focused = gone.contains(doc.activeElement);
-      if (!open.has(id) && !(pairing && focused)) {
-        focusLost ||= focused;
-        gone.remove();
-        rows.delete(id);
-      }
+  function showLists(pairing: boolean): void {
+    if (drawRows(list, rows, arenas.seeks, ({ id }) => id, row, pairing)) {
+      (start.hidden ? waitingHeading : quick).focus();
     }
-    seeks.forEach((seek, index) => {
-      const each = rows.get(seek.id) ?? row(seek);
-      rows.set(seek.id, each);
-      if (list.children[index] !== each) list.insertBefore(each, list.children[index] ?? null);
-    });
-    if (focusLost) (start.hidden ? waitingHeading : quick).focus();
+    if (drawRows(liveList, liveRows, arenas.live, ({ room }) => room, liveRow)) liveHeading.focus();
   }
 
   /**
@@ -228,11 +269,16 @@ export function createArenas(
           : `${time}. The game starts as soon as someone sits.`,
       );
     }
-    showList(state.kind === "pairing");
-    // The line holds only once the lobby is heard on an open socket, and offers Quick game only
-    // to an idle player.
+    showLists(state.kind === "pairing");
+    // The empty lines hold only once the lobby is heard on an open socket, and the open arenas'
+    // offers Quick game only to an idle player.
     const known = status.connection === "open" && arenas.counts !== null;
     empty.hidden = besideBoard || state.kind !== "idle" || !known || list.childElementCount > 0;
+    // Following a watch link would leave the page, and close the player's own arena with it.
+    const watchable = !besideBoard && !waits;
+    liveHeading.hidden = !watchable;
+    liveList.hidden = !watchable;
+    liveEmpty.hidden = !watchable || !known || arenas.live.length > 0;
     for (const button of [quick, computer, close, ...list.querySelectorAll("button")]) {
       button.setAttribute("aria-disabled", String(state.kind === "pairing"));
     }

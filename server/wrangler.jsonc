@@ -23,12 +23,13 @@
   // The desktop app's downloads and the updater's manifest, written by publish.yml.
   "r2_buckets": [{ "binding": "DOWNLOADS", "bucket_name": "spirecrown-downloads" }],
   // Room creation and error reports, 10 a minute each per client address, lobby connections, 20
-  // a minute, and game counts, 60 a minute.
+  // a minute, watching sockets, 30 a minute, and game counts, 60 a minute.
   "ratelimits": [
     { "name": "CREATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
     { "name": "LOBBY_LIMIT", "namespace_id": "1002", "simple": { "limit": 20, "period": 60 } },
     { "name": "REPORT_LIMIT", "namespace_id": "1003", "simple": { "limit": 10, "period": 60 } },
     { "name": "COUNT_LIMIT", "namespace_id": "1004", "simple": { "limit": 60, "period": 60 } },
+    { "name": "WATCH_LIMIT", "namespace_id": "1005", "simple": { "limit": 30, "period": 60 } },
   ],
   // One data point when a game or a lesson starts and one when it ends, kept by Analytics Engine
   // for three months. `web/privacy.html` says what one holds.

@@ -1,4 +1,4 @@
-import { otherSide } from "@spirecrown/engine";
+import { otherSide, SIDES } from "@spirecrown/engine";
 import type { Side } from "@spirecrown/engine";
 import { PHRASES } from "@spirecrown/protocol";
 import type { Phrase } from "@spirecrown/protocol";
@@ -18,8 +18,6 @@ export const PHRASE_WORDS: Record<Phrase, string> = {
 
 /** A phrase is marked fresh this long, then settles; its words stay (a guess). */
 const FRESH_MS = 4000;
-
-const SIDES = ["north", "south"] as const;
 
 const MUTED = "Your opponent's phrases are muted.";
 const UNMUTED = "Your opponent's phrases are shown again.";
@@ -63,7 +61,8 @@ function phraseRow(doc: Document, say: (phrase: Phrase) => void, mute: () => voi
 /**
  * The phrases of an online game in play.html: the Phrases button and its list in the online bar,
  * the bubbles above and below the board, the news line, and the same six and the mute toggle in
- * the result dialog. `update` draws the game as it is now; `leave` unwires it.
+ * the result dialog. A spectator has only the bubbles, North's above the board and South's below,
+ * and the news. `update` draws the game as it is now; `leave` unwires it.
  */
 export function createPhrases(
   doc: Document,
@@ -153,22 +152,27 @@ export function createPhrases(
 
   function update(): void {
     const { side, screen, said, muted } = game;
-    const board = side !== null && (screen.kind === "playing" || screen.kind === "over");
-    bar.hidden = !board;
+    const watching = game.role === "watcher";
+    const board =
+      (side !== null || watching) && (screen.kind === "playing" || screen.kind === "over");
+    bar.hidden = !board || watching;
     bubbles.far.element.hidden = !board;
     bubbles.near.element.hidden = !board;
-    inDialog.hidden = !board || !dialog.open;
+    inDialog.hidden = !board || !dialog.open || watching;
     // The dialog's line is news from the game it ended; the next game's dialog starts empty.
     if (!dialog.open) setText(dialogLine, "");
     if (!board) open(false);
     for (const toggle of [barRow.toggle, dialogRow.toggle]) {
       toggle.setAttribute("aria-pressed", String(muted));
     }
-    if (!side) return;
+    if (!side && !watching) return;
+    // A spectator's near side is the one at the bottom of the board as drawn: South's, until they
+    // flip the board.
+    const near = side ?? game.match?.seat ?? "south";
 
-    draw(bubbles.near, side, said[side]);
+    draw(bubbles.near, near, said[near]);
     if (!muted) {
-      draw(bubbles.far, otherSide(side), said[otherSide(side)]);
+      draw(bubbles.far, otherSide(near), said[otherSide(near)]);
     } else if (bubbles.far.n !== SHOWN_MUTED) {
       bubbles.far.n = SHOWN_MUTED;
       show(bubbles.far, [MUTED], false);

@@ -183,7 +183,9 @@ describe("play.html", () => {
   // and below the board, and a polite news line.
   it("play.html: the online bar has Phrases, a hidden list it controls, and a status line; the board has a bubble above and below; the page has a polite phrase news line", () => {
     const phrases = doc.querySelector("#online .phrases[hidden]");
-    expect(phrases?.previousElementSibling?.id).toBe("opponent");
+    // Corrected for spectating: the spectators' line and the delay line now come between the
+    // opponent's line and Phrases.
+    expect(phrases?.previousElementSibling?.matches(".flip")).toBe(true);
     const toggle = phrases?.querySelector("button.phrases-toggle");
     expect(toggle?.textContent?.trim()).toBe("Phrases");
     expect(toggle?.getAttribute("type")).toBe("button");
@@ -237,6 +239,75 @@ describe("play.html", () => {
       page.defaultView?.getComputedStyle(element as Element).getPropertyValue("font-size");
     expect(size(text)).toBe("28px");
     expect(size(page.querySelector("div.notice"))).not.toBe("28px");
+  });
+
+  // Spectate plan, web/play.html.
+  it("play.html: the online bar has a spectators line, a delay line, and Flip board, the lobby a watch-waiting panel and the two watch links, and the arenas a Live games heading, list, and empty line", () => {
+    const watchers = doc.querySelector("#online #watchers.watchers:not([hidden])");
+    expect(watchers?.previousElementSibling?.id).toBe("opponent");
+    expect(watchers?.getAttribute("role")).toBeNull();
+    expect(watchers?.nextElementSibling?.matches(".delay[hidden]")).toBe(true);
+    const flip = watchers?.nextElementSibling?.nextElementSibling;
+    expect(flip?.matches('button.flip[type="button"][aria-pressed="false"][hidden]')).toBe(true);
+    expect(flip?.textContent?.trim()).toBe("Flip board");
+    expect(flip?.getAttribute("aria-keyshortcuts")).toBe("F");
+
+    const waiting = doc.querySelector("#lobby .lobby-watch-waiting[hidden]");
+    expect(waiting?.previousElementSibling?.classList.contains("lobby-join")).toBe(true);
+    expect(waiting?.querySelector(".spinner")?.getAttribute("aria-hidden")).toBe("true");
+    expect(waiting?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "It shows here as soon as both players are in.",
+    );
+
+    const actions = doc.querySelector("#lobby .notice-actions");
+    const watchGame = actions?.querySelector("a.watch-game[hidden]");
+    expect(watchGame?.textContent).toBe("Watch this game");
+    const others = actions?.querySelector("a.watch-others[hidden]");
+    expect(others?.textContent).toBe("Watch other games");
+    expect(others?.getAttribute("href")).toBe("/play.html?arenas");
+
+    const heading = doc.querySelector("#arenas h3#live-heading");
+    expect(heading?.textContent).toBe("Live games");
+    expect(heading?.getAttribute("tabindex")).toBe("-1");
+    expect(heading?.previousElementSibling?.classList.contains("arenas-empty")).toBe(true);
+    const list = doc.querySelector("#arenas ol.live-list");
+    expect(list?.getAttribute("aria-labelledby")).toBe("live-heading");
+    expect(list?.nextElementSibling?.textContent).toBe(
+      "No arena games are being played right now.",
+    );
+    expect(doc.querySelector(".arenas-intro")?.textContent?.replace(/\s+/g, " ").trim()).toMatch(
+      /You can also watch any game in play\.$/,
+    );
+    expect(attr('meta[name="description"]', "content")).toContain("or watch a game");
+  });
+
+  // Spectate review: spectators read the board's keys too, and M and A do nothing for them.
+  it("play.html: the board's keys say M and A switch modes only on the player's turn", () => {
+    const keys = doc.querySelector("#board .keys")?.textContent?.replace(/\s+/g, " ").trim();
+    expect(keys).toMatch(/Enter or Space chooses a tile, and Escape clears\./);
+    expect(keys).toMatch(/On your turn, M and A switch between Move and Attack\.$/);
+  });
+
+  it("play.css: a watch link in Live games is at least 44 pixels, with the focus ring, and Live games takes the open arenas' list rules", () => {
+    const css = read("src/play.css");
+    expect(css).toMatch(/\.arenas-list:not\(\[hidden\]\),\s*\.live-list:not\(\[hidden\]\)\s*\{/);
+    // A watch link takes the rule every link in the arenas does.
+    expect(css).toMatch(/\.arenas a \{[^}]*min-height: 2\.75rem;/);
+    expect(css).toMatch(/\.arenas a:focus-visible,/);
+  });
+
+  // Found in the browser walk-through: a spectator waiting for the game saw an empty board and
+  // the players' controls beside the lobby.
+  it("play.css: before the game, a spectator's waiting screen and the crowded notice show no board", () => {
+    const css = read("src/play.css");
+    const noBoard = [...css.matchAll(/\.play-main:is\(([^)]*)\)\s*(?::is\([^)]*\)\s*)?\{/g)]
+      .map(([, screens]) => screens ?? "")
+      .filter((screens) => screens.includes('"waiting"'));
+    expect(noBoard).toHaveLength(2);
+    for (const screens of noBoard) {
+      expect(screens).toContain('[data-screen="watch-waiting"]');
+      expect(screens).toContain('[data-screen="crowded"]');
+    }
   });
 
   it("play.html: the new-game dialog links to the arenas", () => {
@@ -315,7 +386,7 @@ describe("play.html", () => {
   });
 
   it("play.html: the description offers ten short lessons", () => {
-    expect(attr('meta[name="description"]', "content")).toContain("and ten short lessons.");
+    expect(attr('meta[name="description"]', "content")).toContain("and ten short lessons");
   });
 
   // Tutorial plan: after #setup, the dialog that offers the lessons.

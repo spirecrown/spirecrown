@@ -1,7 +1,14 @@
 import { DurableObject } from "cloudflare:workers";
 import { newSeatToken, parseLobbyMessage } from "@spirecrown/protocol";
-import type { Counts } from "@spirecrown/protocol";
-import { addressOf, COUNTS_MS, LOBBY_SOCKETS, LOBBY_SOCKETS_PER_ADDRESS, SWEEP_MS } from "./limits";
+import type { Counts, LiveView, LobbyServerMessage, RoomOptions } from "@spirecrown/protocol";
+import {
+  addressOf,
+  COUNTS_MS,
+  LIVE_GAMES,
+  LOBBY_SOCKETS,
+  LOBBY_SOCKETS_PER_ADDRESS,
+  SWEEP_MS,
+} from "./limits";
 import { Lobby } from "./lobby";
 import type { LobbyOutgoing, Pairing, Seek } from "./lobby";
 import { logError, logging } from "./log";
@@ -18,6 +25,22 @@ const SENT = "sent";
 interface Sent {
   at: number;
   changed: boolean;
+}
+
+/** What a room tells the lobby while its game is in play. */
+export interface Listing {
+  options: RoomOptions;
+  /** An arena game, listed for watching; an invite game is counted only. */
+  listed: boolean;
+}
+
+/** A game in play as the lobby stores it, with when it began; `true` was stored before listings. */
+type Stored = (Listing & { began: number }) | true;
+
+/** A game in play, by its room. */
+interface Playing {
+  room: string;
+  stored: Stored;
 }
 
 /** What a socket keeps through hibernation: its seek lives here, and so lives exactly as long. */
@@ -49,7 +72,7 @@ export function lobbyStub(env: Env) {
  */
 export class LobbyObject extends DurableObject<Env> {
   /** The games in play, read from storage once and then kept until the next report. */
-  #games: number | null = null;
+  #playing: Playing[] | null = null;
   /**
    * SENT, read from storage once and then kept as it is written, so that a new instance, as after
    * an eviction, sends the counts only if they changed before it.
@@ -87,7 +110,8 @@ export class LobbyObject extends DurableObject<Env> {
     const attachment = { visitor: newSeatToken(randomBytes), seek: null, heard: now };
     const { client, server } = accept<Attachment>(this.ctx, attachment, now, [address]);
     const { lobby } = this.#around(server);
-    send(server, lobby.welcome(attachment.visitor, await this.#counts()));
+    const counts = await this.#counts();
+    send(server, lobby.welcome(attachment.visitor, counts, this.#live()));
     await this.#mark();
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -143,19 +167,23 @@ export class LobbyObject extends DurableObject<Env> {
     if (changed && now >= at + COUNTS_MS) {
       await this.#store({ at: now, changed: false });
       const counts = await this.#counts();
-      this.#deliver([{ to: "all", message: { type: "counts", counts } }], null, view);
+      const message: LobbyServerMessage = { type: "counts", counts, live: this.#live() };
+      this.#deliver([{ to: "all", message }], null, view);
     }
     // A report may have come while the counts were read.
     const sent = await this.#lastSent();
     await this.ctx.storage.setAlarm(sent.changed ? sent.at + COUNTS_MS : now + SWEEP_MS);
   }
 
-  /** RPC from a room: whether its game is in play now. Repeating a report changes nothing. */
-  async report(room: string, playing: boolean): Promise<void> {
+  /**
+   * RPC from a room: its game in play now, or null once it isn't. Repeating a report changes
+   * nothing but when the game is said to have begun.
+   */
+  async report(room: string, playing: Listing | null): Promise<void> {
     const key = `${PLAYING}${room}`;
-    if (playing) await this.ctx.storage.put(key, true);
+    if (playing) await this.ctx.storage.put(key, { ...playing, began: Date.now() });
     else await this.ctx.storage.delete(key);
-    this.#games = null;
+    this.#playing = null;
     await this.#mark();
   }
 
@@ -243,10 +271,22 @@ export class LobbyObject extends DurableObject<Env> {
     }
   }
 
-  /** Players are the open sockets plus two for each game in play. */
+  /** Players are the open sockets plus two for each game in play. It reads the games in play. */
   async #counts(): Promise<Counts> {
-    this.#games ??= (await this.ctx.storage.list({ prefix: PLAYING })).size;
-    return { players: this.#sockets().length + 2 * this.#games, games: this.#games };
+    this.#playing ??= [...(await this.ctx.storage.list<Stored>({ prefix: PLAYING }))].map(
+      ([key, stored]) => ({ room: key.slice(PLAYING.length), stored }),
+    );
+    const games = this.#playing.length;
+    return { players: this.#sockets().length + 2 * games, games };
+  }
+
+  /** The newest arena games in play, newest first, at most LIVE_GAMES, as #counts last read them. */
+  #live(): LiveView[] {
+    return (this.#playing ?? [])
+      .flatMap(({ room, stored }) => (stored !== true && stored.listed ? [{ room, stored }] : []))
+      .sort((a, b) => b.stored.began - a.stored.began)
+      .slice(0, LIVE_GAMES)
+      .map(({ room, stored }) => ({ room, options: stored.options }));
   }
 
   async #lastSent(): Promise<Sent> {

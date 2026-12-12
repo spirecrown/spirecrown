@@ -26,6 +26,10 @@
         <li>Your choices and your teams stay in your browser.</li>
         <li>An online game is kept on the server until an hour after it ends, then deleted.</li>
         <li>
+          Anyone with an online game's link can watch it, and the arenas list their games for anyone
+          to watch. Nothing is kept about who watches.
+        </li>
+        <li>
           When something breaks, the page tells the server what went wrong, with nothing about you,
           and the report is kept for seven days.
         </li>
@@ -123,16 +127,25 @@
         player it also keeps the times of their last few quick phrases, but not which phrases they
         were, so that no one can say more than 3 in any 10 seconds. In the phone app, if you turn on
         notifications for your turn, the room also keeps your phone's notification address, and
-        sends it only to Apple or Google, to tell your phone it's your turn. The room is deleted an
-        hour after the game ends, or 24 hours after it was made if the game never began. The server
-        keeps it to run the game you asked for.
+        sends it only to Apple or Google, to tell your phone it's your turn. Anyone with the game's
+        link can watch it. The room stores nothing about who is watching. It counts the connections
+        watching the game, and while one is open the server holds its IP address with it, so that
+        one address can't watch a game on more than 10 connections at once, and lets go of it when
+        the connection closes. If a game is shown to its watchers a round behind, the room also
+        keeps how far they have seen it. The room is deleted an hour after the game ends, or 24
+        hours after it was made if the game never began. The server keeps it to run the game you
+        asked for.
       </p>
       <p data-binding="LOBBY">
         When you open the lobby, the server lists the seats players offer: each seat's random id,
         its turn time, and when it was offered, kept only while the player who offered it stays
-        connected, with the ids of the rooms whose games are being played. While your connection to
-        the lobby is open, the server holds your IP address with it, so that one address can't hold
-        more than 20 connections, and lets go of it when the connection closes.
+        connected, with the ids of the rooms whose games are being played, and for each its turn
+        time, whether it was started in the arenas, and when it began. It lists the arena games
+        being played, by their room ids and turn times and with no names, to everyone in the lobby,
+        so that anyone can watch them; a game started from an invite link is never listed, though
+        anyone with its link can watch it. While your connection to the lobby is open, the server
+        holds your IP address with it, so that one address can't hold more than 20 connections, and
+        lets go of it when the connection closes.
       </p>
       <p data-binding="DOWNLOADS">
         The app downloads on the home page are files kept in Cloudflare's storage. Downloading one,
@@ -201,6 +214,12 @@
         When you connect to the lobby, Cloudflare counts the lobby connections from your IP address
         in the last minute, and the server refuses more than 20, so that no one can flood the lobby.
         Cloudflare keeps that count for the minute it covers, and the game's server keeps none.
+      </p>
+      <p data-binding="WATCH_LIMIT">
+        When you watch a game, Cloudflare counts the connections to watch a game from your IP
+        address in the last minute, and the server refuses more than 30, so that no one can flood a
+        game's room. Cloudflare keeps that count for the minute it covers, and the game's server
+        keeps none.
       </p>
       <p>
         Cloudflare's request logs, which would keep each visit's IP address, are turned off for

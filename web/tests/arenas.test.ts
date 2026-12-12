@@ -58,8 +58,25 @@ describe("arenas: the list", () => {
     expect(player.arenas.counts).toBeNull();
     player.wire.open();
     table.settle();
-    player.wire.deliver({ type: "counts", counts: { players: 12, games: 3 } });
+    player.wire.deliver({ type: "counts", counts: { players: 12, games: 3 }, live: [] });
     expect(player.arenas.counts).toEqual({ players: 12, games: 3 });
+  });
+
+  // Spectate plan: the live games ride the lobby's first message and its counts.
+  it("arenas: the live games come with the lobby's first message and with each counts", () => {
+    const table = lobbyTable();
+    const game = { room: "k7m2q9xr4t", options: STANDARD };
+    table.playing([game]);
+    const player = table.arenas();
+    expect(player.arenas.live).toEqual([]);
+    player.wire.open();
+    table.settle();
+    expect(player.arenas.live).toEqual([game]);
+    const newer = { room: "q9xr4tk7m2", options: LONG };
+    table.playing([newer, game]);
+    expect(player.arenas.live).toEqual([newer, game]);
+    table.playing([]);
+    expect(player.arenas.live).toEqual([]);
   });
 
   it("arenas: Quick game with nobody waiting opens the player's arena, and it is never in their own list", () => {

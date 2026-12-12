@@ -4,6 +4,7 @@
 // the socket between them and the lobby, and the room a pairing makes, are missing.
 import type {
   Counts,
+  LiveView,
   LobbyClientMessage,
   LobbyServerMessage,
   RoomOptions,
@@ -33,6 +34,8 @@ export function lobbyTable() {
   let sockets = 0;
   let rooms = 0;
   let failing = false;
+  /** The arena games in play, newest first, as the lobby lists them. */
+  let live: LiveView[] = [];
 
   /** The lobby as its open sockets hold it, as the Durable Object builds it for each event. */
   const lobby = () => new Lobby([...visitors.values()], { now: () => clock.now, random });
@@ -72,7 +75,7 @@ export function lobbyTable() {
       sockets += 1;
       const visitor: Visitor = { id: `visitor${sockets}`, seek: null, heard: clock.now };
       visitors.set(wire, visitor);
-      inbox.push(() => wire.deliver(lobby().welcome(visitor.id, counts())));
+      inbox.push(() => wire.deliver(lobby().welcome(visitor.id, counts(), live)));
     },
     hear: (wire, message) => void inbox.push(() => answer(wire, message)),
     lost(wire) {
@@ -111,6 +114,11 @@ export function lobbyTable() {
     sweep(): void {
       for (const visitor of visitors.values()) visitor.heard = clock.now;
       deliver(lobby().sweep().out, null);
+    },
+    /** These games are in play, and the counts go to everyone with them, as the alarm sends them. */
+    playing(games: LiveView[]): void {
+      live = games;
+      deliver([{ to: "all", message: { type: "counts", counts: counts(), live } }], null);
     },
     /** The next pairing's room can't be made. */
     failNextRoom(): void {

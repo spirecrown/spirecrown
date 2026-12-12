@@ -98,6 +98,24 @@ export function failureAlert(
 }
 
 /**
+ * A live region for words that can come several to a frame, as a delayed game's turn does when a
+ * spectator is shown it at once. A screen reader may read only the last change in a frame, so the
+ * words said in one frame stay in the region together.
+ */
+export function createVoice(doc: Document, region: Element): (words: string) => void {
+  let said: string[] = [];
+  return (words) => {
+    if (said.length === 0) {
+      nextFrame(doc, () => {
+        said = [];
+      });
+    }
+    said.push(words);
+    announce(region, said.join(" "));
+  };
+}
+
+/**
  * A notice region's words. An alert goes in a frame after it is asked for, once what this task
  * showed has been drawn, so that it is read whole; `plain` words, which report no failure, are
  * shown at once. `then` runs in that frame if the words still stand.

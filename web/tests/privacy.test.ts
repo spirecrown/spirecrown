@@ -7,7 +7,11 @@ import { describe, expect, it } from "vitest";
 import { lessonEnded, lessonStarted, startedCount } from "@spirecrown/protocol";
 import { errorReport, REPORTS_PER_VISIT } from "@spirecrown/protocol/report";
 import { BLOBS, languageFor } from "../../server/src/counts";
-import { PHRASE_WINDOW_MS, PHRASES_PER_WINDOW } from "../../server/src/limits";
+import {
+  PHRASE_WINDOW_MS,
+  PHRASES_PER_WINDOW,
+  WATCHERS_PER_ADDRESS,
+} from "../../server/src/limits";
 import { FINISHED_LIFE, WAITING_LIFE } from "../../server/src/room";
 import { join, openRoom } from "../../server/tests/helpers";
 import { KEEP_MS, loadToken, saveToken } from "../src/seats";
@@ -238,13 +242,14 @@ describe("privacy: the policy lists what the code keeps", () => {
     }
   });
 
-  it("privacy: the limits on new games, lobby connections, error reports, and game counts are the config's, and the counts are Cloudflare's to keep", () => {
+  it("privacy: the limits on new games, lobby connections, watching connections, error reports, and game counts are the config's, and the counts are Cloudflare's to keep", () => {
     const { ratelimits = [] } = wrangler() as {
       ratelimits?: { name: string; simple: { limit: number; period: number } }[];
     };
     const counted = {
       CREATE_LIMIT: "the games started",
       LOBBY_LIMIT: "the lobby connections",
+      WATCH_LIMIT: "the connections to watch a game",
       REPORT_LIMIT: "the error reports",
       COUNT_LIMIT: "the game counts",
     };
@@ -269,6 +274,15 @@ describe("privacy: the policy lists what the code keeps", () => {
     const rooms = bindingLine("ROOMS");
     expect(rooms).toContain("an hour after the game ends");
     expect(rooms).toContain("24 hours after it was made");
+  });
+
+  it("privacy: the room holds a watcher's address only while it is open, for limits.ts's limit", () => {
+    const rooms = bindingLine("ROOMS");
+    expect(rooms).toContain("The room stores nothing about who is watching");
+    expect(rooms).toContain(
+      `one address can't watch a game on more than ${WATCHERS_PER_ADDRESS} connections at once`,
+    );
+    expect(rooms).toContain("lets go of it when the connection closes");
   });
 
   it("privacy: the room keeps the times of a player's phrases, not the phrases, for limits.ts's limit", () => {

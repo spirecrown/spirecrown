@@ -8,6 +8,7 @@ declare namespace Cloudflare {
     DOWNLOADS: R2Bucket;
     REPORT_LIMIT: RateLimit;
     COUNT_LIMIT: RateLimit;
+    WATCH_LIMIT: RateLimit;
     GAMES: AnalyticsEngineDataset;
     ORIGINS: string;
     TIME_SCALE: string;

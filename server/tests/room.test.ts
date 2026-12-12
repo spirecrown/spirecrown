@@ -1,11 +1,18 @@
-import { otherSide } from "@spirecrown/engine";
 import { describe, expect, it, vi } from "vitest";
-import { turnTimeLimit, validateTeam } from "@spirecrown/engine";
+import {
+  abilities,
+  movableTiles,
+  otherSide,
+  SIDES,
+  turnTimeLimit,
+  validateTeam,
+} from "@spirecrown/engine";
 import { commitTo, endedCount, replay, rollAt, startedCount } from "@spirecrown/protocol";
-import type { Phrase, PlayerCommand } from "@spirecrown/protocol";
+import type { ClientMessage, Phrase, PlayerCommand, ServerMessage } from "@spirecrown/protocol";
 import { DUEL, duelRound, lcg, opening, TEAM } from "../../protocol/tests/helpers";
 import { logging } from "../src/log";
 import { Room } from "../src/room";
+import type { Reply } from "../src/room";
 import type { Table } from "./helpers";
 import {
   command,
@@ -18,6 +25,7 @@ import {
   join,
   heard,
   heardBy,
+  heardByWatchers,
   one,
   ofType,
   openRoom,
@@ -28,8 +36,6 @@ import {
   START,
   toCaller,
 } from "./helpers";
-
-const SIDES = ["north", "south"] as const;
 
 describe("seating", () => {
   it("two joins seat North then South and start the game, with the same sync for both", () => {
@@ -815,5 +821,318 @@ describe("counts", () => {
     expect(refusal(command(room, first, { type: "pass" }))).toMatchObject({ reason: "over" });
     room.receive(first, { type: "phrase", phrase: "good-game" });
     expect(counts).toHaveLength(4);
+  });
+});
+
+describe("spectators", () => {
+  const HELLO: ClientMessage = { type: "hello", token: null };
+
+  /** One whole turn: the side to move steps a unit that can move, then passes. */
+  function playTurn(table: Table): Reply[] {
+    const { state } = gameOf(table.room);
+    const side = state.toMove;
+    const unit = state.units.find((each) => each.side === side && abilities(state, each.id).move);
+    const [to] = unit ? movableTiles(state, unit.id) : [];
+    const moved =
+      unit && to ? [command(table.room, side, { type: "move", unit: unit.id, to })] : [];
+    return [...moved, command(table.room, side, { type: "pass" })];
+  }
+
+  /** Plays whole turns until the given turn is the one in play, and gives every reply. */
+  function playUntil(table: Table, turn: number): Reply[] {
+    const replies: Reply[] = [];
+    while (gameOf(table.room).state.turn < turn) replies.push(...playTurn(table));
+    return replies;
+  }
+
+  /** What the spectators heard in these replies. */
+  function watched(replies: Reply[]): ServerMessage[] {
+    return replies.flatMap((reply) => heardByWatchers(reply.out));
+  }
+
+  /** Where each turn began in the record so far, by playing it again with nothing sent. */
+  function turnStarts(table: Table): number[] {
+    const { setup, record } = gameOf(table.room);
+    const starts = [0];
+    let length = 0;
+    replay(setup, record, (before, _entry, applied) => {
+      length += 1;
+      for (let turn = before.turn; turn < applied.state.turn; turn++) starts.push(length);
+    });
+    return starts;
+  }
+
+  /** The entries of turn `turn` (from 1), by where the turns began. */
+  function entriesOf(table: Table, starts: number[], turn: number) {
+    return gameOf(table.room).record.slice(starts[turn - 1], starts[turn]);
+  }
+
+  it("a spectator's hello before the game gets the room with no seat, and nothing else", () => {
+    const { room } = openRoom();
+    join(room);
+    const before = JSON.stringify(room.record);
+    const reply = room.watch(HELLO, true);
+    expect(toCaller(reply)).toEqual([
+      expect.objectContaining({
+        type: "room",
+        you: null,
+        phase: "waiting",
+        watchers: 1,
+        delayed: false,
+      }),
+    ]);
+    expect(JSON.stringify(room.record)).toBe(before);
+    expect(one(heardBy(reply.out, "north"), "room").watchers).toBe(1);
+  });
+
+  it("a spectator's hello mid-game gets the room and the players' whole game, and no seed", () => {
+    const table = start({ teams: [DUEL, DUEL] });
+    drive(table.room, 6, lcg(5));
+    const reply = table.room.watch(HELLO, true);
+    const messages = toCaller(reply);
+    expect(messages.map((message) => message.type)).toEqual(["room", "sync"]);
+    expect(one(messages, "room").you).toBeNull();
+    const seat = one(toCaller(table.room.connect(table.players.north.token)), "sync");
+    expect(one(messages, "sync")).toEqual(seat);
+    expect(JSON.stringify(reply.out)).not.toContain(gameOf(table.room).seed);
+  });
+
+  it("a spectator's hello after the end gets the game and then the seed", () => {
+    const { room } = start();
+    command(room, "south", { type: "surrender" });
+    const messages = toCaller(room.watch(HELLO, true));
+    expect(messages.map((message) => message.type)).toEqual(["room", "sync", "reveal"]);
+    expect(one(messages, "reveal").seed).toBe(gameOf(room).seed);
+  });
+
+  it("in a live game each played, phrase, and reveal reaches the spectators as it reaches the seats", () => {
+    const { room } = start();
+    const first = gameOf(room).state.toMove;
+    const replies = [
+      command(room, first, opening(first)),
+      room.receive("north", { type: "phrase", phrase: "good-luck" }),
+      command(room, "south", { type: "surrender" }),
+    ];
+    for (const reply of replies) expect(heardByWatchers(reply.out)).toEqual(heard(reply, "north"));
+    expect(ofType(heardByWatchers(replies[2]?.out ?? []), "reveal")).toHaveLength(1);
+  });
+
+  it("a spectator hears the room change when a seat leaves, comes back, or asks for a rematch", () => {
+    const { room, online, players } = start();
+    online.delete("south");
+    const left = one(heardByWatchers(room.disconnect("south")), "room");
+    expect(left).toMatchObject({ you: null });
+    expect(left.seats.south.connected).toBe(false);
+    const back = one(heardByWatchers(room.connect(players.south.token).out), "room");
+    expect(back.seats.south.connected).toBe(true);
+    online.add("south");
+
+    command(room, "south", { type: "surrender" });
+    const asked = room.receive("north", { type: "rematch" });
+    expect(one(heardByWatchers(asked.out), "room").seats.north.rematch).toBe(true);
+  });
+
+  it("a rematch's new game reaches the spectators", () => {
+    const { room } = start({ teams: [TEAM, OTHER_TEAM] });
+    const old = structuredClone(gameOf(room));
+    command(room, "south", { type: "surrender" });
+    room.receive("north", { type: "rematch" });
+    const reply = room.receive("south", { type: "rematch" });
+    const sync = one(heardByWatchers(reply.out), "sync");
+    expect(sync.commitment).not.toBe(old.commitment);
+    expect(sync.setup).toMatchObject({ north: OTHER_TEAM, south: TEAM });
+    expect(sync).toEqual(one(heard(reply, "north"), "sync"));
+  });
+
+  it("everyone hears the count of spectators as one comes and goes", () => {
+    const { room, watching } = start();
+    watching.count = 2;
+    const reply = room.watch(HELLO, true);
+    expect(one(toCaller(reply), "room").watchers).toBe(3);
+    for (const side of SIDES) expect(one(heardBy(reply.out, side), "room").watchers).toBe(3);
+    expect(one(heardByWatchers(reply.out), "room").watchers).toBe(3);
+
+    const out = room.unwatch();
+    for (const side of SIDES) expect(one(heardBy(out, side), "room").watchers).toBe(2);
+    expect(one(heardByWatchers(out), "room").watchers).toBe(2);
+  });
+
+  it("a spectator's socket can't command, join, ask for a rematch, or say a phrase, and can say hello only once", () => {
+    const refused = [{ to: "caller", message: { type: "refused", reason: "watching" } }];
+    const { room } = start();
+    const first = gameOf(room).state.toMove;
+    const { room: waiting } = openRoom();
+    join(waiting);
+    const { room: over } = start();
+    command(over, "south", { type: "surrender" });
+
+    const asked: [Room, ClientMessage, boolean][] = [
+      [room, { type: "command", command: opening(first), at: 0 }, true],
+      [waiting, { type: "join", team: TEAM, token: drawToken() }, true],
+      [over, { type: "rematch" }, true],
+      [room, { type: "phrase", phrase: "good-luck" }, true],
+      [room, HELLO, false],
+    ];
+    for (const [each, message, isFirst] of asked) {
+      const before = JSON.stringify(each.record);
+      expect(each.watch(message, isFirst)).toEqual({ seat: null, out: refused });
+      expect(JSON.stringify(each.record)).toBe(before);
+    }
+  });
+
+  it("spectators change no game count", () => {
+    const { room, counts, context } = start();
+    context.language = "fr";
+    room.watch(HELLO, true);
+    room.watch({ type: "phrase", phrase: "good-luck" }, false);
+    room.unwatch();
+    command(room, gameOf(room).state.toMove, { type: "surrender" });
+    room.watch(HELLO, true);
+    expect(counts.map(({ event, language }) => [event, language])).toEqual([
+      ["game-started", "en-US"],
+      ["game-started", "en-US"],
+      ["game-ended", "en-US"],
+      ["game-ended", "en-US"],
+    ]);
+  });
+
+  it("a delayed game shows spectators nothing during the first three turns", () => {
+    const table = start({ delayed: true });
+    const replies = playUntil(table, 3);
+    const { state } = gameOf(table.room);
+    replies.push(command(table.room, state.toMove, { type: "pass" }));
+    expect(gameOf(table.room).state.turn).toBe(4);
+    // The pass that ends turn 3 begins turn 4, which is the first to show anything.
+    expect(ofType(watched(replies.slice(0, -1)), "played")).toEqual([]);
+
+    const during = start({ delayed: true });
+    playUntil(during, 3);
+    const sync = one(toCaller(during.room.watch(HELLO, true)), "sync");
+    expect(sync).toMatchObject({ record: [], timeLeftMs: 0 });
+    expect(sync.state).toEqual(replay(gameOf(during.room).setup, []));
+    expect(one(toCaller(during.room.watch(HELLO, true)), "room").delayed).toBe(true);
+  });
+
+  it("as each turn begins in a delayed game, the spectators get the turn three before it, entry by entry, with the state after each", () => {
+    const table = start({ delayed: true });
+    const live = start();
+    playUntil(table, 3);
+    const fourth = playTurn(table);
+    const starts = turnStarts(table);
+    const { setup, record } = gameOf(table.room);
+    const firstTurn = entriesOf(table, starts, 1);
+    expect(firstTurn.length).toBeGreaterThan(0);
+    expect(watched(fourth)).toEqual(
+      firstTurn.map((entry, index) => ({
+        type: "played",
+        entry,
+        state: replay(setup, record.slice(0, index + 1)),
+        timeLeftMs: 0,
+      })),
+    );
+
+    const fifth = playTurn(table);
+    const second = entriesOf(table, turnStarts(table), 2);
+    expect(ofType(watched(fifth), "played").map(({ entry }) => entry)).toEqual(second);
+
+    // The seats hear what a live game's seats hear.
+    const liveFifth = playUntil(live, 5);
+    for (const side of SIDES) {
+      expect(fifth.flatMap((reply) => heard(reply, side)).map(({ type }) => type)).toEqual(
+        liveFifth
+          .slice(-fifth.length)
+          .flatMap((reply) => heard(reply, side))
+          .map(({ type }) => type),
+      );
+      expect(fifth.flatMap((reply) => heard(reply, side))).not.toContainEqual(
+        expect.objectContaining({ timeLeftMs: 0 }),
+      );
+    }
+  });
+
+  it("a turn timed out in a delayed game moves the spectators' cut like any other", () => {
+    const table = start({ delayed: true });
+    playUntil(table, 4);
+    const { state } = gameOf(table.room);
+    const unit = state.units.find(
+      (each) => each.side === state.toMove && abilities(state, each.id).move,
+    );
+    const [to] = unit ? movableTiles(state, unit.id) : [];
+    if (!unit || !to) throw new Error("no unit to move");
+    command(table.room, state.toMove, { type: "move", unit: unit.id, to });
+    table.clock.now = table.room.nextWake() + 1;
+    const woken = table.room.wake().out;
+    expect(gameOf(table.room).state.turn).toBe(5);
+    expect(gameOf(table.room).record.at(-1)).toMatchObject({ by: "clock" });
+    const starts = turnStarts(table);
+    expect(ofType(heardByWatchers(woken), "played").map(({ entry }) => entry)).toEqual(
+      entriesOf(table, starts, 2),
+    );
+
+    const later = playUntil(table, 7);
+    const fourth = entriesOf(table, turnStarts(table), 4);
+    const shown = ofType(watched(later), "played").map(({ entry }) => entry);
+    expect(shown.slice(-fourth.length)).toEqual(fourth);
+    expect(shown.at(-1)).toMatchObject({ by: "clock", command: { type: "timeout" } });
+  });
+
+  it("a spectator arriving mid-way through a delayed game gets the game cut at the start of the turn two before", () => {
+    const table = start({ delayed: true });
+    playUntil(table, 5);
+    const { state } = gameOf(table.room);
+    const unit = state.units.find(
+      (each) => each.side === state.toMove && abilities(state, each.id).move,
+    );
+    const [to] = unit ? movableTiles(state, unit.id) : [];
+    if (unit && to) command(table.room, state.toMove, { type: "move", unit: unit.id, to });
+
+    const starts = turnStarts(table);
+    const sync = one(toCaller(table.room.watch(HELLO, true)), "sync");
+    const shown = gameOf(table.room).record.slice(0, starts[2]);
+    expect(sync.record).toEqual(shown);
+    expect(sync.state).toEqual(replay(gameOf(table.room).setup, shown));
+    expect(sync.timeLeftMs).toBe(0);
+  });
+
+  it("a delayed game's phrases reach the seats only", () => {
+    const { room } = start({ delayed: true });
+    const reply = room.receive("north", { type: "phrase", phrase: "good-luck" });
+    expect(heard(reply, "south")).toHaveLength(1);
+    expect(heardByWatchers(reply.out)).toEqual([]);
+  });
+
+  it("when a delayed game ends, the spectators get every entry not yet shown and then the seed", () => {
+    const table = start({ delayed: true });
+    const before = playUntil(table, 5);
+    const { state } = gameOf(table.room);
+    const surrender = command(table.room, state.toMove, { type: "surrender" });
+    const { record, seed } = gameOf(table.room);
+    const starts = turnStarts(table);
+
+    const heardAtEnd = heardByWatchers(surrender.out);
+    expect(heardAtEnd.at(-1)).toEqual({ type: "reveal", seed });
+    const entries = ofType(heardAtEnd, "played").map(({ entry }) => entry);
+    expect(entries).toEqual(record.slice(starts[2]));
+    expect(entries.at(-1)?.command.type).toBe("surrender");
+    const earlier = ofType(watched(before), "played").map(({ entry }) => entry);
+    expect([...earlier, ...entries]).toEqual(record);
+  });
+
+  it("a delayed game's spectators' view survives a JSON round trip", () => {
+    const table = start({ delayed: true });
+    playUntil(table, 4);
+    const copy = {
+      ...table,
+      room: new Room(JSON.parse(JSON.stringify(table.room.record)), table.context),
+    };
+    expect(watched(playTurn(copy))).toEqual(watched(playTurn(table)));
+    expect(copy.room.record).toEqual(table.room.record);
+  });
+
+  it("a live game keeps no spectators' view", () => {
+    const table = start();
+    playUntil(table, 4);
+    expect(gameOf(table.room).behind).toBeUndefined();
+    expect(table.room.record).not.toHaveProperty("delayed");
   });
 });

@@ -38,12 +38,12 @@ const ROSE_CORNERS: Direction[] = ["W", "N", "S", "E"];
 
 /**
  * "North to move", or on the other side's turn "South (computer) is thinking" or "South to move
- * (your opponent)".
+ * (your opponent)". A spectator has no opponent: "South to move".
  */
 export function turnText(match: Match): string {
   const { toMove } = match.state;
   const side = SIDE_NAMES[toMove];
-  if (match.plays(toMove)) return `${side} to move`;
+  if (match.plays(toMove) || match.watching) return `${side} to move`;
   return match.online ? `${side} to move (your opponent)` : `${side} (computer) is thinking`;
 }
 
@@ -71,8 +71,8 @@ export function choose(match: Match, mode: Mode): void {
 }
 
 /**
- * The panel's keys, on the whole page: M presses Move, A presses Attack, and Escape clears. They
- * stand aside while a dialog is open.
+ * The panel's keys, on the whole page: M presses Move, A presses Attack, Escape clears, and F
+ * flips a spectator's board. They stand aside while a dialog is open.
  */
 export function wireKeys(doc: Document, act: Act): void {
   doc.addEventListener("keydown", (event) => {
@@ -84,6 +84,7 @@ export function wireKeys(doc: Document, act: Act): void {
     if (key === "escape") act((current) => current.cancel());
     else if (key === "m") act((current) => choose(current, "move"));
     else if (key === "a") act((current) => choose(current, "attack"));
+    else if (key === "f") act((current) => current.flip());
   });
 }
 
@@ -180,6 +181,11 @@ function rematchText(online: OnlineGame): string {
   return rematches.opponent ? `${opponent} wants a rematch.` : "";
 }
 
+/** What a spectator's result dialog says of rematches: "North wants a rematch.", or nothing. */
+export function watcherRematchText(online: OnlineGame): string {
+  return online.asking.map((side) => `${SIDE_NAMES[side]} wants a rematch.`).join(" ");
+}
+
 /** Whether Rematch can be pressed: not once asked, and not while the opponent is away. */
 function canRematch(online: OnlineGame): boolean {
   return !online.rematches.you && online.status.opponentConnected;
@@ -188,7 +194,8 @@ function canRematch(online: OnlineGame): boolean {
 /**
  * The side to move, the timer, the selected unit, the actions, and the result dialog. After an
  * online game the dialog offers `rematch` and checks the dice, and after an arena game it offers
- * `newOpponent` too; `playAgain` opens a new game.
+ * `newOpponent` too; after a watched game it offers `watchOthers` in their place. `playAgain`
+ * opens a new game. A spectator's panel shows no actions.
  */
 export function createPanel(
   doc: Document,
@@ -196,6 +203,7 @@ export function createPanel(
   playAgain: () => void,
   rematch: () => void = () => undefined,
   newOpponent: () => void = () => undefined,
+  watchOthers: () => void = () => undefined,
 ) {
   const button = (
     text: string,
@@ -263,12 +271,8 @@ export function createPanel(
   const aboutLink = html(doc, "a", {});
   const about = html(doc, "p", { class: "about-unit", hidden: "" }, aboutLink);
 
-  const element = html(
-    doc,
-    "div",
-    { class: "panel-body" },
-    turn,
-    clock,
+  // Hidden from a spectator, not disabled, so that no one tabs through controls that never work.
+  const controls = [
     html(doc, "div", { class: "actions" }, move, attack, special),
     html(
       doc,
@@ -278,6 +282,14 @@ export function createPanel(
       rose,
     ),
     html(doc, "div", { class: "actions" }, pass, surrender, confirm),
+  ];
+  const element = html(
+    doc,
+    "div",
+    { class: "panel-body" },
+    turn,
+    clock,
+    ...controls,
     message,
     details,
     about,
@@ -300,6 +312,14 @@ export function createPanel(
   });
   const opponentButton = html(doc, "button", { type: "button" }, "New opponent");
   opponentButton.addEventListener("click", newOpponent);
+  const othersButton = html(
+    doc,
+    "button",
+    { type: "button", class: "primary" },
+    "Watch other games",
+  );
+  othersButton.addEventListener("click", watchOthers);
+  const actions = [rematchButton, opponentButton, othersButton, again];
   // The ending says how the game ended, which the dialog's name alone doesn't (WCAG 4.1.3).
   const dialog = html(
     doc,
@@ -318,7 +338,7 @@ export function createPanel(
       hidden: "",
     }),
     html(doc, "p", { class: "result-said", role: "status" }),
-    html(doc, "p", { class: "result-actions" }, rematchButton, opponentButton, again),
+    html(doc, "p", { class: "result-actions" }, ...actions),
   );
   // The game is over, so Escape leaves the result up rather than an unplayable board.
   dialog.addEventListener("cancel", (event) => event.preventDefault());
@@ -373,17 +393,23 @@ export function createPanel(
     );
   }
 
-  /** The dialog's online parts: the dice check and the rematch, or neither after a local game. */
+  /**
+   * The dialog's online parts: the dice check and the rematch, or for a spectator the dice check
+   * and the way to other games, or none after a local game.
+   */
   function showOnline(online: OnlineGame | null): void {
     const { screen } = online ?? {};
     const over = screen?.kind === "over" ? screen : null;
-    for (const part of [dice, asked, rematchButton]) part.hidden = !over;
+    const watcher = online?.role === "watcher";
+    for (const part of [dice, asked]) part.hidden = !over;
+    rematchButton.hidden = !over || watcher;
     opponentButton.hidden = !over || online?.role !== "paired";
+    othersButton.hidden = !over || !watcher;
     again.textContent = online ? "New game" : "Play again";
     again.classList.toggle("primary", !over);
     if (!online || !over) return;
     setText(dice, diceText(over.diceChecked));
-    setText(asked, rematchText(online));
+    setText(asked, watcher ? watcherRematchText(online) : rematchText(online));
     rematchButton.setAttribute("aria-disabled", String(!canRematch(online)));
   }
 
@@ -416,7 +442,9 @@ export function createPanel(
     if (state.result) turn.replaceChildren(resultHeading(state.result));
     else turn.replaceChildren(swatch(doc, state.toMove), turnText(match));
     showClock(match);
-    clock.hidden = over || !match.timed;
+    // A delayed game's clock would count down a turn already over.
+    clock.hidden = over || !match.timed || (match.watching && online?.delayed === true);
+    for (const part of controls) part.hidden = match.watching;
 
     const aimed = view.aimed && tileName(view.aimed);
     const moveTo = view.mode === "move" ? aimed : null;
@@ -465,7 +493,7 @@ export function createPanel(
       dialog.showModal();
       // The team line's link comes before the actions, but the focus starts on the first action,
       // not on a link that leaves the page (WCAG 2.4.3).
-      (rematchButton.hidden ? again : rematchButton).focus();
+      actions.find(({ hidden }) => !hidden)?.focus();
     } else if (!ended && dialog.open) {
       dialog.close();
     }

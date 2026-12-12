@@ -197,17 +197,33 @@ describe("lesson view", () => {
     expect(text("#lesson-say")).toBe(ATTACKING.steps[1]?.say);
   });
 
-  it("lesson view: each drill can be finished with the mouse", async () => {
-    await finishWith(MOUSE);
-  });
+  // Every drill played through takes some seconds, the keyboard's most, close to vitest's 5 on a
+  // busy machine.
+  const DRILLS_MS = 30_000;
 
-  it("lesson view: each drill can be finished by touch", async () => {
-    await finishWith(TOUCH);
-  });
+  it(
+    "lesson view: each drill can be finished with the mouse",
+    async () => {
+      await finishWith(MOUSE);
+    },
+    DRILLS_MS,
+  );
 
-  it("lesson view: each drill can be finished from the keyboard alone", async () => {
-    await finishWith(KEYBOARD);
-  });
+  it(
+    "lesson view: each drill can be finished by touch",
+    async () => {
+      await finishWith(TOUCH);
+    },
+    DRILLS_MS,
+  );
+
+  it(
+    "lesson view: each drill can be finished from the keyboard alone",
+    async () => {
+      await finishWith(KEYBOARD);
+    },
+    DRILLS_MS,
+  );
 
   it("lesson view: a hint is marked by the word Hint, not by color alone", () => {
     const page = lessonPage(MOVING);

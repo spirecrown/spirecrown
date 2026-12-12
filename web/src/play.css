@@ -88,6 +88,8 @@ body.play {
   [data-screen="join"],
   [data-screen="full"],
   [data-screen="expired"],
+  [data-screen="watch-waiting"],
+  [data-screen="crowded"],
   [data-screen="arenas"]
 ) {
   grid-template-columns: minmax(0, 1fr);
@@ -102,6 +104,8 @@ body.play {
     [data-screen="join"],
     [data-screen="full"],
     [data-screen="expired"],
+    [data-screen="watch-waiting"],
+    [data-screen="crowded"],
     [data-screen="arenas"]
   )
   :is(.board-wrap, .panel, .log-wrap) {
@@ -395,7 +399,7 @@ body.play {
   font-weight: 700;
 }
 
-.actions {
+.actions:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
@@ -446,6 +450,7 @@ body.play {
 
 .zoom:focus-visible,
 .notify button:focus-visible,
+.online .flip:focus-visible,
 .loading button:focus-visible,
 .lobby button:focus-visible,
 .lobby input:focus-visible,
@@ -722,7 +727,7 @@ body.play {
 .edit-teams a,
 .result-team a,
 .find-opponent a,
-.lobby a,
+.lobby a:not([hidden]),
 .arenas a {
   display: inline-flex;
   align-items: center;
@@ -823,7 +828,8 @@ body.play {
   gap: 0.25rem 0.75rem;
 }
 
-.notify button {
+.notify button,
+.online .flip {
   min-width: 2.75rem;
   min-height: 2.75rem;
   padding: 0.35rem 0.9rem;
@@ -835,12 +841,14 @@ body.play {
   cursor: pointer;
 }
 
-.notify-toggle[aria-pressed="true"] {
+.notify-toggle[aria-pressed="true"],
+.online .flip[aria-pressed="true"] {
   background: var(--accent);
   color: var(--bg-deep);
 }
 
-.notify-toggle[aria-pressed="true"]::before {
+.notify-toggle[aria-pressed="true"]::before,
+.online .flip[aria-pressed="true"]::before {
   content: "✓ ";
 }
 
@@ -951,9 +959,10 @@ body.play {
   margin: 0.5rem 0.5rem 0 0;
 }
 
-/* WebKit drops a list's semantics with its markers, so the list says role="list" in play.html,
+/* WebKit drops a list's semantics with its markers, so the lists say role="list" in play.html,
    keeping the count and the order for VoiceOver. */
-.arenas-list:not([hidden]) {
+.arenas-list:not([hidden]),
+.live-list:not([hidden]) {
   display: grid;
   gap: 0.5rem;
   margin: 0;

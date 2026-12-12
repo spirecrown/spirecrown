@@ -5,7 +5,7 @@
     <title>Play Spirecrown</title>
     <meta
       name="description"
-      content="Play Spirecrown against the computer, a second player at one screen, or a friend online, with the default team or your own, the full rules, and ten short lessons."
+      content="Play Spirecrown against the computer, a second player at one screen, or a friend online, with the default team or your own, the full rules, and ten short lessons, or watch a game."
     />
     <meta name="robots" content="noindex" />
     <link rel="stylesheet" href="/src/play.css" />
@@ -31,7 +31,8 @@
         <p class="arenas-intro">
           Play someone online now. Sit at an open arena to play whoever is waiting there, or press
           Quick game: it seats you at the longest-waiting arena with your turn time, or opens one
-          for you. Games here are casual, with no names and no ratings.
+          for you. Games here are casual, with no names and no ratings. You can also watch any game
+          in play.
         </p>
         <p class="arenas-other"><a href="/play.html">Play the computer or a friend instead</a></p>
         <p class="arenas-counts"></p>
@@ -66,6 +67,9 @@
           No one is waiting. Press Quick game to open an arena; you can play the computer while you
           wait.
         </p>
+        <h3 id="live-heading" class="arenas-live" tabindex="-1">Live games</h3>
+        <ol class="live-list" role="list" aria-labelledby="live-heading"></ol>
+        <p class="live-empty">No arena games are being played right now.</p>
         <p class="arenas-news visually-hidden" role="status"></p>
         <div class="arenas-notice"></div>
         <p class="notice-actions" hidden>
@@ -76,6 +80,11 @@
         <p id="seat" class="seat"></p>
         <p id="connection" class="connection" role="status"></p>
         <p id="opponent" class="opponent" role="status"></p>
+        <p id="watchers" class="watchers"></p>
+        <p class="delay" hidden></p>
+        <button type="button" class="flip" aria-pressed="false" aria-keyshortcuts="F" hidden>
+          Flip board
+        </button>
         <div class="phrases" hidden>
           <button
             type="button"
@@ -136,10 +145,18 @@
           <button type="button" class="join primary">Join</button>
           <p class="join-status" role="status"></p>
         </div>
+        <div class="lobby-watch-waiting" hidden>
+          <p>
+            <span class="spinner" aria-hidden="true"></span> It shows here as soon as both players
+            are in.
+          </p>
+        </div>
         <div class="notice"></div>
         <p class="notice-actions" hidden>
           <button type="button" class="reload primary" hidden>Reload</button>
+          <a class="watch-game" hidden>Watch this game</a>
           <a class="new-game" href="/play.html">Start a new game</a>
+          <a class="watch-others" href="/play.html?arenas" hidden>Watch other games</a>
         </p>
       </section>
       <section id="lesson" class="lesson" aria-labelledby="lesson-heading" hidden>
@@ -171,7 +188,7 @@
         <p class="said said-near" hidden></p>
         <p class="keys">
           Arrow keys move between tiles; the rose shows which way is north. Enter or Space chooses a
-          tile, Escape clears, and M and A switch between Move and Attack.
+          tile, and Escape clears. On your turn, M and A switch between Move and Attack.
         </p>
       </div>
       <aside id="panel" class="panel" aria-label="Game"></aside>

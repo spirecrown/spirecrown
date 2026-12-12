@@ -1,6 +1,11 @@
 import { newRoomId } from "@spirecrown/protocol";
 import type { RoomOptions } from "@spirecrown/protocol";
 
+/** Whether a request to a room opens a spectator's socket: one with `watch` in its search. */
+export function isWatching(request: Request): boolean {
+  return new URL(request.url).searchParams.has("watch");
+}
+
 export function randomBytes(bytes: number): Uint8Array {
   return crypto.getRandomValues(new Uint8Array(bytes));
 }

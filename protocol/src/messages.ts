@@ -203,7 +203,11 @@ export type Refusal =
   | "rule"
   | "team"
   | "over"
-  | "phrase-rate";
+  | "phrase-rate"
+  /** A spectator's socket sent something other than its one hello. */
+  | "watching"
+  /** The room already has as many spectators as it takes. */
+  | "crowded";
 
 export interface SeatView {
   taken: boolean;
@@ -220,6 +224,10 @@ export type ServerMessage =
       seats: Record<Side, SeatView>;
       /** The services the server has the credentials to notify through. */
       push: PushSender[];
+      /** Spectators connected now, the caller included if it is one. */
+      watchers: number;
+      /** Spectators see this game a full round behind. */
+      delayed: boolean;
     }
   | {
       type: "sync";

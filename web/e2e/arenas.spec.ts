@@ -1,27 +1,11 @@
 import { expect, test } from "@playwright/test";
-import type { Browser, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { noViolations } from "./axe";
-
-const quickGame = (page: Page) => page.getByRole("button", { name: "Quick game" });
-
-/** The arenas, once the page has heard the lobby. */
-async function arenas(page: Page): Promise<void> {
-  await page.goto("/play.html?arenas");
-  await expect(page.locator("#arenas .connection")).toHaveText("Connected");
-}
-
-/** A player in a browser context of their own, so that two keep separate seats, in the arenas. */
-async function player(browser: Browser): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
-  await arenas(page);
-  return page;
-}
+import { arenas, paired, player, quickGame } from "./setup";
 
 /** Both players are in the game the lobby made for them; then they leave. */
 async function playing(...pages: Page[]): Promise<void> {
-  for (const page of pages) {
-    await expect(page.locator('main[data-screen="playing"]')).toBeVisible({ timeout: 30_000 });
-  }
+  await paired(...pages);
   for (const page of pages) await page.context().close();
 }
 

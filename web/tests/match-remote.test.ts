@@ -312,3 +312,53 @@ describe("match: remote mode, a game rebuilt from its record", () => {
     expect(rebuilt.timeLeft()).toBe(300);
   });
 });
+
+// Spectate plan, web/src/match.ts: a watching match plays neither side.
+describe("match: spectators", () => {
+  it("match: a spectator can choose a unit to see it, and nothing else", () => {
+    const { match, sent } = remote([]);
+    expect(match.watching).toBe(true);
+    match.activate(NORTH_KNIGHT);
+    expect(match.view().selected).toBe("n1");
+    expect(match.view().commandable).toBe(false);
+    match.setMode("move");
+    expect(match.view().mode).toBeNull();
+    match.endTurn();
+    match.activate(BETWEEN);
+    expect(sent).toEqual([]);
+    expect(match.view().selected).toBeNull();
+    match.activate(SOUTH_KNIGHT);
+    expect(match.view().selected).toBe("s1");
+  });
+
+  // Review: the page tells a spectator that Escape clears, and the game in play locks the match.
+  it("match: a spectator's Escape clears the chosen unit", () => {
+    const { match } = remote([]);
+    match.activate(NORTH_KNIGHT);
+    match.cancel();
+    expect(match.view().selected).toBeNull();
+  });
+
+  it("match: a spectator's unit stays chosen while the side to move plays, with no message", () => {
+    const { match } = remote([]);
+    match.activate(SOUTH_KNIGHT);
+    match.receive({ by: "north", command: STEP, rolls: [] }, 60_000);
+    expect(match.view().selected).toBe("s1");
+    expect(match.view().message).toBeNull();
+    expect(match.played).toBe(1);
+    match.receive({ by: "north", command: PASS, rolls: [] }, 60_000);
+    expect(match.view().selected).toBeNull();
+  });
+
+  it("match: a player's match is not watching", () => {
+    const { match } = remote(["north"], "south");
+    expect(match.watching).toBe(false);
+    expect(new Match({ north: KNIGHT, south: KNIGHT, first: "north", humans: [] }).watching).toBe(
+      false,
+    );
+    match.activate(SOUTH_KNIGHT);
+    expect(match.view().selected).toBeNull();
+    expect(match.played).toBe(0);
+    expect(newMatch(KNIGHT, KNIGHT).match.played).toBe(0);
+  });
+});

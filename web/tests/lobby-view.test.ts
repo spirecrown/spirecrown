@@ -22,7 +22,7 @@ import type { SavedTeam } from "../src/team-store";
 import { TEAM } from "../../protocol/tests/helpers";
 import { button, frame, isShown, polyfillDialogs, showPage, shownText } from "./dom-helpers";
 import { fakeStorage, ROOM, sorted, unitOf } from "./helpers";
-import { hosted, loneLink, MIDDLE, openTable, playerOn, started } from "./online-helpers";
+import { hosted, loneLink, matchOf, MIDDLE, openTable, playerOn, started } from "./online-helpers";
 
 /** play.html with its board in place and the lobby wired to the game, as play.ts would have them. */
 function page(game: OnlineGame) {
@@ -777,4 +777,209 @@ describe("lobby-view: in the phone apps", () => {
       }
     },
   );
+});
+
+// Spectate plan, web/src/lobby-view.ts: the bar, the lobby, and the notices for a spectator, and
+// what players see of them.
+describe("lobby-view: spectators", () => {
+  /** A spectator's page, its lobby drawn once the room has answered. */
+  function watching(table: ReturnType<typeof openTable>) {
+    const watcher = table.player({ role: "watcher", team: [] });
+    const lobby = page(watcher.game);
+    watcher.wire.open();
+    table.settle();
+    lobby.update();
+    return { watcher, lobby };
+  }
+
+  function text(selector: string): string {
+    return document.querySelector(selector)?.textContent ?? "";
+  }
+
+  /** A link in the notice's actions, by its words, if it shows. */
+  function shownLink(words: string): HTMLAnchorElement | undefined {
+    return [...document.querySelectorAll<HTMLAnchorElement>("#lobby a")].find(
+      (each) => isShown(each) && each.textContent === words,
+    );
+  }
+
+  it("lobby: a spectator's bar says You are watching, and the number of spectators", () => {
+    const { table } = started();
+    const { lobby } = watching(table);
+    expect(text("#seat")).toBe("You are watching");
+    expect(text("#watchers")).toBe("1 spectator");
+    expect(isShown(document.querySelector(".delay") ?? document.body)).toBe(false);
+    table.watcher();
+    lobby.update();
+    expect(text("#watchers")).toBe("2 spectators");
+  });
+
+  // Spectate plan: the flip is an APG toggle button, shown to spectators only.
+  it("lobby: a spectator's bar has Flip board, pressed once the board is flipped; a player's has none", () => {
+    const { table, host } = started();
+    const { watcher, lobby } = watching(table);
+    const flip = document.querySelector<HTMLButtonElement>("#online .flip");
+    expect(flip && isShown(flip)).toBe(true);
+    expect(flip?.getAttribute("aria-pressed")).toBe("false");
+    matchOf(watcher).flip();
+    lobby.update();
+    expect(flip?.getAttribute("aria-pressed")).toBe("true");
+    page(host.game);
+    expect(flip && isShown(flip)).toBe(false);
+  });
+
+  it("lobby: a player's bar shows the number of spectators, and nothing at none", () => {
+    const { table, host } = started();
+    const lobby = page(host.game);
+    expect(text("#watchers")).toBe("");
+    table.watcher();
+    lobby.update();
+    expect(text("#watchers")).toBe("1 spectator");
+    expect(document.querySelector("#watchers")?.getAttribute("role")).toBeNull();
+  });
+
+  it("lobby: a spectator before the game reads This game hasn't begun, and its panel", () => {
+    const { table } = hosted();
+    watching(table);
+    const heading = document.querySelector("#lobby-heading");
+    expect(heading?.textContent).toBe("This game hasn't begun");
+    expect(document.activeElement).toBe(heading);
+    const waiting = document.querySelector(".lobby-watch-waiting");
+    expect(waiting && isShown(waiting)).toBe(true);
+    expect(shownText()).toContain("It shows here as soon as both players are in.");
+    expect(shownText()).not.toContain("Join");
+  });
+
+  it("lobby: when the game begins a spectator hears You are watching. North moves first. and focus goes to the board", () => {
+    const { table } = hosted();
+    const { lobby } = watching(table);
+    const guest = table.player({ role: "guest" });
+    guest.wire.open();
+    table.settle();
+    guest.game.join();
+    table.settle();
+    lobby.update();
+    expect(politely()).toContain("You are watching. North moves first.");
+    expect(document.activeElement).toBe(tabbableCell());
+  });
+
+  it("lobby: a spectator arriving mid-game hears You are watching and whose move it is", () => {
+    const { table, host } = started();
+    matchOf(host).endTurn();
+    table.settle();
+    watching(table);
+    expect(politely()).toContain("You are watching. South to move.");
+    expect(politely()).not.toContain("moves first");
+    expect(document.activeElement).toBe(tabbableCell());
+  });
+
+  it("lobby: a spectator hears Rematch as the next game begins", () => {
+    const { table, host, guest } = started();
+    const { lobby } = watching(table);
+    matchOf(guest).surrender();
+    table.settle();
+    lobby.update();
+    host.game.rematch();
+    guest.game.rematch();
+    table.settle();
+    lobby.update();
+    expect(politely()).toContain("Rematch. North moves first.");
+  });
+
+  it("lobby: a spectator is told each side that lost connection", () => {
+    const { table, host, guest } = started();
+    const { lobby } = watching(table);
+    expect(text("#opponent")).toBe("");
+    guest.wire.drop();
+    lobby.update();
+    expect(text("#opponent")).toBe("South lost connection. The turn timer keeps running.");
+    host.wire.drop();
+    lobby.update();
+    expect(text("#opponent")).toBe(
+      "North lost connection. South lost connection. The turn timer keeps running.",
+    );
+  });
+
+  it("lobby: a delayed game's spectator reads the delay, and its players read that spectators see it behind", () => {
+    const { table, host } = started({ delayed: true });
+    const { lobby } = watching(table);
+    const delay = document.querySelector(".delay");
+    expect(delay && isShown(delay)).toBe(true);
+    expect(delay?.textContent).toBe(
+      "You see this game one round behind the players, so that no one can coach them.",
+    );
+    expect(text("#watchers")).toBe("1 spectator");
+    lobby.leave();
+
+    page(host.game);
+    expect(text("#watchers")).toBe("1 spectator. Spectators see this game one round behind.");
+    expect(delay && isShown(delay)).toBe(false);
+  });
+
+  it("lobby: a third person at a full game's invite link is offered Watch this game, with the focus", async () => {
+    const { table } = started();
+    const third = table.player({ role: "guest" });
+    const lobby = page(third.game);
+    third.wire.open();
+    table.settle();
+    lobby.update();
+    await frame();
+    expect(alerts()).toContain("This game already has two players.");
+    const watch = shownLink("Watch this game");
+    expect(watch?.href).toBe(`${location.origin}/play.html?watch=${ROOM}`);
+    expect(document.activeElement).toBe(watch);
+    expect(shownLink("Start a new game")).toBeDefined();
+    expect(shownLink("Watch other games")).toBeUndefined();
+  });
+
+  it("lobby: a crowded room's spectator reads the notice, with Reload", async () => {
+    const link = loneLink();
+    const watcher = playerOn(link, { role: "watcher", team: [] });
+    const lobby = page(watcher.game);
+    link.wire.open();
+    link.wire.deliver({ type: "refused", reason: "crowded" });
+    lobby.update();
+    await frame();
+    expect(alerts()).toContain(
+      "This game has as many spectators as it can take. Try again in a few minutes.",
+    );
+    expect(document.activeElement).toBe(button("Reload"));
+    expect(shownLink("Watch other games")).toBeDefined();
+    expect(shownLink("Start a new game")).toBeUndefined();
+    expect(shownLink("Watch this game")).toBeUndefined();
+  });
+
+  it("lobby: an expired room's spectator reads This game is over and no longer kept. with Watch other games", async () => {
+    const link = loneLink();
+    const watcher = playerOn(link, { role: "watcher", team: [] });
+    const lobby = page(watcher.game);
+    link.wire.open();
+    link.wire.deliver({ type: "refused", reason: "no-room" });
+    lobby.update();
+    await frame();
+    expect(alerts()).toContain("This game is over and no longer kept.");
+    const others = shownLink("Watch other games");
+    expect(others?.getAttribute("href")).toBe("/play.html?arenas");
+    expect(document.activeElement).toBe(others);
+    expect(button("Reload")).toBeUndefined();
+  });
+
+  it("lobby: an outdated spectator reads Reload to carry on watching", async () => {
+    const { table } = started();
+    const { watcher, lobby } = watching(table);
+    const theirs = structuredClone(table.game.state);
+    unitOf(theirs, "s1").hp -= 1;
+    watcher.wire.deliver({
+      type: "played",
+      entry: { by: "north", command: { type: "move", unit: "n1", to: MIDDLE }, rolls: [] },
+      state: theirs,
+      timeLeftMs: 290_000,
+    });
+    lobby.update();
+    await frame();
+    expect(alerts()).toContain(
+      "Spirecrown was updated during this game. Reload to carry on watching.",
+    );
+    expect(document.activeElement).toBe(button("Reload"));
+  });
 });

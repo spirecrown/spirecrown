@@ -5,12 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isRoomId, lessonEnded, lessonStarted, startedCount } from "@spirecrown/protocol";
 import type { ErrorReport } from "@spirecrown/protocol";
 import { opening, TEAM } from "../../protocol/tests/helpers";
+import { HEARTBEAT_MS } from "../src/limits";
 import type { RoomRecord } from "../src/room";
 import worker from "../src/worker";
 import {
   BASE,
   createRoom,
+  newAddress,
   open,
+  openWatcher,
   ORIGIN,
   pagePost,
   ROOM_BODY,
@@ -20,6 +23,7 @@ import {
   storedKeys,
   surrender,
   upgrade,
+  watchUpgrade,
 } from "./clients";
 import type { Client } from "./clients";
 import { drawToken, recorder } from "./helpers";
@@ -964,5 +968,161 @@ describe("a room's object", () => {
     const { entry } = await players[first].nextOfType("played");
     expect(entry).toEqual({ by: first, command: { type: "pass" }, rolls: [] });
     expect((await players[otherSide(first)].nextOfType("played")).entry).toEqual(entry);
+  });
+});
+
+describe("spectators", () => {
+  /** A started game, the side to move first, and a spectator who has heard the room and the game. */
+  async function watchedGame() {
+    const game = await startedGame();
+    const first = game.syncs[0]?.state.toMove;
+    if (!first) throw new Error("no sync");
+    const watcher = await openWatcher(game.room);
+    const heard = await watcher.nextOfType("room");
+    const sync = await watcher.nextOfType("sync");
+    return { ...game, first, watcher, heard, sync };
+  }
+
+  /** The record the room has stored. */
+  function storedRecord(room: string) {
+    return runInDurableObject(stubOf(room), async (_instance, state) => {
+      const stored = await state.storage.get<{ game: { record: unknown[] } }>("room");
+      return stored?.game.record;
+    });
+  }
+
+  it("a watching socket hears the room and the game, then each move as the seats do", async () => {
+    const { players, syncs, first, watcher, heard, sync } = await watchedGame();
+    expect(heard).toMatchObject({ you: null, watchers: 1, delayed: false });
+    // The same game, its clock read a moment later.
+    expect({ ...sync, timeLeftMs: 0 }).toEqual({ ...syncs[0], timeLeftMs: 0 });
+
+    players[first].send({ type: "command", command: opening(first), at: 0 });
+    const [seat, watched] = await Promise.all([
+      players[first].nextOfType("played"),
+      watcher.nextOfType("played"),
+    ]);
+    expect(watched).toEqual(seat);
+  });
+
+  it("a watching socket that sends a command is refused watching and closed, and the game is unchanged", async () => {
+    const { room, first, watcher } = await watchedGame();
+    watcher.send({ type: "command", command: opening(first), at: 0 });
+    expect(await watcher.nextOfType("refused")).toEqual({ type: "refused", reason: "watching" });
+    expect(await watcher.closed).toBe(1008);
+    expect(await storedRecord(room)).toEqual([]);
+  });
+
+  // Review: a watching socket's unreadable message was refused malformed and left it open.
+  it("a watching socket that sends something unreadable is refused watching and closed", async () => {
+    const { watcher } = await watchedGame();
+    watcher.send("not json");
+    expect(await watcher.nextOfType("refused")).toEqual({ type: "refused", reason: "watching" });
+    expect(await watcher.closed).toBe(1008);
+  });
+
+  it("the seats hear the number of spectators as one comes and goes", async () => {
+    const { room, players } = await startedGame();
+    const watcher = await openWatcher(room);
+    for (const seat of [players.north, players.south]) {
+      expect((await seat.nextOfType("room")).watchers).toBe(1);
+    }
+    watcher.socket.close(1000);
+    for (const seat of [players.north, players.south]) {
+      expect((await seat.nextOfType("room")).watchers).toBe(0);
+    }
+  });
+
+  it("a room takes 50 spectators, refuses the 51st crowded, and still seats a returning player", async () => {
+    const { room, players, tokens } = await startedGame();
+    for (let count = 0; count < 50; count++) {
+      const watcher = await openWatcher(room);
+      await watcher.nextOfType("sync");
+    }
+    const crowded = await openWatcher(room);
+    expect(await crowded.nextOfType("refused")).toEqual({ type: "refused", reason: "crowded" });
+    expect(await crowded.closed).toBe(1013);
+
+    players.north.socket.close(1000);
+    await players.north.closed;
+    const back = await open(room);
+    back.send({ type: "hello", token: tokens[0] ?? null });
+    expect(await back.nextOfType("room")).toMatchObject({ you: "north", watchers: 50 });
+    await back.nextOfType("sync");
+  });
+
+  it("spectators don't fill the players' 6, and a full room lets a visitor go, never a spectator", async () => {
+    const { room, players, first } = await watchedGame();
+    const second = await openWatcher(room);
+    await second.nextOfType("sync");
+    const visitors = [];
+    for (let count = 0; count < 4; count++) visitors.push(await visitor(room));
+
+    await open(room);
+    expect(await visitors[0]?.closed).toBe(1008);
+    players[first].send({ type: "command", command: opening(first), at: 0 });
+    const seat = await players[first].nextOfType("played");
+    expect(await second.nextOfType("played")).toEqual(seat);
+  });
+
+  // Review: one address could hold all 50 places, since only new sockets were limited.
+  it("one address holds 10 spectators' sockets in a room, the 11th is refused crowded, and another address still watches", async () => {
+    const { room } = await startedGame();
+    const address = newAddress();
+    for (let count = 0; count < 10; count++) {
+      const watcher = await openWatcher(room, address);
+      await watcher.nextOfType("sync");
+    }
+    const crowded = await openWatcher(room, address);
+    expect(await crowded.nextOfType("refused")).toEqual({ type: "refused", reason: "crowded" });
+    expect(await crowded.closed).toBe(1013);
+    const elsewhere = await openWatcher(room);
+    await elsewhere.nextOfType("sync");
+  });
+
+  // Review: a spectator's page that lost its network left a socket that counted for good.
+  it("a spectator's socket with no ping in the heartbeat limit is closed at the room's next message, and the seats hear the count", async () => {
+    const { players, watcher } = await watchedGame();
+    for (const seat of [players.north, players.south]) {
+      expect((await seat.nextOfType("room")).watchers).toBe(1);
+    }
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + HEARTBEAT_MS + 1);
+    players.north.send({ type: "phrase", phrase: "thanks" });
+    expect(await watcher.closed).toBe(1001);
+    expect(await watcher.reason).toBe("No heartbeat");
+    // The sweep came with North's message, and North's seat is still there.
+    expect(await players.south.nextOfType("room")).toMatchObject({
+      watchers: 0,
+      seats: { north: { connected: true }, south: { connected: true } },
+    });
+  });
+
+  it("the 31st watching connection in a minute from one address gets 429", async () => {
+    const { room } = await startedGame();
+    const address = newAddress();
+    for (let count = 0; count < 30; count++) {
+      const watcher = await openWatcher(room, address);
+      await watcher.nextOfType("sync");
+      watcher.socket.close(1000);
+      await watcher.closed;
+    }
+    const refused = await watchUpgrade(room, address);
+    expect(refused.status).toBe(429);
+    expect(await refused.text()).toBe("Too many spectator connections; try again in a minute.");
+    const elsewhere = await openWatcher(room);
+    expect(await elsewhere.nextOfType("room")).toMatchObject({ you: null });
+  });
+
+  it("after evictDurableObject with webSockets hibernate, a spectator still hears the next move and can still say nothing", async () => {
+    const { room, players, first, watcher } = await watchedGame();
+    await evictDurableObject(stubOf(room), { webSockets: "hibernate" });
+
+    players[first].send({ type: "command", command: opening(first), at: 0 });
+    const seat = await players[first].nextOfType("played");
+    expect(await watcher.nextOfType("played")).toEqual(seat);
+    watcher.send({ type: "hello", token: null });
+    expect(await watcher.nextOfType("refused")).toEqual({ type: "refused", reason: "watching" });
+    expect(await watcher.closed).toBe(1008);
   });
 });

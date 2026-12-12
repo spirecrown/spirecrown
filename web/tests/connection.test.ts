@@ -35,6 +35,8 @@ const ROOM_MESSAGE: ServerMessage = {
     south: { taken: false, connected: false, rematch: false },
   },
   push: [],
+  watchers: 0,
+  delayed: false,
 };
 
 type Listener = (event: Event) => void;

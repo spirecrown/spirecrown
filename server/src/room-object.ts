@@ -1,17 +1,35 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Side } from "@spirecrown/engine";
 import { CLOSE, parseClientMessage } from "@spirecrown/protocol";
-import type { Refusal, RoomOptions } from "@spirecrown/protocol";
+import type { ClientMessage, Refusal, RoomOptions } from "@spirecrown/protocol";
 import { countIn, languageFor } from "./counts";
 import type { CountRow } from "./counts";
-import { HELLO_MS, REPORT_RETRY_MS, SOCKETS_PER_ROOM } from "./limits";
+import {
+  addressOf,
+  HEARTBEAT_MS,
+  HELLO_MS,
+  REPORT_RETRY_MS,
+  SOCKETS_PER_ROOM,
+  WATCHERS_PER_ADDRESS,
+  WATCHERS_PER_ROOM,
+} from "./limits";
 import { lobbyStub } from "./lobby-object";
 import { logError, logging } from "./log";
 import { pushServices, sendNudge } from "./push";
-import { Room } from "./room";
-import type { Outgoing, RoomContext, RoomRecord, SeatNudge } from "./room";
-import { randomBytes } from "./rooms";
-import { accept, admit, alarmBy, answerPings, attachmentOf, isOpen, send, shut } from "./sockets";
+import { reaches, Room } from "./room";
+import type { Outgoing, Reply, RoomContext, RoomRecord, SeatNudge } from "./room";
+import { isWatching, randomBytes } from "./rooms";
+import {
+  accept,
+  admit,
+  alarmBy,
+  answerPings,
+  attachmentOf,
+  isOpen,
+  refuseUpgrade,
+  send,
+  shut,
+} from "./sockets";
 import type { Metered } from "./sockets";
 
 const KEY = "room";
@@ -30,9 +48,29 @@ interface Attachment extends Metered {
   greeted: boolean;
   /**
    * Its browser's language from its upgrade request, for counting the games of the seat it
-   * takes; null when it objects.
+   * takes; null when it objects, and for a spectator's socket, which takes no seat.
    */
   language: string | null;
+  /**
+   * A spectator's socket, opened with `?watch`: it holds no seat and says only its hello. It is
+   * tagged with the client's address, which the runtime holds only while it is open, so that the
+   * room can count the spectators' sockets one address holds.
+   */
+  watching: boolean;
+}
+
+/** Whether the reply refused the caller for one of the reasons. */
+function refused({ out }: Reply, reasons: Refusal[]): boolean {
+  return out.some(
+    ({ to, message }) =>
+      to === "caller" && message.type === "refused" && reasons.includes(message.reason),
+  );
+}
+
+/** Refuses a spectator's socket that said more than its one hello, and closes it. */
+function refuseWatcher(ws: WebSocket): void {
+  send(ws, { type: "refused", reason: "watching" });
+  shut(ws, 1008, "Spectators only watch");
 }
 
 /** The seat a socket sits in, found by its token, so that a rematch's swap needs no update. */
@@ -42,7 +80,7 @@ function seatOf(room: Room, ws: WebSocket): Side | null {
 
 /** One game room, addressed by its id, with its players' sockets hibernating between messages. */
 export class RoomObject extends DurableObject<Env> {
-  readonly #context: Omit<RoomContext, "connected" | "language">;
+  readonly #context: Omit<RoomContext, "connected" | "language" | "watchers">;
   /** The counts of the event being handled, written once the room is stored. */
   readonly #counts: CountRow[] = [];
 
@@ -58,7 +96,11 @@ export class RoomObject extends DurableObject<Env> {
     answerPings(ctx);
   }
 
-  /** `POST /init` creates the room (409 if it exists); a WebSocket upgrade opens a socket to it. */
+  /**
+   * `POST /init` creates the room (409 if it exists); a WebSocket upgrade opens a socket to it,
+   * a watching one with `?watch`. Spectators and players are counted apart, so neither ever
+   * displaces the other, and one address holds at most WATCHERS_PER_ADDRESS spectators' sockets.
+   */
   override async fetch(request: Request): Promise<Response> {
     if (request.method === "POST") {
       const { id, options, from } = await request.json<{
@@ -72,8 +114,16 @@ export class RoomObject extends DurableObject<Env> {
     }
 
     this.#sweep(null);
-    const sockets = this.ctx.getWebSockets().filter(isOpen);
-    if (sockets.length >= SOCKETS_PER_ROOM) {
+    const watching = isWatching(request);
+    const address = addressOf(request);
+    const sockets = this.ctx
+      .getWebSockets()
+      .filter((ws) => isOpen(ws) && attachmentOf<Attachment>(ws).watching === watching);
+    const held = watching ? this.ctx.getWebSockets(address).filter(isOpen) : [];
+    if (watching && (sockets.length >= WATCHERS_PER_ROOM || held.length >= WATCHERS_PER_ADDRESS)) {
+      return refuseUpgrade(1013, "Too many spectators", { type: "refused", reason: "crowded" });
+    }
+    if (!watching && sockets.length >= SOCKETS_PER_ROOM) {
       // A seat keeps one socket, so a full room always has a visitor to let go, the oldest first.
       const [visitor] = sockets
         .filter((ws) => attachmentOf<Attachment>(ws).token === null)
@@ -82,11 +132,14 @@ export class RoomObject extends DurableObject<Env> {
       shut(visitor, 1008, "Too many connections");
     }
     const now = Date.now();
-    const { client } = accept<Attachment>(
-      this.ctx,
-      { token: null, opened: now, greeted: false, language: languageFor(request.headers) },
-      now,
-    );
+    const attachment = {
+      token: null,
+      opened: now,
+      greeted: false,
+      language: watching ? null : languageFor(request.headers),
+      watching,
+    };
+    const { client } = accept<Attachment>(this.ctx, attachment, now, watching ? [address] : []);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -105,10 +158,13 @@ export class RoomObject extends DurableObject<Env> {
   }
 
   async #message(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
-    const message = admit(ws, data, Date.now(), parseClientMessage);
+    // A spectator may say nothing but its hello, so a message that can't be read is more.
+    const unreadable = attachmentOf<Attachment>(ws).watching ? refuseWatcher : undefined;
+    const message = admit(ws, data, Date.now(), parseClientMessage, unreadable);
     if (!message) return;
     const attachment = attachmentOf<Attachment>(ws);
-    this.#sweep(ws);
+    const swept = this.#sweep(ws);
+    const first = !attachment.greeted;
     if (message.type === "hello") attachment.greeted = true;
     ws.serializeAttachment(attachment);
 
@@ -117,6 +173,8 @@ export class RoomObject extends DurableObject<Env> {
       send(ws, { type: "refused", reason: "no-room" });
       return shut(ws, 1000, "No such room");
     }
+    if (swept) this.#unwatched(room.record, ws);
+    if (attachment.watching) return this.#watch(room, ws, message, first);
     const before = JSON.stringify(room.record);
     const reply = room.receive(seatOf(room, ws), message);
     attachment.token = reply.seat ? (room.record.seats[reply.seat]?.token ?? null) : null;
@@ -126,11 +184,7 @@ export class RoomObject extends DurableObject<Env> {
     this.#deliver(room, reply.out, ws);
     await this.#nudge(room.record);
 
-    const parting = reply.out.some(
-      ({ to, message }) =>
-        to === "caller" && message.type === "refused" && PARTING.includes(message.reason),
-    );
-    if (parting && !reply.seat) shut(ws, 1000, "No seat in this room");
+    if (refused(reply, PARTING) && !reply.seat) shut(ws, 1000, "No seat in this room");
     await this.#report();
   }
 
@@ -139,6 +193,7 @@ export class RoomObject extends DurableObject<Env> {
     // it gave up with 1006.
     shut(ws, 1000, "");
     const room = await this.#load(ws);
+    if (room && attachmentOf<Attachment>(ws).watching) return this.#unwatched(room.record, ws);
     const seat = room && seatOf(room, ws);
     if (!room || !seat) return;
     const before = JSON.stringify(room.record);
@@ -170,16 +225,39 @@ export class RoomObject extends DurableObject<Env> {
     await this.#report();
   }
 
-  /** A room whose seats count as connected while a socket other than the caller's holds them. */
+  /**
+   * A watching socket's message: its first, a hello, hears the room and the game, and anything
+   * else is refused and closes it. The record never changes.
+   */
+  #watch(room: Room, ws: WebSocket, message: ClientMessage, first: boolean): void {
+    const reply = room.watch(message, first);
+    // A refusal is the whole reply: no one else hears of it.
+    if (refused(reply, ["watching"])) return refuseWatcher(ws);
+    this.#deliver(room, reply.out, ws);
+  }
+
+  /**
+   * Tells everyone but the caller the count of spectators once a watching socket has gone. The
+   * room is built with no caller, so that the caller's own socket counts as what it is: a seated
+   * caller's seat as connected, and a greeting spectator among the spectators.
+   */
+  #unwatched(record: RoomRecord, caller: WebSocket): void {
+    const room = this.#room(record, null);
+    this.#deliver(room, room.unwatch(), caller);
+  }
+
+  /**
+   * A room whose seats count as connected while a socket other than the caller's holds them, and
+   * whose spectators are the other open watching sockets.
+   */
   #room(record: RoomRecord, caller: WebSocket | null): Room {
+    const others = () => this.ctx.getWebSockets().filter((ws) => ws !== caller && isOpen(ws));
     const room: Room = new Room(record, {
       ...this.#context,
       // Sockets that opened before languages were kept have none.
       language: caller ? (attachmentOf<Attachment>(caller).language ?? null) : null,
-      connected: (side) =>
-        this.ctx
-          .getWebSockets()
-          .some((ws) => ws !== caller && isOpen(ws) && seatOf(room, ws) === side),
+      connected: (side) => others().some((ws) => seatOf(room, ws) === side),
+      watchers: () => others().filter((ws) => attachmentOf<Attachment>(ws).watching).length,
     });
     return room;
   }
@@ -231,8 +309,12 @@ export class RoomObject extends DurableObject<Env> {
       const playing = room?.phase === "playing";
       const reported = (await this.ctx.storage.get<boolean>(REPORTED)) ?? false;
       if (!room || playing === reported) return true;
+      const { id, options, from } = room.record;
       try {
-        await lobbyStub(this.env).report(room.record.id, playing);
+        await lobbyStub(this.env).report(
+          id,
+          playing ? { options, listed: from === "lobby" } : null,
+        );
       } catch (error) {
         logError("room", error);
         await alarmBy(this.ctx.storage, Date.now() + REPORT_RETRY_MS);
@@ -264,15 +346,22 @@ export class RoomObject extends DurableObject<Env> {
     await this.#save(room, before);
   }
 
-  /** Closes the sockets that have not said hello in time, so that idle sockets cannot fill the room. */
-  #sweep(except: WebSocket | null): void {
+  /**
+   * Closes the sockets that have not said hello in time, so that idle sockets cannot fill the
+   * room, and the spectators' with no ping in HEARTBEAT_MS, which a page that lost its network
+   * leaves open. Whether it closed a spectator's.
+   */
+  #sweep(except: WebSocket | null): boolean {
     const now = Date.now();
-    for (const ws of this.ctx.getWebSockets()) {
-      const { greeted, opened } = attachmentOf<Attachment>(ws);
-      if (ws !== except && isOpen(ws) && !greeted && now - opened >= HELLO_MS) {
-        shut(ws, 1008, "No hello");
-      }
+    let swept = false;
+    for (const ws of this.ctx.getWebSockets().filter((each) => each !== except && isOpen(each))) {
+      const { greeted, opened, watching } = attachmentOf<Attachment>(ws);
+      const heard = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? opened;
+      if (!greeted && now - opened >= HELLO_MS) shut(ws, 1008, "No hello");
+      else if (watching && now - heard >= HEARTBEAT_MS) shut(ws, 1001, "No heartbeat");
+      swept ||= watching && !isOpen(ws);
     }
+    return swept;
   }
 
   /** One socket a seat: a hello or a join that takes a seat back closes the seat's older sockets. */
@@ -285,19 +374,22 @@ export class RoomObject extends DurableObject<Env> {
     }
   }
 
-  /** Sends each message to its sockets: those in a seat, those in either seat, or the sender's. */
+  /** Sends each message to the sockets it reaches. */
   #deliver(room: Room, out: Outgoing[], caller: WebSocket | null): void {
     const sockets = this.ctx
       .getWebSockets()
       .filter(isOpen)
-      .map((ws) => ({ ws, seat: seatOf(room, ws) }));
+      .map((ws) => ({
+        ws,
+        socket: {
+          seat: seatOf(room, ws),
+          watching: attachmentOf<Attachment>(ws).watching,
+          caller: ws === caller,
+        },
+      }));
     for (const { to, message } of out) {
       const text = JSON.stringify(message);
-      for (const { ws, seat } of sockets) {
-        const reached =
-          to === "caller" ? ws === caller : seat !== null && (to === "both" || seat === to);
-        if (reached) ws.send(text);
-      }
+      for (const { ws, socket } of sockets) if (reaches(to, socket)) ws.send(text);
     }
   }
 }

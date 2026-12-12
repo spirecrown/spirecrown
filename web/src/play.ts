@@ -11,7 +11,7 @@ import { pause, playTurn } from "./computer";
 import { Connection } from "./connection";
 import { countGames, lessonPlay, localGame } from "./counts";
 import type { Counted } from "./counts";
-import { announce, find, flagTitle, html } from "./dom";
+import { announce, createVoice, find, flagTitle, html } from "./dom";
 import { KEEPS_RUNNING, STAYS, wireHowToPlay } from "./how-to-play";
 import { markOffered } from "./learn-store";
 import { LessonRun, startRun } from "./lesson";
@@ -91,20 +91,24 @@ function mount<E extends Element>(selector: string): E {
 const main = mount<HTMLElement>(".play-main");
 const log = mount("#log");
 const announcer = mount("#announcer");
+const say = createVoice(document, announcer);
 const setupDialog = mount<HTMLDialogElement>("#setup");
 const welcome = mount<HTMLDialogElement>("#welcome");
 
-// A link to an online game opens its room, one to the arenas shows them, and one to a lesson
-// starts that lesson. Any other visit starts with the new-game dialog, on the choice the link made, if any,
-// which is remembered as Start remembers it; a link with `start` starts the game at once, unless
-// its room was bad, which the dialog has to say. A device never offered the lessons is offered
-// them first. The address keeps only a good room, the arenas, or a lesson, which a reload shows
-// again, so a reload never replays the link.
+// A link to an online game opens its room, one to watch a game watches it, one to the arenas shows
+// them, and one to a lesson starts that lesson. Any other visit starts with the new-game dialog,
+// on the choice the link made, if any, which is remembered as Start remembers it; a link with
+// `start` starts the game at once, unless its room was bad, which the dialog has to say. A device
+// never offered the lessons is offered them first. The address keeps only a good room, a good
+// room to watch, the arenas, or a lesson, which a reload shows again, so a reload never replays
+// the link.
 const search = new URLSearchParams(location.search);
 const room = search.get("room");
 const joining = room !== null && isRoomId(room);
-const arenasLink = !joining && search.has("arenas");
-const lessonId = joining || arenasLink ? null : search.get("lesson");
+const watched = search.get("watch");
+const watching = !joining && watched !== null && isRoomId(watched);
+const arenasLink = !joining && !watching && search.has("arenas");
+const lessonId = joining || watching || arenasLink ? null : search.get("lesson");
 const addressed = LESSONS.find(({ id }) => id === lessonId);
 
 /** The game on the board: none while an online game has not begun. */
@@ -191,7 +195,7 @@ function leaveOnline(): void {
 
 /**
  * Takes a seat in the room: at once as its host or as a paired player, or from the join screen as
- * a guest.
+ * a guest; or watches it, with no team.
  */
 function enterRoom(room: string, team: Placement[], role: Role): void {
   begun = true;
@@ -237,7 +241,7 @@ function start(setup: Setup, room: string | null): void {
     return;
   }
   // A game at this screen: the address no longer names a room or the arenas.
-  setAddress({ room: null, arenas: null });
+  setAddress({ room: null, watch: null, arenas: null });
   startLocal(setup);
 }
 
@@ -245,7 +249,7 @@ function start(setup: Setup, room: string | null): void {
 function onPaired(room: string): void {
   const team = findTeam(arenas?.view.team() ?? "default", offered());
   leaveArenas();
-  setAddress({ room, arenas: null });
+  setAddress({ room, watch: null, arenas: null });
   flagTitle(document, "Opponent found");
   enterRoom(room, team, "paired");
 }
@@ -272,7 +276,10 @@ function showArenas(seek?: RoomOptions, notice?: string): void {
   leaveOnline();
   opponent = null;
   show(null);
-  setAddress({ room: null, arenas: "" });
+  // Leaving the game draws it once more, with its result; that dialog would keep the focus from
+  // the arenas and, closed later, give it back to the hidden board.
+  if (panel.dialog.open) panel.dialog.close();
+  setAddress({ room: null, watch: null, arenas: "" });
   const lobby = new Arenas({ connect: (options) => new Connection(options), onPaired });
   const saved = loadSetup(storage);
   const view = createArenas(document, lobby, {
@@ -329,6 +336,7 @@ const panel = createPanel(
   () => (arenas && arenas.lobby.state.kind !== "idle" ? waitWithComputer() : setup.open(false)),
   () => online?.game.rematch(),
   () => showArenas(online?.game.options ?? undefined),
+  () => showArenas(),
 );
 mount("#board .board-scroll").append(board.element);
 wireZoom(mount<HTMLButtonElement>("#zoom-board"), mount<HTMLElement>("#board"), settings);
@@ -409,7 +417,7 @@ function render(): void {
 function showWaiting({ lobby, view }: NonNullable<typeof arenas>): void {
   if (match && lobby.state.kind === "idle" && !lobby.problem) {
     leaveArenas();
-    setAddress({ room: null, arenas: null });
+    setAddress({ room: null, watch: null, arenas: null });
     announce(announcer, CLOSED);
     board.focus();
     return;
@@ -438,7 +446,7 @@ function draw(game: Match): void {
   const seated = swung ? [seatText(seat)] : [];
   const said = [...(turned && !state.result ? [...fresh, `${turnText(game)}.`] : fresh), ...seated];
   if (run) said.push(...lessonView.update(run));
-  if (said.length > 0) announce(announcer, said.join(" "));
+  if (said.length > 0) say(said.join(" "));
   // A button disabled under the focus drops it to the page; the player's turn picks it up again.
   const lost = !document.activeElement || document.activeElement === document.body;
   if (turned && lost && !game.locked && !state.result) board.focus();
@@ -454,6 +462,9 @@ wireUnitGuide(document, {
 onSettings(window, render);
 
 wireKeys(document, act);
+document
+  .querySelector("#online .flip")
+  ?.addEventListener("click", () => act((current) => current.flip()));
 
 setInterval(() => {
   // The game behind the setup dialog and the lessons' offer waits for them. Settings doesn't stop
@@ -467,9 +478,12 @@ setInterval(() => {
 }, 250);
 
 const chosen =
-  joining || arenasLink || addressed ? null : linkedSetup(location.search, loadSetup(storage));
+  joining || watching || arenasLink || addressed
+    ? null
+    : linkedSetup(location.search, loadSetup(storage));
 setAddress({
   room: joining ? room : null,
+  watch: watching ? watched : null,
   arenas: arenasLink ? "" : null,
   lesson: addressed?.id ?? null,
   opponent: null,
@@ -479,6 +493,8 @@ setAddress({
 });
 if (joining) {
   enterRoom(room, findTeam(loadSetup(storage).teams[0], offered()), "guest");
+} else if (watching) {
+  enterRoom(watched, [], "watcher");
 } else if (arenasLink) {
   showArenas();
 } else if (addressed) {
@@ -498,7 +514,7 @@ if (joining) {
     if (match === behind) counts.start(localGame(behind, null, "easy"));
   };
   setupDialog.addEventListener("close", played);
-  if (room !== null) setup.open(true, BAD_LINK);
+  if (room !== null || watched !== null) setup.open(true, BAD_LINK);
   else if (lessonId !== null) setup.open(true, NO_LESSON);
   else
     offerLessons(welcome, storage, () => {

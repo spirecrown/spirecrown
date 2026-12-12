@@ -9,7 +9,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isRoomId } from "@spirecrown/protocol";
 import type { LobbyClientMessage, LobbyServerMessage } from "@spirecrown/protocol";
-import { HEARTBEAT_MS } from "../src/limits";
+import { COUNTS_MS, HEARTBEAT_MS } from "../src/limits";
 import { lobbyStub } from "../src/lobby-object";
 import {
   createRoom,
@@ -424,10 +424,91 @@ describe("the counts", () => {
 
   it("a report sent twice counts once", async () => {
     await runInDurableObject(lobbyStub(env), async (instance) => {
-      await instance.report("k7m2q9xr4t", true);
-      await instance.report("k7m2q9xr4t", true);
+      await instance.report("k7m2q9xr4t", ARENA);
+      await instance.report("k7m2q9xr4t", ARENA);
     });
     expect((await counts()).games).toBe(1);
+  });
+});
+
+/** An arena game with Standard turns, as its room reports it. */
+const ARENA = { options: { turnTime: "standard" }, listed: true } as const;
+
+/** The live games a socket opened now hears first, with the counts. */
+async function welcome() {
+  const visitor = await openLobby();
+  opened.push(visitor);
+  return visitor.nextOfType("lobby");
+}
+
+/** Runs the lobby's alarm once the counts may go out again. */
+async function sendCounts(): Promise<void> {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.now() + COUNTS_MS);
+  await runDurableObjectAlarm(lobbyStub(env));
+}
+
+describe("the live games", () => {
+  it("an arena game in play is listed for watching, and leaves the list when it ends", async () => {
+    const { toA } = await paired();
+    const { players, syncs } = await startedGame(toA.room);
+    const third = await visit();
+    const live = [{ room: toA.room, options: { turnTime: "standard" } }];
+    await vi.waitFor(async () => {
+      expect((await welcome()).live).toEqual(live);
+    });
+    await sendCounts();
+    expect(await third.nextOfType("counts")).toMatchObject({ live });
+
+    const first = syncs[0]?.state.toMove;
+    if (!first) throw new Error("no sync");
+    players[first].send({ type: "command", command: { type: "surrender" }, at: 0 });
+    await players.north.nextOfType("reveal");
+    await vi.waitFor(async () => {
+      expect((await welcome()).live).toEqual([]);
+    });
+    await sendCounts();
+    expect(await third.nextOfType("counts")).toMatchObject({ live: [] });
+  });
+
+  it("an invite game in play is counted but never listed", async () => {
+    await startedGame();
+    const third = await visit();
+    await vi.waitFor(async () => {
+      expect((await welcome()).counts.games).toBe(1);
+    });
+    await sendCounts();
+    expect(await third.nextOfType("counts")).toMatchObject({ counts: { games: 1 }, live: [] });
+  });
+
+  it("the list holds the 15 newest arena games, newest first", async () => {
+    const rooms = Array.from(
+      { length: 16 },
+      (_v, index) => `room${String(index).padStart(6, "0")}`,
+    );
+    vi.useFakeTimers({ toFake: ["Date"] });
+    await runInDurableObject(lobbyStub(env), async (instance) => {
+      for (const room of rooms) {
+        vi.setSystemTime(Date.now() + 1000);
+        await instance.report(room, ARENA);
+      }
+    });
+    const { live } = await welcome();
+    expect(live.map(({ room }) => room)).toEqual(rooms.slice(1).reverse());
+  });
+
+  it("a new lobby socket's first message lists the live games", async () => {
+    await runInDurableObject(lobbyStub(env), (instance) => instance.report("k7m2q9xr4t", ARENA));
+    expect((await welcome()).live).toEqual([{ room: "k7m2q9xr4t", options: ARENA.options }]);
+  });
+
+  it("a game stored as in play before games were listed is counted and not listed", async () => {
+    await runInDurableObject(lobbyStub(env), (_instance, state) =>
+      state.storage.put("playing:k7m2q9xr4t", true),
+    );
+    const { counts: heard, live } = await welcome();
+    expect(heard.games).toBe(1);
+    expect(live).toEqual([]);
   });
 });
 

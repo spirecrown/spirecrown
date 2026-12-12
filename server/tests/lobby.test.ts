@@ -53,7 +53,7 @@ describe("seeking", () => {
     for (const visitor of ["A", "B", "C"]) {
       expect(heardIn(reply.out, visitor, "B")).toEqual([closed("aaaaaaaa", "taken")]);
     }
-    expect(lobby.welcome("B", { players: 3, games: 0 })).toMatchObject({
+    expect(lobby.welcome("B", { players: 3, games: 0 }, [])).toMatchObject({
       seeks: [{ id: "cccccccc", options: STANDARD }],
     });
   });
@@ -129,7 +129,7 @@ describe("sitting", () => {
     const seat = opened(seek(lobby, "A"), "A");
     const reply = lobby.receive("A", { type: "sit", seek: seat });
     expect(heardIn(reply.out, "A", "A")).toEqual([{ type: "refused", reason: "own" }]);
-    expect(lobby.welcome("A", { players: 1, games: 0 })).toMatchObject({ yours: seat });
+    expect(lobby.welcome("A", { players: 1, games: 0 }, [])).toMatchObject({ yours: seat });
   });
 });
 
@@ -182,9 +182,9 @@ describe("closing", () => {
     const seat = opened(seek(lobby, "A"), "A");
     clock.now = START + HEARTBEAT_MS + 1;
     const counts = { players: 2, games: 0 };
-    expect(lobby.welcome("B", counts)).toMatchObject({ seeks: [{ id: seat }] });
+    expect(lobby.welcome("B", counts, [])).toMatchObject({ seeks: [{ id: seat }] });
     expect(lobby.sweep().out).toEqual([{ to: "all", message: closed(seat, "left") }]);
-    expect(lobby.welcome("B", counts)).toMatchObject({ seeks: [] });
+    expect(lobby.welcome("B", counts, [])).toMatchObject({ seeks: [] });
   });
 
   // A background tab, whose timers the browser wakes only once a minute.
@@ -218,7 +218,7 @@ describe("pairing and welcome", () => {
     }
   });
 
-  it("welcome lists the live seats, the visitor's own, and the counts", () => {
+  it("welcome lists the live seats, the visitor's own, the counts, and the live games", () => {
     // Three seats are open at once only as the lobby is handed them: with two turn times, a third
     // seek pairs. They are handed over out of order, as the sockets may come back.
     const { lobby } = lobbyOf(
@@ -227,7 +227,8 @@ describe("pairing and welcome", () => {
       holding("B", "bbbbbbbb", LONG, START + SECOND),
     );
     const counts = { players: 3, games: 2 };
-    expect(lobby.welcome("B", counts)).toEqual({
+    const live = [{ room: "k7m2q9xr4t", options: STANDARD }];
+    expect(lobby.welcome("B", counts, live)).toEqual({
       type: "lobby",
       seeks: [
         { id: "aaaaaaaa", options: LONG },
@@ -236,6 +237,7 @@ describe("pairing and welcome", () => {
       ],
       yours: "bbbbbbbb",
       counts,
+      live,
     });
   });
 });

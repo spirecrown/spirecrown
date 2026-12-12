@@ -125,6 +125,20 @@ export async function open(room: string, headers: Record<string, string> = {}) {
 
 export type Client = Awaited<ReturnType<typeof open>>;
 
+/** The upgrade of a spectator's socket to a room, from this address. */
+export function watchUpgrade(room: string, address: string): Promise<Response> {
+  return exports.default.fetch(`${roomAddress(room)}&watch`, {
+    headers: { Upgrade: "websocket", Origin: ORIGIN, "cf-connecting-ip": address },
+  });
+}
+
+/** A spectator's socket to a room, from its own address unless one is given, that said hello. */
+export async function openWatcher(room: string, address = newAddress()): Promise<Client> {
+  const client = listen<ServerMessage, ClientMessage>(await watchUpgrade(room, address));
+  client.send({ type: "hello", token: null });
+  return client;
+}
+
 /** An open socket to the lobby, from its own address unless one is given. */
 export async function openLobby(address = newAddress()) {
   const response = await exports.default.fetch(LOBBY, {

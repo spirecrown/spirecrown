@@ -20,7 +20,7 @@
 //   - `createRoom` rejects when the server answers anything but 201.
 import { apply, createGame } from "@spirecrown/engine";
 import type { GameState } from "@spirecrown/engine";
-import { replay } from "@spirecrown/protocol";
+import { PROTOCOL_VERSION, replay } from "@spirecrown/protocol";
 import type { Played, SeatView, Setup } from "@spirecrown/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DUEL, TEAM } from "../../protocol/tests/helpers";
@@ -32,6 +32,7 @@ import {
   outdatedText,
   roomFromLink,
   roomSocket,
+  watchLink,
 } from "../src/online";
 import type { Screen } from "../src/online";
 import { loadToken } from "../src/seats";
@@ -113,6 +114,8 @@ function shown(game: Game, record: Played[], live: boolean) {
     you: "south",
     seats: { north: TAKEN, south: TAKEN },
     push: [],
+    watchers: 0,
+    delayed: false,
   });
   if (live) {
     const state = createGame(setup);
@@ -294,6 +297,8 @@ describe("online: taking a seat", () => {
       you: null,
       seats: { north: TAKEN, south: FREE },
       push: [],
+      watchers: 0,
+      delayed: false,
     });
     expect(visitor.game.screen).toEqual({ kind: "join", turnTime: "standard" });
 
@@ -611,10 +616,11 @@ describe("online: in the desktop app", () => {
   });
 
   it.each(["tauri://localhost/play.html", "http://tauri.localhost/play.html"])(
-    "online: from %s the invite link, the socket, and new rooms are on spirecrown.com",
+    "online: from %s the invite link, the socket, and new rooms are on spirecrown.com, and a watch link stays in the app",
     async (address) => {
       vi.stubGlobal("location", new URL(address));
       expect(inviteLink(ROOM)).toBe(`https://spirecrown.com/play.html?room=${ROOM}`);
+      expect(watchLink(ROOM)).toBe(`/play.html?watch=${ROOM}`);
       expect(roomSocket(ROOM)).toBe(`wss://spirecrown.com/api/rooms/${ROOM}?v=1`);
 
       const fetcher = vi.fn<Fetch>(async () => Response.json({ room: ROOM }, { status: 201 }));
@@ -1197,5 +1203,192 @@ describe("online: phrases", () => {
     rematch(table, host, guest);
     expect(host.game.screen.kind).toBe("playing");
     expect(host.game.phraseProblem).toBeNull();
+  });
+});
+
+// Spectate plan: a third page watches the game, holds no seat, and sends nothing but its hello.
+describe("online: spectators", () => {
+  /** The side to move ends its turn, by its player's End turn. */
+  function pass(table: Table, players: Player[]): void {
+    const mover = players.find((player) => player.game.side === table.game.state.toMove);
+    if (!mover) throw new Error("no player to move");
+    matchOf(mover).endTurn();
+    table.settle();
+  }
+
+  it("online: a spectator's socket is the room's with ?watch, its hello has no token, and nothing is stored", () => {
+    const { table } = started();
+    const storage = fakeStorage();
+    const watcher = table.player({ role: "watcher", team: [], storage });
+    watcher.wire.open();
+    table.settle();
+    const address = new URL(watcher.wire.options.url);
+    expect(address.pathname).toBe(`/api/rooms/${ROOM}`);
+    expect(address.searchParams.has("watch")).toBe(true);
+    expect(address.searchParams.get("v")).toBe(String(PROTOCOL_VERSION));
+    expect(watcher.wire.sent).toEqual([{ type: "hello", token: null }]);
+    expect(storage.getItem("spirecrown.seats")).toBeNull();
+    expect(watchLink(ROOM)).toBe(`/play.html?watch=${ROOM}`);
+  });
+
+  it("online: a spectator sees the game in play and its match plays neither side", () => {
+    const { table, host } = started();
+    const watcher = table.player({ role: "watcher", team: [] });
+    const screens: string[] = [];
+    watcher.game.onChange(() => screens.push(watcher.game.screen.kind));
+    watcher.wire.open();
+    table.settle();
+    // The room comes before the game: the screen waits for it, never saying the game hasn't begun.
+    expect(screens).not.toContain("watch-waiting");
+    expect(watcher.game.screen).toEqual({ kind: "playing" });
+    expect(watcher.game.side).toBeNull();
+    expect(watcher.game.role).toBe("watcher");
+    const match = matchOf(watcher);
+    expect(match.watching).toBe(true);
+    expect(match.locked).toBe(true);
+    expect(match.state).toEqual(matchOf(host).state);
+
+    match.surrender();
+    table.settle();
+    expect(watcher.wire.sent).toHaveLength(1);
+    expect(table.game.state.result).toBeNull();
+  });
+
+  it("online: a spectator follows each move as it is played, with its log", () => {
+    const { table, host } = started();
+    const watcher = table.watcher();
+    stepUp(matchOf(host), "north");
+    table.settle();
+    expect(matchOf(watcher).state).toEqual(matchOf(host).state);
+    expect(matchOf(watcher).log).toEqual(matchOf(host).log);
+    expect(matchOf(watcher).log).toHaveLength(1);
+  });
+
+  it("online: a spectator who arrives before the game waits, and sees it begin", () => {
+    const { table } = hosted({ turnTime: "long" });
+    const watcher = table.watcher();
+    expect(watcher.game.screen).toEqual({ kind: "watch-waiting", turnTime: "long" });
+    const guest = table.player({ role: "guest" });
+    guest.wire.open();
+    table.settle();
+    guest.game.join();
+    table.settle();
+    expect(watcher.game.screen).toEqual({ kind: "playing" });
+    expect(matchOf(watcher).state).toEqual(table.game.state);
+  });
+
+  it("online: a spectator sees the end, checks the dice, and follows a rematch", () => {
+    const { table, host, guest } = started();
+    const watcher = table.watcher();
+    opening(table, host, guest);
+    host.game.say("good-game");
+    table.settle();
+    expect(watcher.game.said.north?.phrase).toBe("good-game");
+    matchOf(guest).surrender();
+    table.settle();
+    expect(watcher.game.screen).toEqual({ kind: "over", diceChecked: true });
+
+    host.game.rematch();
+    table.settle();
+    expect(watcher.game.asking).toEqual(["north"]);
+    guest.game.rematch();
+    table.settle();
+    expect(watcher.game.screen).toEqual({ kind: "playing" });
+    expect(watcher.game.first).toBe(table.game.setup.first);
+    expect(matchOf(watcher).state).toEqual(table.game.state);
+    expect(watcher.game.said).toEqual({ north: null, south: null });
+    expect(watcher.game.asking).toEqual([]);
+  });
+
+  // Review: each sync built a new match, which turned a flipped board back to South's side.
+  it("online: a spectator's flipped board stays flipped through a reconnection and a rematch", () => {
+    const { table, host, guest } = started();
+    const watcher = table.watcher();
+    matchOf(watcher).flip();
+    watcher.wire.drop();
+    watcher.wire.open();
+    table.settle();
+    expect(matchOf(watcher).seat).toBe("north");
+    matchOf(guest).surrender();
+    table.settle();
+    host.game.rematch();
+    guest.game.rematch();
+    table.settle();
+    expect(watcher.game.screen).toEqual({ kind: "playing" });
+    expect(matchOf(watcher).seat).toBe("north");
+  });
+
+  it("online: a spectator hears both sides' phrases and can't say one", () => {
+    const { table, host, guest } = started();
+    const watcher = table.watcher();
+    host.game.say("thanks");
+    guest.game.say("oops");
+    table.settle();
+    expect(watcher.game.said.north?.phrase).toBe("thanks");
+    expect(watcher.game.said.south?.phrase).toBe("oops");
+    expect(watcher.game.say("thanks")).toBe(false);
+    expect(watcher.game.phraseProblem).toBeNull();
+    expect(watcher.wire.sent).toEqual([{ type: "hello", token: null }]);
+  });
+
+  it("online: a spectator knows who is away and how many watch", () => {
+    const { table, host, guest } = started();
+    const watcher = table.watcher();
+    expect(watcher.game.away).toEqual([]);
+    expect(host.game.away).toEqual([]);
+    guest.wire.drop();
+    expect(watcher.game.away).toEqual(["south"]);
+    expect(host.game.away).toEqual(["south"]);
+
+    const second = table.watcher();
+    for (const each of [watcher, second, host]) expect(each.game.watchers).toBe(2);
+    second.game.leave();
+    for (const each of [watcher, host]) expect(each.game.watchers).toBe(1);
+  });
+
+  it("online: the watchers, the delay, and who is away are empty before the room is heard", () => {
+    const watcher = playerOn(loneLink(), { role: "watcher", team: [] });
+    expect(watcher.game.watchers).toBe(0);
+    expect(watcher.game.delayed).toBe(false);
+    expect(watcher.game.away).toEqual([]);
+    expect(watcher.game.asking).toEqual([]);
+    expect(watcher.game.room).toBe(ROOM);
+  });
+
+  it("online: a crowded room's spectator is told so and stops", () => {
+    const link = loneLink();
+    const watcher = playerOn(link, { role: "watcher", team: [] });
+    link.wire.open();
+    link.wire.deliver({ type: "refused", reason: "crowded" });
+    expect(watcher.game.screen).toEqual({ kind: "crowded" });
+    expect(link.wire.closed).toBe(true);
+  });
+
+  it("online: a spectator refused watching is told that spectators only watch", () => {
+    const { table } = started();
+    const watcher = table.watcher();
+    watcher.wire.deliver({ type: "refused", reason: "watching" });
+    expect(matchOf(watcher).view().message).toBe("Spectators can only watch.");
+  });
+
+  it("online: a delayed game's spectator sees it a round behind, and then whole at the end", () => {
+    const { table, host, guest } = started({ delayed: true });
+    const watcher = table.watcher();
+    expect(watcher.game.delayed).toBe(true);
+    expect(host.game.delayed).toBe(true);
+    stepUp(matchOf(host), "north");
+    table.settle();
+    const firstTurn = table.game.record.length + 1;
+    for (let turn = 1; turn <= 3; turn++) pass(table, [host, guest]);
+    expect(table.game.state.turn).toBe(4);
+    const { setup, record } = table.game;
+    expect(matchOf(watcher).state).toEqual(replay(setup, record.slice(0, firstTurn)));
+    expect(matchOf(watcher).state).not.toEqual(matchOf(host).state);
+    expect(matchOf(watcher).timeLeft()).toBe(0);
+
+    matchOf(guest).surrender();
+    table.settle();
+    expect(matchOf(watcher).state).toEqual(matchOf(host).state);
+    expect(watcher.game.screen).toEqual({ kind: "over", diceChecked: true });
   });
 });

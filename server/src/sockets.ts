@@ -73,16 +73,23 @@ function meter(
   return attachment.count > RATE_REFUSE ? "refuse" : "ok";
 }
 
+/** Refuses a message that can't be read. */
+function refuseMalformed(ws: WebSocket): void {
+  send(ws, { type: "refused", reason: "malformed" });
+}
+
 /**
  * Meters the message and reads it with parse, answering one that goes no further: too big closes
  * the socket (1009), too many refuses it with `rate` and then closes the socket (1008), and one
- * that isn't text parse accepts is refused `malformed`. The message to handle, or null.
+ * that isn't text parse accepts goes to `unreadable`, which refuses it `malformed` unless the
+ * object says otherwise. The message to handle, or null.
  */
 export function admit<M>(
   ws: WebSocket,
   data: string | ArrayBuffer,
   now: number,
   parse: (text: string) => M | null,
+  unreadable: (ws: WebSocket) => void = refuseMalformed,
 ): M | null {
   switch (meter(ws, data, now)) {
     case "too-big":
@@ -97,10 +104,26 @@ export function admit<M>(
       return null;
     case "ok": {
       const message = typeof data === "string" ? parse(data) : null;
-      if (!message) send(ws, { type: "refused", reason: "malformed" });
+      if (!message) unreadable(ws);
       return message;
     }
   }
+}
+
+/**
+ * Answers a WebSocket upgrade with a socket closed at once with `code`, after `message` if there
+ * is one: a page never sees the status of a refused handshake, but it reads these.
+ */
+export function refuseUpgrade(
+  code: number,
+  reason: string,
+  message?: ServerMessage | LobbyServerMessage,
+): Response {
+  const { 0: client, 1: server } = new WebSocketPair();
+  server.accept();
+  if (message) send(server, message);
+  server.close(code, reason);
+  return new Response(null, { status: 101, webSocket: client });
 }
 
 /** Sets the object's alarm for this time, unless one is set sooner. */

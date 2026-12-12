@@ -152,6 +152,8 @@ export class Match {
   private finale: string | null = null;
   /** The side to move as the game ended, so that a draw as the turn passes keeps the seat. */
   private finalSeat: Side | null = null;
+  /** A spectator's choice to see the board from North's side. */
+  private flipped = false;
   private happened: Happened | null = null;
   /** When the turn's time runs out. The limit is set as the turn starts (rule 3.15). */
   private deadline: number;
@@ -246,11 +248,13 @@ export class Match {
   }
 
   /**
-   * The side the board is drawn from: the one human's side, or at one screen the side to move,
-   * until the game ends and the board stays where it was.
+   * The side the board is drawn from: the one human's side, for a spectator, who has no side,
+   * South's until they flip the board, or at one screen the side to move, until the game ends and
+   * the board stays where it was.
    */
   get seat(): Side {
     const [human] = this.humans;
+    if (this.watching) return this.flipped ? "north" : "south";
     return this.humans.length === 1 && human ? human : (this.finalSeat ?? this.current.toMove);
   }
 
@@ -270,6 +274,26 @@ export class Match {
   /** Whether the server holds the game and the other side is played elsewhere. */
   get online(): boolean {
     return this.remote !== null;
+  }
+
+  /** Remote and playing neither side: a spectator's match. */
+  get watching(): boolean {
+    return this.online && this.humans.length === 0;
+  }
+
+  /** Whether a spectator has flipped the board to see it from North's side. */
+  get isFlipped(): boolean {
+    return this.flipped;
+  }
+
+  /** Turns a spectator's board to the other side; a player's board turns only with the seat. */
+  flip(): void {
+    if (this.watching) this.flipped = !this.flipped;
+  }
+
+  /** Remote mode: how many of the server's entries have been applied, the record's length. */
+  get played(): number {
+    return this.remote?.played ?? 0;
   }
 
   /** A command was sent to the server and its answer has not come back. */
@@ -316,12 +340,18 @@ export class Match {
    * A click, or Enter or Space, on a tile. The aimed tile, chosen again, commits it. Another unit
    * that could be commanded is selected rather than aimed at; any other unit in reach, the
    * attacker included, can be aimed at. A tile to move to is moved to at once, or with `confirm`
-   * aimed first, so that choosing it again or pressing Move makes the move.
+   * aimed first, so that choosing it again or pressing Move makes the move. A spectator's click
+   * only chooses the unit to read, or clears it.
    */
   activate(tile: Tile, confirm = false): void {
+    const unit = this.current.units.find((each) => sameTile(each, tile));
+    if (this.watching) {
+      this.clear();
+      this.selected = unit?.id ?? null;
+      return;
+    }
     if (this.current.result || this.locked) return;
     const view = this.view();
-    const unit = this.current.units.find((each) => sameTile(each, tile));
     if (view.aimed && sameTile(tile, view.aimed)) {
       this.commit();
     } else if (unit && unit.id !== view.selected && this.commandable(unit)) {
@@ -382,9 +412,9 @@ export class Match {
     return this.run(command, reason) === null;
   }
 
-  /** Escape: clears the aim, then the selection. */
+  /** Escape: clears the aim, then the selection, which a spectator can clear too. */
   cancel(): void {
-    if (this.locked) return;
+    if (this.locked && !this.watching) return;
     if (this.aimed) this.aimed = null;
     else this.clear();
   }
@@ -571,8 +601,10 @@ export class Match {
       this.finale = `${reason ? `${reason} ` : ""}${lines.at(-1) ?? ""}`;
       this.finalSeat = before.toMove;
     }
+    // A spectator's unit stays chosen through the turn: it can't be commanded, so it isn't
+    // selected again, which would say why.
     const unit = this.unit();
     if (after.result || after.turn !== before.turn || !unit) this.clear();
-    else this.select(unit);
+    else if (!this.watching) this.select(unit);
   }
 }

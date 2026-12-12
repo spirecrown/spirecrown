@@ -1,6 +1,7 @@
 import { newSeekId } from "@spirecrown/protocol";
 import type {
   Counts,
+  LiveView,
   LobbyClientMessage,
   LobbyRefusal,
   LobbyServerMessage,
@@ -88,10 +89,11 @@ export class Lobby {
     return [...this.#visitors.values()];
   }
 
-  /** The first message for a new socket: every open seat, its own, and the counts. */
-  welcome(visitor: string, counts: Counts): LobbyServerMessage {
+  /** The first message for a new socket: the open seats, its own, the counts, and the live games. */
+  welcome(visitor: string, counts: Counts, live: LiveView[]): LobbyServerMessage {
     const seeks = this.#open().map(({ seek }) => view(seek));
-    return { type: "lobby", seeks, yours: this.#visitor(visitor).seek?.id ?? null, counts };
+    const yours = this.#visitor(visitor).seek?.id ?? null;
+    return { type: "lobby", seeks, yours, counts, live };
   }
 
   receive(visitor: string, message: LobbyClientMessage): LobbyReply {

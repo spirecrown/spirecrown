@@ -1,6 +1,8 @@
+// @vitest-environment jsdom
 import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
-import { anyDialogOpen, documentOf, failureAlert, find } from "../src/dom";
+import { anyDialogOpen, createVoice, documentOf, failureAlert, find } from "../src/dom";
+import { frame } from "./dom-helpers";
 
 describe("dom", () => {
   // Plan: the pages' key handlers ignore every key while any <dialog> is open.
@@ -37,5 +39,19 @@ describe("dom", () => {
       .document;
     expect(find(doc.body, ".a").textContent).toBe("1");
     expect(() => find(doc, ".b")).toThrow("The page has no .b");
+  });
+
+  // Review: a delayed game's turn reaches a spectator as several entries at once, and each
+  // replaced the last in the live region, so a screen reader could read only the last.
+  it("voice: words said in one frame stay in the region together, and the next frame starts afresh", async () => {
+    const region = document.createElement("p");
+    const say = createVoice(document, region);
+    say("North moves.");
+    say("North attacks.");
+    say("South to move.");
+    expect(region.textContent).toBe("North moves. North attacks. South to move.");
+    await frame();
+    say("South moves.");
+    expect(region.textContent).toBe("South moves.");
   });
 });

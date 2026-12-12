@@ -462,3 +462,105 @@ describe("flagTitle", () => {
     expect(document.title).toBe("Play Spirecrown");
   });
 });
+
+// Spectate plan, web/src/arenas-view.ts: the arena games in play, to watch.
+describe("arenas-view: Live games", () => {
+  const GAME = { room: "k7m2q9xr4t", options: { turnTime: "standard" } } as const;
+  const LONG_GAME = { room: "q9xr4tk7m2", options: { turnTime: "long" } } as const;
+
+  /** The watch links, first to last. */
+  function watches(): HTMLAnchorElement[] {
+    return [...document.querySelectorAll<HTMLAnchorElement>(".live-list a")];
+  }
+
+  function liveParts(): Element[] {
+    return ["#live-heading", ".live-list", ".live-empty"].flatMap((selector) => {
+      const found = document.querySelector(selector);
+      return found ? [found] : [];
+    });
+  }
+
+  it("arenas: Live games lists each arena game in play as a link to watch it", () => {
+    const table = lobbyTable();
+    table.playing([LONG_GAME, GAME]);
+    viewAt(table);
+    expect(isShown(document.querySelector("#live-heading") ?? document.body)).toBe(true);
+    expect(watches().map((each) => each.textContent)).toEqual([
+      "Watch: Long turns, three times as long. Casual.",
+      "Watch: Standard turns. Casual.",
+    ]);
+    expect(watches().map((each) => each.href)).toEqual([
+      `${location.origin}/play.html?watch=${LONG_GAME.room}`,
+      `${location.origin}/play.html?watch=${GAME.room}`,
+    ]);
+    expect(isShown(document.querySelector(".live-empty") ?? document.body)).toBe(false);
+  });
+
+  // Review: the line said no games were in play before the lobby was heard, and while its
+  // connection was down.
+  it("arenas: with no game in play, Live games says so, once the lobby is heard", () => {
+    const table = lobbyTable();
+    const { wire } = viewOf(table);
+    const empty = document.querySelector(".live-empty") ?? document.body;
+    expect(isShown(empty)).toBe(false);
+    wire.open();
+    table.settle();
+    expect(isShown(empty)).toBe(true);
+    expect(empty.textContent).toBe("No arena games are being played right now.");
+    expect(watches()).toEqual([]);
+    wire.drop();
+    expect(isShown(empty)).toBe(false);
+  });
+
+  it("arenas: Live games hides while the player's own arena is open, and beside the board", () => {
+    const table = lobbyTable();
+    table.playing([GAME]);
+    const { view } = viewAt(table);
+    button("Quick game")?.click();
+    table.settle();
+    for (const part of liveParts()) expect(isShown(part)).toBe(false);
+    button("Close your arena")?.click();
+    table.settle();
+    for (const part of liveParts().slice(0, 2)) expect(isShown(part)).toBe(true);
+    view.beside(true);
+    for (const part of liveParts()) expect(isShown(part)).toBe(false);
+  });
+
+  it("arenas: a game that ends leaves the list, and a focused link's focus goes to the Live games heading", () => {
+    const table = lobbyTable();
+    table.playing([LONG_GAME, GAME]);
+    viewAt(table);
+    const [kept, ending] = watches();
+    kept?.focus();
+    table.playing([GAME, LONG_GAME]);
+    // A row that stays is the same link, so the focus stays on it.
+    expect(watches()).toEqual([ending, kept]);
+    expect(document.activeElement).toBe(kept);
+    ending?.focus();
+    table.playing([LONG_GAME]);
+    expect(watches()).toEqual([kept]);
+    expect(document.activeElement).toBe(document.querySelector("#live-heading"));
+  });
+
+  it("arenas: a change to the live games is not announced", () => {
+    const table = lobbyTable();
+    viewAt(table);
+    const before = news();
+    table.playing([GAME]);
+    expect(watches()).toHaveLength(1);
+    expect(news()).toBe(before);
+    expect(said("alert")).toEqual([]);
+    expect(
+      document.querySelector(".live-list")?.closest("[aria-live], [role='status']"),
+    ).toBeNull();
+  });
+
+  it("arenas: leave empties Live games for the next view", () => {
+    const table = lobbyTable();
+    table.playing([GAME]);
+    const { view } = viewAt(table);
+    view.leave();
+    viewAt(lobbyTable());
+    expect(watches()).toEqual([]);
+  });
+});

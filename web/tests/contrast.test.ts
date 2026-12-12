@@ -146,31 +146,37 @@ describe("contrast: the home page", () => {
   }
 });
 
-// The phone-app plan: the turn switch's words on the page, its pressed fill, and its border.
-describe("contrast: the turn switch", () => {
+// The phone-app plan: the turn switch's words on the page, its pressed fill, and its border. The
+// spectate plan's Flip board is a toggle drawn by the same rules.
+describe("contrast: the turn switch and Flip board", () => {
   const play = css("play.css");
 
-  /** The custom property in a declaration of the rule for this selector in play.css. */
+  /** The custom property in a declaration of the rule, alone or in a list, for this selector. */
   function property(selector: string, declaration: string): string {
     const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const rule = new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`).exec(play)?.[1] ?? "";
+    const rule =
+      new RegExp(`(?:^|\\n|,\\s*)${escaped}\\s*(?:,[^{]*)?\\{([^}]*)\\}`).exec(play)?.[1] ?? "";
     const found = new RegExp(`(?:^|\\s)${declaration}:[^;]*var\\((--[\\w-]+)\\)`).exec(rule)?.[1];
     if (!found) throw new Error(`${selector} has no ${declaration} from a custom property`);
     return found;
   }
 
   for (const scheme of ["dark", "light"] as const) {
-    it(`contrast: ${scheme}: the turn switch meets AA in both schemes`, () => {
+    it(`contrast: ${scheme}: the turn switch and Flip board meet AA in both schemes`, () => {
       const set = tokens(scheme);
       const c = (name: string) => colour(set, name);
-      // The switch is clear, on the page's background.
-      expect(ratio(c(property(".notify button", "color")), c("--bg"))).toBeGreaterThanOrEqual(4.5);
-      const pressed = '.notify-toggle[aria-pressed="true"]';
-      expect(
-        ratio(c(property(pressed, "color")), c(property(pressed, "background"))),
-      ).toBeGreaterThanOrEqual(4.5);
-      // WCAG 1.4.11: the border shows the control against the page.
-      expect(ratio(c(property(".notify button", "border")), c("--bg"))).toBeGreaterThanOrEqual(3);
+      for (const [control, pressed] of [
+        [".notify button", '.notify-toggle[aria-pressed="true"]'],
+        [".online .flip", '.online .flip[aria-pressed="true"]'],
+      ] as const) {
+        // The toggle is clear, on the page's background.
+        expect(ratio(c(property(control, "color")), c("--bg"))).toBeGreaterThanOrEqual(4.5);
+        expect(
+          ratio(c(property(pressed, "color")), c(property(pressed, "background"))),
+        ).toBeGreaterThanOrEqual(4.5);
+        // WCAG 1.4.11: the border shows the control against the page.
+        expect(ratio(c(property(control, "border")), c("--bg"))).toBeGreaterThanOrEqual(3);
+      }
     });
   }
 });

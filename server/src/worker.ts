@@ -14,7 +14,8 @@ import { serveDownload } from "./downloads";
 import { addressOf, BODY_BYTES } from "./limits";
 import { lobbyStub } from "./lobby-object";
 import { logError, logReport } from "./log";
-import { newRoom } from "./rooms";
+import { isWatching, newRoom } from "./rooms";
+import { refuseUpgrade } from "./sockets";
 import { status } from "./status";
 
 export { LobbyObject } from "./lobby-object";
@@ -168,10 +169,18 @@ async function post(
   return withCors(await answer(request, env), origin);
 }
 
-/** `GET /api/rooms/:room`: the room's WebSocket, for an allowed Origin only. */
+/**
+ * `GET /api/rooms/:room`: the room's WebSocket, for an allowed Origin only; with `?watch`, a
+ * spectator's, or 429 past WATCH_LIMIT.
+ */
 async function connect(request: Request, env: Env, room: string): Promise<Response> {
   if (!isRoomId(room)) return status(400, "That is not a room id.");
-  return refusedSocket(request, env) ?? env.ROOMS.getByName(room).fetch(request);
+  const refused = refusedSocket(request, env);
+  if (refused) return refused;
+  if (isWatching(request) && !(await withinLimit(env.WATCH_LIMIT, request))) {
+    return status(429, "Too many spectator connections; try again in a minute.");
+  }
+  return env.ROOMS.getByName(room).fetch(request);
 }
 
 /** `GET /api/lobby`: the lobby's WebSocket, for an allowed Origin, or 429 past LOBBY_LIMIT. */
@@ -202,10 +211,7 @@ function outdated(request: Request, env: Env): Response | null {
   if (!origin) return null;
   if (request.method === "POST") return withCors(status(410, OUTDATED), origin);
   if (!isUpgrade(request)) return null;
-  const { 0: client, 1: server } = new WebSocketPair();
-  server.accept();
-  server.close(CLOSE.outdated, OUTDATED);
-  return new Response(null, { status: 101, webSocket: client });
+  return refuseUpgrade(CLOSE.outdated, OUTDATED);
 }
 
 /** The Worker's answer to a request, by its method and path. */

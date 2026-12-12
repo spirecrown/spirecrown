@@ -1,6 +1,7 @@
-import { apply, createGame, otherSide, RuleError, validateTeam } from "@spirecrown/engine";
+import { apply, createGame, otherSide, RuleError, SIDES, validateTeam } from "@spirecrown/engine";
 import type { Command, GameState, Placement, Side } from "@spirecrown/engine";
 import {
+  applyPlayed,
   commitTo,
   endedCount,
   newSeed,
@@ -50,8 +51,6 @@ export const FINISHED_LIFE = HOUR;
 /** An away seat that hasn't moved is hurried this long before its turn's deadline. */
 const HURRY_BEFORE = 30 * SECOND;
 
-const SIDES: Side[] = ["north", "south"];
-
 export interface Seat {
   token: string;
   team: Placement[];
@@ -68,6 +67,16 @@ export interface Seat {
   language?: string | null;
 }
 
+/** What spectators of a delayed game have been shown. */
+export interface Behind {
+  /** Where each turn began in the record, first to current. */
+  starts: number[];
+  /** How many of the record's entries spectators have. */
+  length: number;
+  /** The game after those entries. */
+  state: GameState;
+}
+
 export interface Game {
   setup: Setup;
   seed: string;
@@ -78,6 +87,8 @@ export interface Game {
   endedAt: number | null;
   /** The notifications sent for the turn in progress; absent in rooms stored before. */
   nudged?: { turn: number; sent: Nudge["kind"][] } | null;
+  /** Set in a delayed game: what its spectators have been shown. */
+  behind?: Behind;
 }
 
 /**
@@ -92,6 +103,11 @@ export interface RoomRecord {
   game: Game | null;
   /** Set for a room the lobby made; absent for an invite room, as in records stored before. */
   from?: "lobby";
+  /**
+   * Set for a rated game, by row 37: spectators see it a full round behind. Absent for a live
+   * game, as in records stored before.
+   */
+  delayed?: true;
 }
 
 export interface RoomContext {
@@ -99,6 +115,8 @@ export interface RoomContext {
   random(bytes: number): Uint8Array;
   /** Whether a socket other than the caller's holds this seat now. */
   connected(side: Side): boolean;
+  /** The open watching sockets other than the caller's. */
+  watchers(): number;
   /** The turn timer runs this many times as fast, to try a timeout in development. */
   timeScale: number;
   /** The services the server can notify through. */
@@ -118,9 +136,9 @@ export interface SeatNudge extends Nudge {
   target: PushTarget;
 }
 
-/** A message for the sockets in one seat, in both seats, or for the sender's. */
+/** A message for the sockets in one seat, in both seats, the sender's, or the spectators'. */
 export interface Outgoing {
-  to: Side | "both" | "caller";
+  to: Side | "both" | "caller" | "watchers";
   message: ServerMessage;
 }
 
@@ -128,6 +146,24 @@ export interface Outgoing {
 export interface Reply {
   seat: Side | null;
   out: Outgoing[];
+}
+
+/**
+ * Whether a message for `to` reaches this socket. A seat's messages and both seats' reach seated
+ * sockets only; the spectators' reach every watching socket but the caller's, which hears its own.
+ */
+export function reaches(
+  to: Outgoing["to"],
+  socket: { seat: Side | null; watching: boolean; caller: boolean },
+): boolean {
+  if (to === "caller") return socket.caller;
+  if (to === "watchers") return socket.watching && !socket.caller;
+  return socket.seat !== null && (to === "both" || socket.seat === to);
+}
+
+/** The same messages, for the spectators. */
+function toWatchers(out: Outgoing[]): Outgoing[] {
+  return out.map(({ message }) => ({ to: "watchers", message }));
 }
 
 /** One game room: two seats and the game between them, with no Cloudflare API. */
@@ -170,14 +206,16 @@ export class Room {
     // The seat's games are counted as its newest socket's browser asks, the end of this one too.
     if (seat) this.#seat(seat).language = this.#context.language;
     // A player coming back during the grace meets the timeout first, as a command would. The
-    // caller gets the whole game below, so only the other seat is sent the timeout.
+    // caller gets the whole game below, so only the other seat and the spectators are sent it.
     const timeout = this.#timeoutIfDue();
-    const out = seat ? timeout.map(({ message }) => ({ to: otherSide(seat), message })) : timeout;
+    const out = seat
+      ? timeout.map((each): Outgoing =>
+          each.to === "both" ? { ...each, to: otherSide(seat) } : each,
+        )
+      : timeout;
     out.push({ to: "caller", message: this.#room(seat, seat) });
-    // The seats hear that this one is back, or that the caller left the one it held.
-    if (seat || from) {
-      for (const side of SIDES) if (side !== seat) out.push(...this.#tell(side, seat));
-    }
+    // Everyone hears that this seat is back, or that the caller left the one it held.
+    if (seat || from) out.push(...this.#everyone(seat, seat));
     const { game } = this.#record;
     if (seat && game) {
       out.push({ to: "caller", message: this.#sync(game) });
@@ -221,6 +259,30 @@ export class Room {
   }
 
   /**
+   * Answers a watching socket's message. Its first, a hello, gets the room with no seat, and the
+   * game as spectators see it; anything else is refused `watching`. Everyone else hears the new
+   * count of spectators. It never changes the record.
+   */
+  watch(message: ClientMessage, first: boolean): Reply {
+    if (!first || message.type !== "hello") return this.#refuse(null, [], "watching");
+    const out: Outgoing[] = [
+      { to: "caller", message: this.#room(null, null, true) },
+      ...this.#everyone(null, null, true),
+    ];
+    const { game } = this.#record;
+    if (game) {
+      out.push({ to: "caller", message: this.#watched(game) });
+      if (game.state.result) out.push({ to: "caller", message: this.#reveal(game) });
+    }
+    return { seat: null, out };
+  }
+
+  /** A watching socket closed: everyone hears the new count. */
+  unwatch(): Outgoing[] {
+    return this.#everyone(null, null);
+  }
+
+  /**
    * A socket in this seat closed. Rule 8.8 is applied by the turn timer, so a seat left with no
    * socket only tells the other seat, and takes back its ask for a rematch: a rematch starts only
    * between two players who are there.
@@ -229,7 +291,7 @@ export class Room {
     if (this.#context.connected(seat)) return [];
     const left = this.#record.seats[seat];
     if (left) left.rematch = false;
-    return this.#tell(otherSide(seat), null);
+    return this.#everyone(null, seat);
   }
 
   /** The alarm: a timeout once the deadline and the grace have passed, or the room's end. */
@@ -357,8 +419,8 @@ export class Room {
   }
 
   /**
-   * Sends a phrase to both seats once the game has begun, at most PHRASES_PER_WINDOW in any
-   * window. The seat keeps the times, not the words, so the limit holds through a reconnect and a
+   * Sends a phrase to both seats, and to the spectators unless the game is delayed, once the game
+   * has begun, at most PHRASES_PER_WINDOW in any window. The seat keeps the times, not the words, so the limit holds through a reconnect and a
    * rematch's swap of sides. The game is left alone.
    */
   #phrase(seat: Side | null, phrase: Phrase): Reply {
@@ -369,7 +431,9 @@ export class Room {
     const phrased = (held.phrased ?? []).filter((at) => now - at < PHRASE_WINDOW_MS);
     if (phrased.length >= PHRASES_PER_WINDOW) return this.#refuse(seat, [], "phrase-rate");
     held.phrased = [...phrased, now];
-    return { seat, out: [{ to: "both", message: { type: "phrase", side: seat, phrase } }] };
+    // A phrase is live: in a delayed game it would give away a turn the delay hides.
+    const out: Outgoing[] = [{ to: "both", message: { type: "phrase", side: seat, phrase } }];
+    return { seat, out: this.#record.delayed ? out : [...out, ...toWatchers(out)] };
   }
 
   /** Rule 3.1: the first player is drawn, and the dice get a new secret seed. */
@@ -388,13 +452,20 @@ export class Room {
       deadline: this.#deadline(state),
       endedAt: null,
       nudged: null,
+      ...(this.#record.delayed && { behind: { starts: [0], length: 0, state } }),
     };
     this.#record.game = game;
     this.#countSeats(startedCount("online", ""));
-    return [{ to: "both", message: this.#sync(game) }];
+    return [
+      { to: "both", message: this.#sync(game) },
+      { to: "watchers", message: this.#watched(game) },
+    ];
   }
 
-  /** Applies a command with the seed's next draws and records it; the end reveals the seed. */
+  /**
+   * Applies a command with the seed's next draws and records it; the end reveals the seed. The
+   * spectators hear the same, or in a delayed game what has fallen a round behind.
+   */
   #play(game: Game, by: Played["by"], command: Command): Outgoing[] {
     const drawn = game.record.reduce((sum, entry) => sum + entry.rolls.length, 0);
     const rolls: number[] = [];
@@ -404,18 +475,42 @@ export class Room {
       return roll;
     });
     const entry: Played = { by, command, rolls };
-    const turned = state.turn !== game.state.turn;
+    const turns = state.turn - game.state.turn;
     game.record.push(entry);
     game.state = state;
     if (state.result) {
       game.endedAt = this.#context.now();
       this.#countSeats(endedCount("online", "", state, by === "clock", null));
-    } else if (turned) game.deadline = this.#deadline(state);
+    } else if (turns > 0) game.deadline = this.#deadline(state);
 
     const out: Outgoing[] = [
       { to: "both", message: { type: "played", entry, state, timeLeftMs: this.#timeLeft(game) } },
     ];
     if (state.result) out.push({ to: "both", message: this.#reveal(game) });
+    const { behind } = game;
+    return [...out, ...(behind ? this.#behind(game, behind, turns) : toWatchers(out))];
+  }
+
+  /**
+   * What a delayed game's spectators hear after a command. As each turn begins, the cut moves to
+   * the start of the turn two before the one in play, and each entry it passes is sent with the
+   * state after it; at the end, the cut moves to the whole record and the seed follows. An idle
+   * turn that passed by itself (rule 3.11) is a turn with no entries.
+   */
+  #behind(game: Game, behind: Behind, turns: number): Outgoing[] {
+    const { record, state } = game;
+    for (let turn = 0; turn < turns; turn++) behind.starts.push(record.length);
+    const cut = state.result ? record.length : (behind.starts.at(-3) ?? 0);
+    const out: Outgoing[] = [];
+    for (const entry of record.slice(behind.length, cut)) {
+      behind.state = applyPlayed(behind.state, entry).state;
+      out.push({
+        to: "watchers",
+        message: { type: "played", entry, state: behind.state, timeLeftMs: 0 },
+      });
+    }
+    behind.length = Math.max(behind.length, cut);
+    if (state.result) out.push({ to: "watchers", message: this.#reveal(game) });
     return out;
   }
 
@@ -451,8 +546,11 @@ export class Room {
     return seat;
   }
 
-  /** The room as `you` sees it, with the caller in seat `here`, which counts as connected. */
-  #room(you: Side | null, here: Side | null): ServerMessage {
+  /**
+   * The room as `you` sees it, with the caller in seat `here`, which counts as connected; a
+   * `watching` caller counts among the spectators.
+   */
+  #room(you: Side | null, here: Side | null, watching = false): ServerMessage {
     const { options, seats } = this.#record;
     const view = (side: Side): SeatView => ({
       taken: seats[side] !== undefined,
@@ -466,6 +564,8 @@ export class Room {
       you,
       seats: { north: view("north"), south: view("south") },
       push: this.#context.push,
+      watchers: this.#context.watchers() + (watching ? 1 : 0),
+      delayed: this.#record.delayed ?? false,
     };
   }
 
@@ -473,7 +573,22 @@ export class Room {
     return { type: "reveal", seed: game.seed };
   }
 
-  #sync(game: Game): ServerMessage {
+  /**
+   * The game as spectators see it: the players' whole game, or in a delayed game in play, the
+   * record cut where they are, with no clock.
+   */
+  #watched(game: Game): ServerMessage {
+    const { behind, record, state } = game;
+    if (!behind || state.result) return this.#sync(game);
+    return {
+      ...this.#sync(game),
+      record: record.slice(0, behind.length),
+      state: behind.state,
+      timeLeftMs: 0,
+    };
+  }
+
+  #sync(game: Game): Extract<ServerMessage, { type: "sync" }> {
     const { setup, commitment, record, state } = game;
     return {
       type: "sync",
@@ -485,16 +600,24 @@ export class Room {
     };
   }
 
-  /** The room as the caller now sees it, and as the other seat does. */
+  /** The room as the caller now sees it, and as the other seat and the spectators do. */
   #announce(caller: Side): Outgoing[] {
     return [
       { to: "caller", message: this.#room(caller, caller) },
-      ...this.#tell(otherSide(caller), caller),
+      ...this.#everyone(caller, caller),
     ];
   }
 
-  #tell(side: Side, here: Side | null): Outgoing[] {
-    return this.#record.seats[side] ? [{ to: side, message: this.#room(side, here) }] : [];
+  /**
+   * The room as each taken seat but `except` and the spectators now see it, with the caller in
+   * seat `here`; `watching` when the caller is a spectator.
+   */
+  #everyone(here: Side | null, except: Side | null, watching = false): Outgoing[] {
+    const seats = SIDES.filter((side) => side !== except && this.#record.seats[side]);
+    return [
+      ...seats.map((side): Outgoing => ({ to: side, message: this.#room(side, here, watching) })),
+      { to: "watchers", message: this.#room(null, here, watching) },
+    ];
   }
 
   #refuse(seat: Side | null, out: Outgoing[], reason: Refusal, rules?: string[]): Reply {

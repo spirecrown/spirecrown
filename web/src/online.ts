@@ -1,4 +1,4 @@
-import { otherSide } from "@spirecrown/engine";
+import { otherSide, SIDES } from "@spirecrown/engine";
 import type { GameState, Placement, Side } from "@spirecrown/engine";
 import { checkDice, isRoomId, newSeatToken } from "@spirecrown/protocol";
 import type {
@@ -23,9 +23,10 @@ import type { Shell } from "./site";
 
 /**
  * Who the player is in the room: the host who made it and sends its link, a guest who opened the
- * link, or one of two strangers the lobby paired, who both join by themselves.
+ * link, one of two strangers the lobby paired, who both join by themselves, or a watcher: a
+ * spectator, who holds no seat and sends nothing but its hello.
  */
-export type Role = "host" | "guest" | "paired";
+export type Role = "host" | "guest" | "paired" | "watcher";
 
 /** What the player sees of an online game. */
 export type Screen =
@@ -36,6 +37,8 @@ export type Screen =
   | { kind: "arriving"; turnTime: TurnTime }
   /** A free seat for this visitor. */
   | { kind: "join"; turnTime: TurnTime }
+  /** A spectator at a room whose game hasn't begun. */
+  | { kind: "watch-waiting"; turnTime: TurnTime }
   | { kind: "playing" }
   /** `diceChecked` is null until the server reveals the seed. */
   | { kind: "over"; diceChecked: boolean | null }
@@ -43,9 +46,17 @@ export type Screen =
   | { kind: "expired" }
   | { kind: "outdated" }
   /** The seat was taken back by a newer connection, as when the game is open in another tab. */
-  | { kind: "replaced" };
+  | { kind: "replaced" }
+  /** The room already has as many spectators as it takes. */
+  | { kind: "crowded" };
 
-type Notice = Extract<Screen, { kind: "full" | "expired" | "outdated" | "replaced" }>["kind"];
+type Notice = Extract<
+  Screen,
+  { kind: "full" | "expired" | "outdated" | "replaced" | "crowded" }
+>["kind"];
+
+/** The refusals that are screens instead of words. */
+type Shown = "full" | "no-room" | "crowded";
 
 type RoomMessage = Extract<ServerMessage, { type: "room" }>;
 
@@ -53,11 +64,12 @@ type RoomMessage = Extract<ServerMessage, { type: "room" }>;
 export const UNREADABLE = "The server couldn't read that. Reload to carry on.";
 
 /**
- * The words for what the server refused; `full` and `no-room` are screens instead. A stale
- * command is one the clock overtook: a stale surrender is sent again, and a stale rematch needs
- * no words.
+ * The words for what the server refused; `full`, `no-room`, and `crowded` are screens instead. A
+ * stale command is one the clock overtook: a stale surrender is sent again, and a stale rematch
+ * needs no words. `watching` is shown only to a page that broke the rule, which this page never
+ * does.
  */
-const REFUSALS: Record<Exclude<Refusal, "full" | "no-room">, string> = {
+const REFUSALS: Record<Exclude<Refusal, Shown>, string> = {
   stale: "Your turn's time ran out before that arrived.",
   "not-your-turn": "It is no longer your turn.",
   rule: "The server refused that under the rules.",
@@ -67,9 +79,10 @@ const REFUSALS: Record<Exclude<Refusal, "full" | "no-room">, string> = {
   malformed: UNREADABLE,
   team: "Your team breaks a rule, so the server refused it. Choose another.",
   "phrase-rate": "Too many phrases at once. Wait a few seconds and try again.",
+  watching: "Spectators can only watch.",
 };
 
-function refusalText(reason: Exclude<Refusal, "full" | "no-room">, rules: string[]): string {
+function refusalText(reason: Exclude<Refusal, Shown>, rules: string[]): string {
   const [rule] = rules;
   if (reason === "rule" && rule) return `The server refused that (rule ${rule}).`;
   if (reason === "team" && rules.length > 0) {
@@ -110,14 +123,22 @@ export function apiSocket(path: string): string {
   return address.href;
 }
 
-/** The room's WebSocket address. */
-export function roomSocket(room: string): string {
-  return apiSocket(`/api/rooms/${room}`);
+/** The room's WebSocket address, or a spectator's, which carries `watch`. */
+export function roomSocket(room: string, watching = false): string {
+  return apiSocket(`/api/rooms/${room}${watching ? "?watch" : ""}`);
 }
 
-/** The invite link: the play page with the room in it. It never carries the seat token. */
+/** The play page's path, with the room under `name`. */
+function playPath(name: "room" | "watch", room: string): string {
+  return `/play.html?${name}=${room}`;
+}
+
+/**
+ * The invite link: the play page on the site's origin, which a friend can open, with the room in
+ * it. It never carries the seat token.
+ */
 export function inviteLink(room: string): string {
-  return new URL(`/play.html?room=${room}`, siteOrigin()).href;
+  return new URL(playPath("room", room), siteOrigin()).href;
 }
 
 /**
@@ -141,6 +162,14 @@ export function roomFromLink(
   return origins.includes(link.origin) && link.pathname === "/play.html" && room && isRoomId(room)
     ? room
     : null;
+}
+
+/**
+ * The watch link: this page's own play page, watching the room. It is followed here, never
+ * shared, so in the apps it stays in the app instead of opening the site in a browser.
+ */
+export function watchLink(room: string): string {
+  return playPath("watch", room);
 }
 
 /** A phrase heard from one side; `n` counts every phrase this page has heard, so a repeat is news. */
@@ -220,11 +249,12 @@ export class OnlineGame {
     this.#storage = options.storage;
     this.#now = options.now ?? Date.now;
     this.#random = options.random ?? ((bytes) => crypto.getRandomValues(new Uint8Array(bytes)));
-    // Kept here too, in case the browser won't store it.
-    this.#token = loadToken(options.storage, options.room);
-    this.#muted = loadMuted(options.storage, options.room);
+    // Kept here too, in case the browser won't store it. A watcher holds no seat and mutes no one.
+    const watching = this.#watching;
+    this.#token = watching ? null : loadToken(options.storage, options.room);
+    this.#muted = watching ? false : loadMuted(options.storage, options.room);
     this.#connection = options.connect({
-      url: roomSocket(options.room),
+      url: roomSocket(options.room, watching),
       hello: () => ({ type: "hello", token: this.#token }),
       onMessage: (message) => this.#hear(message),
       onStatus: (connection, attempt) => this.#onStatus(connection, attempt),
@@ -233,18 +263,19 @@ export class OnlineGame {
     });
     // A host or a paired player takes the free seat as soon as the room is heard, unless it
     // already holds one.
-    if (this.#role !== "guest") this.#joinWith = this.#team;
+    if (this.#role === "host" || this.#role === "paired") this.#joinWith = this.#team;
   }
 
   get screen(): Screen {
     if (this.#notice) return { kind: this.#notice };
     const room = this.#seen;
     if (!room) return { kind: "connecting" };
-    if (room.you && this.#held) {
+    if ((room.you || this.#watching) && this.#held) {
       const { result } = this.#held.match.state;
       return result ? { kind: "over", diceChecked: this.#dice } : { kind: "playing" };
     }
     const { turnTime } = room.options;
+    if (this.#watching) return { kind: "watch-waiting", turnTime };
     if (room.you && this.#role === "paired") return { kind: "arriving", turnTime };
     if (room.you) return { kind: "waiting", link: inviteLink(this.#room), turnTime };
     // A host's or a paired player's own seat is on its way.
@@ -253,6 +284,10 @@ export class OnlineGame {
 
   get role(): Role {
     return this.#role;
+  }
+
+  get room(): string {
+    return this.#room;
   }
 
   /** The room's options, once the room is heard. */
@@ -277,6 +312,28 @@ export class OnlineGame {
   /** The services the room's server notifies through, once the room is heard. */
   get notifies(): PushSender[] {
     return this.#seen?.push ?? [];
+  }
+
+  /** Spectators connected now; 0 before the room is heard. */
+  get watchers(): number {
+    return this.#seen?.watchers ?? 0;
+  }
+
+  /** Spectators see this game a full round behind. */
+  get delayed(): boolean {
+    return this.#seen?.delayed ?? false;
+  }
+
+  /** The taken seats whose player isn't connected, North first. */
+  get away(): Side[] {
+    const seats = this.#seen?.seats;
+    return seats ? SIDES.filter((side) => seats[side].taken && !seats[side].connected) : [];
+  }
+
+  /** The sides whose player has asked for a rematch, North first. */
+  get asking(): Side[] {
+    const seats = this.#seen?.seats;
+    return seats ? SIDES.filter((side) => seats[side].rematch) : [];
   }
 
   /** The side the server drew to move first in this game (rule 3.1), once it has begun. */
@@ -327,8 +384,12 @@ export class OnlineGame {
     this.#changed();
   }
 
-  /** Sends a phrase; false, with phraseProblem saying NOT_SENT, while not connected. */
+  /**
+   * Sends a phrase; false, with phraseProblem saying NOT_SENT, while not connected. A watcher
+   * says nothing.
+   */
   say(phrase: Phrase): boolean {
+    if (this.#watching) return false;
     const sent = this.#connection.send({ type: "phrase", phrase });
     if (!sent) {
       this.#phraseFailed(NOT_SENT);
@@ -377,6 +438,10 @@ export class OnlineGame {
 
   onChange(listener: () => void): void {
     this.#listeners.push(listener);
+  }
+
+  get #watching(): boolean {
+    return this.#role === "watcher";
   }
 
   #opponent() {
@@ -459,14 +524,15 @@ export class OnlineGame {
       this.#sendPush();
     }
     if (room.you) this.#joinWith = null;
-    // The room says the seat is in a game before the game itself comes, in the next message, so
-    // the screen stays as it was until then: waiting, joining, or connecting after a reload.
-    if (room.you && room.phase !== "waiting" && !this.#held) {
+    // The room says the seat, or the watcher, is in a game before the game itself comes, in the
+    // next message, so the screen stays as it was until then: waiting, joining, or connecting.
+    const placed = room.you !== null || this.#watching;
+    if (placed && room.phase !== "waiting" && !this.#held) {
       this.#arriving = room;
       return;
     }
     this.#seen = room;
-    if (!room.you) {
+    if (!placed) {
       this.#held = null;
       const free = !room.seats.north.taken || !room.seats.south.taken;
       if (room.phase !== "waiting" || !free) return this.#stop("full");
@@ -479,7 +545,7 @@ export class OnlineGame {
     this.#seen = this.#arriving ?? this.#seen;
     this.#arriving = null;
     const side = this.side;
-    if (!side) return;
+    if (!side && !this.#watching) return;
     const { setup, commitment, record, timeLeftMs } = sync;
     // A new game, the first or a rematch, starts with nothing said, and no phrase that didn't go:
     // the sides may have swapped.
@@ -487,10 +553,13 @@ export class OnlineGame {
       this.#said = { north: null, south: null };
       this.#phraseProblem = null;
     }
+    // A watcher's match plays neither side, and sends nothing.
     const options = {
-      humans: [side],
+      humans: side ? [side] : [],
       send: (command: PlayerCommand, at: number) => {
-        if (!this.#connection.send({ type: "command", command, at })) match.refused(NOT_SENT);
+        if (side && !this.#connection.send({ type: "command", command, at })) {
+          match.refused(NOT_SENT);
+        }
       },
       timeLeftMs,
       now: this.#now,
@@ -502,6 +571,9 @@ export class OnlineGame {
       // This page can't replay the record; the server's state replaces the game as it began.
       match = Match.replay(setup, [], options);
     }
+    // A spectator's board stays on the side they flipped it to, through a reconnection or a
+    // rematch.
+    if (this.#held?.match.isFlipped) match.flip();
     this.#held = { setup, commitment, record: [...record], match };
     this.#synced = true;
     this.#rematchAsked = false;
@@ -546,7 +618,7 @@ export class OnlineGame {
 
   #refused(reason: Refusal, rules: string[] = []): void {
     if (reason === "no-room") return this.#stop("expired");
-    if (reason === "full") return this.#stop("full");
+    if (reason === "full" || reason === "crowded") return this.#stop(reason);
     const words = refusalText(reason, rules);
     if (reason === "phrase-rate") return this.#phraseFailed(words);
     const { match } = this;

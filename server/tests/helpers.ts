@@ -47,6 +47,8 @@ export interface Table {
   counts: CountRow[];
   /** The seats with a socket open, other than the caller's; the Durable Object reads its sockets. */
   online: Set<Side>;
+  /** The watching sockets open, other than the caller's. */
+  watching: { count: number };
   /** The replies to the joins, first to last. */
   joins: Reply[];
   players: Record<Side, Player>;
@@ -59,24 +61,32 @@ interface TableOptions {
   /** The services the server can notify through: none by default, as in development. */
   push?: PushSender[];
   from?: "lobby";
+  /** Spectators see the game a full round behind, as row 37 marks a rated game. */
+  delayed?: true;
 }
 
-/** A room with an injected clock, random source, and set of connected seats, and nobody in it. */
-export function openRoom({ options, random, push = [], from }: TableOptions = {}) {
+/**
+ * A room with an injected clock, random source, set of connected seats, and count of spectators,
+ * and nobody in it.
+ */
+export function openRoom({ options, random, push = [], from, delayed }: TableOptions = {}) {
   const clock = { now: START };
   const online = new Set<Side>();
   const counts: CountRow[] = [];
+  const watching = { count: 0 };
   const context: RoomContext = {
     now: () => clock.now,
     random: random ?? counting(),
     connected: (side) => online.has(side),
+    watchers: () => watching.count,
     timeScale: 1,
     push,
     language: "en-US",
     count: (row) => counts.push(row),
   };
-  const room = new Room(Room.create(ID, options ?? { turnTime: "standard" }, START, from), context);
-  return { room, context, clock, online, counts };
+  const record = Room.create(ID, options ?? { turnTime: "standard" }, START, from);
+  const room = new Room(delayed ? { ...record, delayed } : record, context);
+  return { room, context, clock, online, counts, watching };
 }
 
 export function ofType<T extends ServerMessage["type"]>(
@@ -112,6 +122,11 @@ export function heard(reply: Reply, side: Side): ServerMessage[] {
   return heardBy(reply.out, side, reply.seat);
 }
 
+/** What the spectators receive. */
+export function heardByWatchers(out: Outgoing[]): ServerMessage[] {
+  return out.filter((each) => each.to === "watchers").map((each) => each.message);
+}
+
 /** What only the caller receives. */
 export function toCaller(reply: Reply): ServerMessage[] {
   return reply.out.filter((each) => each.to === "caller").map((each) => each.message);
@@ -140,11 +155,18 @@ export function join(room: Room, team: Placement[] = TEAM): { reply: Reply; play
 }
 
 /** A room with both seats taken and the game begun. */
-export function start({ options, random, teams = [TEAM, TEAM], push }: TableOptions = {}): Table {
-  const { room, context, clock, online, counts } = openRoom({
+export function start({
+  options,
+  random,
+  teams = [TEAM, TEAM],
+  push,
+  delayed,
+}: TableOptions = {}): Table {
+  const { room, context, clock, online, counts, watching } = openRoom({
     ...(options && { options }),
     ...(random && { random }),
     ...(push && { push }),
+    ...(delayed && { delayed }),
   });
   const north = join(room, teams[0]);
   online.add("north");
@@ -156,6 +178,7 @@ export function start({ options, random, teams = [TEAM, TEAM], push }: TableOpti
     clock,
     counts,
     online,
+    watching,
     joins: [north.reply, south.reply],
     players: { north: north.player, south: south.player },
   };

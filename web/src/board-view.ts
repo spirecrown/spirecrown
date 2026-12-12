@@ -263,7 +263,8 @@ export function createBoard(
     shown = match;
     const from = grid.seat;
     element.setAttribute("aria-label", `Board, seen from ${SIDE_NAMES[from]}'s side`);
-    element.classList.toggle("is-waiting", match.locked);
+    // A spectator's match is always locked, yet its board takes a click to read a unit.
+    element.classList.toggle("is-waiting", match.locked && !match.watching);
     const { state } = match;
     const view = match.view();
     const units = new Map(state.units.map((unit) => [tileName(unit), unit]));

@@ -3,7 +3,8 @@
 // creation, error reports, and game counts are limited too, to 10, 10, and 60 a minute per
 // address, in wrangler.jsonc's CREATE_LIMIT, REPORT_LIMIT, and COUNT_LIMIT bindings. So are lobby
 // connections, 20 a minute per address in LOBBY_LIMIT: a pairing closes two of them, so the rooms
-// the lobby makes for one address stay within CREATE_LIMIT's 10.
+// the lobby makes for one address stay within CREATE_LIMIT's 10. And so are watching sockets, 30
+// a minute per address in WATCH_LIMIT.
 
 /** A command is under 200 bytes and a join under 1 KiB; anything larger closes the socket (1009). */
 export const MESSAGE_BYTES = 4 * 1024;
@@ -28,6 +29,18 @@ export const PHRASE_WINDOW_MS = 10_000;
 
 /** One socket a seat, and room for visitors and for reconnecting while an old socket lingers. */
 export const SOCKETS_PER_ROOM = 6;
+
+/**
+ * Spectators a room takes beside its SOCKETS_PER_ROOM; every message in the room goes to each of
+ * them.
+ */
+export const WATCHERS_PER_ROOM = 50;
+
+/**
+ * Spectators' sockets one address may hold open in a room, so that one client can't fill it: a
+ * household watching on a few screens stays well under it (a guess).
+ */
+export const WATCHERS_PER_ADDRESS = 10;
 
 /** A socket that has not said hello in this long is closed, so idle sockets cannot fill a room. */
 export const HELLO_MS = 10_000;
@@ -69,6 +82,9 @@ export const LOBBY_SOCKETS_PER_ADDRESS = 20;
 
 /** A room whose report to the lobby failed tries again this much later. */
 export const REPORT_RETRY_MS = 10_000;
+
+/** Arena games in play listed for watching, newest first; lichess's current-games page shows 15. */
+export const LIVE_GAMES = 15;
 
 /** The client's address: with no accounts, the only key the limits per address have. */
 export function addressOf(request: Request): string {
