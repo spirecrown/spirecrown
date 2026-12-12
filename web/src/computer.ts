@@ -3,6 +3,18 @@ import type { Match } from "./match";
 
 const COULD_NOT_CHOOSE = "The computer could not choose a command, so it passes.";
 
+/** The least time before each of the computer's commands, so that the player can follow them. */
+export const PACE_MS = 700;
+
+/**
+ * Waits until the board is still and at least PACE_MS has passed, so the player can follow each
+ * command even with animation off.
+ */
+export function pause(idle: () => Promise<void>): Promise<void> {
+  const least = new Promise<void>((resolve) => setTimeout(resolve, PACE_MS));
+  return Promise.all([idle(), least]).then(() => undefined);
+}
+
 /**
  * Plays the computer's turn one command at a time: each is chosen while `wait` runs, so a quick
  * choice still waits and a slow one is not made slower. A choice that fails, or that the rules

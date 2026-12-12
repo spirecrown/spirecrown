@@ -8,7 +8,7 @@ import {
 } from "@spirecrown/engine";
 import type { Placement, Tile, UnitType } from "@spirecrown/engine";
 import { UNIT_NAMES } from "./names";
-import { tileName } from "./notation";
+import { sameTile, tileName } from "./notation";
 import { CODE_TYPES } from "./team-code";
 
 /** The unit being placed: a type from the roster, or the unit standing on a tile of the field. */
@@ -36,10 +36,6 @@ export interface BuilderView {
 }
 
 const name = (type: UnitType) => UNIT_NAMES[type].name;
-
-function sameTile(a: Tile, b: Tile): boolean {
-  return a.x === b.x && a.y === b.y;
-}
 
 function places(formation: Placement[]): string {
   return `${placesUsed(formation)} of ${TEAM_PLACES} places used.`;

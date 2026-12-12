@@ -109,6 +109,11 @@ describe("contrast: the colour tokens, in both schemes", () => {
       }
     });
 
+    // Animation plan: floating numbers and notices are --token-line over a halo of --bg.
+    it(`contrast: ${scheme}: floating text is at least 4.5:1 against its halo`, () => {
+      expect(ratio(c("--token-line"), c("--bg"))).toBeGreaterThanOrEqual(4.5);
+    });
+
     // 1.4.11: a figure's inner lines lie on its two tones and on its trim, in either side's color.
     it(`contrast: ${scheme}: a figure's inner lines are at least 3:1 on its tones and both sides' trim`, () => {
       expect(SHEETS).toMatch(/\n\.fig-detail\s*\{[^}]*stroke: var\(--figure-detail\);/);

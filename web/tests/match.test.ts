@@ -11,6 +11,7 @@ import {
   turnTimeLimit,
 } from "@spirecrown/engine";
 import type { Command, Placement } from "@spirecrown/engine";
+import type { Played } from "@spirecrown/protocol";
 import { describe, expect, it } from "vitest";
 import { describeEvents } from "../src/log";
 import { Match } from "../src/match";
@@ -777,5 +778,37 @@ describe("match: a lesson's hooks", () => {
     const match = new Match({ state, humans: ["north"], allow: () => true });
     match.surrender();
     expect(match.state).toBe(state);
+  });
+});
+
+describe("match: animation", () => {
+  // Animation plan: "`get last(): Happened | null`, set in `take`".
+  it("match: the last command is kept with its events and the states around it", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    expect(match.last).toBeNull();
+    const before = match.state;
+    expect(match.play({ type: "move", unit: "n1", to: BETWEEN })).toBe(true);
+    const moved = match.last;
+    expect(moved?.number).toBe(1);
+    expect(moved?.before).toBe(before);
+    expect(moved?.after).toBe(match.state);
+    expect(moved?.events[0]?.type).toBe("move");
+    expect(match.play({ type: "move", unit: "n1", to: NORTH_KNIGHT })).toBe(false);
+    expect(match.last).toBe(moved);
+    expect(match.play({ type: "attack", unit: "n1", target: SOUTH_KNIGHT })).toBe(true);
+    expect(match.last?.number).toBe(2);
+
+    const record: Played[] = [
+      { by: "north", command: { type: "move", unit: "n1", to: BETWEEN }, rolls: [] },
+      { by: "north", command: { type: "pass" }, rolls: [] },
+      { by: "south", command: { type: "pass" }, rolls: [] },
+    ];
+    const setup = { north: KNIGHT, south: KNIGHT, first: "north" } as const;
+    const rebuilt = Match.replay(setup, record, {
+      humans: ["north"],
+      send: () => {},
+      timeLeftMs: 60_000,
+    });
+    expect(rebuilt.last?.number).toBe(3);
   });
 });

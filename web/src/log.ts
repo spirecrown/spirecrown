@@ -1,4 +1,4 @@
-import { otherSide, UNITS } from "@spirecrown/engine";
+import { otherSide, unitIn, UNITS } from "@spirecrown/engine";
 import type {
   Forecast,
   FocusKind,
@@ -42,8 +42,7 @@ export function describeTimeout(side: Side): string {
 
 /** One sentence per event; `before` and `after` are the states around the command. */
 export function describeEvents(events: GameEvent[], before: GameState, after: GameState): string[] {
-  const find = (id: string): UnitState | undefined =>
-    after.units.find((unit) => unit.id === id) ?? before.units.find((unit) => unit.id === id);
+  const find = (id: string): UnitState | undefined => unitIn(after, id) ?? unitIn(before, id);
   const who = (id: string): string => {
     const unit = find(id);
     return unit ? `${unitName(unit)} at ${tileName(unit)}` : "A unit";
@@ -52,7 +51,7 @@ export function describeEvents(events: GameEvent[], before: GameState, after: Ga
   return events.map((event) => {
     switch (event.type) {
       case "move": {
-        const unit = before.units.find((each) => each.id === event.unit);
+        const unit = unitIn(before, event.unit);
         const from = unit ? `${unitName(unit)} moves from ${tileName(unit)}` : "A unit moves";
         return `${from} to ${tileName(event.to)}.`;
       }

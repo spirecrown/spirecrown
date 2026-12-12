@@ -89,10 +89,11 @@ function draw(match: Match, attacker: UnitState, aimed: Tile): string {
   svg.prepend(...shared.filter((each) => each.tagName === "defs" || drawn.has(`#${each.id}`)));
   for (const element of [svg, ...svg.querySelectorAll("*")]) {
     for (const name of element.getAttributeNames()) {
-      if (/^(role|tabindex|data-tile|aria-.*)$/.test(name)) element.removeAttribute(name);
+      if (/^(role|tabindex|data-.*|aria-.*)$/.test(name)) element.removeAttribute(name);
     }
   }
-  for (const element of svg.querySelectorAll(".focus-ring, title")) element.remove();
+  // The stages, where the board's animation plays, are empty in a still picture.
+  for (const element of svg.querySelectorAll(".focus-ring, title, .stage")) element.remove();
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", "A Spirecrown board in the middle of a game");
   svg.setAttribute("focusable", "false");

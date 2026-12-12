@@ -289,6 +289,51 @@ fn r4_8_a_path_an_enemy_stands_on_is_not_taken() {
     assert_eq!(facing_after(&state, 6, 6), Some(E));
 }
 
+/// The path of the one move event a command gives.
+fn path_of(state: &GameState, command: Command) -> Vec<Tile> {
+    let events = applied(state, &command).events;
+    let paths: Vec<Vec<Tile>> = events
+        .into_iter()
+        .filter_map(|event| match event {
+            GameEvent::Move { path, .. } => Some(path),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(paths.len(), 1, "one move event");
+    paths.into_iter().next().unwrap_or_default()
+}
+
+/// 4.8: the move event lists the tiles of the path taken
+#[test]
+fn r4_8_the_move_event_lists_the_tiles_of_the_path_taken() {
+    let south = vec![p(Knight, 2, 10)];
+    let friend_east = arena([p(Knight, 5, 5), p(Cleric, 6, 5)], south.clone());
+    assert_eq!(
+        path_of(&friend_east, mv("n1", 6, 6)),
+        tiles(&[(5, 6), (6, 6)])
+    );
+
+    let friend_south = arena([p(Knight, 5, 5), p(Cleric, 5, 6)], south);
+    assert_eq!(
+        path_of(&friend_south, mv("n1", 6, 6)),
+        tiles(&[(6, 5), (6, 6)])
+    );
+}
+
+/// 4.3: a path through a friend lists the friend's tile
+#[test]
+fn r4_3_a_path_through_a_friend_lists_the_friends_tile() {
+    let state = arena([p(Knight, 5, 5), p(Cleric, 5, 6)], [p(Knight, 2, 10)]);
+    assert_eq!(path_of(&state, mv("n1", 5, 7)), tiles(&[(5, 6), (5, 7)]));
+}
+
+/// 4.6: a teleport's move event has no path
+#[test]
+fn r4_6_a_teleports_move_event_has_no_path() {
+    let state = arena([p(MudGolem, 5, 5), north_spare()], [p(Knight, 2, 10)]);
+    assert_eq!(path_of(&state, mv("n1", 7, 7)), no_tiles());
+}
+
 /// 7.4: a caster walks through friends its own spell held, since the command ends the spell
 #[test]
 fn r7_4_a_caster_walks_through_friends_its_own_spell_held_since_the_command_ends_the_spell() {

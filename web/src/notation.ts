@@ -8,6 +8,10 @@ export function tileName({ x, y }: Tile): string {
   return `${COLUMNS.charAt(x)}${y + 1}`;
 }
 
+export function sameTile(a: Tile, b: Tile): boolean {
+  return a.x === b.x && a.y === b.y;
+}
+
 /** The tile a name stands for, or null if the name is malformed or the tile is off the board. */
 export function parseTile(name: string): Tile | null {
   const match = /^([a-k])([1-9]|1[01])$/.exec(name);

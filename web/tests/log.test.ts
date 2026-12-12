@@ -23,7 +23,11 @@ const result = (value: Extract<GameEvent, { type: "result" }>["result"]): GameEv
 
 /** Each row: the events of one sentence, in order, and what its last sentence must say. */
 const SENTENCES: [string, GameEvent[], (string | RegExp)[]][] = [
-  ["move", [{ type: "move", unit: "n1", to: { x: 5, y: 5 } }], ["North", "Vanguard", "f6"]],
+  [
+    "move",
+    [{ type: "move", unit: "n1", to: { x: 5, y: 5 }, path: [{ x: 5, y: 5 }] }],
+    ["North", "Vanguard", "f6"],
+  ],
   [
     "attack",
     [{ type: "attack", unit: "n1", target: aimedAt, special: false }],

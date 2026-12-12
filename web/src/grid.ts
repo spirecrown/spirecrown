@@ -42,7 +42,8 @@ function corners(inset: number, reach: number): string {
     .join(" ");
 }
 
-const DIAMOND = diamond(0);
+/** A tile's floor. */
+export const DIAMOND = diamond(0);
 const RING = diamond(4);
 /**
  * Corner brackets just inside the tile's edge, where the selection is drawn, and outside the focus
@@ -53,7 +54,8 @@ const GOAL_MARK = corners(2, 0.25);
 /** The last column and row (rule 1.1). */
 const LAST = 10;
 
-const STEP: Record<Direction, Tile> = {
+/** One step each way on the board. */
+export const STEP: Record<Direction, Tile> = {
   N: { x: 0, y: -1 },
   E: { x: 1, y: 0 },
   S: { x: 0, y: 1 },
@@ -107,6 +109,42 @@ function project({ x, y }: Tile): { left: number; top: number } {
  */
 export function place({ x, y }: Tile, seat: Side): { left: number; top: number } {
   return project(seat === "south" ? { x, y } : { x: LAST - x, y: LAST - y });
+}
+
+/**
+ * Where a token's middle falls on screen over its tile, seen from the seat: where tethers and
+ * missiles meet it.
+ */
+export function tokenMiddle(tile: Tile, seat: Side, look: Look): { left: number; top: number } {
+  const { left, top } = place(tile, seat);
+  return { left, top: top + LOOKS[look].halo.cy };
+}
+
+/**
+ * A focus's tether: a line from the caster's token's middle to the target's, in coordinates whose
+ * origin is `origin` on screen (the board's own unless given).
+ */
+export function tetherLine(
+  doc: Document,
+  caster: Tile,
+  target: Tile,
+  seat: Side,
+  look: Look,
+  origin = { left: 0, top: 0 },
+): SVGLineElement {
+  const [from, to] = [tokenMiddle(caster, seat, look), tokenMiddle(target, seat, look)];
+  return svg(doc, "line", {
+    class: "tether",
+    x1: from.left - origin.left,
+    y1: from.top - origin.top,
+    x2: to.left - origin.left,
+    y2: to.top - origin.top,
+  });
+}
+
+/** The hit-point fill's width of 28: at least 1 for a living unit, so it never reads as destroyed. */
+export function hpWidth(hp: number, max: number): number {
+  return hp > 0 ? Math.max(1, Math.round((28 * hp) / max)) : 0;
 }
 
 function points(list: { left: number; top: number }[]): string {
@@ -336,6 +374,8 @@ export interface GridCell {
   element: SVGGElement;
   marks: SVGGElement;
   piece: SVGGElement;
+  /** Where the board's animation draws over the piece, in the cell's paint order. */
+  stage: SVGGElement;
 }
 
 export interface Drawn {
@@ -362,6 +402,8 @@ export interface GridOptions extends TileOptions {
 }
 
 export interface Grid extends Drawn {
+  /** Drawn over every row, for what the board's animation shows above the units. */
+  overlay: SVGGElement;
   /** The cell an event happened in, if any. */
   cellOf(target: EventTarget | null): GridCell | undefined;
   /** Puts the keyboard focus on the grid's one tabbable cell. */
@@ -381,6 +423,7 @@ function lay(doc: Document, options: TileOptions): Drawn & { layout(seat: Side):
     const name = tileName({ x, y });
     const marks = svg(doc, "g", { class: "marks" });
     const piece = svg(doc, "g", { class: "piece" });
+    const stage = svg(doc, "g", { class: "stage", "aria-hidden": "true" });
     const cell = svg(
       doc,
       "g",
@@ -396,8 +439,9 @@ function lay(doc: Document, options: TileOptions): Drawn & { layout(seat: Side):
       svg(doc, "polygon", { class: "tile", points: DIAMOND }),
       marks,
       piece,
+      stage,
     );
-    const gridCell = { tile: { x, y }, element: cell, marks, piece };
+    const gridCell = { tile: { x, y }, element: cell, marks, piece, stage };
     cells.set(name, gridCell);
     const row = rows.get(y) ?? { element: svg(doc, "g"), cells: [] };
     row.element.append(cell);
@@ -465,16 +509,19 @@ export function createGrid(doc: Document, options: GridOptions): Grid {
       svg(doc, "polygon", { class: "focus-ring", points: RING }),
     );
   }
+  const overlay = svg(doc, "g", { class: "overlay", "aria-hidden": "true" });
   let seat = options.seat;
 
   /**
-   * Lays the grid out from the seat and numbers its rows and columns as the screen shows them.
-   * Moving a focused cell drops its focus, so the cell gets it back.
+   * Lays the grid out from the seat and numbers its rows and columns as the screen shows them. The
+   * overlay goes after the rows, so it stays on top. Moving a focused cell drops its focus, so the
+   * cell gets it back.
    */
   function turnTo(next: Side): void {
     const focused = element.contains(doc.activeElement) ? cellOf(doc.activeElement) : undefined;
     seat = next;
     layout(seat);
+    element.append(overlay);
     element.querySelectorAll('[role="row"]').forEach((row, index) => {
       row.setAttribute("aria-rowindex", String(index + 1));
     });
@@ -530,6 +577,7 @@ export function createGrid(doc: Document, options: GridOptions): Grid {
   return {
     element,
     cells,
+    overlay,
     cellOf,
     focus: () => roving?.focus(),
     get seat() {

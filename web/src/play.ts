@@ -7,7 +7,7 @@ import { Arenas } from "./arenas";
 import { CLOSED, createArenas } from "./arenas-view";
 import { createAwake } from "./awake";
 import { boardSeat, createBoard } from "./board-view";
-import { playTurn } from "./computer";
+import { pause, playTurn } from "./computer";
 import { Connection } from "./connection";
 import { countGames } from "./counts";
 import { announce, find, flagTitle, html } from "./dom";
@@ -50,9 +50,6 @@ function clock(): () => number {
   const start = Date.now();
   return () => start + (Date.now() - start) * speed;
 }
-
-/** The pause before each of the computer's commands, so that the player can follow them. */
-const PACE_MS = 700;
 
 /** The online screens that show the board. On the last two it is frozen, under their notice. */
 const ON_THE_BOARD: Screen["kind"][] = ["playing", "over", "outdated", "replaced"];
@@ -302,8 +299,10 @@ const setup = createSetup(setupDialog, storage, start, {
   linked,
   last: () => fielded?.id ?? null,
 });
-const board = createBoard(document, (tile) =>
-  act((current) => current.activate(tile, settings.get().moves === "confirm")),
+const board = createBoard(
+  document,
+  (tile) => act((current) => current.activate(tile, settings.get().moves === "confirm")),
+  { onIdle: render },
 );
 const panel = createPanel(
   document,
@@ -328,10 +327,10 @@ const lessonView = createLessonView(document, mount("#lesson"), {
   storage,
 });
 
-/** Shows the last command, then waits before the next. */
+/** Shows the last command, then waits until it has played out before the next. */
 function pace(): Promise<void> {
   render();
-  return new Promise((resolve) => setTimeout(resolve, PACE_MS));
+  return pause(board.idle);
 }
 
 /** The game whose computer turn is under way, so that a render during it starts no other. */
@@ -400,7 +399,8 @@ function draw(game: Match): void {
   const seat = boardSeat(game, orientation);
   run?.update();
   const swung = board.update(game, seat, look, run?.goals());
-  panel.update(game, online?.game ?? null, seat, fielded, look);
+  // The panel follows the seat the board is drawn from, which waits for the animation to turn.
+  panel.update(game, online?.game ?? null, board.seat, fielded, look, !board.moving);
   const { state } = game;
   const fresh = game.log.slice(shown);
   shown += fresh.length;
@@ -408,9 +408,10 @@ function draw(game: Match): void {
   log.scrollTop = log.scrollHeight;
 
   const turned = !seen || seen.turn !== state.turn;
-  // At one screen the board turns with the turn, and the arrow keys with it, so the player is told.
+  // At one screen the board turns with the turn, and the arrow keys with it, so the player is told,
+  // even when it turns after the turn's own words, once the last command has played out.
   const seated = swung ? [seatText(seat)] : [];
-  const said = turned && !state.result ? [...fresh, `${turnText(game)}.`, ...seated] : fresh;
+  const said = [...(turned && !state.result ? [...fresh, `${turnText(game)}.`] : fresh), ...seated];
   if (run) said.push(...lessonView.update(run));
   if (said.length > 0) announce(announcer, said.join(" "));
   // A button disabled under the focus drops it to the page; the player's turn picks it up again.

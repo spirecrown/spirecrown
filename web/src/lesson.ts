@@ -1,7 +1,7 @@
 // The lesson runner: a lesson's position on the play page's own match, its steps one at a time,
 // and North's scripted replies. A command from the screen is played only when it meets the step's
 // goal; any other gets the step's hint and leaves the board as it was.
-import { RuleError } from "@spirecrown/engine";
+import { RuleError, unitIn } from "@spirecrown/engine";
 import type { Applied, Command, Direction, GameState, Tile } from "@spirecrown/engine";
 import { position, tileOf } from "./diagram";
 import type { Piece } from "./diagram";
@@ -108,7 +108,7 @@ export class LessonRun {
     switch (goal.kind) {
       case "select":
       case "face": {
-        const unit = this.match.state.units.find(({ id }) => id === this.id(goal.unit));
+        const unit = unitIn(this.match.state, this.id(goal.unit));
         return unit ? [{ x: unit.x, y: unit.y }] : [];
       }
       case "move":
@@ -159,7 +159,7 @@ export class LessonRun {
     switch (goal.kind) {
       case "move": {
         const id = this.id(goal.unit);
-        const unit = after.units.find((each) => each.id === id);
+        const unit = unitIn(after, id);
         return (
           command.type === "move" &&
           command.unit === id &&

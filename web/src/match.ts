@@ -8,6 +8,7 @@ import {
   forecast,
   movableTiles,
   RuleError,
+  unitIn,
 } from "@spirecrown/engine";
 import type {
   Abilities,
@@ -15,6 +16,7 @@ import type {
   Forecast,
   Command,
   Direction,
+  GameEvent,
   GameState,
   Placement,
   Roll,
@@ -25,6 +27,7 @@ import type {
 import { applyPlayed, turnLimit } from "@spirecrown/protocol";
 import type { Played, PlayerCommand, Setup, TurnTime } from "@spirecrown/protocol";
 import { describeEvents, describeTimeout } from "./log";
+import { sameTile } from "./notation";
 
 export type Mode = "move" | "attack";
 
@@ -37,6 +40,17 @@ export type TurnTimer = TurnTime | "off";
  * player command is judged too, as that unit's refused command to face north.
  */
 export type Allow = (before: GameState, command: Command, outcome: Applied | RuleError) => boolean;
+
+/**
+ * A command as it was applied: its number in the game, counting from 1, the states around it, and
+ * the engine's events.
+ */
+export interface Happened {
+  number: number;
+  before: GameState;
+  events: GameEvent[];
+  after: GameState;
+}
 
 /** The engine's forecast for one unit the aimed attack reaches. */
 export type Preview = Forecast;
@@ -77,10 +91,6 @@ const REFUSED: Record<Command["type"] | "select", string> = {
   surrender: "Can't surrender",
   timeout: "Can't end the turn",
 };
-
-function sameTile(a: Tile, b: Tile): boolean {
-  return a.x === b.x && a.y === b.y;
-}
 
 function includes(tiles: Tile[], tile: Tile): boolean {
   return tiles.some((each) => sameTile(each, tile));
@@ -142,6 +152,7 @@ export class Match {
   private finale: string | null = null;
   /** The side to move as the game ended, so that a draw as the turn passes keeps the seat. */
   private finalSeat: Side | null = null;
+  private happened: Happened | null = null;
   /** When the turn's time runs out. The limit is set as the turn starts (rule 3.15). */
   private deadline: number;
   private readonly roll: Roll;
@@ -201,6 +212,14 @@ export class Match {
 
   get log(): string[] {
     return [...this.lines];
+  }
+
+  /**
+   * The last command applied, or null before the first. A refused command leaves it as it was, and
+   * so does an adopted state, after which its `after` is no longer the state.
+   */
+  get last(): Happened | null {
+    return this.happened;
   }
 
   /**
@@ -438,7 +457,7 @@ export class Match {
   }
 
   private unit(): UnitState | undefined {
-    return this.current.units.find((unit) => unit.id === this.selected);
+    return unitIn(this.current, this.selected);
   }
 
   /** Whether the unit could be given a command now. */
@@ -541,6 +560,7 @@ export class Match {
   /** Takes an applied command into the game and its log, with a reason given before what it does. */
   private take(before: GameState, applied: Applied, reason?: string): void {
     const { state: after, events } = applied;
+    this.happened = { number: (this.happened?.number ?? 0) + 1, before, events, after };
     const lines = describeEvents(events, before, after);
     if (reason) lines.unshift(reason);
     this.lines.push(...lines);

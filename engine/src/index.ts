@@ -12,6 +12,7 @@ import type {
   Placement,
   Side,
   Tile,
+  UnitState,
   UnitStats,
   UnitTraits,
   UnitType,
@@ -202,4 +203,9 @@ export function turnTimeLimit(state: GameState): number {
 /** The side across the board from `side`. */
 export function otherSide(side: Side): Side {
   return side === "north" ? "south" : "north";
+}
+
+/** The unit with the id `id` in the state, or undefined for none or no id. */
+export function unitIn(state: GameState, id: string | null): UnitState | undefined {
+  return state.units.find((unit) => unit.id === id);
 }

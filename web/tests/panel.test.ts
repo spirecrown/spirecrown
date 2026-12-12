@@ -3,7 +3,7 @@ import { createGame } from "@spirecrown/engine";
 import { describe, expect, it, vi } from "vitest";
 import { Match } from "../src/match";
 import { STATS } from "../src/names";
-import { choose, createPanel, seatText, turnText, wireKeys } from "../src/panel";
+import { choose, createPanel, resultHeading, seatText, turnText, wireKeys } from "../src/panel";
 import { confirming, DEFAULT_TEAM, KNIGHT, newMatch, unitOf } from "./helpers";
 
 /**
@@ -281,5 +281,24 @@ describe("panel: a lesson", () => {
     doc.body.append(Object.assign(doc.createElement("dialog"), { open: true }));
     press("Escape");
     expect(commands).toHaveLength(3);
+  });
+});
+
+describe("panel: animation", () => {
+  // Animation plan, decision: "The result dialog opens when the animation ends".
+  it("panel: the result dialog waits until the board is still", () => {
+    const { panel } = drawnPanel();
+    panel.dialog.showModal = () => panel.dialog.setAttribute("open", "");
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    match.surrender();
+    const { result } = match.state;
+    if (!result) throw new Error("the surrender did not end the game");
+    panel.update(match, null, match.seat, null, "figures", false);
+    expect(panel.dialog.open).toBe(false);
+    panel.update(match, null, match.seat, null, "figures", true);
+    expect(panel.dialog.open).toBe(true);
+    expect(panel.dialog.querySelector("h2")?.textContent).toBe(resultHeading(result));
+    expect(resultHeading(result)).toBe("South wins");
+    expect(resultHeading({ kind: "draw", by: "passes" })).toBe("A draw");
   });
 });

@@ -14,7 +14,7 @@ let state = createGame({ north, south, first: "north" });
 ```
 
 - `createGame({ north, south, first })` starts a game from two formations, both written as the north side places them. It throws a `RuleError` for an illegal formation.
-- `apply(state, command, roll?)` applies one command and returns the new state and the events it caused. It never changes the state it is given.
+- `apply(state, command, roll?)` applies one command and returns the new state and the events it caused. It never changes the state it is given. A move event lists the tiles of its path (rule 4.8), so a board can walk it.
 - `validateTeam(formation)` lists the numbers of the rules a formation breaks. Beside it, the team rules it is built on: `DEFAULT_TEAM` (rule 2.7), `TEAM_PLACES`, `placesFor(type)` and `placesUsed(formation)` (rules 2.1 and 2.2), `unitLimit(type)` (rule 2.5), `formationTiles()` (rule 1.5), and `addBlocker(formation, type)`, the rule that adding one more `type` would break.
 - `COMPUTER_TEAMS` lists the computer's prepared teams: an id, the formation, and the levels (`beginner`, `easy`, `normal`, `hard`) that field each one. The levels come from the teams' self-play record in `crates/spirecrown-engine/src/computer_teams.rs`.
 - `movableTiles(state, unit)` and `attackableTiles(state, unit)` list where a unit can move and aim, and `abilities(state, unit)` says which kinds of command it can be given now: `{ move, attack, special, face }`, each as `apply` would judge it.

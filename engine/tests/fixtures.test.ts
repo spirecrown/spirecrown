@@ -1,6 +1,14 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { apply, createGame, effects, forecast, RuleError, turnTimeLimit } from "../src/index";
+import {
+  apply,
+  createGame,
+  effects,
+  forecast,
+  RuleError,
+  turnTimeLimit,
+  unitIn,
+} from "../src/index";
 import type {
   Command,
   Effects,
@@ -79,17 +87,13 @@ function load(file: string): Fixture[] {
   return JSON.parse(readFileSync(new URL(file, folder), "utf8")) as Fixture[];
 }
 
-function find(state: GameState, id: string): UnitState | undefined {
-  return state.units.find((unit) => unit.id === id);
-}
-
 /** The waits are cleared first, so that a patch can still set one. */
 function position(setup: Setup): GameState {
   const { north, south, first } = setup;
   const state = createGame({ north, south, first });
   if (setup.clearWaits) for (const unit of state.units) unit.wait = 0;
   for (const [id, fields] of Object.entries(setup.patch ?? {})) {
-    const unit = find(state, id);
+    const unit = unitIn(state, id);
     if (!unit) throw new Error(`the patch names ${id}, which is not on the board`);
     Object.assign(unit, fields);
   }
@@ -142,8 +146,8 @@ function replay(fixture: Fixture, crossed?: unknown[]): GameState | { thrown: un
 
 function check(state: GameState, expected: Expected): void {
   for (const [id, fields] of Object.entries(expected.units ?? {})) {
-    if (fields === null) expect(find(state, id), `${id} is gone`).toBeUndefined();
-    else expect(find(state, id), id).toMatchObject(fields);
+    if (fields === null) expect(unitIn(state, id), `${id} is gone`).toBeUndefined();
+    else expect(unitIn(state, id), id).toMatchObject(fields);
   }
   for (const [id, fields] of Object.entries(expected.effects ?? {})) {
     expect(effects(state, id), id).toMatchObject(fields);

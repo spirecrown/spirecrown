@@ -18,6 +18,7 @@ import {
   UNITS,
   validateTeam,
   otherSide,
+  unitIn,
 } from "../src/index";
 import type { Abilities, Command, GameState, Level, Placement, Side } from "../src/index";
 
@@ -125,6 +126,13 @@ describe("binding: values cross as plain data", () => {
     expect(struck.state.result).toBeNull();
     expect(passed.state.acted).toBeNull();
     expect(struck.events.length).toBeGreaterThan(0);
+  });
+
+  // Plan: the move event gains the path the unit takes, so a board can walk it (rule 4.8).
+  it("binding: a move event carries its path", () => {
+    const to = { x: 3, y: 4 };
+    const { events } = apply(game(WARDED), move("n1", to.x, to.y));
+    expect(events[0]).toStrictEqual({ type: "move", unit: "n1", to, path: [{ x: 4, y: 4 }, to] });
   });
 
   // Plan: apply leaves the state it is given unchanged.
@@ -259,6 +267,7 @@ describe("binding: values cross as plain data", () => {
         "effects",
         "turnTimeLimit",
         "otherSide",
+        "unitIn",
       ].sort(),
     );
   });
@@ -266,6 +275,13 @@ describe("binding: values cross as plain data", () => {
   it("binding: otherSide gives the side across the board", () => {
     expect(otherSide("north")).toBe("south");
     expect(otherSide("south")).toBe("north");
+  });
+
+  it("binding: unitIn finds a unit by its id", () => {
+    const state = duel();
+    expect(unitIn(state, "n1")).toMatchObject({ id: "n1", x: 5, y: 5 });
+    expect(unitIn(state, "n99")).toBeUndefined();
+    expect(unitIn(state, null)).toBeUndefined();
   });
 });
 
@@ -479,7 +495,7 @@ describe("binding: the roll", () => {
 describe("binding: abilities", () => {
   /** What trying each command says the unit can do, as web/src/match.ts worked it out before. */
   function tried(state: GameState, id: string): Abilities {
-    const unit = state.units.find((each) => each.id === id);
+    const unit = unitIn(state, id);
     if (!unit) throw new Error(`no unit ${id}`);
     const allowed = (command: Command) =>
       !(thrownBy(() => apply(state, command, () => 0)) instanceof RuleError);

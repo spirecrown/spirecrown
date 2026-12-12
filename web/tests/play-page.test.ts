@@ -221,6 +221,24 @@ describe("play.html", () => {
     );
   });
 
+  // The board's notice and the lobby's share the class notice; only the board's is drawn text.
+  it("play.css: the board's notice text is styled, and the lobby's notice is not", () => {
+    const page = builtPage("play.html");
+    const style = page.createElement("style");
+    style.textContent = read("src/play.css");
+    page.head.append(style);
+    const overlay = page.createElementNS("http://www.w3.org/2000/svg", "g");
+    overlay.classList.add("overlay");
+    const text = page.createElementNS("http://www.w3.org/2000/svg", "text");
+    text.classList.add("notice");
+    overlay.append(text);
+    page.body.append(overlay);
+    const size = (element: Element | null) =>
+      page.defaultView?.getComputedStyle(element as Element).getPropertyValue("font-size");
+    expect(size(text)).toBe("28px");
+    expect(size(page.querySelector("div.notice"))).not.toBe("28px");
+  });
+
   it("play.html: the new-game dialog links to the arenas", () => {
     const link = doc.querySelector('dialog#setup a[href="/play.html?arenas"]');
     expect(link?.textContent?.trim()).toBe("Find an opponent online in the arenas");
@@ -362,16 +380,18 @@ describe("play.html: accessibility review", () => {
     // The gate's block ends at the first line that closes it.
     const [moving = ""] = rest.split("\n}\n");
     expect(doc.querySelector("#lobby .spinner")).not.toBeNull();
-    for (const selector of [".spinner", ".token.is-arriving", ".token.is-hit"]) {
-      const rule = new RegExp(`${selector.replaceAll(".", "\\.")}\\s*\\{[^}]*animation:`);
-      expect(still, selector).not.toMatch(rule);
-      expect(moving, selector).toMatch(rule);
-    }
-    expect(moving).toMatch(/animation: arrive calc\(280ms \* var\(--pace\)\)/);
-    expect(moving).toMatch(/animation: struck calc\(360ms \* var\(--pace\)\)/);
+    expect(still).not.toMatch(/\.spinner\s*\{[^}]*animation:/);
+    expect(moving).toMatch(/\.spinner\s*\{[^}]*animation:/);
+    expect(still).not.toMatch(/\.hold\.is-holding::after\s*\{[^}]*transition:/);
     expect(moving).toMatch(
       /\.hold\.is-holding::after\s*\{\s*transition: transform 1s linear;\s*\}/,
     );
+    // Animation plan: the board's animation is run by stage.ts, so its old CSS goes, and nothing
+    // the stage draws takes a click.
+    for (const gone of [".is-arriving", ".is-hit", "@keyframes arrive", "@keyframes struck"]) {
+      expect(css, gone).not.toContain(gone);
+    }
+    expect(css).toMatch(/\.stage,\s*\.overlay\s*\{\s*pointer-events: none;\s*\}/);
   });
 
   // Online plan, Decision, Accessibility: "The invite link is a labelled read-only field".

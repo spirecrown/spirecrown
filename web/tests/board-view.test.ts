@@ -1,38 +1,28 @@
 import { attackableTiles, boardTiles, isTile, movableTiles, UNITS } from "@spirecrown/engine";
 import type { Direction, Placement, Side, Tile } from "@spirecrown/engine";
-import { JSDOM } from "jsdom";
-import { describe, expect, it } from "vitest";
-import { boardSeat, createBoard } from "../src/board-view";
+import { describe, expect, it, vi } from "vitest";
+import { boardSeat } from "../src/board-view";
+import { hpWidth } from "../src/grid";
 import type { Match } from "../src/match";
 import { SIDE_NAMES, UNIT_NAMES } from "../src/names";
 import { parseTile, tileName } from "../src/notation";
+import { blank, fakeAnimate } from "./board-helpers";
 import { read } from "./dom-helpers";
-import { aimedVolley, confirming, DEFAULT_TEAM, HITS, KNIGHT, newMatch, placeOf } from "./helpers";
+import { scene, sceneLength } from "../src/scene";
+import {
+  aimedVolley,
+  arena,
+  confirming,
+  DEFAULT_TEAM,
+  HITS,
+  KNIGHT,
+  matchAt,
+  newMatch,
+  placeOf,
+} from "./helpers";
 
-const CELL = '[role="gridcell"]';
 const ROW = '[role="row"]';
 const WAYS: Record<Direction, string> = { N: "north", E: "east", S: "south", W: "west" };
-
-/** A board in a fresh document, not yet drawn, and the tiles its cells have reported. */
-function blank() {
-  const dom = new JSDOM("<!doctype html><body></body>");
-  const doc = dom.window.document;
-  const activated: Tile[] = [];
-  const board = createBoard(doc, (tile) => activated.push(tile));
-  doc.body.append(board.element);
-  const cells = () => [...board.element.querySelectorAll(CELL)];
-  const cell = (name: string) => {
-    const found = board.element.querySelector(`${CELL}[data-tile="${name}"]`);
-    if (!found) throw new Error(`no cell ${name}`);
-    return found;
-  };
-  const key = (target: Element, name: string) =>
-    target.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: name, bubbles: true }));
-  /** The name a screen reader gives the grid. */
-  const gridName = () => doc.querySelector('[role="grid"]')?.getAttribute("aria-label");
-  const tabbable = () => cells().filter((each) => each.getAttribute("tabindex") === "0");
-  return { dom, doc, board, activated, cells, cell, key, gridName, tabbable };
-}
 
 /** A board drawn into a fresh document for this match. */
 function drawn(match: Match) {
@@ -222,15 +212,19 @@ describe("board-view", () => {
 });
 
 describe("board-view: review fixes", () => {
-  it("board-view: a new game is drawn fresh, with no token sliding in from the last game", () => {
+  // Animation plan: the stage stands in for the moving token, and "a different match finishes
+  // the stage".
+  it("board-view: a new game is drawn fresh, with no token walking in from the last game", () => {
     const old = newMatch(KNIGHT, KNIGHT).match;
-    const { board, doc } = drawn(old);
+    const { board, doc, dom } = blank({ pace: () => 1 });
+    fakeAnimate(dom.window);
+    board.update(old);
     old.activate({ x: 5, y: 4 });
     old.activate({ x: 5, y: 5 });
     board.update(old);
-    expect(doc.querySelectorAll(".is-arriving")).toHaveLength(1);
+    expect(doc.querySelectorAll(".actor")).toHaveLength(1);
     board.update(newMatch(KNIGHT, KNIGHT).match);
-    expect(doc.querySelectorAll(".is-arriving")).toHaveLength(0);
+    expect(doc.querySelectorAll(".actor, .is-staged")).toHaveLength(0);
   });
 
   it("board-view: a held Enter activates once", () => {
@@ -543,19 +537,29 @@ describe("board-view: own side down", () => {
     }
   });
 
-  // Own-side-down plan, test 10. board-view.ts: `update` "passes the seat to `token` (for
-  // `unitToken` and for both `place` calls in the arrival offset)". North's knight steps from f5
-  // to f6, one tile south.
-  it("board-view: a unit moving from North's seat slides in from its old tile's place on screen", () => {
-    for (const [seat, from] of [
-      ["north", "translate(-32px, 16px)"],
-      ["south", "translate(32px, -16px)"],
-    ] as const) {
-      const { match, board, cell } = seated(seat, KNIGHT);
+  // Own-side-down plan, test 10, as the animation plan draws a move: the stand-in walks from its
+  // old tile's place on screen, seen from the seat. North's knight steps from f5 to f6.
+  it("board-view: a unit moving from North's seat walks from its old tile's place on screen", () => {
+    for (const seat of ["north", "south"] as const) {
+      const { match } = newMatch(KNIGHT, KNIGHT, "north", HITS, [seat]);
+      const { board, cell, dom } = blank({ pace: () => 1 });
+      const calls = fakeAnimate(dom.window);
+      vi.useFakeTimers();
+      board.update(match);
       expect(match.play({ type: "move", unit: "n1", to: { x: 5, y: 5 } })).toBe(true);
       board.update(match);
-      const token = cell("f6").querySelector(".token");
-      expect(token?.getAttribute("style"), seat).toBe(`--from: ${from}`);
+      vi.advanceTimersByTime(0);
+      vi.useRealTimers();
+      const walk = calls.find(({ element }) => element.matches(".actor"));
+      const home = walk?.element.closest('[role="gridcell"]');
+      const start = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(
+        String(walk?.keyframes[0]?.transform),
+      );
+      if (!home || !start) throw new Error(`${seat}: the knight did not walk`);
+      const at = placeOf(home);
+      expect({ left: at.left + Number(start[1]), top: at.top + Number(start[2]) }, seat).toEqual(
+        placeOf(cell("f5")),
+      );
     }
   });
 
@@ -655,5 +659,75 @@ describe("board-view: settings", () => {
     expect(dashes("f6")).toBe("5 3");
     expect(cell("f5").classList.contains("is-selected")).toBe(true);
     expect(dashes("f5")).toBe("none");
+  });
+});
+
+describe("board-view: animation", () => {
+  // Animation plan, decision: at one screen the board "turns once the animation ends".
+  it("board-view: at one screen the board turns once the animation ends", () => {
+    vi.useFakeTimers();
+    const { match } = newMatch(KNIGHT, KNIGHT, "north");
+    const turns: boolean[] = [];
+    const { board, dom, gridName } = blank({
+      pace: () => 1,
+      onIdle: () => turns.push(board.update(match)),
+    });
+    fakeAnimate(dom.window);
+    board.update(match);
+    match.endTurn();
+    expect(board.update(match)).toBe(false);
+    expect(gridName()).toBe("Board, seen from North's side");
+    expect(board.moving).toBe(true);
+    const last = match.last;
+    if (!last) throw new Error("the pass was not kept");
+    vi.advanceTimersByTime(sceneLength(scene(last.before, last.events, last.after)));
+    vi.useRealTimers();
+    expect(turns).toEqual([true]);
+    expect(gridName()).toBe("Board, seen from South's side");
+  });
+
+  // Review: the panel ordered the rose for the next player while the board, and the arrow keys
+  // with it, still showed the last one's side, so the page now reads the seat from the board.
+  it("board-view: the board says which seat it is drawn from while the animation plays", () => {
+    vi.useFakeTimers();
+    const { match } = newMatch(KNIGHT, KNIGHT, "north");
+    const { board, dom } = blank({ pace: () => 1 });
+    fakeAnimate(dom.window);
+    board.update(match);
+    expect(board.seat).toBe("north");
+    match.endTurn();
+    board.update(match);
+    expect(board.moving).toBe(true);
+    expect(board.seat).toBe("north");
+    const last = match.last;
+    if (!last) throw new Error("the pass was not kept");
+    vi.advanceTimersByTime(sceneLength(scene(last.before, last.events, last.after)));
+    vi.useRealTimers();
+    board.update(match);
+    expect(board.seat).toBe("south");
+  });
+
+  // Animation plan, decision: "A living unit's hit-point bar is never empty".
+  it("board-view: a living unit's bar is never empty", () => {
+    const { match } = matchAt(arena([["dragon-tyrant", 5, 5, { hp: 1 }]], [["knight", 2, 10]]));
+    const { cell } = drawn(match);
+    expect(cell("f6").querySelector(".hp-fill")?.getAttribute("width")).toBe("1");
+    expect(hpWidth(0, 68)).toBe(0);
+    expect(hpWidth(68, 68)).toBe(28);
+  });
+
+  it("board-view: a focus draws a still, dashed tether from the caster to each unit it holds", () => {
+    const held = arena(
+      [["enchantress", 5, 5, { focus: { kind: "paralyze", targets: ["s1", "s2"] } }]],
+      [
+        ["knight", 5, 6],
+        ["knight", 4, 5],
+        ["knight", 2, 10],
+      ],
+    );
+    const { board } = drawn(matchAt(held).match);
+    const lines = [...board.element.querySelectorAll(".overlay .tethers line.tether")];
+    expect(lines.map((line) => line.getAttribute("data-tether"))).toEqual(["n1>s1", "n1>s2"]);
+    expect(lines[0]?.closest('[aria-hidden="true"]')).not.toBeNull();
   });
 });

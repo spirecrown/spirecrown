@@ -377,6 +377,9 @@ pub enum GameEvent {
     Move {
         unit: UnitId,
         to: Tile,
+        /// The tiles the unit steps onto, in order, ending with `to`; empty for a teleport
+        /// (rule 4.6), which passes through none.
+        path: Vec<Tile>,
     },
     Attack {
         unit: UnitId,

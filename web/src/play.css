@@ -222,6 +222,114 @@ body.play {
   stroke-dasharray: 6 3;
 }
 
+/* The board's animation: stand-ins drawn over the board, whose own tokens and tethers wait hidden
+   until it ends. Nothing it draws takes a click, which lands on the tile underneath. */
+.token.is-staged,
+.tether.is-staged {
+  visibility: hidden;
+}
+
+.stage,
+.overlay {
+  pointer-events: none;
+}
+
+.tether {
+  stroke: var(--token-line);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  stroke-linecap: round;
+}
+
+.overlay .float,
+.overlay .notice {
+  font: 700 18px var(--body);
+  fill: var(--token-line);
+  stroke: var(--bg);
+  stroke-width: 4;
+  paint-order: stroke;
+  text-anchor: middle;
+}
+
+.overlay .notice {
+  font-size: 28px;
+}
+
+.overlay .outline {
+  fill: none;
+  stroke: var(--token-line);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.missile,
+.burst,
+.ring,
+.shield {
+  stroke: var(--token-line);
+  stroke-width: 1.5;
+}
+
+.missile.arrow,
+.beam,
+.burst.slash,
+.burst.heal {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.missile.arrow,
+.burst.slash {
+  stroke: var(--figure-tone);
+}
+
+.missile.fireball,
+.missile.fire,
+.burst.fire {
+  fill: var(--fire);
+}
+
+.missile.boulder,
+.shield {
+  fill: var(--figure-tone);
+}
+
+.beam.dark {
+  stroke: var(--hex);
+}
+
+.burst.blast {
+  fill: var(--hex);
+}
+
+.beam.lightning {
+  stroke: var(--spark);
+}
+
+.burst.heal {
+  stroke: var(--mend);
+}
+
+.ring {
+  fill: none;
+  stroke-width: 2;
+}
+
+@media (forced-colors: active) {
+  .overlay .float,
+  .overlay .notice {
+    fill: CanvasText;
+    stroke: Canvas;
+  }
+
+  .tether {
+    stroke: CanvasText;
+  }
+}
+
 /* The panel */
 
 .panel {
@@ -1316,18 +1424,10 @@ body.play {
 
 /* Motion runs only when Settings or the device allows it; appearance.js always sets data-motion.
    The spinner and the surrender hold keep their pace: the hold's fill shows the real hold time
-   (rule 8.7). */
+   (rule 8.7). The board's animation is run by stage.ts, which reads data-motion and --pace. */
 :root:is([data-motion="normal"], [data-motion="fast"]) {
   .spinner {
     animation: spin 1s linear infinite;
-  }
-
-  .token.is-arriving {
-    animation: arrive calc(280ms * var(--pace)) ease-out;
-  }
-
-  .token.is-hit {
-    animation: struck calc(360ms * var(--pace)) ease-out;
   }
 
   .hold.is-holding::after {
@@ -1344,25 +1444,5 @@ body.play {
 @keyframes spin {
   to {
     transform: rotate(360deg);
-  }
-}
-
-@keyframes arrive {
-  from {
-    transform: var(--from);
-  }
-}
-
-@keyframes struck {
-  25% {
-    transform: translateX(-3px);
-  }
-
-  50% {
-    transform: translateX(3px);
-  }
-
-  75% {
-    transform: translateX(-2px);
   }
 }

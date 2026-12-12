@@ -1,6 +1,6 @@
 import type { Command } from "@spirecrown/engine";
-import { describe, expect, it } from "vitest";
-import { playTurn } from "../src/computer";
+import { describe, expect, it, vi } from "vitest";
+import { pause, PACE_MS, playTurn } from "../src/computer";
 import { KNIGHT, newMatch } from "./helpers";
 
 const COULD_NOT_CHOOSE = "The computer could not choose a command, so it passes.";
@@ -98,5 +98,25 @@ describe("playTurn: the computer's turn", () => {
     const { wait } = scripted();
     await playTurn(match, "south", choose, wait, () => stale);
     expect(match.state).toBe(before);
+  });
+});
+
+describe("pause: the time before the computer's next command", () => {
+  // Animation plan: the computer's next command waits until the animation ends and at least 700
+  // ms have passed.
+  it("pause: waits for the board to be still, and never less than 700 ms", async () => {
+    vi.useFakeTimers();
+    const resolvedAt = async (idle: () => Promise<void>) => {
+      const start = Date.now();
+      let done = -1;
+      void pause(idle).then(() => (done = Date.now() - start));
+      for (let ms = 0; ms < 2000 && done < 0; ms += 50) await vi.advanceTimersByTimeAsync(50);
+      return done;
+    };
+    const slow = () => new Promise<void>((resolve) => setTimeout(resolve, 1200));
+    expect(await resolvedAt(slow)).toBe(1200);
+    expect(await resolvedAt(() => Promise.resolve())).toBe(PACE_MS);
+    expect(PACE_MS).toBe(700);
+    vi.useRealTimers();
   });
 });

@@ -1,4 +1,4 @@
-import { abilities, apply } from "@spirecrown/engine";
+import { abilities, apply, unitIn } from "@spirecrown/engine";
 import type { GameState } from "@spirecrown/engine";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Match } from "../src/match";
@@ -23,7 +23,7 @@ function offered(match: Match) {
 }
 
 function tileOf(state: GameState, id: string) {
-  const unit = state.units.find((each) => each.id === id);
+  const unit = unitIn(state, id);
   if (!unit) throw new Error(`no unit ${id}`);
   return { x: unit.x, y: unit.y };
 }

@@ -1,5 +1,5 @@
-import { effects, UNITS } from "@spirecrown/engine";
-import type { Direction, GameState, Side } from "@spirecrown/engine";
+import { effects, unitIn, UNITS } from "@spirecrown/engine";
+import type { Direction, GameState, Result, Side } from "@spirecrown/engine";
 import { tokenBody, turned, unitSwatch } from "./grid";
 import { anyDialogOpen, html, setText, svg } from "./dom";
 import type { Match, MatchView, Mode } from "./match";
@@ -45,6 +45,11 @@ export function turnText(match: Match): string {
   const side = SIDE_NAMES[toMove];
   if (match.plays(toMove)) return `${side} to move`;
   return match.online ? `${side} to move (your opponent)` : `${side} (computer) is thinking`;
+}
+
+/** The result dialog's heading, "North wins" or "A draw", which also rises over the board. */
+export function resultHeading(result: Result): string {
+  return result.kind === "win" ? `${SIDE_NAMES[result.winner]} wins` : "A draw";
 }
 
 /** What the live region adds when the board turns at one screen. */
@@ -320,7 +325,7 @@ export function createPanel(
   }
 
   function showDetails(state: GameState, view: MatchView, look: Look): void {
-    const unit = state.units.find((each) => each.id === view.selected);
+    const unit = unitIn(state, view.selected);
     if (!unit) {
       details.replaceChildren(html(doc, "p", { class: "hint" }, "Choose a unit to see it."));
       return;
@@ -343,7 +348,7 @@ export function createPanel(
       ...(status.length > 0 ? row("Effects", status.join(", ")) : []),
     ];
     const reach = view.previews.flatMap((preview) => {
-      const target = state.units.find((each) => each.id === preview.unit);
+      const target = unitIn(state, preview.unit);
       return target
         ? [
             html(
@@ -394,7 +399,8 @@ export function createPanel(
 
   /**
    * Shows the match, with the rose's corners as seen from `seat`, the board's, and its units in
-   * `look`; `fielded` is the prepared team the computer played, if it played one.
+   * `look`; `fielded` is the prepared team the computer played, if it played one. The result
+   * dialog waits until the board is `still`, so the last blow is seen.
    */
   function update(
     match: Match,
@@ -402,6 +408,7 @@ export function createPanel(
     seat = match.seat,
     fielded: SavedTeam | null = null,
     look: Look = "figures",
+    still = true,
   ): void {
     const view = match.view();
     const { state } = match;
@@ -418,7 +425,7 @@ export function createPanel(
     attack.disabled = !view.canAttack;
     attack.setAttribute("aria-pressed", String(view.mode === "attack"));
     attack.textContent = aimed && view.mode === "attack" ? `Attack ${aimed}` : "Attack";
-    const type = state.units.find((unit) => unit.id === view.selected)?.type;
+    const type = unitIn(state, view.selected)?.type;
     about.hidden = !type;
     if (type) {
       aboutLink.setAttribute("href", unitHref(type));
@@ -450,8 +457,8 @@ export function createPanel(
     // takes its place, with its Reload reachable (WCAG 2.1.1, 2.4.3).
     const { result } = state;
     const ended = result !== null && (!online || online.screen.kind === "over");
-    if (result && ended && !dialog.open) {
-      heading.textContent = result.kind === "win" ? `${SIDE_NAMES[result.winner]} wins` : "A draw";
+    if (result && ended && still && !dialog.open) {
+      heading.textContent = resultHeading(result);
       ending.textContent = match.ending ?? "";
       dialog.showModal();
       // The team line's link comes before the actions, but the focus starts on the first action,

@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use crate::board::{
-    facing_toward, find_unit, headings, neighbors, on_board, tiles_within, unit_at,
+    facing_toward, find_unit, headings, neighbors, on_board, ray, tiles_within, unit_at,
 };
 use crate::effects::can_step_aside;
 use crate::types::{Direction, GameEvent, GameState, RuleError, Tile, UnitId, UnitState};
@@ -100,6 +100,19 @@ struct Route {
     steps: Vec<Direction>,
 }
 
+impl Route {
+    /// The tiles the route steps onto from `from`, in order.
+    fn tiles(&self, from: Tile) -> Vec<Tile> {
+        self.steps
+            .iter()
+            .scan(from, |at, &way| {
+                *at = ray(*at, way, 1).next()?;
+                Some(*at)
+            })
+            .collect()
+    }
+}
+
 fn toward(state: &GameState, reached: &Walk, tile: Tile) -> Vec<Route> {
     let steps = reached.get(tile).unwrap_or(0);
     if steps == 0 {
@@ -136,19 +149,11 @@ fn rank(route: &Route) -> [i32; 3] {
     [route.friends, along, if vertical { 0 } else { 1 }]
 }
 
-/// Rules 4.7 and 4.8: the facing that the path the unit takes to `to` leaves it with.
-fn facing_after_walk(
-    state: &GameState,
-    mover: &UnitState,
-    to: Tile,
-    facing: Direction,
-) -> Direction {
+/// Rule 4.8: of the shortest routes to `to`, the one the unit takes.
+fn best_route(state: &GameState, mover: &UnitState, to: Tile) -> Option<Route> {
     let mut found = routes(state, mover, to);
     found.sort_by_key(rank);
-    found
-        .first()
-        .and_then(|best| best.steps.last().copied())
-        .unwrap_or(facing)
+    found.into_iter().next()
 }
 
 /// Rule 4.1: refuses a move the unit cannot make.
@@ -171,16 +176,25 @@ pub fn move_refusal(state: &GameState, unit: &UnitState, to: Tile) -> Result<(),
 /// Moves the unit and turns it as rule 4.7 says. The move must be legal.
 pub fn move_unit(state: &mut GameState, index: usize, to: Tile, events: &mut Vec<GameEvent>) {
     let unit = &state.units[index];
-    if let Some(facing) = unit.facing {
-        let turned = if unit.kind.stats().teleports {
-            facing_toward(unit.tile(), to, facing)
-        } else {
-            facing_after_walk(state, unit, to, facing)
-        };
-        state.units[index].facing = Some(turned);
-    }
+    let (facing, path) = if unit.kind.stats().teleports {
+        let facing = unit
+            .facing
+            .map(|facing| facing_toward(unit.tile(), to, facing));
+        (facing, Vec::new())
+    } else {
+        let route = best_route(state, unit, to);
+        let last = route.as_ref().and_then(|route| route.steps.last().copied());
+        let facing = unit.facing.map(|facing| last.unwrap_or(facing));
+        let path = route.map_or_else(Vec::new, |route| route.tiles(unit.tile()));
+        (facing, path)
+    };
     let unit = &mut state.units[index];
+    unit.facing = facing;
     unit.x = to.x;
     unit.y = to.y;
-    events.push(GameEvent::Move { unit: unit.id, to });
+    events.push(GameEvent::Move {
+        unit: unit.id,
+        to,
+        path,
+    });
 }

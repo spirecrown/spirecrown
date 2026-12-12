@@ -1,12 +1,23 @@
-import { boardTiles, effects, UNITS } from "@spirecrown/engine";
+import { boardTiles, effects, unitIn, UNITS } from "@spirecrown/engine";
 import type { GameState, Side, Tile, UnitState } from "@spirecrown/engine";
 import { svg } from "./dom";
-import { createGrid, goalMark, highlight, place, tokenTop, unitToken, viewBoxFor } from "./grid";
+import {
+  createGrid,
+  goalMark,
+  highlight,
+  hpWidth,
+  tetherLine,
+  tokenTop,
+  unitToken,
+  viewBoxFor,
+} from "./grid";
 import type { Match, MatchView } from "./match";
 import { DIRECTION_NAMES, marking, SIDE_NAMES, statusMarks, unitName } from "./names";
 import { describeForecast } from "./log";
 import { tileName } from "./notation";
+import { tethers } from "./scene";
 import type { Look, Settings } from "./settings";
+import { createStage, motionPace } from "./stage";
 
 const HIGHLIGHTS = [
   {
@@ -40,7 +51,7 @@ function badge(
   return svg(
     doc,
     "g",
-    { class: kind, transform: `translate(${left} ${top})` },
+    { class: `badge ${kind}`, transform: `translate(${left} ${top})`, "data-mark": text },
     svg(doc, "title", {}, title),
     svg(doc, "circle", { r: 6.5 }),
     // The space, which is never drawn, keeps a tile's texts apart where they are read as one, as
@@ -49,14 +60,9 @@ function badge(
   );
 }
 
-interface Before {
-  tile: Tile;
-  hp: number;
-}
-
 /**
- * A unit as the board draws it: its token with its hit points, wait, and status marks, and, given
- * where it stood before, its arrival or its hit.
+ * A unit as the board draws it: its token with its hit points, wait, and status marks, hidden while
+ * the board's animation stands in for it.
  */
 export function unitFigure(
   doc: Document,
@@ -64,26 +70,17 @@ export function unitFigure(
   unit: UnitState,
   seat: Side,
   look: Look = "figures",
-  before?: Before,
-): SVGElement {
+  staged = false,
+): SVGGElement {
   const group = unitToken(doc, unit.type, unit.side, unit.facing, seat, look);
-  if (before && (before.tile.x !== unit.x || before.tile.y !== unit.y)) {
-    const from = place(before.tile, seat);
-    const to = place(unit, seat);
-    group.classList.add("is-arriving");
-    group.setAttribute(
-      "style",
-      `--from: translate(${from.left - to.left}px, ${from.top - to.top}px)`,
-    );
-  } else if (before && before.hp > unit.hp) {
-    group.classList.add("is-hit");
-  }
+  group.setAttribute("data-unit", unit.id);
+  if (staged) group.classList.add("is-staged");
 
   // The marks keep their spacing from the top of what is drawn, in either look.
   const top = tokenTop(look);
   const max = UNITS[unit.type].hp;
   if (max > 0) {
-    const width = Math.round((28 * Math.max(0, unit.hp)) / max);
+    const width = hpWidth(unit.hp, max);
     const y = top - 9;
     group.append(
       svg(doc, "rect", { class: "hp-track", x: -14, y, width: 28, height: 4, rx: 1 }),
@@ -99,6 +96,25 @@ export function unitFigure(
     group.append(badge(doc, "status", left, top - 20, mark, words));
   });
   return group;
+}
+
+/**
+ * A dashed line from each caster to every unit its focus holds, from middle to middle, hidden while
+ * the board's animation draws it in. It is decoration over what the cells' names say.
+ */
+function tetherLines(
+  doc: Document,
+  state: GameState,
+  seat: Side,
+  look: Look,
+  staged: (key: string) => boolean,
+): SVGLineElement[] {
+  return tethers(state).map(({ caster, target, key }) => {
+    const line = tetherLine(doc, caster, target, seat, look);
+    line.setAttribute("data-tether", key);
+    line.classList.toggle("is-staged", staged(key));
+    return line;
+  });
 }
 
 /**
@@ -145,16 +161,26 @@ export function boardSeat(match: Match, orientation: Settings["orientation"]): S
  * The isometric board, an ARIA grid of 109 focusable cells, drawn from `seat`, the match's own
  * unless given. `update` marks `goals`, the tiles a lesson's step asks for, and says whether it
  * turned the same match's board, as at one screen when the turn passes.
+ *
+ * It always draws the state after the last command. When that command is the next one after the
+ * last drawn, and `pace` is above 0, the stage plays it over the board; `onIdle` is called when it
+ * has finished on its own, so that the page can draw what waited for it.
  */
 export function createBoard(
   doc: Document,
   onActivate: (tile: Tile) => void,
+  options: { pace?: () => number; onIdle?: () => void } = {},
 ): {
   element: SVGSVGElement;
   update(match: Match, seat?: Side, look?: Look, goals?: Tile[]): boolean;
   focus(): void;
+  readonly moving: boolean;
+  /** The seat the board is drawn from just now, which waits for the animation to turn. */
+  readonly seat: Side;
+  idle(): Promise<void>;
 } {
   const tiles = boardTiles();
+  const { pace = () => motionPace(doc), onIdle = () => {} } = options;
   const grid = createGrid(doc, {
     tiles,
     ...viewBoxFor(tiles),
@@ -165,23 +191,78 @@ export function createBoard(
     onActivate,
   });
   const { element, cells, focus } = grid;
+  const drawnTethers = svg(doc, "g", { class: "tethers" });
+  grid.overlay.append(drawnTethers);
 
-  let before = new Map<string, Before>();
   let shown: Match | undefined;
+  /** The number of the last command drawn, and the look and state the stage plays in. */
+  let drawn = 0;
+  let staged: { look: Look; state: GameState } | null = null;
+  let look: Look = "figures";
+  let updating = false;
+
+  const stage = createStage(doc, {
+    cells,
+    overlay: grid.overlay,
+    seat: () => grid.seat,
+    look: () => look,
+    draw: (state, unit) => unitFigure(doc, state, unit, grid.seat, look),
+    // The board already shows the end state: it only stops hiding what the stage stood in for.
+    // During an update the board is being drawn anyway, so the page isn't asked to draw it again.
+    onIdle: () => {
+      for (const hidden of element.querySelectorAll(".is-staged")) {
+        hidden.classList.remove("is-staged");
+      }
+      if (!updating) onIdle();
+    },
+  });
 
   function update(
     match: Match,
     seat = match.seat,
-    look: Look = "figures",
+    chosen: Look = "figures",
     goals: Tile[] = [],
   ): boolean {
-    // A new game is drawn from its own seat at once, whichever seat the last game had.
-    const swung = match === shown && seat !== grid.seat;
-    grid.turn(seat);
-    element.setAttribute("aria-label", `Board, seen from ${SIDE_NAMES[seat]}'s side`);
-    // A new game reuses the unit ids, so nothing carries over from the last one.
-    if (match !== shown) before = new Map();
+    updating = true;
+    try {
+      return draw(match, seat, chosen, goals);
+    } finally {
+      updating = false;
+    }
+  }
+
+  /** Plays the next command over the board, or ends what plays when anything else changed. */
+  function animate(match: Match): void {
+    const { last } = match;
+    const speed = pace();
+    if (last && last.number === drawn + 1 && last.after === match.state && speed > 0) {
+      stage.play(last.before, last.events, last.after, speed);
+      staged = { look, state: match.state };
+    } else if (
+      stage.playing &&
+      (staged?.state !== match.state || staged.look !== look || speed === 0)
+    ) {
+      stage.finish();
+    }
+    drawn = last?.number ?? 0;
+  }
+
+  function draw(match: Match, seat: Side, chosen: Look, goals: Tile[]): boolean {
+    look = chosen;
+    // A new game reuses the unit ids, so nothing carries over from the last one, and it is drawn
+    // from its own seat at once, whichever seat the last game had.
+    if (match !== shown) {
+      stage.finish();
+      drawn = match.last?.number ?? 0;
+    } else {
+      animate(match);
+    }
+    // The board keeps its seat while the stage plays, so a command is seen from where it was made.
+    const swung = match === shown && seat !== grid.seat && !stage.playing;
+    if (!stage.playing) grid.turn(seat);
     shown = match;
+    const from = grid.seat;
+    element.setAttribute("aria-label", `Board, seen from ${SIDE_NAMES[from]}'s side`);
     element.classList.toggle("is-waiting", match.locked);
     const { state } = match;
     const view = match.view();
@@ -191,7 +272,7 @@ export function createBoard(
       ...highlight,
       names: new Set(highlight.tiles(view).map(tileName)),
     }));
-    const selected = state.units.find((unit) => unit.id === view.selected);
+    const selected = unitIn(state, view.selected);
     const aimed = view.aimed && tileName(view.aimed);
     const asked = new Set(goals.map(tileName));
 
@@ -207,7 +288,7 @@ export function createBoard(
         ...(goal ? [goalMark(doc)] : []),
       );
       cell.piece.replaceChildren(
-        ...(unit ? [unitFigure(doc, state, unit, seat, look, before.get(unit.id))] : []),
+        ...(unit ? [unitFigure(doc, state, unit, from, look, stage.holds(unit.id))] : []),
       );
 
       const isSelected = !!selected && unit === selected;
@@ -226,11 +307,20 @@ export function createBoard(
       if (goal) notes.push("the step's goal");
       cell.element.setAttribute("aria-label", label(name, state, unit, look, notes));
     }
-    before = new Map(
-      state.units.map((unit) => [unit.id, { tile: { x: unit.x, y: unit.y }, hp: unit.hp }]),
-    );
+    drawnTethers.replaceChildren(...tetherLines(doc, state, from, look, stage.holds));
     return swung;
   }
 
-  return { element, update, focus };
+  return {
+    element,
+    update,
+    focus,
+    get moving() {
+      return stage.playing;
+    },
+    get seat() {
+      return grid.seat;
+    },
+    idle: () => stage.idle(),
+  };
 }

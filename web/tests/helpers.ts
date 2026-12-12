@@ -1,5 +1,14 @@
-import { formationTiles } from "@spirecrown/engine";
-import type { GameState, Placement, Side, Tile, UnitState, UnitType } from "@spirecrown/engine";
+import { apply, createGame, formationTiles, unitIn, UNITS } from "@spirecrown/engine";
+import type {
+  Applied,
+  Command,
+  GameState,
+  Placement,
+  Side,
+  Tile,
+  UnitState,
+  UnitType,
+} from "@spirecrown/engine";
 import { expect } from "vitest";
 import { Match } from "../src/match";
 import type { Store } from "../src/storage";
@@ -24,15 +33,15 @@ export function newMatch(
   roll = HITS,
   humans?: Side[],
 ) {
+  return clocked(
+    (now) => new Match({ north, south, first, roll, now, ...(humans ? { humans } : {}) }),
+  );
+}
+
+/** A match made with a test clock, which `wind` moves on, in seconds. */
+function clocked(make: (now: () => number) => Match) {
   const clock = { ms: 1_000_000 };
-  const match = new Match({
-    north,
-    south,
-    first,
-    roll,
-    now: () => clock.ms,
-    ...(humans ? { humans } : {}),
-  });
+  const match = make(() => clock.ms);
   return { match, clock, wind: (seconds: number) => (clock.ms += seconds * 1000) };
 }
 
@@ -114,7 +123,7 @@ export const ROOM = "k7m2q9xr4t";
 export const START = 1_700_000_000_000;
 
 export function unitOf(state: GameState, id: string): UnitState {
-  const found = state.units.find((candidate) => candidate.id === id);
+  const found = unitIn(state, id);
   if (!found) throw new Error(`no unit ${id}`);
   return found;
 }
@@ -142,4 +151,50 @@ export function expectSpirecrownNames(text: string): void {
       expect(found).toBe(name);
     }
   }
+}
+
+/** A unit of an arena: its type, the tile it stands on in real board coordinates, and any fields to set. */
+export type Piece = [UnitType, number, number, Partial<UnitState>?];
+
+/**
+ * A position with every unit on the tile given, as fresh as the engine makes it, and no waits:
+ * north's pieces are n1, n2, ... in order, and south's s1, s2, .... It is built from a legal game
+ * rather than played into, so it may hold more of a type than a team may field.
+ */
+export function arena(north: Piece[], south: Piece[], first: Side = "north"): GameState {
+  const state = createGame({ north: KNIGHT, south: KNIGHT, first });
+  const units = (side: Side, pieces: Piece[]) =>
+    pieces.map(([type, x, y, more], index): UnitState => ({
+      id: `${side[0]}${index + 1}`,
+      type,
+      side,
+      x,
+      y,
+      facing: UNITS[type].movement > 0 ? (side === "north" ? "S" : "N") : null,
+      hp: UNITS[type].hp,
+      wait: 0,
+      blockModifier: 0,
+      focus: null,
+      enraged: false,
+      exhausted: false,
+      ...more,
+    }));
+  return {
+    ...state,
+    units: [...units("north", north), ...units("south", south)],
+    startingUnits: { north: north.length, south: south.length },
+    nextNumber: { north: north.length + 1, south: south.length + 1 },
+  };
+}
+
+/** The commands applied in turn with `roll`, each as the engine gives it back. */
+export function played(state: GameState, commands: Command[], roll = HITS): Applied[] {
+  const done: Applied[] = [];
+  for (const command of commands) done.push(apply(done.at(-1)?.state ?? state, command, roll));
+  return done;
+}
+
+/** A match at this position, both sides played at the screen. */
+export function matchAt(state: GameState, roll = HITS) {
+  return clocked((now) => new Match({ state, roll, now }));
 }
