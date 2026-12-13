@@ -6,7 +6,9 @@
     "dev": "pnpm --filter \"@spirecrown/web...\" build && wrangler dev",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "summary": "node scripts/summary.ts"
+    "summary": "node scripts/summary.ts",
+    "smoke": "node scripts/smoke.ts",
+    "preview:delete": "wrangler preview delete --skip-confirmation"
   },
   "dependencies": {
     "@spirecrown/engine": "workspace:*",

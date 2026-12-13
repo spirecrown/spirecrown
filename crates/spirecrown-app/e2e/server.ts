@@ -3,7 +3,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { DEPLOYED_VARS } from "../../../server/deployed-vars";
+import { DEPLOYED_VARS } from "../../../server/wrangler-config";
 
 /** The game server the tests create rooms on, which e2e/tauri.e2e.json lets the app reach. */
 export const SERVER = "http://127.0.0.1:8787";

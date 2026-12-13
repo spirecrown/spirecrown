@@ -157,6 +157,41 @@ describe("the Worker", () => {
     expect((await create("203.0.113.5")).status).toBe(429);
     expect((await create("203.0.113.6")).status).toBe(201);
   });
+
+  it("worker: every answer of the Worker carries nosniff, frame-ancestors 'none', and no-store unless it sets its own Cache-Control", async () => {
+    const answers: [Response, number][] = [
+      [await exports.default.fetch(pagePost(BASE, ROOM_BODY)), 201],
+      [
+        await exports.default.fetch(pagePost(BASE, ROOM_BODY, { Origin: "https://example.com" })),
+        403,
+      ],
+      [await exports.default.fetch(pagePost(`${ORIGIN}/api/errors?v=1`, "{}")), 400],
+      [await exports.default.fetch(`${ORIGIN}/api/nothing?v=1`), 404],
+      [await exports.default.fetch(`${ORIGIN}/download/nothing`), 404],
+    ];
+    for (const [answer, code] of answers) {
+      expect(answer.status).toBe(code);
+      expect(answer.headers.get("Cache-Control")).toBe("no-store");
+      expect(answer.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(answer.headers.get("Content-Security-Policy")).toBe(
+        "default-src 'none'; frame-ancestors 'none'",
+      );
+    }
+    await env.DOWNLOADS.put("downloads.json", "{}");
+    const listed = await exports.default.fetch(`${ORIGIN}/download/downloads.json`);
+    await listed.text();
+    expect(listed.headers.get("Cache-Control")).toBe("no-cache");
+    expect(listed.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    await env.DOWNLOADS.delete("downloads.json");
+  });
+
+  it("worker: a WebSocket upgrade is answered 101 with its socket", async () => {
+    const answer = await upgrade(await createRoom(), ORIGIN);
+    expect(answer.status).toBe(101);
+    expect(answer.webSocket).not.toBeNull();
+    answer.webSocket?.accept();
+    answer.webSocket?.close();
+  });
 });
 
 // The desktop app's pages come from tauri://localhost, or http://tauri.localhost on Windows, and

@@ -5,19 +5,11 @@
 // instead: nothing pairs, and the third socket's snapshot lists both seats. Start the server
 // (`pnpm --filter @spirecrown/server dev`, with .dev.vars copied from the example), then run
 // `node server/tests/two-strangers.ts [long]`.
-import type { LobbyClientMessage, LobbyServerMessage } from "@spirecrown/protocol";
-import { connect, join, TEAM, toRoom } from "./printed.ts";
+import { seat } from "../scripts/players.ts";
+import { lobby, room } from "./printed.ts";
 
-/** A lobby socket, open, with the snapshot it heard first. */
-async function visit(name: string) {
-  const visitor = connect<LobbyServerMessage, LobbyClientMessage>(name, "/api/lobby");
-  const snapshot = visitor.next("lobby");
-  await visitor.opened;
-  return { ...visitor, snapshot: await snapshot };
-}
-
-const a = await visit("A");
-const b = await visit("B");
+const a = await lobby("A");
+const b = await lobby("B");
 
 const seeking = a.next("seeking");
 a.send({ type: "seek", options: { turnTime: "standard" } });
@@ -27,23 +19,20 @@ if (process.argv[2] === "long") {
   const opened = a.next("opened");
   b.send({ type: "seek", options: { turnTime: "long" } });
   await opened;
-  const c = await visit("C");
+  const c = await lobby("C");
   console.log(`open seats: ${c.snapshot.seeks.length}; nothing paired`);
   for (const visitor of [a, b, c]) visitor.close();
 } else {
   const paired = a.next("paired");
   b.send({ type: "seek", options: { turnTime: "standard" } });
-  const { room } = await paired;
+  const { room: id } = await paired;
   await Promise.all([a.closed, b.closed]);
 
-  const north = toRoom("north", room);
-  const south = toRoom("south", room);
-  await Promise.all([north.opened, south.opened]);
-  const started = north.next("sync");
-  for (const player of [north, south]) await join(player, TEAM);
-  const { state } = await started;
+  const north = room("north", id);
+  const south = room("south", id);
+  const state = await seat(north, south);
 
-  const c = await visit("C");
+  const c = await lobby("C");
   const ended = Date.now();
   const mover = state.toMove === "north" ? north : south;
   mover.send({ type: "command", command: { type: "surrender" }, at: 0 });

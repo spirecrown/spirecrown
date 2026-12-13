@@ -320,6 +320,9 @@ function spokes(doc: Document, seat: Side): SVGElement[] {
 export function useShared(doc: Document): void {
   if (doc.querySelector("svg.shared")) return;
   const template = doc.createElement("template");
+  // The sprite is the build's own figures.svg, which has no inline style or handler for the CSP to
+  // block.
+  // eslint-disable-next-line no-restricted-syntax
   template.innerHTML = sprite;
   template.content.querySelector("svg")?.prepend(defs(doc));
   doc.body.append(template.content);

@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION } from "@spirecrown/protocol/version";
+import { versioned } from "@spirecrown/protocol/version";
 import { siteOrigin } from "./site";
 
 /**
@@ -6,9 +6,7 @@ import { siteOrigin } from "./site";
  * the app, and at the protocol's version, which the server checks.
  */
 export function apiAddress(path: string): URL {
-  const address = new URL(path, siteOrigin());
-  address.searchParams.set("v", String(PROTOCOL_VERSION));
-  return address;
+  return versioned(path, siteOrigin());
 }
 
 /**

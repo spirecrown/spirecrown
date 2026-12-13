@@ -1,4 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
+import * as z from "zod";
 import type { Command } from "@spirecrown/engine";
 import {
   CLOSE,
@@ -11,6 +12,7 @@ import {
   PUSH_SERVICES,
 } from "../src/index";
 import type { ClientMessage, ErrorReport, PlayerCommand } from "../src/index";
+import { versioned } from "../src/version";
 import { TEAM, TOKEN } from "./helpers";
 
 const move = { type: "move", unit: "n7", to: { x: 4, y: 3 } };
@@ -226,6 +228,14 @@ describe("versions and close codes", () => {
     expect(PROTOCOL_VERSION).toBeGreaterThanOrEqual(1);
   });
 
+  it("an API address carries the version, on the origin given, keeping its other parameters", () => {
+    const address = versioned("/api/rooms/k7m2q9xr4t?watch", "https://spirecrown.com");
+    expect(address.origin).toBe("https://spirecrown.com");
+    expect(address.pathname).toBe("/api/rooms/k7m2q9xr4t");
+    expect(address.searchParams.has("watch")).toBe(true);
+    expect(address.searchParams.get("v")).toBe(String(PROTOCOL_VERSION));
+  });
+
   it("close codes are in the application range and distinct", () => {
     const codes = Object.values(CLOSE);
     for (const code of codes) {
@@ -233,5 +243,12 @@ describe("versions and close codes", () => {
       expect(code).toBeLessThanOrEqual(4999);
     }
     expect(new Set(codes).size).toBe(codes.length);
+  });
+});
+
+describe("messages and the site's CSP", () => {
+  it("messages: zod parses without compiling code, which the site's CSP forbids", () => {
+    // ../src/index has imported ../src/messages, which sets this before its schemas.
+    expect(z.config().jitless).toBe(true);
   });
 });

@@ -45,7 +45,12 @@ test("figures: every unit on the board draws its figure", async ({ page }) => {
 
 test("figures: the trim takes the side's color", async ({ page }) => {
   await board(page);
-  await page.addStyleTag({ content: ".base { display: none; }" });
+  // A constructed sheet, since the CSP refuses a style tag.
+  await page.evaluate(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(".base { display: none; }");
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  });
   const blue = [0, 114, 178];
   const vermillion = [213, 94, 0];
   const north = page.locator(".token.side-north").first();

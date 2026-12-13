@@ -1,14 +1,8 @@
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BLOBS, countIn, DATASET, languageFor } from "../src/counts";
 import type { CountRow } from "../src/counts";
+import { WRANGLER_CONFIG } from "../wrangler-config";
 import { recorder } from "./helpers";
-
-const WRANGLER = `${import.meta.dirname}/../wrangler.jsonc`;
-
-// Loaded by Node itself, as web/tests/privacy.test.ts loads it.
-const ts = createRequire(import.meta.url)("typescript") as typeof import("typescript");
 
 const ROW: CountRow = {
   event: "game-ended",
@@ -74,8 +68,7 @@ describe("counts: what the server writes", () => {
   });
 
   it("counts: the summary's dataset is the one wrangler.jsonc binds as GAMES", () => {
-    const { config } = ts.parseConfigFileTextToJson(WRANGLER, readFileSync(WRANGLER, "utf8"));
-    const { analytics_engine_datasets: datasets } = config as {
+    const { analytics_engine_datasets: datasets } = WRANGLER_CONFIG as {
       analytics_engine_datasets: { binding: string; dataset: string }[];
     };
     expect(datasets.find(({ binding }) => binding === "GAMES")?.dataset).toBe(DATASET);

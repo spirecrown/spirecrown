@@ -3,6 +3,13 @@
   "name": "spirecrown",
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-01",
+  // Production is the apex only; www, if it exists, is redirected by a zone rule (server/README.md).
+  "routes": [{ "pattern": "spirecrown.com", "custom_domain": true }],
+  "workers_dev": false,
+  // Gives each Preview its workers.dev address, which would otherwise follow workers_dev and be
+  // off. Production has no version addresses, since Cloudflare makes none for a Worker with a
+  // Durable Object.
+  "preview_urls": true,
   // The site's files; only the API, the downloads, and the phone apps' link files reach the Worker.
   "assets": {
     "directory": "../web/dist",
@@ -64,5 +71,36 @@
     "enabled": true,
     "head_sampling_rate": 1,
     "logs": { "invocation_logs": false },
+  },
+  // Each pull request's Preview (`wrangler preview`): its own rooms and lobby, its own rate-limit
+  // counters, and its own count dataset, so that a preview changes nothing of production's. It
+  // serves the same downloads, which only publish.yml writes. Previews inherit no binding or var,
+  // so each is named again here.
+  "previews": {
+    "durable_objects": {
+      "bindings": [
+        { "name": "ROOMS", "class_name": "RoomObject" },
+        { "name": "LOBBY", "class_name": "LobbyObject" },
+      ],
+    },
+    "r2_buckets": [{ "binding": "DOWNLOADS", "bucket_name": "spirecrown-downloads" }],
+    "ratelimits": [
+      { "name": "CREATE_LIMIT", "namespace_id": "2001", "simple": { "limit": 10, "period": 60 } },
+      { "name": "LOBBY_LIMIT", "namespace_id": "2002", "simple": { "limit": 20, "period": 60 } },
+      { "name": "REPORT_LIMIT", "namespace_id": "2003", "simple": { "limit": 10, "period": 60 } },
+      { "name": "COUNT_LIMIT", "namespace_id": "2004", "simple": { "limit": 60, "period": 60 } },
+      { "name": "WATCH_LIMIT", "namespace_id": "2005", "simple": { "limit": 30, "period": 60 } },
+    ],
+    "analytics_engine_datasets": [{ "binding": "GAMES", "dataset": "spirecrown_games_preview" }],
+    // A preview's pages are on its own origin, which the Worker always allows. With no Apple team
+    // or Android certificates, it serves no app links.
+    "vars": {
+      "ORIGINS": "",
+      "TIME_SCALE": "1",
+      "APPLE_TEAM_ID": "",
+      "APNS_KEY_ID": "",
+      "ANDROID_CERT_SHA256": "",
+      "LOG_COUNTS": "0",
+    },
   },
 }

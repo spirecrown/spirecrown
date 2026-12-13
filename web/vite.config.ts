@@ -48,6 +48,8 @@ export default defineConfig(({ command, isPreview }) => ({
         emptyOutDir: true,
         // Maps with no comment pointing a browser to them, which sourceMapsAside moves aside.
         sourcemap: "hidden",
+        // No asset becomes a `data:` URL, which the CSP refuses.
+        assetsInlineLimit: 0,
         rolldownOptions: {
           input: {
             index: page("index.html"),

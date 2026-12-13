@@ -2,7 +2,8 @@ name: Setup
 description: >-
   The Rust toolchain, the wasm-bindgen CLI at Cargo.lock's version, pnpm, Node from .nvmrc, and
   the locked packages, for a job that has checked out the repository; and, as its inputs ask,
-  what the desktop and phone apps build, test, and upload with.
+  what the desktop and phone apps build, test, and upload with, or the build that the checks job
+  uploaded.
 
 inputs:
   tools:
@@ -22,6 +23,9 @@ inputs:
     default: "false"
   fastlane:
     description: Also install Ruby and fastlane from crates/spirecrown-app/Gemfile.lock, as locked.
+    default: "false"
+  site:
+    description: Also download the "site" artifact that the checks job uploads.
     default: "false"
 
 runs:
@@ -79,3 +83,7 @@ runs:
         cache: pnpm
     - shell: bash
       run: pnpm install --frozen-lockfile
+    - if: inputs.site == 'true'
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      with:
+        name: site

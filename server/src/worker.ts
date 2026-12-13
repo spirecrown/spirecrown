@@ -23,6 +23,12 @@ export { RoomObject } from "./room-object";
 
 const ROOM_PATH = /^\/api\/rooms\/([^/]+)$/;
 
+/** The headers every answer of the Worker carries; `_headers` gives the site's files theirs. */
+const WORKER_HEADERS = {
+  "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+  "X-Content-Type-Options": "nosniff",
+};
+
 /** A request's Origin, and whether it is this Worker's own. */
 interface Origin {
   origin: string;
@@ -214,6 +220,19 @@ function outdated(request: Request, env: Env): Response | null {
   return refuseUpgrade(CLOSE.outdated, OUTDATED);
 }
 
+/**
+ * The answer with the Worker's headers set, on a copy, since a room's answer has immutable headers,
+ * and with `Cache-Control: no-store` unless it says how long it may be kept, as a download and the
+ * app links do. A WebSocket's `101` passes as it is: a copy would lose its socket.
+ */
+function secured(response: Response): Response {
+  if (response.webSocket) return response;
+  const answer = new Response(response.body, response);
+  for (const [name, value] of Object.entries(WORKER_HEADERS)) answer.headers.set(name, value);
+  if (!answer.headers.has("Cache-Control")) answer.headers.set("Cache-Control", "no-store");
+  return answer;
+}
+
 /** The Worker's answer to a request, by its method and path. */
 function route(request: Request, env: Env): Promise<Response> | Response {
   const url = new URL(request.url);
@@ -239,10 +258,10 @@ function route(request: Request, env: Env): Promise<Response> | Response {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
-      return await route(request, env);
+      return secured(await route(request, env));
     } catch (error) {
       logError("worker", error);
-      return status(500);
+      return secured(status(500));
     }
   },
 } satisfies ExportedHandler<Env>;

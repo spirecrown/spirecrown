@@ -190,7 +190,7 @@ describe("pages: what every page shares", () => {
     }
     for (const sheet of ["style.css", "board.css", "play.css", "team.css"]) {
       for (const [, address = ""] of read(`src/${sheet}`).matchAll(/url\(\s*["']?([^"')\s]*)/g)) {
-        expect(/^(\/(?!\/)|#|data:)/.test(address), `${sheet}: ${address}`).toBe(true);
+        expect(/^(\/(?!\/)|#)/.test(address), `${sheet}: ${address}`).toBe(true);
       }
     }
   });

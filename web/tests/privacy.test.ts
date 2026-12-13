@@ -2,7 +2,6 @@
 // server/wrangler.jsonc gives the Worker are read from the source, and each must have its line in
 // privacy.html, so a change that keeps something new fails here until the policy says so.
 import { readdirSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import { lessonEnded, lessonStarted, startedCount } from "@spirecrown/protocol";
 import { errorReport, REPORTS_PER_VISIT } from "@spirecrown/protocol/report";
@@ -14,20 +13,17 @@ import {
 } from "../../server/src/limits";
 import { FINISHED_LIFE, WAITING_LIFE } from "../../server/src/room";
 import { join, openRoom } from "../../server/tests/helpers";
+import { WRANGLER_CONFIG } from "../../server/wrangler-config";
 import { KEEP_MS, loadToken, saveToken } from "../src/seats";
 import { builtPage, words } from "./dom-helpers";
 import { memory } from "./helpers";
 
 const SRC = `${import.meta.dirname}/../src`;
-const WRANGLER = `${import.meta.dirname}/../../server/wrangler.jsonc`;
 
 const HOUR = 60 * 60 * 1000;
 
 /** The two periods, in seconds, a Cloudflare rate limit can count over, as the policy words them. */
 const PERIODS: Record<number, string> = { 10: "10 seconds", 60: "minute" };
-
-// Loaded by Node itself: Vite would transform all of the compiler, and look for its source map.
-const ts = createRequire(import.meta.url)("typescript") as typeof import("typescript");
 
 /** The browser storage APIs the policy could have to name, as they are written in code. */
 const APIS = [
@@ -98,12 +94,6 @@ function bindings(config: unknown): Set<string> {
   return found;
 }
 
-function wrangler(): unknown {
-  const { config, error } = ts.parseConfigFileTextToJson(WRANGLER, readFileSync(WRANGLER, "utf8"));
-  expect(error).toBeUndefined();
-  return config;
-}
-
 const policy = builtPage("privacy.html");
 
 /** The elements of the policy's section under this heading, up to the next. */
@@ -164,7 +154,7 @@ describe("privacy: the policy lists what the code keeps", () => {
   });
 
   it("privacy: every binding and log in server/wrangler.jsonc has a line in privacy.html, and every line's binding exists", () => {
-    const configured = bindings(wrangler());
+    const configured = bindings(WRANGLER_CONFIG);
     const lines = new Set(bindingLines());
     expect([
       ...[...configured]
@@ -243,7 +233,7 @@ describe("privacy: the policy lists what the code keeps", () => {
   });
 
   it("privacy: the limits on new games, lobby connections, watching connections, error reports, and game counts are the config's, and the counts are Cloudflare's to keep", () => {
-    const { ratelimits = [] } = wrangler() as {
+    const { ratelimits = [] } = WRANGLER_CONFIG as {
       ratelimits?: { name: string; simple: { limit: number; period: number } }[];
     };
     const counted = {
@@ -307,7 +297,9 @@ describe("privacy: the policy's error reports are the code's", () => {
   const reports = () => bindingLine("observability");
 
   it("privacy: Workers Logs keeps no invocation logs, as the policy says", () => {
-    const { observability } = wrangler() as { observability?: { logs?: Record<string, unknown> } };
+    const { observability } = WRANGLER_CONFIG as {
+      observability?: { logs?: Record<string, unknown> };
+    };
     expect(observability?.logs?.["invocation_logs"]).toBe(false);
     expect(reports()).toContain("the logs keep nothing else from your requests");
   });

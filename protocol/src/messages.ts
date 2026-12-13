@@ -8,6 +8,9 @@ import type { Phrase } from "./phrases";
 import { REPORT_LIMITS, scrubbed } from "./report";
 import type { ErrorReport } from "./report";
 
+// Parsers are interpreted, never compiled with `Function`, which the site's CSP forbids.
+z.config({ jitless: true });
+
 /** The codes the room closes a socket with, from RFC 6455's range for applications, 4000 to 4999. */
 export const CLOSE = {
   /** A newer connection took the socket's seat, as when the game is open in another tab. */

@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
-import { DEPLOYED_VARS } from "./deployed-vars";
+import { DEPLOYED_VARS } from "./wrangler-config";
 
 /** An APNs key made for these tests only, so that a room has a service to notify through. */
 const APNS_KEY = generateKeyPairSync("ec", { namedCurve: "P-256" })
@@ -24,6 +24,10 @@ export default defineConfig({
             "tests/browser.test.ts",
             "tests/counts.test.ts",
             "tests/summary.test.ts",
+            "tests/headers.test.ts",
+            "tests/deploy.test.ts",
+            "tests/smoke.test.ts",
+            "tests/players.test.ts",
           ],
         },
       },

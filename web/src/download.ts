@@ -85,7 +85,10 @@ export function showDownload(doc: Document, system: System | null, downloads: Do
 export async function loadDownloads(fetcher: typeof fetch = fetch): Promise<Downloads | null> {
   try {
     const response = await fetcher("/download/downloads.json");
-    return response.ok ? parseDownloads(await response.text()) : null;
+    if (response.ok) return parseDownloads(await response.text());
+    // An unread body holds its request open in the browser.
+    await response.body?.cancel();
+    return null;
   } catch {
     return null;
   }

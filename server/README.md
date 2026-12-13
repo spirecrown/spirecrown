@@ -36,6 +36,71 @@ pnpm --filter @spirecrown/server test           # the room and the lobby in Node
 
 The scripts reach the server at `http://localhost:8787`; with `wrangler dev` on another port, name it in `SERVER`, as in `SERVER=http://localhost:8797 node server/tests/two-strangers.ts`.
 
+## Deploying
+
+- Each push to `main` runs CI (`.github/workflows/ci.yml`). Once the checks pass, the `deploy` job puts the build they checked on `spirecrown.com`, keeps the live build's hashed files beside it so that a page opened before the deploy still loads its chunks and the computer's worker, and runs `pnpm --filter @spirecrown/server smoke https://spirecrown.com`. A failed smoke test rolls the Worker back to the version before and turns the run red. A run deploys only while its commit is still the newest on `main` (`.github/newest.sh`), so a re-run of an older run deploys nothing, and its summary says so.
+- The `observatory` job then grades the site with Mozilla's HTTP Observatory, and anything below A fails.
+- Each pull request from a branch here gets a Preview at `https://pr-<number>-spirecrown.<subdomain>.workers.dev`, linked as the "Preview" status on the pull request once its smoke test passes. It has its own rooms, lobby, rate limits, and count dataset, and serves the same downloads (`previews` in `wrangler.jsonc`), and is deleted when the pull request closes (`.github/workflows/preview-cleanup.yml`). Only the pull request's newest commit updates its Preview, one run at a time.
+- The deploy, Preview, Observatory, and cleanup jobs are skipped until the repository variable `CLOUDFLARE_ACCOUNT_ID` is set.
+- The smoke test checks a site against the `web/dist` it was deployed from: that each page is this build's, with exactly the headers in `_headers`; the WebAssembly and the computer's worker script; that the lobby's socket opens and sends its snapshot; that a room can be made, joined twice, and played in; and the two small endpoints, game counts and error reports. Every request it makes carries the protocol's version. Its games and its count send Global Privacy Control, so nothing is counted, and its error report is refused before anything is logged. `pnpm build && pnpm --filter @spirecrown/web preview`, then `node server/scripts/smoke.ts http://localhost:4173`, runs it locally; the browser tests run it the same way on every pull request.
+- To roll back by hand: `pnpm --filter @spirecrown/server exec wrangler rollback`. Cloudflare refuses one across a Durable Object migration.
+
+## Going live (once)
+
+These steps need the owner's Cloudflare and GitHub accounts.
+
+1. **Sign off the legal pages.** The release publishes `/privacy.html` and `/terms.html`; do the steps below after signing them off.
+2. **A Cloudflare API token.** Dashboard, Account API tokens, Create Token, with the "Edit Cloudflare Workers" template, scoped to the account and the `spirecrown.com` zone; it can deploy the Worker and write the downloads bucket. Add it to the GitHub repository as the secret `CLOUDFLARE_API_TOKEN` (Settings, Secrets and variables, Actions, Secrets). Keep it in the password manager and in GitHub, nowhere else. The deploy, the Previews, and the Publish workflow all use it.
+3. **What `wrangler.jsonc` binds.** Check each against the account before the first deploy:
+   - Durable Objects: `ROOMS` (`RoomObject`) and `LOBBY` (`LobbyObject`), created by the deploy from the migrations `v1` and `v2`.
+   - R2: `DOWNLOADS`, the bucket `spirecrown-downloads`, which must exist. In R2, create it (the dashboard asks to turn R2 on for the account first if it isn't), or run `pnpm --filter @spirecrown/server exec wrangler r2 bucket create spirecrown-downloads`.
+   - Rate limits, each `namespace_id` unique on the account: `CREATE_LIMIT` 1001 (10 a minute), `LOBBY_LIMIT` 1002 (20), `REPORT_LIMIT` 1003 (10), `COUNT_LIMIT` 1004 (60), and `WATCH_LIMIT` 1005 (30), and the Previews' own, 2001 to 2005, in the same order. Check that no other Worker on the account uses any of them.
+   - Analytics Engine: `GAMES`, the dataset `spirecrown_games`, and `spirecrown_games_preview` for the Previews. Each is made by its first count; nothing to create.
+   - Vars: `ORIGINS`, `TIME_SCALE`, `APPLE_TEAM_ID`, `APNS_KEY_ID`, `ANDROID_CERT_SHA256`, and `LOG_COUNTS`, all set in the file.
+   - Secrets: `APNS_KEY` and `FCM_SERVICE_ACCOUNT`, optional, at any time (Notifications, below). Without them the room offers no notifications; without `APPLE_TEAM_ID` and `ANDROID_CERT_SHA256`, the app-link files answer `404`.
+   - Workers Logs, on, with invocation logs off.
+4. **What the Worker answers.** Everything else is the site's files.
+   - `POST` and `OPTIONS` on `/api/rooms`, `/api/errors`, and `/api/counts`.
+   - `GET /api/rooms/:room`, a player's socket, or a spectator's with `?watch`, and `GET /api/lobby`, the lobby's socket.
+   - Every `/api/` request carries `?v=` with `PROTOCOL_VERSION` (`protocol/src/version.ts`), and a page builds each address with `apiAddress` (`web/src/address.ts`).
+   - `GET` and `HEAD` on `/download/latest.json`, `/download/downloads.json`, `/download/<platform>`, and `/download/<version>/<file>`, from the downloads bucket.
+   - `GET` and `HEAD` on `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json`.
+5. **Zone settings for `spirecrown.com`.**
+   - SSL/TLS, Edge Certificates, Always Use HTTPS: **on**. Without it the Observatory takes 20 points, and the grade falls below A.
+   - HSTS in the dashboard: **off**. `_headers` sets it, and two copies would be joined.
+   - Scrape Shield, Email Address Obfuscation: **off**. It rewrites the footer's `mailto:` link into one a script decodes, which breaks the link without JavaScript and fails the smoke test's page comparison.
+   - Rocket Loader: **off**, which is the default.
+6. **`www`.** If `www.spirecrown.com` has a DNS record, add Cloudflare's "Redirect from WWW to root" rule. If it has none, nothing is needed.
+7. **The release.** In the Pages project for spirecrown.com:
+   1. Turn off automatic deploys.
+   2. Remove the `spirecrown.com` custom domain, which deletes its CNAME.
+   3. Set the repository variable `CLOUDFLARE_ACCOUNT_ID` (Settings, Secrets and variables, Actions, Variables) to the account ID.
+   4. Re-run the latest CI run on `main` (Actions, CI, Re-run all jobs).
+
+   The deploy creates the Worker and its `RoomObject` and `LobbyObject` classes, attaches `spirecrown.com`, smoke-tests it, and the Observatory grades it. The site is down between removing the domain from Pages and the smoke test's first ✓, a few minutes at most. If the deploy says the name `spirecrown` is taken by the Pages project, delete the Pages project first and re-run. Once satisfied, delete the Pages project.
+8. **Branch protection, if the plan allows it.** Require the `checks` job on `main`. Rulesets on a private repository need a paid GitHub plan. The deploy already waits for `checks` in the same run, so this only stops a red merge.
+9. **Workers plan.** Keep the Workers Free plan unless usage passes its daily limits: 100,000 requests, 13,000 GB-s of Durable Object duration, and 100,000 rows written. Workers Paid is $5 a month.
+10. **Later choices, not needed for the release.**
+    - HSTS preload: add `preload` to `_headers` and submit the site at hstspreload.org. It takes months to undo.
+    - Cloudflare Access in front of Previews.
+    - Checking the share card in chat apps.
+
+## Security headers
+
+`web/public/_headers` gives every file of the site eight headers, and `server/tests/headers.test.ts` holds them to what this section says.
+
+- `Content-Security-Policy`: everything loads from the site itself and nothing else (`default-src 'none'`, then `'self'` for scripts, styles, images, fonts, connections, workers, and forms). There is no inline script, style, `style=` attribute, or `on…` handler, and ESLint refuses them in `web/src`. `'wasm-unsafe-eval'` lets the page and the computer's worker compile the rules' WebAssembly without allowing `eval`. `'self'` covers the room's and the lobby's `wss:` sockets. `base-uri 'none'` and `frame-ancestors 'none'` stop a page from being re-based or framed.
+- `Strict-Transport-Security: max-age=63072000; includeSubDomains`: browsers use HTTPS for two years, the value hstspreload.org recommends. No `preload`, which takes months to undo.
+- `Referrer-Policy: same-origin`: nothing is sent to other sites. Not `no-referrer`, under which a browser sends `Origin: null` on the pages' own POSTs, and the Worker would refuse them.
+- `X-Content-Type-Options: nosniff`: a file is only ever what its `Content-Type` says.
+- `Permissions-Policy`: the accelerometer, camera, location, gyroscope, magnetometer, microphone, payment, and USB are off, since the game uses none. Clipboard and sharing keep their default, for the invite link and team codes.
+- `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`, and `Cross-Origin-Resource-Policy: same-origin`: the pages are cross-origin isolated, which shuts out Spectre-style reads, and the site's files load on its own pages only.
+- `/assets/*` adds `Cache-Control: public, max-age=31536000, immutable`, since their names change with their contents. `/*` sets no `Cache-Control`: Cloudflare joins a header two rules set, and two `max-age` values would conflict.
+
+The Worker's own answers carry `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` and `X-Content-Type-Options: nosniff`, set in `src/worker.ts`, since `_headers` doesn't reach them, and `Cache-Control: no-store` unless they set their own: the downloads' manifests are `no-cache`, a release's files are kept a year, and the app links an hour. The desktop and phone apps carry the pages themselves, under the CSP in `crates/spirecrown-app/tauri.conf.json`, so `_headers` doesn't reach them either.
+
+A later change that needs another origin adds it to the one directive that needs it, and changes the header test on purpose. An embed from another site needs CORP or CORS headers from that site, because of `require-corp`. Audio needs `media-src 'self'`, and a web app manifest `manifest-src 'self'`.
+
 ## Notifications
 
 Turn notifications need the owner's credentials, as Worker secrets (`wrangler secret put`) and vars in `wrangler.jsonc`. Without them, the room offers no service and notifies nobody.
@@ -50,7 +115,7 @@ Turn notifications need the owner's credentials, as Worker secrets (`wrangler se
 
 ## Reading errors
 
-Pages report their errors, and the Worker logs its own, to Workers Logs, kept seven days. In the Cloudflare dashboard, Workers Logs for `spirecrown`, filter `event = "page-error"` or `event = "server-error"`, and group by `message` and `build`. To read a page's stack, check out the report's `build`, run `pnpm build`, save the report's JSON to a file, and run `pnpm --filter @spirecrown/web stack < report.json`. In `pnpm dev`, both kinds print in the terminal.
+Pages report their errors, and the Worker logs its own, to Workers Logs, kept seven days. In the Cloudflare dashboard, Workers Logs for `spirecrown`, filter `event = "page-error"` or `event = "server-error"`, and group by `message` and `build`. To read a page's stack, save the report's JSON to a file and find the CI run that deployed the report's `build`: `gh run list --workflow ci.yml --event push --commit "$(git rev-parse <build>)"`. From the repository root, run `gh run download <run> --name site`, which puts that build's maps in `web/dist-maps/`. Then run `pnpm --filter @spirecrown/web stack < report.json`. After 90 days the artifact is gone; check out the build and run `pnpm build` instead. In `pnpm dev`, both kinds print in the terminal.
 
 ## Reading the counts
 

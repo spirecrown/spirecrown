@@ -103,6 +103,10 @@ describe("download: the list of downloads", () => {
     ];
     for (const answer of answers) expect(await loadDownloads(vi.fn<Fetch>(answer))).toBeNull();
 
+    const missing = new Response("No such download.", { status: 404 });
+    expect(await loadDownloads(vi.fn<Fetch>(async () => missing))).toBeNull();
+    expect(missing.bodyUsed).toBe(true);
+
     const good = vi.fn<Fetch>(async () => Response.json(DOWNLOADS));
     expect(await loadDownloads(good)).toEqual(DOWNLOADS);
     expect(good).toHaveBeenCalledWith("/download/downloads.json");

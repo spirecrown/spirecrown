@@ -4,5 +4,5 @@
     "lib": ["ES2022"],
     "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types", "node"]
   },
-  "include": ["src", "scripts", "tests", "deployed-vars.ts", "vitest.config.ts"]
+  "include": ["src", "scripts", "tests", "wrangler-config.ts", "vitest.config.ts"]
 }

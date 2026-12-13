@@ -5,8 +5,20 @@ on:
   push:
     branches: [main]
 
+# Each job widens only what it needs. Every action is pinned to a commit, with its tag beside it.
 permissions:
   contents: read
+
+env:
+  SITE: https://spirecrown.com
+
+# Pushes to main run one at a time, in the order they were pushed, so that a deploy is never cut
+# off. A waiting run gives way to a newer one, which holds its commits too. Pull requests run at
+# once. A commit deploys only while it is still the newest on main or on its pull request
+# (.github/newest.sh), so neither a slow run nor a re-run puts an older commit over a newer one.
+concurrency:
+  group: ${{ github.event_name == 'push' && 'production' || format('run-{0}', github.run_id) }}
+  cancel-in-progress: false
 
 jobs:
   checks:
@@ -38,6 +50,21 @@ jobs:
       # The browser tests and Lighthouse, on the built site, in the Google Chrome the runner has.
       - run: pnpm --filter @spirecrown/web e2e
       - run: pnpm --filter @spirecrown/web lighthouse
+      # The built Worker's config (routes, previews, bindings), checked offline with no token.
+      - run: pnpm --filter @spirecrown/server exec wrangler deploy --dry-run --cwd ../web
+      # The build that was checked is the build that deploys, with its source maps for reading
+      # error reports.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: |
+            web/dist
+            web/dist-maps
+            web/.wrangler/deploy/config.json
+            server/dist
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'push' && 90 || 7 }}
 
   # The desktop app on Linux: the end-to-end tests on the real app in WebKitGTK, its lints, and its
   # Rust tests, on an Ubuntu with WebKitGTK 4.1, which Tauri 2 builds against.
@@ -74,3 +101,135 @@ jobs:
       # minimum, that no version check guards.
       - working-directory: crates/spirecrown-app/gen/android
         run: ./gradlew :tauri-plugin-phone:lintDebug
+
+  # Puts the checked build on spirecrown.com. Skipped until the repository variable
+  # CLOUDFLARE_ACCOUNT_ID is set (server/README.md, Going live).
+  deploy:
+    needs: checks
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CLOUDFLARE_ACCOUNT_ID != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          site: true
+      - name: Keep the live build's files, for pages opened before this deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          cp -R web/dist/assets own-assets
+          id=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/artifacts?name=live-assets&per_page=100" | jq -r -f .github/live-assets.jq)
+          if [ -n "$id" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > live.zip
+            unzip -q live.zip -d live
+            rsync -a --ignore-existing live/ web/dist/assets/
+            echo "Kept $(find live -type f | wc -l) files of the live build in web/dist/assets, so pages opened before this deploy still load."
+          else
+            echo "No earlier deploy's files were found; this deploy serves only its own."
+          fi
+      - id: newest
+        run: .github/newest.sh refs/heads/main "$GITHUB_SHA"
+      - id: deploy
+        name: Deploy to spirecrown.com
+        if: steps.newest.outputs.newest == 'true'
+        run: pnpm --filter @spirecrown/server exec wrangler deploy --cwd ../web --tag "${GITHUB_SHA::12}"
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - id: smoke
+        if: steps.newest.outputs.newest == 'true'
+        run: pnpm --filter @spirecrown/server smoke "$SITE"
+      - name: Roll back, since the smoke test failed
+        if: failure() && steps.smoke.outcome == 'failure'
+        run: |
+          pnpm --filter @spirecrown/server exec wrangler rollback --yes --message "Smoke test failed on ${GITHUB_SHA::12}"
+          echo "The smoke test failed, so spirecrown.com was rolled back to the version before ${GITHUB_SHA::12}." >> "$GITHUB_STEP_SUMMARY"
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # This build's own files, which the next deploy keeps beside its own.
+      - if: steps.newest.outputs.newest == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: live-assets
+          path: own-assets
+          retention-days: 90
+      - if: steps.newest.outputs.newest == 'true'
+        run: echo "Deployed ${GITHUB_SHA::12} to $SITE; the smoke test passed." >> "$GITHUB_STEP_SUMMARY"
+
+  # Each pull request from a branch here gets its own Preview, with its own rooms, limits, and
+  # count dataset; preview-cleanup.yml deletes it when the pull request closes.
+  preview:
+    needs: checks
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.CLOUDFLARE_ACCOUNT_ID != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    env:
+      PREVIEW_NAME: pr-${{ github.event.pull_request.number }}
+    # One update of the Preview at a time, never cut off partway.
+    concurrency:
+      group: preview-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          site: true
+      - id: newest
+        run: .github/newest.sh "refs/pull/${{ github.event.pull_request.number }}/head" "${{ github.event.pull_request.head.sha }}"
+      # The address comes from the file Wrangler writes for CI: `wrangler preview` logs its asset
+      # upload to stdout even with --json.
+      - id: preview
+        name: Create or update this pull request's Preview
+        if: steps.newest.outputs.newest == 'true'
+        run: |
+          pnpm --filter @spirecrown/server exec wrangler preview --cwd ../web --name "$PREVIEW_NAME" --ignore-base-config
+          url=$(jq -er 'select(.type == "preview") | .preview_urls[0]' "$WRANGLER_OUTPUT_FILE_PATH")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-output.json
+      - if: steps.newest.outputs.newest == 'true'
+        run: pnpm --filter @spirecrown/server smoke "$PREVIEW"
+        env:
+          PREVIEW: ${{ steps.preview.outputs.url }}
+      - name: Link the Preview on the pull request
+        if: steps.newest.outputs.newest == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW: ${{ steps.preview.outputs.url }}
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/${{ github.event.pull_request.head.sha }}" -f state=success -f context=Preview -f description="Smoke test passed" -f target_url="$PREVIEW"
+          echo "Preview of this pull request: $PREVIEW (smoke test passed)" >> "$GITHUB_STEP_SUMMARY"
+      # A pull request can close while its checks still run. preview-cleanup.yml then deletes
+      # before this job makes or updates the Preview, so this job deletes it.
+      - name: Delete the Preview if the pull request has closed
+        if: ${{ !cancelled() && steps.preview.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          state=$(gh api "repos/$GITHUB_REPOSITORY/pulls/${{ github.event.pull_request.number }}" --jq .state)
+          if [ "$state" != open ]; then
+            pnpm --filter @spirecrown/server preview:delete --name "$PREVIEW_NAME"
+          fi
+
+  observatory:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Grade the site with Mozilla HTTP Observatory (A or better)
+        run: |
+          result=$(curl --fail --silent --show-error -X POST "https://observatory-api.mdn.mozilla.net/api/v2/scan?host=${SITE#https://}")
+          grade=$(jq -r .grade <<<"$result")
+          echo "Mozilla Observatory grades $SITE $grade ($(jq -r .score <<<"$result") points): $(jq -r .details_url <<<"$result")" | tee -a "$GITHUB_STEP_SUMMARY"
+          case "$grade" in A+|A) ;; *) exit 1 ;; esac
