@@ -329,6 +329,11 @@ const board = createBoard(
   (tile) => act((current) => current.activate(tile, settings.get().moves === "confirm")),
   { onIdle: render },
 );
+const note = addressed ? STAYS : KEEPS_RUNNING;
+// A dialog's link can be hidden while the dialog is open, as "Why?" is when the turn times out;
+// on close the focus then goes to the board.
+const fallback = () => document.querySelector<HTMLElement>('#board [role="grid"] [tabindex="0"]');
+const howToPlay = wireHowToPlay(document, { note, fallback });
 const panel = createPanel(
   document,
   act,
@@ -337,14 +342,13 @@ const panel = createPanel(
   () => online?.game.rematch(),
   () => showArenas(online?.game.options ?? undefined),
   () => showArenas(),
+  (part) => void howToPlay.open(part),
 );
 mount("#board .board-scroll").append(board.element);
 wireZoom(mount<HTMLButtonElement>("#zoom-board"), mount<HTMLElement>("#board"), settings);
 mount("#panel").append(panel.element);
 document.body.append(panel.dialog);
 
-const note = addressed ? STAYS : KEEPS_RUNNING;
-const howToPlay = wireHowToPlay(document, { note });
 const lessonView = createLessonView(document, mount("#lesson"), {
   restart: () => {
     if (run) startLesson(run.lesson);
@@ -454,10 +458,7 @@ function draw(game: Match): void {
   void computerTurn();
 }
 
-wireUnitGuide(document, {
-  note,
-  fallback: () => document.querySelector<HTMLElement>('#board [role="grid"] [tabindex="0"]'),
-});
+wireUnitGuide(document, { note, fallback });
 // A change in Settings shows at once.
 onSettings(window, render);
 

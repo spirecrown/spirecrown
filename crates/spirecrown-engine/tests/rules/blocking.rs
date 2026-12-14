@@ -6,7 +6,7 @@ use spirecrown_engine::{Refused, create_game};
 use crate::helpers::*;
 
 /// North's attacker n1 at (5,4), straight north of south's target s1 at (5,5).
-fn face_off(attacker: UnitType, target: UnitType, fields: Value) -> GameState {
+pub fn face_off(attacker: UnitType, target: UnitType, fields: Value) -> GameState {
     arena(
         [p(attacker, 5, 4), north_spare()],
         [p(target, 5, 5).with(fields), south_spare()],

@@ -3,6 +3,7 @@
 
 use spirecrown_engine::{Level, Mulberry32, UnitId, choose_command, turn_time_limit};
 
+use crate::blocking::face_off;
 use crate::helpers::*;
 
 /// unit ids: only an id's own spelling is read, so "n01", "n+1", "n", and "x1" are refused
@@ -104,5 +105,59 @@ fn far_aims_forecast_and_attack_area_give_nothing_for_a_tile_off_the_board_howev
             assert!(forecast(&state, &unit_id, aimed).is_empty(), "{label}");
             assert_eq!(attack_area(&state, &unit_id, aimed), no_tiles(), "{label}");
         }
+    }
+}
+
+/// edited modifiers: a blocking modifier past the range of a whole number is worked out, attacked,
+/// and planned for without a panic
+#[test]
+fn edited_modifiers_a_blocking_modifier_past_the_range_of_a_whole_number_is_worked_out_attacked_and_planned_for_without_a_panic()
+ {
+    for (modifier, chance) in [(-1e300, 100), (1e300, 0)] {
+        let state = face_off(
+            Knight,
+            Knight,
+            serde_json::json!({ "blockModifier": modifier }),
+        );
+        let label = format!("modifier {modifier}");
+        assert_eq!(hit_chance(&state, "n1", "s1"), chance, "{label}");
+        assert_eq!(
+            forecast(&state, "n1", tile(5, 5))[0].chance,
+            chance,
+            "{label}"
+        );
+        applied(&state, &attack("n1", 5, 5));
+        let mut random = Mulberry32::new(1);
+        let command = choose_command(&state, Level::Hard, &mut || random.draw(), &mut || false);
+        assert!(command.is_ok(), "{label}: {command:?}");
+    }
+}
+
+/// unknown targets: hit_chance and damage refuse a target that is not there, for every kind of
+/// attack
+#[test]
+fn unknown_targets_hit_chance_and_damage_refuse_a_target_that_is_not_there_for_every_kind_of_attack()
+ {
+    let attackers = [Knight, Pyromancer, Cleric, PoisonWisp, Furgon];
+    let state = arena(
+        attackers
+            .iter()
+            .enumerate()
+            .map(|(index, &kind)| p(kind, 1 + index as i32, 3))
+            .collect::<Vec<_>>(),
+        [p(Knight, 5, 6), south_spare()],
+    );
+    let gone = id("s9");
+    for (index, &kind) in attackers.iter().enumerate() {
+        let attacker = id(&format!("n{}", index + 1));
+        let label = type_name(kind);
+        assert!(
+            spirecrown_engine::hit_chance(&state, attacker, gone).is_err(),
+            "{label}"
+        );
+        assert!(
+            spirecrown_engine::damage(&state, attacker, gone).is_err(),
+            "{label}"
+        );
     }
 }

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { preset } from "./setup";
 
 /**
  * Collects into `found` what the page reports breaking the CSP or the Permissions-Policy, and
@@ -50,11 +51,22 @@ test("security headers: playing against the computer, online, and on every page 
   }
   await page.getByRole("button", { name: "Save to my teams" }).click();
 
-  // The computer moves a unit, which the board animates: on its first turn, or after the player
-  // passes the first.
+  // The computer moves a unit, which the board animates. With North first, the computer is North
+  // and its first turn moves a unit, the same one on every run. A unit's figure is drawn moving
+  // only for its walk, 150 ms a tile, and a locator looks only every 500 ms, so the page notes the
+  // first one itself.
+  await preset(page, {}, 0.25);
+  await page.addInitScript(() => {
+    new MutationObserver((_records, observer) => {
+      if (document.querySelector(".actor")) {
+        Object.assign(window, { animated: true });
+        observer.disconnect();
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
   await page.goto("/");
   await page.getByRole("link", { name: "Play now" }).click();
-  const arrived = page.locator(".actor").first().waitFor({ timeout: 30_000 });
+  const arrived = page.waitForFunction(() => "animated" in window, null, { timeout: 30_000 });
   await expect(turn(page)).toHaveText(/^(South to move|North \(computer\) is thinking)$/, {
     timeout: 30_000,
   });

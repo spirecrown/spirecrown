@@ -5,10 +5,11 @@
 import { readFileSync } from "node:fs";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { KEEPS_RUNNING, showDiagrams, wireHowToPlay } from "../src/how-to-play";
+import { KEEPS_RUNNING, PARTS, showDiagrams, wireHowToPlay } from "../src/how-to-play";
+import { createPanel } from "../src/panel";
 import { createTeamPage } from "../src/team-page";
-import { polyfillDialogs, showPage, shownText, stubScroll } from "./dom-helpers";
-import { memory } from "./helpers";
+import { builtPage, polyfillDialogs, showPage, shownText, stubScroll } from "./dom-helpers";
+import { KNIGHT, memory, newMatch } from "./helpers";
 
 const RULES = readFileSync(`${import.meta.dirname}/../rules.html`, "utf8");
 const CSS = readFileSync(`${import.meta.dirname}/../src/play.css`, "utf8");
@@ -245,6 +246,51 @@ describe("How to play", () => {
     close?.click();
     expect(dialog()?.open).toBe(false);
     expect(document.activeElement).toBe(link);
+  });
+
+  // Review: the turn timer runs while the dialog is open, and a timeout clears the aim and hides
+  // "Why?" with the link that opened it, so the focus fell to the page on close (WCAG 2.4.3).
+  it("How to play: opened from Why?, Close sends the focus to the fallback once a timeout has hidden Why?", async () => {
+    const stop = document.createElement("button");
+    document.body.append(stop);
+    const how = wireHowToPlay(document, {
+      note: KEEPS_RUNNING,
+      fallback: () => stop,
+      fetchPage: server(),
+    });
+    const none = () => undefined;
+    const panel = createPanel(document, none, none, none, none, none, (part) => {
+      void how.open(part);
+    });
+    document.querySelector("#panel")?.append(panel.element);
+    // North's Vanguard steps up to e6 and aims at South's on f7; the move keeps the turn going.
+    const { match, wind } = newMatch(KNIGHT, KNIGHT);
+    match.activate({ x: 5, y: 4 });
+    match.activate({ x: 5, y: 5 });
+    match.setMode("attack");
+    match.activate({ x: 5, y: 6 });
+    panel.update(match);
+    const link = panel.element.querySelector<HTMLAnchorElement>("details.why a");
+    link?.click();
+    await loaded();
+    expect(document.activeElement?.id).toBe("rules-blocking");
+
+    wind(300);
+    match.tick();
+    panel.update(match);
+    expect(match.state.result).toBeNull();
+    expect(link?.closest("[hidden]")).not.toBeNull();
+    dialog()?.close();
+    expect(document.activeElement).toBe(stop);
+  });
+
+  it("How to play: every part the game links to is a heading on the rules page, in its words", () => {
+    const rules = builtPage("rules.html");
+    for (const [part, name] of Object.entries(PARTS)) {
+      const found = rules.getElementById(part);
+      expect(found?.tagName, part).toMatch(/^H[23]$/);
+      expect(found?.textContent?.trim()).toBe(name);
+    }
   });
 
   it("How to play: on the play page the dialog says the timer keeps running, and on the team page it doesn't", async () => {

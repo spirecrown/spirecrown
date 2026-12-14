@@ -1,18 +1,11 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { noViolations } from "./axe";
-import { board } from "./setup";
+import { board, preset } from "./setup";
 
 /** Stores Animation as `motion` for the page's next load, with North to move first. */
 async function animated(page: Page, motion: "normal" | "fast" | "off"): Promise<void> {
-  await page.addInitScript(
-    (stored) => {
-      localStorage.setItem("spirecrown.settings", JSON.stringify(stored));
-      // Below one half, so North moves first.
-      Math.random = () => 0.25;
-    },
-    { motion },
-  );
+  await preset(page, { motion }, 0.25);
 }
 
 const tile = (page: Page, name: string) => page.locator(`[role="gridcell"][data-tile="${name}"]`);
@@ -76,8 +69,14 @@ test("animation: input answers within 200 ms while the board animates, on a slow
   await page.evaluate(() => {
     const seen: { name: string; duration: number }[] = [];
     Object.assign(window, { seen });
+    // An event is reported once the frame after it is drawn, so the Escape that closed the
+    // new-game dialog can come in late, timed to the game's first drawing on the slowed CPU. Only
+    // the input from here on is this test's.
+    const since = performance.now();
     new PerformanceObserver((list) => {
-      for (const { name, duration } of list.getEntries()) seen.push({ name, duration });
+      for (const { name, duration, startTime } of list.getEntries()) {
+        if (startTime >= since) seen.push({ name, duration });
+      }
     }).observe({
       type: "event",
       durationThreshold: 16,

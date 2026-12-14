@@ -462,6 +462,7 @@ body.play {
 .arenas select:focus-visible,
 .phrases button:focus-visible,
 .panel button:focus-visible,
+.why :is(summary, a):focus-visible,
 .lesson :is(a, button, input):focus-visible,
 .learn-main a:focus-visible,
 .result button:focus-visible,
@@ -560,6 +561,28 @@ body.play {
 .previews {
   margin: 0.25rem 0;
   padding-left: 1.2rem;
+}
+
+.why {
+  margin-block: 0.25rem;
+}
+
+/* At least 24 pixels high, the target size of WCAG 2.5.8. */
+.why summary {
+  width: fit-content;
+  min-block-size: 1.5rem;
+  padding-block: 0.125rem;
+  cursor: pointer;
+}
+
+.why h4 {
+  margin-block: 0.5rem 0.15rem;
+  font-size: 1rem;
+}
+
+.working {
+  margin: 0;
+  padding-inline-start: 1.6rem;
 }
 
 .hint {
@@ -1141,6 +1164,7 @@ body.play {
 
 .lesson-actions a:not(.primary),
 .lesson .more a,
+.why a,
 .team-choices a {
   color: var(--text);
 }

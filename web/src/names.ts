@@ -116,8 +116,14 @@ export function unitName(unit: Pick<UnitState, "side" | "type">): string {
   return `${SIDE_NAMES[unit.side]} ${UNIT_NAMES[unit.type].name}`;
 }
 
-function signed(value: number): string {
-  return value > 0 ? `+${value}` : `−${-value}`;
+/** "12", or "−12" with the minus sign. */
+export function figure(value: number): string {
+  return value < 0 ? `−${-value}` : `${value}`;
+}
+
+/** "+12", or "−12" with the minus sign. */
+export function signed(value: number): string {
+  return value > 0 ? `+${value}` : figure(value);
 }
 
 /**

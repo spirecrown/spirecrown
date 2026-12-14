@@ -19,17 +19,15 @@ import {
 import type { GameEvent, GameState, Tile } from "@spirecrown/engine";
 import { describe, expect, it } from "vitest";
 import { position, tileOf, unitAt } from "../src/diagram";
+import { PARTS } from "../src/how-to-play";
 import { LESSON_DRAW, LessonRun, PracticeRun } from "../src/lesson";
 import type { Drill, Lesson } from "../src/lesson";
 import { LESSONS } from "../src/lessons";
 import { UNIT_NAMES } from "../src/names";
 import { parseTile, tileName } from "../src/notation";
 import { CODE_TYPES } from "../src/team-code";
-import { builtPage } from "./dom-helpers";
 import { expectSpirecrownNames, unitOf } from "./helpers";
 import { DRILLS, drill, idOf, isDrill, meet, practice, replies } from "./lesson-helpers";
-
-const rules = builtPage("rules.html");
 
 /** Every word a lesson shows, in one string. */
 function wordsOf(lesson: Lesson): string {
@@ -37,7 +35,8 @@ function wordsOf(lesson: Lesson): string {
   const shown = isDrill(lesson)
     ? lesson.steps.flatMap(({ say, hint }) => [say, hint])
     : [lesson.game.team, lesson.game.play];
-  const read = "part" in more ? [more.name] : more.units.map((type) => UNIT_NAMES[type].name);
+  const read =
+    "part" in more ? [PARTS[more.part]] : more.units.map((type) => UNIT_NAMES[type].name);
   return [title, about, ...shown, done, ...read].join(" ");
 }
 
@@ -449,15 +448,10 @@ describe("lessons", () => {
     }
   });
 
-  it("lessons: every unit in a More is a real type, and every part is a heading on the rules page", () => {
+  // Every part's heading is checked in how-to-play.test.ts, beside PARTS.
+  it("lessons: every unit in a More is a real type", () => {
     const units = LESSONS.flatMap(({ more }) => ("units" in more ? more.units : []));
     expect(units).toEqual(["furgon", "assassin", "mud-golem"]);
     for (const type of units) expect(UNIT_NAMES[type], type).toBeDefined();
-    for (const { more } of LESSONS) {
-      if (!("part" in more)) continue;
-      const heading = rules.getElementById(more.part);
-      expect(heading?.tagName, more.part).toMatch(/^H[23]$/);
-      expect(heading?.textContent?.trim()).toBe(more.name);
-    }
   });
 });

@@ -11,6 +11,7 @@ import {
   COMPUTER_TEAMS,
   createGame,
   DEFAULT_TEAM,
+  forecast,
   movableTiles,
   RuleError,
   SIDES,
@@ -21,7 +22,7 @@ import {
   otherSide,
   unitIn,
 } from "../src/index";
-import type { Abilities, Command, GameState, Level, Placement, Side } from "../src/index";
+import type { Abilities, Command, GameState, Level, Placement, Side, UnitType } from "../src/index";
 
 // The binding: what crosses between JavaScript and the WebAssembly, and how. The rules themselves
 // are tested in crates/spirecrown-engine.
@@ -231,6 +232,55 @@ describe("binding: values cross as plain data", () => {
     expect(levels("twin-menders")).toEqual(["beginner", "easy", "normal", "hard"]);
     expect(levels("drake-rush")).toEqual(["normal", "hard"]);
     expect(levels("wildwood")).toEqual([]);
+  });
+
+  // Aim-explainer plan, test 16: "the side case of the first example gives `guard` [...], `harm`
+  // [...], and `barrier: false`; a Flamecaster's forecast has `guard: null`; a Blight Moth's has
+  // `guard: null` and `harm: null`."
+  it("binding: forecast carries its working as JSON, with null where it doesn't apply", () => {
+    // The plan's first example: North's Vanguard on f3 aims at North's Vanguard beside it, on e3.
+    const beside = game([
+      { type: "knight", x: 5, y: 2 },
+      { type: "knight", x: 4, y: 2 },
+    ]);
+    expect(forecast(beside, "n1", { x: 4, y: 2 })).toStrictEqual([
+      {
+        unit: "n2",
+        chance: 60,
+        damage: 17,
+        heal: 0,
+        barrier: false,
+        guard: {
+          approach: "side",
+          noBlock: null,
+          blocking: 80,
+          modifier: 0,
+          sum: 80,
+          half: 40,
+          chance: 40,
+        },
+        harm: {
+          power: 22,
+          powerBonus: 0,
+          totalPower: 22,
+          armor: 25,
+          armorBonus: 0,
+          totalArmor: 25,
+          exact: 16.5,
+          damage: 17,
+        },
+      },
+    ]);
+
+    // North's n1 on (5, 4) reaches south's knight s1 on (5, 6), two tiles in front of it.
+    const reached = (type: UnitType) => {
+      const state = game([{ type, x: 5, y: 4 }], [{ type: "knight", x: 5, y: 4 }]);
+      return forecast(state, "n1", { x: 5, y: 6 }).find((each) => each.unit === "s1");
+    };
+    const burned = reached("pyromancer");
+    expect(burned?.guard).toBeNull();
+    expect(burned?.harm).toEqual(expect.any(Object));
+    expect(reached("poison-wisp")).toMatchObject({ guard: null, harm: null });
   });
 
   // Plan, the package's interface: the exports of engine/src/index.ts. `mulberry32` and `worth`

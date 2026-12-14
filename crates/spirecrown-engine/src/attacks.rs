@@ -7,7 +7,8 @@ use crate::board::{
     sight_line, tiles_within, unit_at,
 };
 use crate::effects::{
-    POISON, announce_ended, armor_of, attack_power, can_block, end_focus, held_by, release, sicken,
+    POISON, announce_ended, armor_bonus, armor_of, attack_power, end_focus, held_by, power_bonus,
+    release, sicken,
 };
 use crate::types::{
     AttackKind, Direction, FocusKind, GameEvent, GameState, RuleError, Side, Tile, UnitId,
@@ -34,13 +35,74 @@ fn opposite(direction: Direction) -> Direction {
     }
 }
 
-/// Where a blockable attack comes from, as the target sees it. Wards see every way alike.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Approach {
+/// Where an attack comes from, as the target sees it (rules 5.12, 5.13, and 5.20). Around is a
+/// unit that faces no way: the Spires and a Thornbush.
+#[cfg_attr(feature = "typescript", derive(Tsify))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Approach {
     Front,
     Side,
     Back,
     Around,
+}
+
+/// Why a unit gets no chance to block (rules 5.11, 5.13, and 9.16).
+#[cfg_attr(feature = "typescript", derive(Tsify))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum NoBlock {
+    ZeroBlock,
+    Behind,
+    Focusing,
+    Paralyzed,
+    Exhausted,
+}
+
+/// How the chance that a unit blocks a blockable attack is worked out (rules 5.11 to 5.14 and
+/// 5.20).
+#[cfg_attr(feature = "typescript", derive(Tsify), tsify(missing_as_null))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Guard {
+    /// Where the attack comes from.
+    pub approach: Approach,
+    /// Why the unit can't block, the first reason that applies, or None when it can.
+    pub no_block: Option<NoBlock>,
+    /// The unit's Block.
+    pub blocking: i32,
+    /// Its blocking modifier, rounded down as the sum rounds it: the sum less Block.
+    pub modifier: i32,
+    /// Block plus the modifier.
+    pub sum: i32,
+    /// The sum halved and rounded down, from the side only.
+    pub half: Option<i32>,
+    /// The chance in 100 that the unit blocks, held between 0 and 100, and 0 when `no_block`
+    /// says why.
+    pub chance: i32,
+}
+
+/// How the damage of an attack that does damage is worked out (rules 5.22 and 7.13).
+#[cfg_attr(feature = "typescript", derive(Tsify), tsify(missing_as_null))]
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Harm {
+    /// The attacker's Power.
+    pub power: i32,
+    /// What the Dragon adds to it or takes from it (rule 9.10).
+    pub power_bonus: i32,
+    /// Power with its bonus, not below 0.
+    pub total_power: i32,
+    /// The target's Armor.
+    pub armor: i32,
+    /// What armor foci add to it (rule 9.9).
+    pub armor_bonus: i32,
+    /// Armor with its bonus, held between 0 and 100.
+    pub total_armor: i32,
+    /// Total Power × (100 − total Armor) ÷ 100, before rounding.
+    pub exact: f64,
+    /// The damage if the attack hits: `exact` rounded, halves up.
+    pub damage: i32,
 }
 
 /// One unit's share of an attack, worked out before any of it is applied (rule 5.10).
@@ -137,13 +199,20 @@ pub fn attack_area(state: &GameState, id: UnitId, aimed: Tile) -> Result<Vec<Til
 }
 
 /// What an attack would do to one unit it reaches, if it takes effect (rule 5.21).
-#[cfg_attr(feature = "typescript", derive(Tsify))]
+#[cfg_attr(feature = "typescript", derive(Tsify), tsify(missing_as_null))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Forecast {
     pub unit: UnitId,
     pub chance: i32,
     pub damage: i32,
     pub heal: i32,
+    /// Rule 7.8: the unit is under a Barrier, so nothing but a focus spell touches it.
+    pub barrier: bool,
+    /// How the chance to block is worked out, for a blockable attack on a unit not under a
+    /// Barrier.
+    pub guard: Option<Guard>,
+    /// How the damage is worked out, for a blockable or unblockable attack.
+    pub harm: Option<Harm>,
 }
 
 /// Rule 5.21 for every unit an attack by unit `id` aimed at `aimed` would touch, nearest first.
@@ -157,23 +226,29 @@ pub fn forecast(state: &GameState, id: UnitId, aimed: Tile) -> Result<Vec<Foreca
         return Ok(Vec::new());
     }
     let touched = kind == AttackKind::Heal || kind == AttackKind::Focus;
-    reached(state, attacker, aimed)
+    Ok(reached(state, attacker, aimed)
         .into_iter()
         .map(|index| &state.units[index])
         .filter(|unit| !(touched && unit.kind == UnitType::Shrub))
         .map(|unit| {
-            Ok(Forecast {
+            let barrier = !exposed(state, unit);
+            let guard = guard_of(state, attacker, unit, barrier);
+            let harm = harm_of(state, attacker, unit);
+            Forecast {
                 unit: unit.id,
-                chance: hit_chance(state, id, unit.id)?,
-                damage: damage(state, id, unit.id)?,
+                chance: chance(kind, barrier, guard),
+                damage: damage_of(attacker, harm),
                 heal: if kind == AttackKind::Heal {
                     heal_amount(state, attacker, unit)
                 } else {
                     0
                 },
-            })
+                barrier,
+                guard,
+                harm,
+            }
         })
-        .collect()
+        .collect())
 }
 
 /// Rules 5.12 and 5.13.
@@ -191,19 +266,68 @@ fn approach(from: Tile, target: &UnitState) -> Approach {
     Approach::Side
 }
 
-/// Rules 5.11, 5.14 and 5.20: the chance in 100 that the target blocks a blockable attack.
-fn block_chance(state: &GameState, from: Tile, target: &UnitState) -> i32 {
-    let way = approach(from, target);
-    if !can_block(state, target) || way == Approach::Back {
-        return 0;
-    }
-    let front = (target.kind.stats().blocking as f64 + target.block_modifier).floor() as i32;
-    let chance = if way == Approach::Side {
-        front.div_euclid(2)
+/// Rules 5.11, 5.13, and 9.16: the first reason the target can't block an attack from this way,
+/// in the order the working gives them, or None when it can.
+fn no_block(state: &GameState, target: &UnitState, way: Approach) -> Option<NoBlock> {
+    if target.kind.stats().blocking == 0 {
+        Some(NoBlock::ZeroBlock)
+    } else if way == Approach::Back {
+        Some(NoBlock::Behind)
+    } else if target.focus.is_some() {
+        Some(NoBlock::Focusing)
+    } else if held_by(state, target.id, FocusKind::Paralyze) {
+        Some(NoBlock::Paralyzed)
+    } else if target.exhausted {
+        Some(NoBlock::Exhausted)
     } else {
-        front
-    };
-    chance.clamp(0, 100)
+        None
+    }
+}
+
+/// Rules 5.11 to 5.14 and 5.20: how the chance in 100 that the target blocks a blockable attack
+/// is worked out. The modifier is added and the sum rounded down before the half from the side.
+fn guard(state: &GameState, from: Tile, target: &UnitState) -> Guard {
+    let approach = approach(from, target);
+    let no_block = no_block(state, target, approach);
+    let blocking = target.kind.stats().blocking;
+    let sum = (blocking as f64 + target.block_modifier).floor() as i32;
+    let half = (approach == Approach::Side).then(|| sum.div_euclid(2));
+    Guard {
+        approach,
+        no_block,
+        blocking,
+        modifier: sum.saturating_sub(blocking),
+        sum,
+        half,
+        chance: if no_block.is_some() {
+            0
+        } else {
+            half.unwrap_or(sum).clamp(0, 100)
+        },
+    }
+}
+
+/// The block's working, for a blockable attack on a unit not under a Barrier.
+fn guard_of(
+    state: &GameState,
+    attacker: &UnitState,
+    target: &UnitState,
+    barrier: bool,
+) -> Option<Guard> {
+    let blockable = attacker.kind.stats().attack == AttackKind::Blockable;
+    (blockable && !barrier).then(|| guard(state, attacker.tile(), target))
+}
+
+/// Rule 5.21 from the working: a focus spell always takes effect, a Barrier stops every other
+/// attack, and a block is the only other way to miss.
+fn chance(kind: AttackKind, barrier: bool, guard: Option<Guard>) -> i32 {
+    if kind == AttackKind::Focus {
+        100
+    } else if barrier {
+        0
+    } else {
+        guard.map_or(100, |guard| 100 - guard.chance)
+    }
 }
 
 /// Rule 5.18, with rule 5.20 for the wards.
@@ -222,9 +346,46 @@ fn modifier_change(blocking: i32, way: Approach, blocked: bool) -> i32 {
     }
 }
 
+/// Rule 5.22: Power less the share Armor stops, before rounding.
+fn exact(power: i32, armor: i32) -> f64 {
+    (power * (100 - armor)) as f64 / 100.0
+}
+
 /// Rule 5.22: Power less the share Armor stops, halves rounded up.
 pub fn reduce(power: i32, armor: i32) -> i32 {
-    js_round((power * (100 - armor)) as f64 / 100.0) as i32
+    js_round(exact(power, armor)) as i32
+}
+
+/// Rules 5.22 and 7.13: how the damage of the attacker's blow on the target is worked out.
+fn harm(state: &GameState, attacker: &UnitState, target: &UnitState) -> Harm {
+    let total_power = attack_power(state, attacker);
+    let total_armor = armor_of(state, target);
+    Harm {
+        power: attacker.kind.stats().power,
+        power_bonus: power_bonus(state, attacker),
+        total_power,
+        armor: target.kind.stats().armor,
+        armor_bonus: armor_bonus(state, target),
+        total_armor,
+        exact: exact(total_power, total_armor),
+        damage: reduce(total_power, total_armor),
+    }
+}
+
+/// The damage's working, for a blockable or unblockable attack.
+fn harm_of(state: &GameState, attacker: &UnitState, target: &UnitState) -> Option<Harm> {
+    let kind = attacker.kind.stats().attack;
+    let strikes = kind == AttackKind::Blockable || kind == AttackKind::Unblockable;
+    strikes.then(|| harm(state, attacker, target))
+}
+
+/// Rule 5.21 from the working: the blow's damage, or a poison's.
+fn damage_of(attacker: &UnitState, harm: Option<Harm>) -> i32 {
+    if let Some(harm) = harm {
+        return harm.damage;
+    }
+    let poisons = attacker.kind.attack().and_then(|attack| attack.focus) == Some(FocusKind::Poison);
+    if poisons { POISON } else { 0 }
 }
 
 /// Rules 5.8, 5.9 and 7.8: a unit under a Barrier is untouched by all but focus spells.
@@ -236,32 +397,16 @@ pub fn exposed(state: &GameState, unit: &UnitState) -> bool {
 pub fn hit_chance(state: &GameState, attacker: UnitId, target: UnitId) -> Result<i32, RuleError> {
     let attacker = find_unit(state, attacker)?;
     let target = find_unit(state, target)?;
-    let kind = attacker.kind.stats().attack;
-    if kind == AttackKind::Focus {
-        return Ok(100);
-    }
-    if !exposed(state, target) {
-        return Ok(0);
-    }
-    Ok(if kind == AttackKind::Blockable {
-        100 - block_chance(state, attacker.tile(), target)
-    } else {
-        100
-    })
+    let barrier = !exposed(state, target);
+    let guard = guard_of(state, attacker, target, barrier);
+    Ok(chance(attacker.kind.stats().attack, barrier, guard))
 }
 
 /// Rule 5.21: the damage the attacker's ordinary attack does to the target if it hits.
 pub fn damage(state: &GameState, attacker: UnitId, target: UnitId) -> Result<i32, RuleError> {
     let attacker = find_unit(state, attacker)?;
-    let kind = attacker.kind.stats().attack;
-    if kind == AttackKind::Blockable || kind == AttackKind::Unblockable {
-        return Ok(reduce(
-            attack_power(state, attacker),
-            armor_of(state, find_unit(state, target)?),
-        ));
-    }
-    let poisons = attacker.kind.attack().and_then(|attack| attack.focus) == Some(FocusKind::Poison);
-    Ok(if poisons { POISON } else { 0 })
+    let target = find_unit(state, target)?;
+    Ok(damage_of(attacker, harm_of(state, attacker, target)))
 }
 
 /// Rules 5.14 to 5.16: each target's block is drawn, nearest first, before anything is applied.
@@ -273,20 +418,20 @@ fn strike(
     draw: &mut dyn FnMut() -> Option<f64>,
 ) -> Option<Vec<Blow>> {
     let blockable = attacker.kind.stats().attack == AttackKind::Blockable;
-    let power = attack_power(state, attacker);
     targets
         .into_iter()
         .filter(|&index| exposed(state, &state.units[index]))
         .map(|index| {
             let unit = &state.units[index];
-            let damage = reduce(power, armor_of(state, unit));
+            let damage = harm(state, attacker, unit).damage;
             if !blockable {
                 return Some(Blow::plain(index, damage));
             }
-            let chance = block_chance(state, attacker.tile(), unit);
+            let guard = guard(state, attacker.tile(), unit);
+            let chance = guard.chance;
             let blocked = chance >= 100 || (chance > 0 && draw()? < chance as f64);
             // Rule 5.18: a unit that cannot block keeps its modifier.
-            let approach = can_block(state, unit).then(|| approach(attacker.tile(), unit));
+            let approach = guard.no_block.is_none().then_some(guard.approach);
             Some(Blow {
                 unit: index,
                 damage: if blocked { 0 } else { damage },

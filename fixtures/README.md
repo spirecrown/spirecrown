@@ -75,7 +75,7 @@ A turn ends on `face`, on `pass`, on a `timeout` that follows a command, or by i
 - `toMove` is the side whose turn it is, `"north"` or `"south"`.
 - `result` is `null` while the game is still going. A finished game is `{ "kind": "win", "winner": side, "by": "units" or "surrender" }` or `{ "kind": "draw", "by": "units", "passes", or "no-contact" }`.
 - `turnTimeLimit` is the time limit in seconds of the turn the position starts, as rules 3.15 and 3.16 set it. The limit is set when a turn starts, so a case checks it only at the start of a turn: a unit lost during a turn does not change that turn's limit.
-- `forecast` is `{ "unit": id, "aimed": { "x", "y" }, "reached": [...] }`: what the game shows before that unit's attack aimed at that tile (rule 5.21), one `{ "unit", "chance", "damage", "heal" }` for each unit the attack would touch, nearest first, as in rule 5.15. `chance` is the chance in 100 to hit. The list must match exactly, in order.
+- `forecast` is `{ "unit": id, "aimed": { "x", "y" }, "reached": [...] }`: what the game shows before that unit's attack aimed at that tile (rule 5.21), one `{ "unit", "chance", "damage", "heal" }` for each unit the attack would touch, nearest first, as in rule 5.15. `chance` is the chance in 100 to hit. The list must have exactly these units, in order, and each listed field must match; a forecast may carry more fields, such as how its numbers are worked out, which are not checked.
 
 A key that is absent is not checked. `"result": null` is a check: the game must not have ended.
 

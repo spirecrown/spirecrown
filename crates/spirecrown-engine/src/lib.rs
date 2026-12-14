@@ -24,7 +24,8 @@
 //! - [`hit_chance`] and [`damage`] give what the game shows before an attack (rule 5.21).
 //! - [`attack_area`] gives the tiles an aimed attack covers, [`aims_at_self`] whether the unit's
 //!   attack has no choice of target, and [`forecast`] the chance, damage, and heal for every unit
-//!   the attack would touch.
+//!   the attack would touch, with how each is worked out: [`Guard`] for the chance to block and
+//!   [`Harm`] for the damage.
 //! - [`can_special`] says whether the unit can make its special attack now.
 //! - [`choose_command`] gives the computer opponent's next command for the side to move, at a
 //!   beginner, easy, normal, or hard [`Level`]. The first three look one turn ahead; Hard looks
@@ -76,7 +77,8 @@ mod types;
 mod units;
 
 pub use attacks::{
-    Forecast, aims_at_self, attack_area, attackable_tiles, damage, forecast, hit_chance,
+    Approach, Forecast, Guard, Harm, NoBlock, aims_at_self, attack_area, attackable_tiles, damage,
+    forecast, hit_chance,
 };
 pub use board::{board_tiles, distance, is_tile};
 pub use computer_teams::{COMPUTER_TEAMS, ComputerTeam, SelfPlay, computer_teams};

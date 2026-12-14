@@ -271,6 +271,25 @@ describe("lesson view", () => {
     );
   });
 
+  // Tutorial plan, "Rows in flight", aim-explainer: "once its "Why?" disclosure exists, lesson 3's
+  // step 2 gains "Open Why? under the chance to see it worked out.", with its test."
+  it("lesson view: blocking's step 2 points to Why?, which is shown under the chance with the block worked out", () => {
+    const page = lessonPage(drill("blocking"));
+    meet(page.run);
+    page.draw();
+    expect(text("#lesson-say")).toContain(
+      "20% chance. Open Why? under the chance to see it worked out.",
+    );
+    const why = find<HTMLDetailsElement>(document, "details.why");
+    expect(isShown(why)).toBe(true);
+    expect(find(document, "ul.previews").compareDocumentPosition(why)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect([...why.querySelectorAll("li")].map((step) => step.textContent)).toContain(
+      `Chance to block: ${UNITS.knight.blocking}%. Chance to hit: 20%.`,
+    );
+  });
+
   it("lesson view: Read more opens How to play at the lesson's part, holding the focus, and a modified click is left to the browser", async () => {
     const page = lessonPage(MOVING);
     await finishByGoals(page.run, page.draw);

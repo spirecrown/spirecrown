@@ -127,9 +127,9 @@ fn check(state: &GameState, expect: &Value) -> Result<(), String> {
             serde_json::from_value(wanted["aimed"].clone()).expect("the forecast aims at a tile");
         let got =
             serde_json::to_value(forecast(state, attacker, aimed)).expect("a forecast is JSON");
-        if got != wanted["reached"] {
+        if !matches(&got, &wanted["reached"]) {
             return Err(format!(
-                "forecast: expected {}, got {got}",
+                "forecast: expected {} within {got}",
                 wanted["reached"]
             ));
         }

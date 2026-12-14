@@ -3,12 +3,12 @@
 import { UNITS } from "@spirecrown/engine";
 import type { UnitType } from "@spirecrown/engine";
 import { find, html, setText } from "./dom";
+import { pointAt, READ_MORE, rulesLink } from "./how-to-play";
 import { loadLearning, markDone, markOffered } from "./learn-store";
 import { PracticeRun } from "./lesson";
 import type { More, Practice, Run } from "./lesson";
 import { LESSONS, lessonHref } from "./lessons";
 import { STATS, UNIT_NAMES } from "./names";
-import { plainClick } from "./page-dialog";
 import type { Store } from "./storage";
 import { unitHref } from "./unit-guide";
 
@@ -91,15 +91,9 @@ export function createLessonView(
   /** "Read more in How to play: Moving", or the units in the unit guide, each a link. */
   function showMore(where: More): void {
     if ("part" in where) {
-      const link = html(doc, "a", { href: `/rules.html#${where.part}` }, where.name);
-      link.addEventListener("click", (event) => {
-        if (!plainClick(event)) return;
-        event.preventDefault();
-        // Safari doesn't focus a link that is clicked, and the focus comes back to it on close.
-        link.focus();
-        options.openRules(where.part);
-      });
-      more.replaceChildren("Read more in How to play: ", link);
+      const link = rulesLink(doc, options.openRules);
+      pointAt(link, where.part);
+      more.replaceChildren(READ_MORE, link);
       return;
     }
     // The unit guide's own listener opens a[data-unit] links in its dialog.

@@ -171,7 +171,7 @@ describe("match: the controller asks the engine", () => {
     const view = match.view();
     expect(view.aimed).toEqual(SOUTH_KNIGHT);
     expect(view.area).toContainEqual(SOUTH_KNIGHT);
-    expect(view.previews).toEqual([
+    expect(view.previews).toMatchObject([
       {
         unit: "s1",
         chance: hitChance(before, "n1", "s1"),
@@ -216,7 +216,7 @@ describe("match: the controller asks the engine", () => {
     expect(view.area).toContainEqual(SOUTH_KNIGHT);
     expect(view.previews).toHaveLength(2);
     for (const id of ["s1", "s2"]) {
-      expect(view.previews).toContainEqual({
+      expect(view.previews.find((preview) => preview.unit === id)).toMatchObject({
         unit: id,
         chance: hitChance(state, "n1", id),
         damage: damage(state, "n1", id),

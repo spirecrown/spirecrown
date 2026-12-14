@@ -2,24 +2,26 @@
 import { JSDOM } from "jsdom";
 import { createGame } from "@spirecrown/engine";
 import { describe, expect, it, vi } from "vitest";
+import { explainForecast } from "../src/log";
 import { Match } from "../src/match";
-import { STATS } from "../src/names";
+import { STATS, unitName } from "../src/names";
+import { tileName } from "../src/notation";
 import { choose, createPanel, resultHeading, seatText, turnText, wireKeys } from "../src/panel";
-import { confirming, DEFAULT_TEAM, KNIGHT, newMatch, unitOf } from "./helpers";
+import { aimedVolley, confirming, DEFAULT_TEAM, KNIGHT, newMatch, unitOf } from "./helpers";
 import { matchOf, started } from "./online-helpers";
 
 /**
- * A panel in a fresh document, with its window, a part by selector, a button by its first words,
- * its rose of facing buttons, and the letters on them in order.
+ * A panel in a fresh document's body, where its parts can take the focus, with its window, a part
+ * by selector, a button by its first words, its rose of facing buttons, and the letters on them in
+ * order. `openRules` is what opens How to play.
  */
-function drawnPanel() {
+function drawnPanel(openRules?: (part: string) => void) {
   const { window } = new JSDOM("<!doctype html><body></body>");
-  const panel = createPanel(
-    window.document,
-    () => {},
-    () => {},
-  );
-  const part = (selector: string) => panel.element.querySelector<HTMLElement>(selector);
+  const none = () => {};
+  const panel = createPanel(window.document, none, none, none, none, none, openRules);
+  window.document.body.append(panel.element);
+  const part = <T extends Element = HTMLElement>(selector: string) =>
+    panel.element.querySelector<T>(selector);
   const named = (words: string) =>
     [...panel.element.querySelectorAll("button")].find((each) =>
       each.textContent?.startsWith(words),
@@ -385,5 +387,163 @@ describe("panel: a spectator", () => {
     for (const part of panel.element.querySelectorAll(".actions, .facing, .clock")) {
       expect(part.closest("[hidden]")).toBeNull();
     }
+  });
+});
+
+describe("panel: why", () => {
+  /** The drawn panel, a part that must be there, its "Why?" and summary, and parts' texts. */
+  function withWhy(openRules?: (part: string) => void) {
+    const drawn = drawnPanel(openRules);
+    const found = <T extends Element = HTMLElement>(selector: string) => {
+      const element = drawn.part<T>(selector);
+      if (!element) throw new Error(`the panel has no ${selector}`);
+      return element;
+    };
+    const why = () => found<HTMLDetailsElement>("details.why");
+    const summary = () => found("details.why > summary");
+    const texts = (root: Element, selector: string) =>
+      [...root.querySelectorAll(selector)].map((each) => each.textContent);
+    return { ...drawn, document: drawn.window.document, found, why, summary, texts };
+  }
+
+  // Aim-explainer plan, test 29. Decisions: "one native `<details class="why">` whose `<summary>`
+  // reads "Why?", placed after the list of units in reach. Inside, each unit the attack reaches
+  // gets an `h4` ("South Vanguard at e5") and an ordered list of steps. It starts closed." and
+  // "the summary holding only its text, [...] no `role` override."
+  it("panel: why: an aimed attack shows a closed Why? after the previews, with each unit's working under its own heading", () => {
+    const { window, panel, found, why, summary, texts } = withWhy();
+    const { match } = aimedVolley();
+    panel.update(match);
+
+    const previews = found("section.details ul.previews");
+    expect(why().closest("section")).toBe(found("section.details"));
+    expect(
+      previews.compareDocumentPosition(why()) & window.Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(why().hidden).toBe(false);
+    expect(why().open).toBe(false);
+    expect(summary().textContent).toBe("Why?");
+    expect(summary().children).toHaveLength(0);
+    expect(why().hasAttribute("role") || summary().hasAttribute("role")).toBe(false);
+
+    const attacker = unitOf(match.state, "n1");
+    const shortLines = texts(previews, "li");
+    const headings = [...why().querySelectorAll("h4")];
+    const reached = match.view().previews;
+    expect(reached).toHaveLength(2);
+    expect(headings).toHaveLength(reached.length);
+    reached.forEach((preview, index) => {
+      const target = unitOf(match.state, preview.unit);
+      const named = `${unitName(target)} at ${tileName(target)}`;
+      expect(headings[index]?.textContent).toBe(named);
+      expect(shortLines[index]?.startsWith(`${named}: `)).toBe(true);
+      const working = headings[index]?.nextElementSibling;
+      expect(working?.matches("ol.working")).toBe(true);
+      expect(working && texts(working, "li")).toEqual(explainForecast(attacker, target, preview));
+    });
+  });
+
+  // Aim-explainer plan, test 30: "With no attack aimed, or with an aim that reaches no unit ("No
+  // unit in reach."), "Why?" isn't there at all."
+  it("panel: why: Why? is hidden with no aim, and when the aim reaches no unit", () => {
+    const { panel, found, why } = withWhy();
+    panel.update(newMatch(KNIGHT, KNIGHT).match);
+    expect(why().hidden).toBe(true);
+
+    // North's Flamecaster turns its fire from f7 to f3, with no unit on it or next to it.
+    const { match } = aimedVolley();
+    panel.update(match);
+    expect(why().hidden).toBe(false);
+    match.activate({ x: 5, y: 2 });
+    expect(match.view()).toMatchObject({ aimed: { x: 5, y: 2 }, previews: [] });
+    panel.update(match);
+    expect(found("section.details").textContent).toContain("No unit in reach.");
+    expect(why().hidden).toBe(true);
+  });
+
+  // Aim-explainer plan, test 31. Decision: "The disclosure is one element that lives as long as
+  // the panel [...]. So its open state and the keyboard focus survive every redraw, and an open
+  // "Why?" stays open as the player aims at other tiles".
+  it("panel: why: Why? stays open and keeps the focus while the panel redraws and the aim moves", () => {
+    const { document, panel, why, summary } = withWhy();
+    const { match } = aimedVolley();
+    panel.update(match);
+    const [shown, control] = [why(), summary()];
+    shown.open = true;
+    control.focus();
+    expect(document.activeElement).toBe(control);
+    const expectKept = () => {
+      expect(why()).toBe(shown);
+      expect(shown.hidden).toBe(false);
+      expect(shown.open).toBe(true);
+      expect(document.activeElement).toBe(control);
+    };
+
+    panel.update(match);
+    expectKept();
+    expect(shown.querySelectorAll("h4")).toHaveLength(2);
+
+    // From f8 the fire still reaches the Vanguard on f7, and no longer the one on g7.
+    match.activate({ x: 5, y: 7 });
+    panel.update(match);
+    expect(match.view().aimed).toEqual({ x: 5, y: 7 });
+    expectKept();
+    expect(shown.querySelectorAll("h4")).toHaveLength(1);
+  });
+
+  // Aim-explainer plan, test 32. Decision: "When the aim goes away (Escape, or Attack pressed
+  // again) while the focus is inside "Why?", the focus moves to the Attack button before "Why?"
+  // is hidden."
+  it("panel: why: when the aim is cancelled with the focus on Why?, the focus goes to Attack", () => {
+    const { document, panel, named, why, summary } = withWhy();
+    const { match } = aimedVolley();
+    panel.update(match);
+    summary().focus();
+    expect(document.activeElement).toBe(summary());
+
+    match.cancel();
+    panel.update(match);
+    expect(why().hidden).toBe(true);
+    const attack = named("Attack");
+    expect(attack).toBeDefined();
+    expect(document.activeElement).toBe(attack);
+  });
+
+  // The A key commits the aimed attack wherever the focus is (play.ts), and Attack is then
+  // disabled (rule 3.3), so the focus on "Why?" goes to End turn rather than to the page
+  // (WCAG 2.4.3).
+  it("panel: why: when the attack is made with the focus on Why?, the focus goes to End turn", () => {
+    const { document, panel, named, why, summary } = withWhy();
+    const { match } = aimedVolley();
+    panel.update(match);
+    summary().focus();
+
+    choose(match, "attack");
+    panel.update(match);
+    expect(why().hidden).toBe(true);
+    const endTurn = named("End turn");
+    expect(endTurn).toBeDefined();
+    expect(document.activeElement).toBe(endTurn);
+  });
+
+  // Aim-explainer plan, "For other rows", row 15: "the working [ends] with a link [...] that
+  // opens the How to play dialog [...] Its test: the link is the last item in "Why?", and it
+  // opens the dialog at the right heading."
+  it("panel: why: the working ends with a link that opens How to play at the attack's part", () => {
+    const openRules = vi.fn<(part: string) => void>();
+    const { window, document, panel, why } = withWhy(openRules);
+    // A Flamecaster's fire can't be blocked, so its numbers are those of Damage and healing.
+    const { match } = aimedVolley();
+    panel.update(match);
+    const link = why().lastElementChild?.querySelector("a");
+    expect(why().lastElementChild?.textContent).toBe(
+      "Read more in How to play: Damage and healing",
+    );
+    expect(link?.getAttribute("href")).toBe("/rules.html#damage");
+    const plain = new window.MouseEvent("click", { bubbles: true, cancelable: true });
+    link?.dispatchEvent(plain);
+    expect(plain.defaultPrevented).toBe(true);
+    expect(openRules).toHaveBeenCalledWith("damage");
+    expect(document.activeElement).toBe(link);
   });
 });

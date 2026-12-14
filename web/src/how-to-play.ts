@@ -1,7 +1,7 @@
 // How to play: the rules page's diagrams, and the dialog that shows the rules page in a game.
 // Nothing here imports the engine as it loads; the diagrams' code, which needs the WebAssembly,
 // is imported when they are drawn, so the page's words never wait for it.
-import { documentOf, failureAlert, find, goToHeading, html } from "./dom";
+import { documentOf, failureAlert, find, goToHeading, html, setText } from "./dom";
 import { adoptLinks, pageDialog, plainClick } from "./page-dialog";
 
 type Diagrams = typeof import("./rules-diagrams");
@@ -23,7 +23,53 @@ export const KEEPS_RUNNING =
 /** The note in a lesson, which has no turn timer. */
 export const STAYS = "The game behind this stays as it is.";
 
+/** The words before a link to a part of How to play. */
+export const READ_MORE = "Read more in How to play: ";
+
+/** The parts of the rules page that the game links to, by id, each in the words of its heading. */
+export const PARTS = {
+  moving: "Moving",
+  attacking: "Attacking",
+  blocking: "Blocking",
+  damage: "Damage and healing",
+  recovery: "Recovery",
+  start: "The start of a game",
+  focus: "Focus",
+  status: "Status effects",
+  "game-end": "How a game ends",
+  team: "Your team",
+} as const;
+
+export type Part = keyof typeof PARTS;
+
 const loadDiagrams: Load = () => import("./rules-diagrams");
+
+/** The id of the part of the rules page that a link to it names. */
+function partOf(link: Element): string {
+  return (link.getAttribute("href") ?? "").slice(PAGE.length + 1);
+}
+
+/** Points a link at a part of the rules page, in the words of its heading. */
+export function pointAt(link: HTMLAnchorElement, part: Part): void {
+  link.setAttribute("href", `${PAGE}#${part}`);
+  setText(link, PARTS[part]);
+}
+
+/**
+ * A link to the rules page, aimed by `pointAt`, that a plain click opens in the dialog instead,
+ * through `open`, at the part the link names.
+ */
+export function rulesLink(doc: Document, open: (part: string) => void): HTMLAnchorElement {
+  const link = html(doc, "a", {});
+  link.addEventListener("click", (event) => {
+    if (!plainClick(event)) return;
+    event.preventDefault();
+    // Safari doesn't focus a link that is clicked, and the focus comes back to it on close.
+    link.focus();
+    open(partOf(link));
+  });
+  return link;
+}
 
 /** Draws every diagram under `root`, or says in each box that it couldn't be drawn. */
 export async function showDiagrams(root: ParentNode, load: Load = loadDiagrams): Promise<void> {
@@ -58,12 +104,22 @@ function adopt(doc: Document, article: Element, app: boolean): HTMLElement {
   return adopted;
 }
 
-/** Makes the header's link to /rules.html open the page in a dialog. `open` opens it at a part, by its id on the rules page. */
+/**
+ * Makes the header's link to /rules.html open the page in a dialog. `open` opens it at a part, by
+ * its id on the rules page. When the dialog closes and what opened it is gone or hidden, the focus
+ * goes to `fallback`'s element.
+ */
 export function wireHowToPlay(
   doc: Document,
-  options: { note?: string; fetchPage?: typeof fetch; load?: Load; app?: boolean } = {},
+  options: {
+    note?: string;
+    fallback?: () => HTMLElement | null;
+    fetchPage?: typeof fetch;
+    load?: Load;
+    app?: boolean;
+  } = {},
 ): { open(part?: string): Promise<void> } {
-  const { note, fetchPage = fetch, load, app } = options;
+  const { note, fallback, fetchPage = fetch, load, app } = options;
   let parts: Shown | null = null;
   /** The article once it is in the dialog. A failure isn't kept, so the next try fetches again. */
   let article: HTMLElement | null = null;
@@ -75,12 +131,19 @@ export function wireHowToPlay(
   }
 
   function build() {
-    const built = pageDialog(doc, { id: "how-to-play", title: TITLE, href: PAGE, note, app });
+    const built = pageDialog(doc, {
+      id: "how-to-play",
+      title: TITLE,
+      href: PAGE,
+      note,
+      fallback,
+      app,
+    });
     built.body.addEventListener("click", (event) => {
       const link = (event.target as Element).closest(`a[href^="${PAGE}#"]`);
       if (!link || !plainClick(event)) return;
       event.preventDefault();
-      goTo((link.getAttribute("href") ?? "").slice(PAGE.length + 1));
+      goTo(partOf(link));
     });
     return built;
   }

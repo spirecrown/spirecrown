@@ -35,7 +35,7 @@ export const LESSONS: Lesson[] = [
       },
     ],
     done: "A unit moves up to its Movement, one step at a time. End turn ends a turn whenever you like, and turning a unit comes last and ends it too. Keep your units' fronts toward the enemy.",
-    more: { part: "moving", name: "Moving" },
+    more: { part: "moving" },
   },
   {
     id: "attacking",
@@ -63,7 +63,7 @@ export const LESSONS: Lesson[] = [
       },
     ],
     done: "Every attack takes two choices. The first aims and shows the chance and the damage; Escape takes it back. The second strikes.",
-    more: { part: "attacking", name: "Attacking" },
+    more: { part: "attacking" },
   },
   {
     id: "blocking",
@@ -82,7 +82,7 @@ export const LESSONS: Lesson[] = [
         goal: { kind: "aim", unit: "f7", at: "f6" },
       },
       {
-        say: "From the front, a Vanguard blocks 80 times in 100, so you have a 20% chance. Now aim at f6 from your Vanguard on e6, at its side.",
+        say: "From the front, a Vanguard blocks 80 times in 100, so you have a 20% chance. Open Why? under the chance to see it worked out. Now aim at f6 from your Vanguard on e6, at its side.",
         hint: "Not yet. Select your Vanguard on e6, press Attack, and choose f6 once.",
         goal: { kind: "aim", unit: "e6", at: "f6" },
       },
@@ -98,7 +98,7 @@ export const LESSONS: Lesson[] = [
       },
     ],
     done: "Attack from the side or from behind when you can, and keep your own units facing the enemy. Each block and each hit also changes a unit's next chance to block; How to play explains how.",
-    more: { part: "blocking", name: "Blocking" },
+    more: { part: "blocking" },
   },
   {
     id: "recovery",
@@ -137,7 +137,7 @@ export const LESSONS: Lesson[] = [
       },
     ],
     done: "A unit that moves and attacks waits its full Recovery; one that only moves waits half, rounded down; one that only attacks waits half, rounded up; one that only turns doesn't wait. Waits count down at the end of each of your turns, and a turn in which none of your units can act passes by itself, as yours just did.",
-    more: { part: "recovery", name: "Recovery" },
+    more: { part: "recovery" },
   },
   {
     id: "opening",
@@ -169,7 +169,7 @@ export const LESSONS: Lesson[] = [
       },
     ],
     done: "The Longbow, Flamecaster, Wyrmcaller, Hexer, Mire Titan, Boulder Titan, Elder Drake, and Blight Moth start each game waiting 1 turn. The player who goes second has that wait cleared, so the first player opens without those units and the second has every unit.",
-    more: { part: "start", name: "The start of a game" },
+    more: { part: "start" },
   },
   {
     id: "focus",
@@ -199,7 +199,7 @@ export const LESSONS: Lesson[] = [
       },
     ],
     done: "The hit broke the focus, and your Vanguard is free. A focus ends when its caster is damaged, paralyzed, or poisoned, when the caster is given any command, or when every unit it holds is gone or has moved away. Five units cast focus spells: the Mesmer, the Aegis Spire, the Rime Titan, the Granite Titan, and the Blight Moth.",
-    more: { part: "focus", name: "Focus" },
+    more: { part: "focus" },
   },
   {
     id: "poison",
@@ -241,7 +241,7 @@ export const LESSONS: Lesson[] = [
       },
     ],
     done: "North's Vanguard struck from behind, and the Barrier stopped it. A Barrier ends when its unit moves or attacks, but turning keeps it, and the Spire's Barrier lasts only while the Spire focuses. Focus spells, such as poison and paralysis, get through it.",
-    more: { part: "status", name: "Status effects" },
+    more: { part: "status" },
   },
   {
     id: "specials",
@@ -322,7 +322,7 @@ export const LESSONS: Lesson[] = [
       },
     ],
     done: "A game is also a draw when no unit that can move is left on either side. You can surrender at any time by holding Hold to surrender for a full second, and leaving an online game loses it.",
-    more: { part: "game-end", name: "How a game ends" },
+    more: { part: "game-end" },
   },
   {
     id: "first-game",
@@ -343,7 +343,7 @@ export const LESSONS: Lesson[] = [
       play: "Win by destroying or paralyzing every North unit that can move. You move first. Everything from the lessons applies, and How to play has every rule.",
     },
     done: "The team builder makes teams of up to 10 units, each on the tile you choose, and keeps them on this device for games against the computer or a friend.",
-    more: { part: "team", name: "Your team" },
+    more: { part: "team" },
   },
 ];
 

@@ -3,11 +3,16 @@ import type {
   Abilities,
   Acted,
   Applied,
+  Approach,
   Command,
   Direction,
   Focus,
+  Forecast,
   GameState,
+  Guard,
+  Harm,
   Level,
+  NoBlock,
   Placement,
   Result,
   Roll,
@@ -33,6 +38,18 @@ describe("types: the shapes generated from Rust", () => {
     expectTypeOf<UnitState["focus"]>().toEqualTypeOf<Focus | null>();
     expectTypeOf<GameState["acted"]>().toEqualTypeOf<Acted | null>();
     expectTypeOf<GameState["result"]>().toEqualTypeOf<Result | null>();
+  });
+
+  // Aim-explainer plan, test 17: "`Forecast["guard"]` is `Guard | null`, `Forecast["harm"]` is
+  // `Harm | null`, `Approach` is `"front" | "side" | "back" | "around"`, and `NoBlock` is
+  // `"zero-block" | "behind" | "focusing" | "paralyzed" | "exhausted"`."
+  it("types: a forecast's working is null where it doesn't apply", () => {
+    expectTypeOf<Forecast["guard"]>().toEqualTypeOf<Guard | null>();
+    expectTypeOf<Forecast["harm"]>().toEqualTypeOf<Harm | null>();
+    expectTypeOf<Approach>().toEqualTypeOf<"front" | "side" | "back" | "around">();
+    expectTypeOf<NoBlock>().toEqualTypeOf<
+      "zero-block" | "behind" | "focusing" | "paralyzed" | "exhausted"
+    >();
   });
 
   // Plan: Command is the seven-way union on `type`.

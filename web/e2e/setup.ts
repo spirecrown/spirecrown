@@ -8,13 +8,41 @@ import type { Browser, Page } from "@playwright/test";
  * loaded, after the page's load event, and leaves the rest of the page inert while it is open.
  */
 export async function closeSetup(page: Page): Promise<void> {
-  await expect(page.locator("dialog#setup")).toHaveAttribute("open");
+  const dialog = page.locator("dialog#setup");
+  await expect(dialog).toHaveAttribute("open");
+  // The dialog's own close listener starts and draws the game: waiting for the close event, and
+  // not only for `open` to go, means nothing of it is still to be drawn once this returns.
+  const closed = await dialog.evaluateHandle((element) => ({
+    done: new Promise<void>((resolve) => {
+      element.addEventListener("close", () => resolve(), { once: true });
+    }),
+  }));
   await page.keyboard.press("Escape");
-  await expect(page.locator("dialog#setup")).not.toHaveAttribute("open");
+  await closed.evaluate(({ done }) => done);
 }
 
-/** The play page with the new-game dialog closed by Escape, so the board is in front. */
+/**
+ * For the page's next load: stores these settings, and fixes every number `Math.random` gives at
+ * `random`, so that North moves first when it is below one half, and every block draw is 100 times
+ * it.
+ */
+export async function preset(page: Page, settings: object, random: number): Promise<void> {
+  await page.addInitScript(
+    (fixed) => {
+      localStorage.setItem("spirecrown.settings", JSON.stringify(fixed.settings));
+      Math.random = () => fixed.random;
+    },
+    { settings, random },
+  );
+}
+
+/**
+ * The play page with the new-game dialog closed by Escape, so the board is in front. Its game
+ * counts are answered in the browser: these tests aren't about them, and every count the suite
+ * posts spends the one per-address limit the smoke test's count needs.
+ */
 export async function board(page: Page): Promise<void> {
+  await page.route("**/api/counts*", (route) => route.fulfill({ status: 204 }));
   await page.goto("/play.html");
   await closeSetup(page);
 }

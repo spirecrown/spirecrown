@@ -44,7 +44,11 @@ interface Expected {
   toMove?: Side;
   result?: Result | null;
   turnTimeLimit?: number;
-  forecast?: { unit: string; aimed: Tile; reached: Forecast[] };
+  forecast?: {
+    unit: string;
+    aimed: Tile;
+    reached: Pick<Forecast, "unit" | "chance" | "damage" | "heal">[];
+  };
 }
 
 /** One case of fixtures/*.json. */
@@ -157,7 +161,7 @@ function check(state: GameState, expected: Expected): void {
   if ("turnTimeLimit" in expected) expect(turnTimeLimit(state)).toBe(expected.turnTimeLimit);
   if (expected.forecast) {
     const { unit, aimed, reached } = expected.forecast;
-    expect(forecast(state, unit, aimed)).toEqual(reached);
+    expect(forecast(state, unit, aimed)).toMatchObject(reached);
   }
 }
 

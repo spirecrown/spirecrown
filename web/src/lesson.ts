@@ -16,6 +16,7 @@ import type {
 import type { LessonId } from "@spirecrown/protocol";
 import { position, tileOf } from "./diagram";
 import type { Piece } from "./diagram";
+import type { Part } from "./how-to-play";
 import { Match } from "./match";
 import { tileName } from "./notation";
 
@@ -46,8 +47,8 @@ export interface Step {
   reply?: Reply[];
 }
 
-/** Where to read more: a part of How to play by its id and heading, or units in the unit guide. */
-export type More = { part: string; name: string } | { units: UnitType[] };
+/** Where to read more: a part of How to play, or units in the unit guide. */
+export type More = { part: Part } | { units: UnitType[] };
 
 interface LessonBase {
   /** In the address, the store, and the counts: "moving". */

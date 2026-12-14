@@ -19,6 +19,7 @@ import {
   matchAt,
   newMatch,
   placeOf,
+  unitOf,
 } from "./helpers";
 
 const ROW = '[role="row"]';
@@ -208,6 +209,21 @@ describe("board-view", () => {
     expect(tiled(area)).toEqual(names(match.view().area));
     expect(area.length).toBeGreaterThan(1);
     for (const each of area) expect(patternsOf(each)).not.toBe("");
+  });
+
+  // Aim-explainer plan, test 33. Decision: "The board's tile names keep the short forecast ("60%
+  // chance, 17 damage"); the working is only in the panel."
+  it("board-view: a tile's name keeps the short forecast, without the working", () => {
+    const { match } = aimedVolley();
+    const { cell } = drawn(match);
+    const { previews } = match.view();
+    expect(previews).toHaveLength(2);
+    for (const { unit, damage } of previews) {
+      const name = cell(tileName(unitOf(match.state, unit))).getAttribute("aria-label") ?? "";
+      expect(name).toContain("chance");
+      expect(name).toContain(`${damage} damage`);
+      expect(name).not.toMatch(/Block|Why/);
+    }
   });
 });
 

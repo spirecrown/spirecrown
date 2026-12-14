@@ -34,7 +34,7 @@ pub fn held_by(state: &GameState, id: UnitId, kind: FocusKind) -> bool {
 
 /// Rule 9.10: while a team has a Dragonspeaker Mage and a Dragon Tyrant, the Dragon gives 12
 /// Power to each caster, or shares its 28 evenly when 12 each would take more.
-fn power_bonus(state: &GameState, unit: &UnitState) -> i32 {
+pub(crate) fn power_bonus(state: &GameState, unit: &UnitState) -> i32 {
     let team = || state.units.iter().filter(|each| each.side == unit.side);
     let speaks = team().any(|each| each.kind == UnitType::DragonspeakerMage)
         && team().any(|each| each.kind == UnitType::DragonTyrant);
@@ -61,7 +61,7 @@ pub fn effects(state: &GameState, id: UnitId) -> Result<Effects, RuleError> {
         poisoned: held_by(state, id, FocusKind::Poison),
         barriered: held_by(state, id, FocusKind::Barrier),
         focusing: unit.focus.is_some(),
-        armor_bonus: ARMOR_BONUS * holders(state, id, FocusKind::Armor),
+        armor_bonus: armor_bonus(state, unit),
         power_bonus: power_bonus(state, unit),
     })
 }
@@ -71,22 +71,19 @@ pub fn attack_power(state: &GameState, unit: &UnitState) -> i32 {
     0.max(unit.kind.stats().power + power_bonus(state, unit))
 }
 
+/// Rule 9.9: the Armor the armor foci on the unit add.
+pub(crate) fn armor_bonus(state: &GameState, unit: &UnitState) -> i32 {
+    ARMOR_BONUS * holders(state, unit.id, FocusKind::Armor)
+}
+
 /// Rules 5.22 and 7.13: Armor with its bonus, held between 0 and 100.
 pub fn armor_of(state: &GameState, unit: &UnitState) -> i32 {
-    let armor = unit.kind.stats().armor + ARMOR_BONUS * holders(state, unit.id, FocusKind::Armor);
-    armor.clamp(0, 100)
+    (unit.kind.stats().armor + armor_bonus(state, unit)).clamp(0, 100)
 }
 
 /// Rule 3.7.
 pub fn is_ready(state: &GameState, unit: &UnitState) -> bool {
     unit.kind != UnitType::Shrub && unit.wait == 0 && !held_by(state, unit.id, FocusKind::Paralyze)
-}
-
-/// Rules 5.11 and 9.16.
-pub fn can_block(state: &GameState, unit: &UnitState) -> bool {
-    let free =
-        unit.focus.is_none() && !unit.exhausted && !held_by(state, unit.id, FocusKind::Paralyze);
-    unit.kind.stats().blocking > 0 && free
 }
 
 /// Rules 4.3 to 4.5.

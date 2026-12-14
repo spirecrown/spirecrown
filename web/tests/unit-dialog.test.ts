@@ -51,11 +51,9 @@ function playPage() {
   const board = createBoard(document, (tile) => act((current) => current.activate(tile)));
   document.querySelector("#board .board-scroll")?.append(board.element);
   document.querySelector("#panel")?.append(panel.element);
-  wireHowToPlay(document, { note: KEEPS_RUNNING });
-  wireUnitGuide(document, {
-    note: KEEPS_RUNNING,
-    fallback: () => document.querySelector<HTMLElement>(BOARD_STOP),
-  });
+  const fallback = () => document.querySelector<HTMLElement>(BOARD_STOP);
+  wireHowToPlay(document, { note: KEEPS_RUNNING, fallback });
+  wireUnitGuide(document, { note: KEEPS_RUNNING, fallback });
   render();
   // The North Longbow, on j3.
   const select = () => act((current) => current.activate({ x: 9, y: 2 }));

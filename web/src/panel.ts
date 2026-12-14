@@ -1,5 +1,5 @@
 import { effects, unitIn, UNITS } from "@spirecrown/engine";
-import type { Direction, GameState, Result, Side } from "@spirecrown/engine";
+import type { Direction, Forecast, GameState, Result, Side, UnitState } from "@spirecrown/engine";
 import { tokenBody, turned, unitSwatch } from "./grid";
 import { anyDialogOpen, html, setText, svg, term } from "./dom";
 import type { Match, MatchView, Mode } from "./match";
@@ -12,13 +12,14 @@ import {
   UNIT_NAMES,
   unitName,
 } from "./names";
-import { describeForecast } from "./log";
+import { describeForecast, explainedIn, explainForecast, named } from "./log";
 import { tileName } from "./notation";
 import { teamLink } from "./team-code";
 import type { SavedTeam } from "./team-store";
 import type { OnlineGame } from "./online";
 import type { Look } from "./settings";
 import { unitHref } from "./unit-guide";
+import { pointAt, READ_MORE, rulesLink } from "./how-to-play";
 
 /** Rule 8.7: the surrender button is held for one full second. */
 const HOLD_MS = 1000;
@@ -195,7 +196,8 @@ function canRematch(online: OnlineGame): boolean {
  * The side to move, the timer, the selected unit, the actions, and the result dialog. After an
  * online game the dialog offers `rematch` and checks the dice, and after an arena game it offers
  * `newOpponent` too; after a watched game it offers `watchOthers` in their place. `playAgain`
- * opens a new game. A spectator's panel shows no actions.
+ * opens a new game, and `openRules` opens How to play at a part. A spectator's panel shows no
+ * actions.
  */
 export function createPanel(
   doc: Document,
@@ -204,6 +206,7 @@ export function createPanel(
   rematch: () => void = () => undefined,
   newOpponent: () => void = () => undefined,
   watchOthers: () => void = () => undefined,
+  openRules: (part: string) => void = () => undefined,
 ) {
   const button = (
     text: string,
@@ -265,7 +268,25 @@ export function createPanel(
     surrender.focus();
   });
   const message = html(doc, "p", { class: "message", role: "status" });
-  const details = html(doc, "section", { class: "details", "aria-label": "Selected unit" });
+  const card = html(doc, "div");
+  // Made once and never removed, so that its open state and the focus survive every redraw.
+  const working = html(doc, "div");
+  const rules = rulesLink(doc, openRules);
+  const why = html(
+    doc,
+    "details",
+    { class: "why", hidden: "" },
+    html(doc, "summary", {}, "Why?"),
+    working,
+    html(doc, "p", {}, READ_MORE, rules),
+  );
+  const details = html(
+    doc,
+    "section",
+    { class: "details", "aria-label": "Selected unit" },
+    card,
+    why,
+  );
   // Made once and kept, since the details are made again on every update and the focus comes
   // back to this link when the unit guide's dialog closes.
   const aboutLink = html(doc, "a", {});
@@ -347,10 +368,43 @@ export function createPanel(
     if (match.timed) time.textContent = clockText(match.timeLeft());
   }
 
+  /**
+   * The working of each unit in reach, under its own heading, and a link to the part of How to
+   * play that explains the attack. With none, "Why?" is hidden, and a focus inside it first goes
+   * to Attack, where the aim began, or to End turn when Attack is disabled, as it is once the
+   * attack is made (WCAG 2.4.3).
+   */
+  function showWhy(attacker: UnitState | undefined, reach: [UnitState, Forecast][]): void {
+    if (attacker && reach.length > 0) {
+      working.replaceChildren(
+        ...reach.flatMap(([target, preview]) => [
+          html(doc, "h4", {}, named(target)),
+          html(
+            doc,
+            "ol",
+            { class: "working" },
+            ...explainForecast(attacker, target, preview).map((line) => html(doc, "li", {}, line)),
+          ),
+        ]),
+      );
+      pointAt(rules, explainedIn(attacker.type));
+      why.hidden = false;
+      return;
+    }
+    if (why.contains(doc.activeElement)) (attack.disabled ? pass : attack).focus();
+    why.hidden = true;
+  }
+
   function showDetails(state: GameState, view: MatchView, look: Look): void {
     const unit = unitIn(state, view.selected);
+    const aimed = view.mode === "attack" ? view.aimed : null;
+    const reach = view.previews.flatMap((preview): [UnitState, Forecast][] => {
+      const target = unitIn(state, preview.unit);
+      return target ? [[target, preview]] : [];
+    });
+    showWhy(unit, aimed ? reach : []);
     if (!unit) {
-      details.replaceChildren(html(doc, "p", { class: "hint" }, "Choose a unit to see it."));
+      card.replaceChildren(html(doc, "p", { class: "hint" }, "Choose a unit to see it."));
       return;
     }
     const stats = UNITS[unit.type];
@@ -366,27 +420,21 @@ export function createPanel(
       ...term(doc, "Waiting", unit.wait > 0 ? String(unit.wait) : "ready"),
       ...(status.length > 0 ? term(doc, "Effects", status.join(", ")) : []),
     ];
-    const reach = view.previews.flatMap((preview) => {
-      const target = unitIn(state, preview.unit);
-      return target
-        ? [
-            html(
-              doc,
-              "li",
-              {},
-              `${unitName(target)} at ${tileName(target)}: ${describeForecast(unit, preview)}`,
-            ),
-          ]
-        : [];
-    });
-    details.replaceChildren(
+    card.replaceChildren(
       html(doc, "h2", {}, unitSwatch(doc, unit.type, look, unit.side), unitName(unit)),
       html(doc, "dl", {}, ...facts),
-      ...(view.aimed && view.mode === "attack"
+      ...(aimed
         ? [
-            html(doc, "h3", {}, `Aimed at ${tileName(view.aimed)}`),
+            html(doc, "h3", {}, `Aimed at ${tileName(aimed)}`),
             reach.length > 0
-              ? html(doc, "ul", { class: "previews" }, ...reach)
+              ? html(
+                  doc,
+                  "ul",
+                  { class: "previews" },
+                  ...reach.map(([target, preview]) =>
+                    html(doc, "li", {}, `${named(target)}: ${describeForecast(unit, preview)}`),
+                  ),
+                )
               : html(doc, "p", {}, "No unit in reach."),
           ]
         : []),
