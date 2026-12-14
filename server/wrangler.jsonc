@@ -29,18 +29,28 @@
   ],
   // The desktop app's downloads and the updater's manifest, written by publish.yml.
   "r2_buckets": [{ "binding": "DOWNLOADS", "bucket_name": "spirecrown-downloads" }],
+  // The accounts, their passkeys, recovery codes, sessions, and retired names
+  // (migrations/0001_accounts.sql). With no database_id, a deploy binds the database of this
+  // name; Going live in the README makes it before the migrations.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "spirecrown", "migrations_dir": "migrations" },
+  ],
   // Room creation and error reports, 10 a minute each per client address, lobby connections, 20
-  // a minute, watching sockets, 30 a minute, and game counts, 60 a minute.
+  // a minute, watching sockets and account requests, 30 a minute each, and game counts, 60 a
+  // minute.
   "ratelimits": [
     { "name": "CREATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
     { "name": "LOBBY_LIMIT", "namespace_id": "1002", "simple": { "limit": 20, "period": 60 } },
     { "name": "REPORT_LIMIT", "namespace_id": "1003", "simple": { "limit": 10, "period": 60 } },
     { "name": "COUNT_LIMIT", "namespace_id": "1004", "simple": { "limit": 60, "period": 60 } },
     { "name": "WATCH_LIMIT", "namespace_id": "1005", "simple": { "limit": 30, "period": 60 } },
+    { "name": "AUTH_LIMIT", "namespace_id": "1006", "simple": { "limit": 30, "period": 60 } },
   ],
   // One data point when a game or a lesson starts and one when it ends, kept by Analytics Engine
   // for three months. `web/privacy.html` says what one holds.
   "analytics_engine_datasets": [{ "binding": "GAMES", "dataset": "spirecrown_games" }],
+  // Daily at 04:00 UTC, expired sessions, challenges, and app codes are deleted.
+  "triggers": { "crons": ["0 4 * * *"] },
   "vars": {
     // The origins allowed to create and open rooms besides the Worker's own, separated by commas:
     // the site, and the desktop app's pages, tauri://localhost on macOS and Linux and
@@ -73,9 +83,9 @@
     "logs": { "invocation_logs": false },
   },
   // Each pull request's Preview (`wrangler preview`): its own rooms and lobby, its own rate-limit
-  // counters, and its own count dataset, so that a preview changes nothing of production's. It
-  // serves the same downloads, which only publish.yml writes. Previews inherit no binding or var,
-  // so each is named again here.
+  // counters, its own count dataset, and the Previews' accounts database, so that a preview
+  // changes nothing of production's. It serves the same downloads, which only publish.yml writes.
+  // Previews inherit no binding or var, so each is named again here.
   "previews": {
     "durable_objects": {
       "bindings": [
@@ -84,12 +94,16 @@
       ],
     },
     "r2_buckets": [{ "binding": "DOWNLOADS", "bucket_name": "spirecrown-downloads" }],
+    "d1_databases": [
+      { "binding": "DB", "database_name": "spirecrown-preview", "migrations_dir": "migrations" },
+    ],
     "ratelimits": [
       { "name": "CREATE_LIMIT", "namespace_id": "2001", "simple": { "limit": 10, "period": 60 } },
       { "name": "LOBBY_LIMIT", "namespace_id": "2002", "simple": { "limit": 20, "period": 60 } },
       { "name": "REPORT_LIMIT", "namespace_id": "2003", "simple": { "limit": 10, "period": 60 } },
       { "name": "COUNT_LIMIT", "namespace_id": "2004", "simple": { "limit": 60, "period": 60 } },
       { "name": "WATCH_LIMIT", "namespace_id": "2005", "simple": { "limit": 30, "period": 60 } },
+      { "name": "AUTH_LIMIT", "namespace_id": "2006", "simple": { "limit": 30, "period": 60 } },
     ],
     "analytics_engine_datasets": [{ "binding": "GAMES", "dataset": "spirecrown_games_preview" }],
     // A preview's pages are on its own origin, which the Worker always allows. With no Apple team

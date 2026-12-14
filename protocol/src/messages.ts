@@ -22,7 +22,7 @@ export const CLOSE = {
 /** Lowercase Crockford base32: no i, l, o, or u, so that an id reads aloud without confusion. */
 const ID_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
 const ROOM_LENGTH = 10;
-const ROOM_ID = idPattern(ROOM_LENGTH);
+export const ROOM_ID = idPattern(ROOM_LENGTH);
 
 /** Matches ids of this many characters of the id alphabet, and nothing else. */
 export function idPattern(length: number): RegExp {
@@ -45,15 +45,20 @@ export function newRoomId(random: (bytes: number) => Uint8Array): string {
 }
 
 const SEAT_TOKEN_BYTES = 16;
-const SEAT_TOKEN = /^[\w-]{22}$/;
+export const SEAT_TOKEN = /^[\w-]{22}$/;
+
+/** `bytes` random bytes in base64url. */
+export function newToken(random: (bytes: number) => Uint8Array, bytes: number): string {
+  const text = btoa(String.fromCharCode(...random(bytes)));
+  return text.replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
 
 /**
  * A new seat token: 16 random bytes in base64url, 22 characters. The player who joins draws it
  * and keeps it before asking for the seat, so that a join sent again finds the seat it took.
  */
 export function newSeatToken(random: (bytes: number) => Uint8Array): string {
-  const text = btoa(String.fromCharCode(...random(SEAT_TOKEN_BYTES)));
-  return text.replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+  return newToken(random, SEAT_TOKEN_BYTES);
 }
 
 const turnTime = z.enum(["standard", "long"]);
@@ -216,6 +221,8 @@ export interface SeatView {
   taken: boolean;
   connected: boolean;
   rematch: boolean;
+  /** The account's name if the player is signed in, null for a guest. */
+  name: string | null;
 }
 
 export type ServerMessage =

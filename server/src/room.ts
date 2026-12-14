@@ -51,6 +51,12 @@ export const FINISHED_LIFE = HOUR;
 /** An away seat that hasn't moved is hurried this long before its turn's deadline. */
 const HURRY_BEFORE = 30 * SECOND;
 
+/** The signed-in player in a seat. */
+export interface Account {
+  id: string;
+  name: string;
+}
+
 export interface Seat {
   token: string;
   team: Placement[];
@@ -65,6 +71,8 @@ export interface Seat {
    * keeps it.
    */
   language?: string | null;
+  /** The signed-in player in this seat; absent for a guest, as in records stored before. */
+  account?: Account;
 }
 
 /** What spectators of a delayed game have been shown. */
@@ -228,23 +236,24 @@ export class Room {
    * Answers a message from a socket in `seat`. The protocol has checked its shape, but should the
    * engine still throw on it, the sender is told it was malformed and the error is logged, so no
    * message leaves the socket's handler without an answer. A command the rules refuse is answered
-   * where it is played.
+   * where it is played. `account` is the socket's signed-in player, whom a join puts on the seat
+   * it takes.
    */
-  receive(seat: Side | null, message: ClientMessage): Reply {
+  receive(seat: Side | null, message: ClientMessage, account: Account | null = null): Reply {
     try {
-      return this.#receive(seat, message);
+      return this.#receive(seat, message, account);
     } catch (error) {
       logError("room", error);
       return this.#refuse(seat, [], "malformed");
     }
   }
 
-  #receive(seat: Side | null, message: ClientMessage): Reply {
+  #receive(seat: Side | null, message: ClientMessage, account: Account | null): Reply {
     switch (message.type) {
       case "hello":
         return this.connect(message.token, seat);
       case "join":
-        return this.#join(seat, message.team, message.token);
+        return this.#join(seat, message.team, message.token, account);
       case "command":
         return this.#command(seat, message.command, message.at);
       case "rematch":
@@ -256,6 +265,18 @@ export class Room {
       case "phrase":
         return this.#phrase(seat, message.phrase);
     }
+  }
+
+  /**
+   * Puts the account on the seat this token holds, if it has none, and tells everyone the room.
+   * Nothing for a token with no seat.
+   */
+  claim(token: string, account: Account): Outgoing[] {
+    const side = this.seatOf(token);
+    const seat = side && this.#seat(side);
+    if (!seat || seat.account) return [];
+    seat.account = account;
+    return this.#everyone(null, null);
   }
 
   /**
@@ -362,10 +383,11 @@ export class Room {
   }
 
   /**
-   * Seats the player under the token they drew. A join sent again, as after its answer was lost
-   * with the socket, finds the seat that token took, as a hello with it would.
+   * Seats the player under the token they drew, with their account if they are signed in. A join
+   * sent again, as after its answer was lost with the socket, finds the seat that token took, as a
+   * hello with it would, and leaves its account as it is.
    */
-  #join(seat: Side | null, team: Placement[], token: string): Reply {
+  #join(seat: Side | null, team: Placement[], token: string, account: Account | null): Reply {
     if (this.seatOf(token)) return this.connect(token, seat);
     if (seat || this.#record.game) return this.#refuse(seat, [], "full");
     const rules = validateTeam(team);
@@ -377,6 +399,7 @@ export class Room {
       rematch: false,
       push: null,
       language: this.#context.language,
+      ...(account && { account }),
     };
     const sync = side === "south" ? this.#begin() : [];
     return { seat: side, out: [...this.#announce(side), ...sync] };
@@ -556,6 +579,7 @@ export class Room {
       taken: seats[side] !== undefined,
       connected: seats[side] !== undefined && (side === here || this.#context.connected(side)),
       rematch: seats[side]?.rematch ?? false,
+      name: seats[side]?.account?.name ?? null,
     });
     return {
       type: "room",

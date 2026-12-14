@@ -3,7 +3,8 @@
 //   saveToken(storage: Storage, room: string, token: string, now: number): void
 // kept in `localStorage` under "spirecrown.seats".
 import { describe, expect, it } from "vitest";
-import { loadMuted, loadToken, saveMuted, saveToken } from "../src/seats";
+import { CLAIM_SEATS } from "@spirecrown/protocol/sign-up";
+import { heldSeats, loadMuted, loadToken, saveMuted, saveToken } from "../src/seats";
 import { fakeStorage, ROOM, START } from "./helpers";
 
 const KEY = "spirecrown.seats";
@@ -117,5 +118,20 @@ describe("seats: the seat tokens this browser holds", () => {
     storage.setItem(KEY, JSON.stringify({ [ROOM]: { token: "b2xk", at: START, muted: "yes" } }));
     expect(loadToken(storage, ROOM)).toBeNull();
     expect(loadMuted(storage, ROOM)).toBe(false);
+  });
+});
+
+describe("seats: what a sign-up claims", () => {
+  it("seats: heldSeats gives the tokens as stored, newest first, at most twenty", () => {
+    const storage = fakeStorage();
+    expect(heldSeats(storage)).toEqual([]);
+    for (let each = 0; each < CLAIM_SEATS + 1; each++) {
+      saveToken(storage, `room${String(each).padStart(6, "0")}`, `token${each}`, START + each);
+    }
+    const seats = heldSeats(storage);
+    expect(CLAIM_SEATS).toBe(20);
+    expect(seats).toHaveLength(CLAIM_SEATS);
+    expect(seats[0]).toEqual({ room: "room000020", token: "token20" });
+    expect(seats.at(-1)).toEqual({ room: "room000001", token: "token1" });
   });
 });

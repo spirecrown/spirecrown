@@ -7,14 +7,19 @@ import {
   PROTOCOL_VERSION,
   REPORT_BYTES,
 } from "@spirecrown/protocol";
+import { ACCOUNT_POSTS, accountMethods, accountRoute, sweep } from "./accounts";
 import { serveAppLinks } from "./app-links";
 import { browserOf } from "./browser";
 import { countIn, languageFor } from "./counts";
 import { serveDownload } from "./downloads";
-import { addressOf, BODY_BYTES } from "./limits";
+import { BODY_BYTES } from "./limits";
 import { lobbyStub } from "./lobby-object";
 import { logError, logReport } from "./log";
+import { allowedOrigin, jsonBody, withinLimit } from "./requests";
+import type { Origin } from "./requests";
+import { ACCOUNT_HEADER } from "./room-object";
 import { isWatching, newRoom } from "./rooms";
+import { sessionOf } from "./sessions";
 import { refuseUpgrade } from "./sockets";
 import { status } from "./status";
 
@@ -29,51 +34,32 @@ const WORKER_HEADERS = {
   "X-Content-Type-Options": "nosniff",
 };
 
-/** A request's Origin, and whether it is this Worker's own. */
-interface Origin {
-  origin: string;
-  own: boolean;
-}
-
-/**
- * The request's Origin, if it is this Worker's own, whatever port it was served on, or one ORIGINS
- * names; null otherwise, and for a request with no Origin.
- */
-function allowedOrigin(request: Request, env: Env): Origin | null {
-  const origin = request.headers.get("Origin");
-  const allowed = env.ORIGINS.split(",")
-    .map((each) => each.trim())
-    .filter((each) => each !== "");
-  if (origin === null) return null;
-  const own = origin === new URL(request.url).origin;
-  return own || allowed.includes(origin) ? { origin, own } : null;
-}
-
 /**
  * The response, with the CORS headers that let a page on another allowed origin, such as the
  * desktop app's, read it: it must see every answer, a 429 included, to tell the player what
- * happened. A page on the Worker's own origin needs none.
+ * happened. A page on the Worker's own origin, or on one that isn't allowed, gets none.
  */
-function withCors(response: Response, { origin, own }: Origin): Response {
-  if (own) return response;
+function withCors(response: Response, origin: Origin | null): Response {
+  if (!origin || origin.own) return response;
   const headers = new Headers(response.headers);
-  headers.set("Access-Control-Allow-Origin", origin);
+  headers.set("Access-Control-Allow-Origin", origin.origin);
   headers.append("Vary", "Origin");
   return new Response(response.body, { status: response.status, headers });
 }
 
 /**
- * `OPTIONS` on a path of POSTS: the preflight a page on another origin sends before posting JSON.
- * Only an allowed origin is told it may.
+ * `OPTIONS` on a path of POSTS or of an account route: the preflight a page on another origin sends
+ * before posting JSON, or before sending an app's bearer token. Only an allowed origin is told it
+ * may use the path's `methods`.
  */
-function preflight(request: Request, env: Env): Response {
+function preflight(request: Request, env: Env, methods: string[]): Response {
   const origin = allowedOrigin(request, env);
   if (!origin) return status(403);
   const response = new Response(null, {
     status: 204,
     headers: {
-      "Access-Control-Allow-Methods": "POST",
-      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Allow-Methods": methods.join(", "),
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
       // Chromium's cap; WebKit caps it lower by itself.
       "Access-Control-Max-Age": "7200",
     },
@@ -92,12 +78,6 @@ function refusedSocket(request: Request, env: Env): Response | null {
   return null;
 }
 
-/** Whether the client's address is still within `limit`, a rate-limiting binding. */
-async function withinLimit(limit: RateLimit, request: Request): Promise<boolean> {
-  const { success } = await limit.limit({ key: addressOf(request) });
-  return success;
-}
-
 /**
  * A POST's JSON body as text, or the answer refusing it: 429 past `limit`, 415 when it isn't
  * JSON, and 413 over `bytes`.
@@ -109,12 +89,7 @@ async function posted(
   bytes: number,
 ): Promise<string | Response> {
   if (!(await withinLimit(limit, request))) return status(429, tooMany);
-  const type = request.headers.get("Content-Type")?.split(";")[0]?.trim().toLowerCase();
-  if (type !== "application/json") return status(415, "Expected application/json.");
-  if (Number(request.headers.get("Content-Length") ?? 0) > bytes) return status(413);
-  const body = await request.text();
-  if (new TextEncoder().encode(body).byteLength > bytes) return status(413);
-  return body;
+  return jsonBody(request, bytes);
 }
 
 /** `POST /api/rooms`: a new room with the options in the body, or 429 past the creation limit. */
@@ -159,6 +134,7 @@ const POSTS: Record<string, (request: Request, env: Env) => Promise<Response>> =
   "/api/rooms": create,
   "/api/errors": report,
   "/api/counts": count,
+  ...ACCOUNT_POSTS,
 };
 
 /**
@@ -176,17 +152,36 @@ async function post(
 }
 
 /**
+ * An account route's answer to a `GET` or a `DELETE`, which a page on another allowed origin, such
+ * as an app's with its bearer token, may read.
+ */
+async function readable(
+  request: Request,
+  env: Env,
+  answer: Promise<Response> | Response,
+): Promise<Response> {
+  return withCors(await answer, allowedOrigin(request, env));
+}
+
+/**
  * `GET /api/rooms/:room`: the room's WebSocket, for an allowed Origin only; with `?watch`, a
- * spectator's, or 429 past WATCH_LIMIT.
+ * spectator's, or 429 past WATCH_LIMIT. A player's socket carries their signed-in account to the
+ * room in ACCOUNT_HEADER, which only this sets: whatever the client sent there is replaced, or
+ * removed for a guest or a spectator. An expired or unknown session plays as a guest.
  */
 async function connect(request: Request, env: Env, room: string): Promise<Response> {
   if (!isRoomId(room)) return status(400, "That is not a room id.");
   const refused = refusedSocket(request, env);
   if (refused) return refused;
-  if (isWatching(request) && !(await withinLimit(env.WATCH_LIMIT, request))) {
+  const watching = isWatching(request);
+  if (watching && !(await withinLimit(env.WATCH_LIMIT, request))) {
     return status(429, "Too many spectator connections; try again in a minute.");
   }
-  return env.ROOMS.getByName(room).fetch(request);
+  const headers = new Headers(request.headers);
+  const signed = watching ? null : await sessionOf(env.DB, request, Date.now());
+  if (signed) headers.set(ACCOUNT_HEADER, JSON.stringify(signed.account));
+  else headers.delete(ACCOUNT_HEADER);
+  return env.ROOMS.getByName(room).fetch(new Request(request, { headers }));
 }
 
 /** `GET /api/lobby`: the lobby's WebSocket, for an allowed Origin, or 429 past LOBBY_LIMIT. */
@@ -248,7 +243,10 @@ function route(request: Request, env: Env): Promise<Response> | Response {
   }
   const answer = POSTS[pathname];
   if (answer && request.method === "POST") return post(request, env, answer);
-  if (answer && request.method === "OPTIONS") return preflight(request, env);
+  const methods = [...(answer ? ["POST"] : []), ...accountMethods(pathname)];
+  if (methods.length > 0 && request.method === "OPTIONS") return preflight(request, env, methods);
+  const account = accountRoute(request, env);
+  if (account) return readable(request, env, account);
   if (pathname === "/api/lobby" && request.method === "GET") return lobby(request, env);
   const room = ROOM_PATH.exec(pathname)?.[1];
   if (room !== undefined && request.method === "GET") return connect(request, env, room);
@@ -263,5 +261,10 @@ export default {
       logError("worker", error);
       return secured(status(500));
     }
+  },
+
+  /** The daily Cron Trigger: expired sessions, challenges, and app codes are deleted. */
+  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    await sweep(env.DB, Date.now());
   },
 } satisfies ExportedHandler<Env>;

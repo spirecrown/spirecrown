@@ -52,6 +52,7 @@ export default defineConfig(({ command, isPreview }) => ({
         assetsInlineLimit: 0,
         rolldownOptions: {
           input: {
+            account: page("account.html"),
             index: page("index.html"),
             learn: page("learn.html"),
             play: page("play.html"),

@@ -1,3 +1,4 @@
+import { showAccountLink } from "./account-link";
 import { loadDownloads, platformOf, showDownload } from "./download";
 import { reportErrors } from "./reports";
 import { inApp } from "./site";
@@ -16,7 +17,10 @@ export function enterApp(
 
 reportErrors(window);
 
-const write = () => writeYears(document);
+function start(): void {
+  writeYears(document);
+  showAccountLink(document);
+}
 
 enterApp(location, (url) => location.replace(url));
 // In the app the home page is never shown, so it asks for no downloads.
@@ -26,7 +30,7 @@ if (!inApp(location)) {
   );
 }
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", write);
+  document.addEventListener("DOMContentLoaded", start);
 } else {
-  write();
+  start();
 }

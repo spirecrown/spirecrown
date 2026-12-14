@@ -12,7 +12,7 @@ import type {
 } from "@spirecrown/protocol";
 import { DUEL } from "../../protocol/tests/helpers";
 import { reaches, Room } from "../../server/src/room";
-import type { Game, Outgoing } from "../../server/src/room";
+import type { Account, Game, Outgoing } from "../../server/src/room";
 import { counting } from "../../server/tests/helpers";
 import type { Connection, ConnectionOptions, Status } from "../src/connection";
 import type { Match } from "../src/match";
@@ -46,6 +46,8 @@ export class Wire<Send = ClientMessage, Hear = ServerMessage> {
   isOpen = false;
   /** The seat token the room knows this socket by. */
   token: string | null = null;
+  /** The signed-in player the Worker named on this socket's upgrade; null for a guest. */
+  account: Account | null = null;
 
   constructor(
     readonly options: ConnectionOptions<Send, Hear>,
@@ -230,7 +232,7 @@ export function openTable({
       caller = null;
       return;
     }
-    const reply = room.receive(room.seatOf(wire.token), message);
+    const reply = room.receive(room.seatOf(wire.token), message, wire.account);
     wire.token = reply.seat ? (room.record.seats[reply.seat]?.token ?? null) : null;
     // One socket a seat: a hello or a join that takes a seat back ends the seat's older socket.
     if (reply.seat) {
@@ -282,6 +284,10 @@ export function openTable({
     /** The room's alarm rings. */
     wake(): void {
       route(room.wake().out, null);
+    },
+    /** A sign-up claims the seat this token holds, as the Worker asks the room to. */
+    claim(token: string, account: Account): void {
+      route(room.claim(token, account), null);
     },
   };
   return table;

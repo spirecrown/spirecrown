@@ -122,7 +122,7 @@ describe("result dialog: an online game", () => {
     const { setup, commitment, record, state } = table.game;
     const link = loneLink();
     const { game } = playerOn(link, { role: "guest" });
-    const taken = { taken: true, connected: true, rematch: false };
+    const taken = { taken: true, connected: true, rematch: false, name: null };
     link.wire.open();
     link.wire.deliver({
       type: "room",

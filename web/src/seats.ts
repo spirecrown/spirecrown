@@ -1,6 +1,8 @@
 // The seat tokens this browser holds, one a room, so that a reload or a browser restart takes the
 // seat back, and whether the opponent's phrases are muted there. They are the only thing online
-// play stores, and they are pruned after two days.
+// play stores, and they are pruned after two days. Making an account sends them once, so that
+// the games they hold carry the new name.
+import { CLAIM_SEATS } from "@spirecrown/protocol/sign-up";
 
 const KEY = "spirecrown.seats";
 
@@ -51,6 +53,14 @@ function keep(
   } catch {
     // Storage full or blocked: the seat lasts as long as the page.
   }
+}
+
+/** The tokens as stored, newest first, at most CLAIM_SEATS: what a sign-up claims. */
+export function heldSeats(storage: Pick<Storage, "getItem">): { room: string; token: string }[] {
+  return [...held(storage)]
+    .sort(([, a], [, b]) => b.at - a.at)
+    .slice(0, CLAIM_SEATS)
+    .map(([room, { token }]) => ({ room, token }));
 }
 
 /** The token for the room's seat, or null if this browser holds none. */

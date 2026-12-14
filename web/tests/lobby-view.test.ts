@@ -983,3 +983,47 @@ describe("lobby-view: spectators", () => {
     expect(document.activeElement).toBe(button("Reload"));
   });
 });
+
+describe("lobby-view: who plays", () => {
+  const KELTZ = { id: "a", name: "keltz" };
+
+  /** A game in play whose host, North, is signed in as `host`, or a guest. */
+  function named(host: { id: string; name: string } | null) {
+    const table = openTable();
+    const north = table.player({ role: "host" });
+    north.wire.account = host;
+    north.wire.open();
+    table.settle();
+    const south = table.player({ role: "guest" });
+    south.wire.open();
+    table.settle();
+    return { table, north, south };
+  }
+
+  function players(): string {
+    return document.querySelector("#players")?.textContent ?? "";
+  }
+
+  it("lobby: a player reads who they play, by name or as a guest", () => {
+    const { table, north, south } = named(KELTZ);
+    const lobby = page(north.game);
+    expect(players()).toBe("");
+    south.game.join();
+    table.settle();
+    lobby.update();
+    expect(players()).toBe("Playing against a guest");
+    page(south.game);
+    expect(players()).toBe("Playing against keltz");
+    // Plain text: a name changes only when a seat is taken or claimed.
+    expect(document.querySelector("#players")?.getAttribute("role")).toBeNull();
+  });
+
+  it("lobby: a spectator reads both players", () => {
+    const { table, south } = named(KELTZ);
+    south.game.join();
+    table.settle();
+    const watcher = table.watcher();
+    page(watcher.game);
+    expect(players()).toBe("North: keltz. South: a guest.");
+  });
+});

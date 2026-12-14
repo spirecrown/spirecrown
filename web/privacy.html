@@ -5,7 +5,7 @@
     <title>Privacy: Spirecrown</title>
     <meta
       name="description"
-      content="What Spirecrown keeps, where, and for how long: no cookies, no tracking, and no account."
+      content="What Spirecrown keeps, where, and for how long: no tracking, no account unless you make one, and one cookie only while you're signed in."
     />
     <link rel="canonical" href="https://spirecrown.com/privacy" />
     <script type="module" src="/src/footer.ts"></script>
@@ -16,13 +16,18 @@
       <h1>Privacy</h1>
       <p>Last updated <time datetime="2026-12-10">December 10, 2026</time>.</p>
       <p>
-        Spirecrown is a game you play in your browser, with no account. It never asks for your name
-        or your email address. This page lists everything it keeps, where, and for how long.
+        Spirecrown is a game you play in your browser. You can play without an account. If you make
+        one, it holds the name you choose and never your email address or a password. This page
+        lists everything the game keeps, where, and for how long.
       </p>
 
       <h2>In short</h2>
       <ul>
-        <li>No cookies, no ads, no tracking, and no one else's scripts.</li>
+        <li>
+          One cookie, only while you're signed in, to keep you signed in. No ads, no tracking, and
+          no one else's scripts.
+        </li>
+        <li>An account is optional, and you can delete it at once from your account page.</li>
         <li>Your choices and your teams stay in your browser.</li>
         <li>An online game is kept on the server until an hour after it ends, then deleted.</li>
         <li>
@@ -50,7 +55,8 @@
 
       <h2>What stays in your browser</h2>
       <p>
-        The game keeps these in your browser's storage on your device. None of them is a cookie.
+        The game keeps these in your browser's storage on your device. One of them is a cookie, set
+        only when you sign in.
       </p>
       <table>
         <thead>
@@ -108,33 +114,68 @@
             <td>Which lessons you have finished, and that the lessons have been offered to you.</td>
             <td>Until you clear it</td>
           </tr>
+          <tr>
+            <th scope="row"><code>__Host-session</code></th>
+            <td>Cookie</td>
+            <td>
+              A random token that keeps you signed in. Scripts on the page can't read it, and it is
+              sent only to Spirecrown.
+            </td>
+            <td>30 days, or until you sign out</td>
+          </tr>
+          <tr>
+            <th scope="row"><code>spirecrown.account</code></th>
+            <td>Local storage</td>
+            <td>The name you're signed in as, so that each page's header can show it.</td>
+            <td>Until you sign out</td>
+          </tr>
         </tbody>
       </table>
       <p>
-        Only an online game sends any of this to the server: starting one sends its turn time, and
-        taking a seat sends your team and your seat token. The room keeps them, with every move, as
-        the next section says. A link to a team carries the team after the <code>#</code> in the
-        address, a part that browsers never send to a server. Each of these does only what you asked
-        for, so none needs a consent banner. To remove them all, clear this site's data in your
-        browser's settings.
+        Only an online game and your account send any of this to the server. Starting a game sends
+        its turn time, and taking a seat sends your team and your seat token; the room keeps them,
+        with every move, as the next section says. While you're signed in, the session cookie goes
+        with each request to Spirecrown, and when you make an account, the seat tokens of online
+        games you're playing are sent once, so that those games carry your name. A link to a team
+        carries the team after the <code>#</code> in the address, a part that browsers never send to
+        a server. Each of these does only what you asked for, so none needs a consent banner. To
+        remove them all, clear this site's data in your browser's settings.
       </p>
 
       <h2>What the server keeps</h2>
       <p data-binding="ROOMS">
         When you play a friend online, the server keeps the game's room: the two seat tokens, the
-        two teams, each player's browser language for the game counts below, the turn time, the
-        secret the dice are drawn from, and every move. It holds no names and no addresses. For each
-        player it also keeps the times of their last few quick phrases, but not which phrases they
-        were, so that no one can say more than 3 in any 10 seconds. In the phone app, if you turn on
-        notifications for your turn, the room also keeps your phone's notification address, and
-        sends it only to Apple or Google, to tell your phone it's your turn. Anyone with the game's
-        link can watch it. The room stores nothing about who is watching. It counts the connections
-        watching the game, and while one is open the server holds its IP address with it, so that
-        one address can't watch a game on more than 10 connections at once, and lets go of it when
-        the connection closes. If a game is shown to its watchers a round behind, the room also
-        keeps how far they have seen it. The room is deleted an hour after the game ends, or 24
-        hours after it was made if the game never began. The server keeps it to run the game you
-        asked for.
+        account id and name of each player who is signed in, the two teams, each player's browser
+        language for the game counts below, the turn time, the secret the dice are drawn from, and
+        every move. It holds no addresses. For each player it also keeps the times of their last few
+        quick phrases, but not which phrases they were, so that no one can say more than 3 in any 10
+        seconds. In the phone app, if you turn on notifications for your turn, the room also keeps
+        your phone's notification address, and sends it only to Apple or Google, to tell your phone
+        it's your turn. Anyone with the game's link can watch it. The room stores nothing about who
+        is watching. It counts the connections watching the game, and while one is open the server
+        holds its IP address with it, so that one address can't watch a game on more than 10
+        connections at once, and lets go of it when the connection closes. If a game is shown to its
+        watchers a round behind, the room also keeps how far they have seen it. The room is deleted
+        an hour after the game ends, or 24 hours after it was made if the game never began. The
+        server keeps it to run the game you asked for.
+      </p>
+      <p data-binding="DB">
+        If you make an account, the server keeps your name and the day you made it. For each of your
+        passkeys it keeps the public key, its id, the count it signs with, when you added it and
+        last used it, whether your password manager syncs it, and how it connects (such as USB or
+        this device). It keeps your recovery codes and, for each device you're signed in on, its
+        sign-in token, both scrambled so that no one, us included, can read them back, with when
+        each sign-in started, when you last confirmed it's you, and when it ends. While you make an
+        account, sign in, add a passkey, or confirm it's you, it keeps the request for five minutes,
+        with the name you chose if you're making an account; signing in to the app from the account
+        page makes a code that lasts a minute. Your passkey's private key never leaves your device
+        or password manager. Other players and spectators see your name in your online games. We
+        keep all this to give you the account you asked for. Expired sign-ins, requests, and codes
+        are deleted every day. When you delete your account, everything about it is erased at once,
+        except two keys made from your name, lowercased and with lookalike letters such as 1 and l
+        made one, kept so that no one else can take your name, or one that looks like it, and pass
+        as you, which is our legitimate interest. An online game you're playing keeps your name
+        until its room is deleted, an hour after the game ends.
       </p>
       <p data-binding="LOBBY">
         When you open the lobby, the server lists the seats players offer: each seat's random id,
@@ -210,6 +251,12 @@
         the last minute, and the server refuses more than 10, so that no one can flood the server.
         Cloudflare keeps that count for the minute it covers, and the game's server keeps none.
       </p>
+      <p data-binding="AUTH_LIMIT">
+        When you make an account, sign in, add a passkey, or confirm it's you, Cloudflare counts the
+        account requests from your IP address in the last minute, and the server refuses more than
+        30, so that no one can flood it. Cloudflare keeps that count for the minute it covers, and
+        the game's server keeps none.
+      </p>
       <p data-binding="LOBBY_LIMIT">
         When you connect to the lobby, Cloudflare counts the lobby connections from your IP address
         in the last minute, and the server refuses more than 20, so that no one can flood the lobby.
@@ -236,25 +283,27 @@
 
       <h2>What Spirecrown doesn't do</h2>
       <p>
-        It sets no cookies, shows no ads, runs no one else's analytics or tracking scripts, builds
-        no profile of you, and sells or shares nothing. Its counts of games and lessons can't tell
-        one player from another, and if your browser sends Global Privacy Control or Do Not Track,
-        it doesn't count your games or your lessons at all.
+        It sets no cookie but the one that keeps you signed in, shows no ads, runs no one else's
+        analytics or tracking scripts, builds no profile of you, and sells or shares nothing. Its
+        counts of games and lessons can't tell one player from another, and if your browser sends
+        Global Privacy Control or Do Not Track, it doesn't count your games or your lessons at all.
       </p>
 
       <h2>Children</h2>
       <p>
         Spirecrown isn't directed at children under 13, and it collects nothing from anyone beyond
-        what this page lists.
+        what this page lists. You must be 13 or older to make an account; if we learn that an
+        account belongs to a child under 13, we delete it.
       </p>
 
       <h2>Your rights</h2>
       <p>
+        If you have an account, your account page shows what it holds, and deletes it at once.
         Wherever you live, you may ask to see the data we hold about you, to correct it, or to
-        delete it, and you may object to how we use it. Because Spirecrown keeps nothing that says
-        who you are, we can find your data only if you tell us something that identifies it, such as
-        the link to an online game while its room is kept. Clearing this site's data in your browser
-        removes everything kept on your device.
+        delete it, and you may object to how we use it. Without an account, Spirecrown keeps nothing
+        that says who you are, so we can find your data only if you tell us something that
+        identifies it, such as the link to an online game while its room is kept. Clearing this
+        site's data in your browser removes everything kept on your device.
       </p>
       <p>
         If you are in the European Union or the United Kingdom, you may also complain to your data

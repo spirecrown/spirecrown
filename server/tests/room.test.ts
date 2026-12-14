@@ -466,6 +466,7 @@ describe("rematch", () => {
       taken: true,
       connected: false,
       rematch: false,
+      name: null,
     });
     room.receive("south", { type: "rematch" });
     expect(gameOf(room).record).toHaveLength(1);
@@ -1134,5 +1135,65 @@ describe("spectators", () => {
     playUntil(table, 4);
     expect(gameOf(table.room).behind).toBeUndefined();
     expect(table.room.record).not.toHaveProperty("delayed");
+  });
+});
+
+describe("accounts", () => {
+  const KELTZ = { id: "a", name: "keltz" };
+
+  it("a join from a signed-in socket puts the account on the seat, and its name reaches everyone", () => {
+    const { room } = openRoom();
+    const north = room.receive(null, { type: "join", team: TEAM, token: drawToken() }, KELTZ);
+    expect(room.record.seats.north?.account).toEqual(KELTZ);
+    expect(one(toCaller(north), "room").seats.north.name).toBe("keltz");
+    const south = join(room, OTHER_TEAM);
+    expect(one(heard(south.reply, "north"), "room").seats.north.name).toBe("keltz");
+    expect(one(heardByWatchers(south.reply.out), "room").seats.north.name).toBe("keltz");
+  });
+
+  it("a guest's seat has no name", () => {
+    const { room } = openRoom();
+    const { reply } = join(room);
+    expect(one(toCaller(reply), "room").seats.north).toMatchObject({ taken: true, name: null });
+  });
+
+  it("a hello or a join that finds its seat keeps the seat's account", () => {
+    const { room } = openRoom();
+    const token = drawToken();
+    room.receive(null, { type: "join", team: TEAM, token }, KELTZ);
+    room.receive(null, { type: "hello", token });
+    room.receive(null, { type: "join", team: TEAM, token }, { id: "b", name: "other" });
+    expect(room.record.seats.north?.account).toEqual(KELTZ);
+  });
+
+  it("claim puts the account on a guest's seat and tells everyone", () => {
+    const { room, players } = start();
+    const out = room.claim(players.north.token, KELTZ);
+    expect(room.record.seats.north?.account).toEqual(KELTZ);
+    for (const side of SIDES) {
+      expect(one(heardBy(out, side), "room").seats.north.name).toBe("keltz");
+    }
+    expect(one(heardByWatchers(out), "room").seats).toMatchObject({
+      north: { name: "keltz" },
+      south: { name: null },
+    });
+  });
+
+  it("claim leaves a seat that has an account, and does nothing for an unknown token", () => {
+    const { room, players } = start();
+    room.claim(players.north.token, KELTZ);
+    const before = JSON.stringify(room.record);
+    expect(room.claim(players.north.token, { id: "b", name: "other" })).toEqual([]);
+    expect(room.claim(drawToken(), KELTZ)).toEqual([]);
+    expect(JSON.stringify(room.record)).toBe(before);
+  });
+
+  it("a record stored before accounts reads its seats as guests", () => {
+    const { room, context } = start();
+    const stored = new Room(JSON.parse(JSON.stringify(room.record)), context);
+    expect(stored.record.seats.north).not.toHaveProperty("account");
+    const { seats } = one(toCaller(stored.connect(null)), "room");
+    expect(seats.north.name).toBeNull();
+    expect(seats.south.name).toBeNull();
   });
 });

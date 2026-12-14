@@ -4,9 +4,12 @@ import type { Command } from "@spirecrown/engine";
 import {
   CLOSE,
   newSeatToken,
+  newToken,
+  parseAppToken,
   parseClientMessage,
   parseErrorReport,
   parseRoomOptions,
+  parseSignUp,
   PHRASES,
   PROTOCOL_VERSION,
   PUSH_SERVICES,
@@ -250,5 +253,35 @@ describe("messages and the site's CSP", () => {
   it("messages: zod parses without compiling code, which the site's CSP forbids", () => {
     // ../src/index has imported ../src/messages, which sets this before its schemas.
     expect(z.config().jitless).toBe(true);
+  });
+});
+
+describe("the account bodies", () => {
+  const challenge = "c".repeat(43);
+  const response = { id: "a", rawId: "a", type: "public-key", response: {}, extra: 1 };
+  const seat = { room: "k7m2q9xr4t", token: TOKEN };
+
+  // Corrected from the plan, which expected 43 underscores: 256 bits fill 42 characters of six
+  // and leave four for the last, padded with two zero bits, which base64url writes as 8.
+  it("newToken: the bytes in base64url, and newSeatToken is 16 of them", () => {
+    expect(newToken((bytes) => new Uint8Array(bytes).fill(255), 32)).toBe(`${"_".repeat(42)}8`);
+    expect(newSeatToken((bytes) => crypto.getRandomValues(new Uint8Array(bytes)))).toMatch(
+      /^[\w-]{22}$/,
+    );
+  });
+
+  it("the account bodies parse exactly", () => {
+    const body = { challenge, response, seats: Array.from({ length: 20 }, () => seat) };
+    expect(parseSignUp(sent(body))).toEqual(body);
+    expect(parseSignUp(sent({ ...body, seats: [...body.seats, seat] }))).toBeNull();
+    expect(parseSignUp(sent({ ...body, seats: [{ ...seat, room: "K7M2Q9XR4T" }] }))).toBeNull();
+    expect(parseSignUp(sent({ ...body, loud: true }))).toBeNull();
+    expect(parseSignUp(sent({ ...body, response: { ...response, type: "password" } }))).toBeNull();
+    const verifier = "v".repeat(43);
+    expect(parseAppToken(sent({ code: challenge, verifier }))).toEqual({
+      code: challenge,
+      verifier,
+    });
+    expect(parseAppToken(sent({ code: challenge, verifier: verifier.slice(1) }))).toBeNull();
   });
 });

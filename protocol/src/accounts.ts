@@ -1,0 +1,110 @@
+import * as z from "zod";
+import { parseWith, ROOM_ID, SEAT_TOKEN } from "./messages";
+import { CLAIM_SEATS, TOKEN } from "./sign-up";
+import type { NameProblem } from "./sign-up";
+
+/** What an account route answers, as `{ problem }`, when it refuses. */
+export type AccountProblem =
+  | NameProblem
+  | "malformed"
+  | "origin"
+  | "rate"
+  | "signed-out"
+  | "confirm"
+  | "expired"
+  | "unverified"
+  | "unknown-passkey"
+  | "wrong-code"
+  | "taken"
+  | "unacceptable"
+  | "terms"
+  | "last-passkey";
+
+export interface PasskeyView {
+  id: string;
+  addedAt: number;
+  usedAt: number | null;
+  /** Whether the password manager syncs it: WebAuthn's backup-state flag. */
+  synced: boolean;
+}
+
+export interface AccountView {
+  name: string;
+  /** The WebAuthn user handle in base64url, for the page's Signal API calls. */
+  userId: string;
+  createdAt: number;
+  passkeys: PasskeyView[];
+  codesLeft: number;
+  /** Whether the session proved itself recently enough to remove a passkey, renew codes, or delete. */
+  fresh: boolean;
+}
+
+const name = z.string().max(64);
+
+/** A WebAuthn response as the browser gives it; SimpleWebAuthn checks the rest. */
+const credential = z.looseObject({
+  id: z.string(),
+  rawId: z.string(),
+  type: z.literal("public-key"),
+  response: z.looseObject({}),
+});
+
+const nameCheck = z.strictObject({ name });
+
+// `terms: false` parses, so that the route can refuse it as `terms`.
+const signUpStart = z.strictObject({ name, terms: z.boolean() });
+
+const ceremony = z.strictObject({ challenge: z.string().regex(TOKEN), response: credential });
+export type Ceremony = z.infer<typeof ceremony>;
+
+const signUp = ceremony.extend({
+  seats: z
+    .array(z.strictObject({ room: z.string().regex(ROOM_ID), token: z.string().regex(SEAT_TOKEN) }))
+    .max(CLAIM_SEATS),
+});
+export type SignUp = z.infer<typeof signUp>;
+
+const recovery = z.strictObject({ code: z.string().max(64) });
+
+const appCode = z.strictObject({ challenge: z.string().regex(TOKEN) });
+
+// The verifier's pattern is RFC 7636's.
+const appToken = z.strictObject({
+  code: z.string().regex(TOKEN),
+  verifier: z.string().regex(/^[\w.~-]{43,128}$/),
+});
+
+/** The body of `POST /api/accounts/name`. */
+export function parseNameCheck(text: string): z.infer<typeof nameCheck> | null {
+  return parseWith(nameCheck, text);
+}
+
+/** The body of `POST /api/sign-up/options`. */
+export function parseSignUpStart(text: string): z.infer<typeof signUpStart> | null {
+  return parseWith(signUpStart, text);
+}
+
+/** The body of a ceremony's second request: the challenge's id and the browser's response. */
+export function parseCeremony(text: string): Ceremony | null {
+  return parseWith(ceremony, text);
+}
+
+/** The body of `POST /api/sign-up`: a ceremony and the guest's seats to claim, at most 20. */
+export function parseSignUp(text: string): SignUp | null {
+  return parseWith(signUp, text);
+}
+
+/** The body of `POST /api/sign-in/recovery`. */
+export function parseRecovery(text: string): z.infer<typeof recovery> | null {
+  return parseWith(recovery, text);
+}
+
+/** The body of `POST /api/app/code`: the app's PKCE `S256` challenge. */
+export function parseAppCode(text: string): z.infer<typeof appCode> | null {
+  return parseWith(appCode, text);
+}
+
+/** The body of `POST /api/app/token`: the app's one-time code and its PKCE verifier. */
+export function parseAppToken(text: string): z.infer<typeof appToken> | null {
+  return parseWith(appToken, text);
+}

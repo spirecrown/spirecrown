@@ -1,0 +1,159 @@
+/* The account page: one column of its states, with the same controls as the team builder. */
+
+.account-main {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 1rem 1.25rem 2rem;
+}
+
+.account-main h1,
+.account-main h2 {
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.account-main h3 {
+  margin: 1.5rem 0 0.5rem;
+}
+
+.account-main label {
+  display: block;
+  font-weight: 700;
+}
+
+.account-main .agree label {
+  display: inline;
+  font-weight: normal;
+}
+
+.hint {
+  margin: 0.25rem 0;
+}
+
+.account-status:empty,
+.name-check:empty,
+.field-error:empty,
+.copied:empty {
+  margin: 0;
+}
+
+.field-error {
+  font-weight: 700;
+}
+
+/* Buttons, links, and fields: at least 44 by 44 CSS pixels. */
+
+.account-main button,
+.delete-dialog button {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  margin: 0.25rem 0.5rem 0.25rem 0;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.account-main button.primary,
+.delete-dialog button.primary {
+  background: var(--accent);
+  color: var(--bg-deep);
+}
+
+/* The buttons that delete: bold, with the text color's border, and no fill to press by mistake. */
+.account-main button.danger,
+.delete-dialog button.danger {
+  border: 2px solid var(--text);
+  font-weight: 700;
+}
+
+.account-main input[type="text"] {
+  display: block;
+  width: 100%;
+  max-width: 24rem;
+  min-height: 2.75rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--bg-deep);
+  color: var(--text);
+  font: inherit;
+}
+
+.account-main input[aria-invalid="true"] {
+  border: 2px solid var(--text);
+}
+
+.account-main input[type="checkbox"] {
+  width: 1.5rem;
+  height: 1.5rem;
+  vertical-align: middle;
+}
+
+.agree {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+}
+
+.account-main a {
+  color: var(--text);
+}
+
+.open-app {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.account-main button:focus-visible,
+.account-main input:focus-visible,
+.account-main a:focus-visible,
+.account-main [tabindex="-1"]:focus-visible,
+.delete-dialog button:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* The codes: monospace, in two columns where both fit whole, with room for the numbers. */
+
+.code-list {
+  columns: 2 18rem;
+  column-gap: 3rem;
+  padding-left: 2.5rem;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.code-list li {
+  margin: 0.2rem 0;
+}
+
+.passkey-list {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.passkey-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--panel);
+}
+
+.delete-dialog {
+  max-width: min(32rem, calc(100vw - 2rem));
+}

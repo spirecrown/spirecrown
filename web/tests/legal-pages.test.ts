@@ -3,19 +3,9 @@ import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { withPartials } from "../scripts/partials";
 import { writeYears } from "../src/year";
-import { builtHtml, builtPage, links, words } from "./dom-helpers";
+import { builtHtml, builtPage, links, PAGES, words } from "./dom-helpers";
 
 const WEB = `${import.meta.dirname}/..`;
-const PAGES = [
-  "index.html",
-  "learn.html",
-  "play.html",
-  "privacy.html",
-  "rules.html",
-  "team.html",
-  "terms.html",
-  "units.html",
-];
 
 const read = (path: string) => readFileSync(`${WEB}/${path}`, "utf8");
 
@@ -34,7 +24,7 @@ const PRIVACY: Legal = {
   file: "privacy.html",
   title: "Privacy: Spirecrown",
   description:
-    "What Spirecrown keeps, where, and for how long: no cookies, no tracking, and no account.",
+    "What Spirecrown keeps, where, and for how long: no tracking, no account unless you make one, and one cookie only while you're signed in.",
   canonical: "https://spirecrown.com/privacy",
   h1: "Privacy",
 };
@@ -65,6 +55,7 @@ function legalPage({ file, title, description, canonical, h1 }: Legal): Document
   expect(links(nav?.querySelectorAll("a") ?? [])).toEqual([
     ["Play", "/play.html"],
     ["Teams", "/team.html"],
+    ["Sign in", "/account.html"],
   ]);
 
   expect([...doc.querySelectorAll("h1")].map(words)).toEqual([h1]);
@@ -87,7 +78,7 @@ function legalPage({ file, title, description, canonical, h1 }: Legal): Document
 const headings = (doc: Document) => [...doc.querySelectorAll("h2")].map(words);
 
 describe("pages: what every page shares", () => {
-  it("pages: web/ has exactly the eight pages, and the build makes each", () => {
+  it("pages: web/ has exactly the nine pages, and the build makes each", () => {
     expect(
       readdirSync(WEB)
         .filter((file) => file.endsWith(".html"))
@@ -95,6 +86,17 @@ describe("pages: what every page shares", () => {
     ).toEqual(PAGES);
     const input = /rolldownOptions:\s*\{\s*input:\s*\{([^}]*)\}/.exec(read("vite.config.ts"))?.[1];
     for (const file of PAGES) expect(input, file).toContain(`page("${file}")`);
+  });
+
+  // Accounts plan: every page's header links the account page, last.
+  it("pages: every header nav ends with the account link", () => {
+    for (const file of PAGES) {
+      const last = builtPage(file).querySelector(
+        'header nav[aria-label="Pages"]',
+      )?.lastElementChild;
+      expect(last?.classList.contains("account-link"), file).toBe(true);
+      expect(last?.getAttribute("href"), file).toBe("/account.html");
+    }
   });
 
   it("pages: every page as built starts its head with the shared lines", () => {
@@ -235,7 +237,7 @@ describe("the legal pages", () => {
     ]);
     const text = words(doc.querySelector("main"));
     expect(text).toContain("Brandon M. Keltz");
-    expect(text).toContain("no cookies");
+    expect(text).toContain("One cookie, only while you're signed in");
   });
 
   it("terms.html: the head, the header, the h1, the date, and the sections", () => {

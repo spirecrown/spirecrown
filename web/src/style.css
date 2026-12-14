@@ -39,6 +39,16 @@
   box-sizing: border-box;
 }
 
+/* Words only screen readers hear, on every page: the header's account link has some. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* The pages draw under the notch, the Dynamic Island, the home indicator, and Android's bars
    (viewport-fit=cover), and keep their content clear of them; elsewhere the insets are zero. */
 body {

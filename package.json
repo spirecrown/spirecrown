@@ -8,7 +8,7 @@
   },
   "scripts": {
     "wasm": "pnpm --filter @spirecrown/engine build",
-    "dev": "pnpm wasm && pnpm --filter @spirecrown/web dev",
+    "dev": "pnpm wasm && pnpm --filter @spirecrown/server migrate:local && pnpm --filter @spirecrown/web dev",
     "build": "pnpm -r build",
     "test": "pnpm wasm && pnpm -r test",
     "typecheck": "pnpm wasm && pnpm -r typecheck",

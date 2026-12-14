@@ -21,10 +21,12 @@ let loaded: Promise<{ dom: JSDOM; main: typeof import("../src/main") }> | undefi
 /** index.html with main.ts loaded into it, once: main.ts runs as it is imported. */
 function loadMain() {
   loaded ??= (async () => {
-    const dom = new JSDOM(page().documentElement.outerHTML);
+    // On the site's origin, so the header's account link can read localStorage as main.ts does.
+    const dom = new JSDOM(page().documentElement.outerHTML, { url: ORIGIN });
     globalThis.window = dom.window as unknown as Window & typeof globalThis;
     globalThis.document = dom.window.document;
     globalThis.location = dom.window.location;
+    vi.stubGlobal("localStorage", dom.window.localStorage);
     return { dom, main: await import("../src/main") };
   })();
   return loaded;
@@ -182,12 +184,13 @@ describe("index.html", () => {
   });
 
   // Storefront plan: the home page gets the game pages' nav (WCAG 3.2.3, Consistent Navigation).
-  it("16: Build a team links to the team builder, and the header's Pages nav links Play then Teams", () => {
+  it("16: Build a team links to the team builder, and the header's Pages nav links Play, Teams, and the account", () => {
     const build = [...page().querySelectorAll("a")].find((a) => words(a) === "Build a team");
     expect(build?.getAttribute("href")).toBe("/team.html");
     expect(links(page().querySelectorAll('header nav[aria-label="Pages"] a'))).toEqual([
       ["Play", "/play.html"],
       ["Teams", "/team.html"],
+      ["Sign in", "/account.html"],
     ]);
   });
 
@@ -313,9 +316,10 @@ describe("index.html", () => {
 /** Runs main.ts afresh on index.html at this address, with this fetch, and gives the document. */
 async function runMain(address: string, fetcher: typeof fetch): Promise<Document> {
   vi.resetModules();
-  const dom = new JSDOM(page().documentElement.outerHTML);
+  const dom = new JSDOM(page().documentElement.outerHTML, { url: ORIGIN });
   vi.stubGlobal("window", dom.window);
   vi.stubGlobal("document", dom.window.document);
+  vi.stubGlobal("localStorage", dom.window.localStorage);
   vi.stubGlobal("location", Object.assign(new URL(address), { replace: vi.fn() }));
   vi.stubGlobal("fetch", fetcher);
   await import("../src/main");

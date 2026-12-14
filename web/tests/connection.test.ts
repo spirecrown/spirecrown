@@ -31,8 +31,8 @@ const ROOM_MESSAGE: ServerMessage = {
   options: { turnTime: "standard" },
   you: null,
   seats: {
-    north: { taken: true, connected: true, rematch: false },
-    south: { taken: false, connected: false, rematch: false },
+    north: { taken: true, connected: true, rematch: false, name: null },
+    south: { taken: false, connected: false, rematch: false, name: null },
   },
   push: [],
   watchers: 0,

@@ -17,7 +17,7 @@ import { otherSide } from "@spirecrown/engine";
 //
 // If the plugin can't do it and the plan's fallback applies (Vite and `wrangler dev` side by
 // side, Vite proxying /api), `startDev` is the one place to change: it must start both.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import type { Side } from "@spirecrown/engine";
 import { PROTOCOL_VERSION, startedCount } from "@spirecrown/protocol";
@@ -61,8 +61,19 @@ function pause(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Runs `vite` in web/ on a free port, and resolves once it serves the play page. */
+/**
+ * Makes the accounts' tables where the dev Worker keeps its local D1, as `pnpm dev` does first,
+ * then runs `vite` in web/ on a free port, and resolves once it serves the play page.
+ */
 async function startDev() {
+  const migrated = spawnSync("pnpm", ["run", "migrate:local"], {
+    cwd: `${WEB}/../server`,
+    env: devEnvironment(),
+    encoding: "utf8",
+  });
+  if (migrated.status !== 0) {
+    throw new Error(`the migrations failed:\n${migrated.stdout}${migrated.stderr}`);
+  }
   const port = await freePort();
   const origin = `http://${HOST}:${port}`;
   const output: string[] = [];
@@ -221,6 +232,22 @@ async function postAsPage(
 }
 
 describe("pnpm dev: the site and the Worker together", () => {
+  // The page's origin must be localhost, not 127.0.0.1: a passkey's relying party is a domain.
+  it("dev: the account routes answer through the dev server, with the tables made", async () => {
+    const origin = `http://localhost:${dev.port}`;
+    const options = await fetch(`${origin}/api/sign-in/options?v=${PROTOCOL_VERSION}`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json" },
+      body: "{}",
+    });
+    expect(options.status).toBe(200);
+    const { options: sent } = (await options.json()) as { options: { challenge: string } };
+    expect(sent.challenge).toMatch(/^[\w-]+$/);
+    const account = await fetch(`${origin}/api/account?v=${PROTOCOL_VERSION}`);
+    expect(account.status).toBe(401);
+    expect(await account.json()).toEqual({ problem: "signed-out" });
+  });
+
   // Review: a dev server on a port other than 5173, as a second worktree's, couldn't open rooms.
   // This one runs on a free port, and the Worker lets its own pages in.
   it("dev: a page on the dev server's own origin may open rooms, whatever its port", async () => {

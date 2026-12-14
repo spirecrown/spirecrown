@@ -17,6 +17,7 @@ import { SITE } from "@spirecrown/protocol/downloads";
 import { apiAddress } from "./address";
 import type { Connection, ConnectionOptions, Status } from "./connection";
 import { Match } from "./match";
+import { jsonPost } from "./post";
 import { loadMuted, loadToken, saveMuted, saveToken } from "./seats";
 import { onPhone, shell, siteOrigin } from "./site";
 import type { Shell } from "./site";
@@ -322,6 +323,12 @@ export class OnlineGame {
   /** Spectators see this game a full round behind. */
   get delayed(): boolean {
     return this.#seen?.delayed ?? false;
+  }
+
+  /** Each seat's player's name if they are signed in; null for a guest, a free seat, or before. */
+  get names(): Record<Side, string | null> {
+    const seats = this.#seen?.seats;
+    return { north: seats?.north.name ?? null, south: seats?.south.name ?? null };
   }
 
   /** The taken seats whose player isn't connected, North first. */
@@ -658,11 +665,7 @@ export async function createRoom(
 ): Promise<string> {
   let response: Response;
   try {
-    response = await fetcher(apiAddress("/api/rooms"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(options),
-    });
+    response = await fetcher(apiAddress("/api/rooms"), jsonPost(options));
   } catch {
     throw new Error("The server couldn't be reached. Check your connection and try again.");
   }

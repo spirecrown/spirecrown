@@ -1,0 +1,902 @@
+// @vitest-environment jsdom
+//
+// The account page, account.html wired by showAccount. `fetch` is a stand-in server that answers
+// each "METHOD path" from a queue the test sets (the last answer repeats), and the browser's
+// passkey ceremonies are SimpleWebAuthn's two calls, mocked. The tests find things as a reader
+// would: a button by its words, a field's error by the line its aria-describedby names.
+import {
+  browserSupportsWebAuthn,
+  startAuthentication,
+  startRegistration,
+} from "@simplewebauthn/browser";
+import { PROTOCOL_VERSION } from "@spirecrown/protocol/version";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AccountView } from "../src/account-api";
+import { PROBLEMS } from "../src/account-api";
+import { ACCOUNT_KEY } from "../src/account-link";
+import { showAccount } from "../src/account-page";
+import { saveToken } from "../src/seats";
+import { button, isShown, polyfillDialogs, showPage } from "./dom-helpers";
+import { memory, ROOM, START } from "./helpers";
+
+vi.mock("@simplewebauthn/browser", () => ({
+  browserSupportsWebAuthn: vi.fn(() => true),
+  startAuthentication: vi.fn(),
+  startRegistration: vi.fn(),
+}));
+
+type Reply = { status: number; body?: unknown } | "offline" | (() => Promise<Reply>);
+
+const replies = new Map<string, Reply[]>();
+const sent: { key: string; body: unknown }[] = [];
+
+/** The server answers "METHOD path" with these, one a request, the last again and again. */
+function answer(key: string, ...queue: Reply[]): void {
+  replies.set(key, queue);
+}
+
+const ok = (body: unknown = {}) => ({ status: 200, body });
+const refused = (status: number, problem: string, extra = {}) => ({
+  status,
+  body: { problem, ...extra },
+});
+
+async function reply(key: string): Promise<{ status: number; body?: unknown }> {
+  const queue = replies.get(key) ?? [];
+  let next = (queue.length > 1 ? queue.shift() : queue[0]) ?? refused(404, "none");
+  while (typeof next === "function") next = await next();
+  if (next === "offline") throw new TypeError("Failed to fetch");
+  return next;
+}
+
+const DAY_9 = Date.UTC(2026, 11, 9, 12);
+const DAY_10 = Date.UTC(2026, 11, 10, 12);
+const CODES = Array.from({ length: 10 }, (_v, each) => `7KQ2-MXW9-PD3R-T8BN-4HCA-ZE6${each}`);
+const CHALLENGE = "c".repeat(43);
+const OPTIONS = ok({ challenge: CHALLENGE, options: { challenge: "x", rp: { id: "localhost" } } });
+
+function view(passkeys = 1, change: Partial<AccountView> = {}): AccountView {
+  const keys = [
+    { id: "p1", addedAt: DAY_9, usedAt: DAY_9, synced: true },
+    { id: "p2", addedAt: DAY_10, usedAt: null, synced: false },
+  ];
+  return {
+    name: "keltz",
+    userId: "a2VsdHo",
+    createdAt: DAY_9,
+    passkeys: keys.slice(0, passkeys),
+    codesLeft: 10,
+    fresh: true,
+    ...change,
+  };
+}
+
+/** A promise the test settles by hand. */
+function waiting<T>() {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve: (value: T) => resolve(value) };
+}
+
+/** Lets every answer and ceremony that is ready run, and what they started. */
+function settle(): Promise<void> {
+  return new Promise((done) => setTimeout(done, 0));
+}
+
+async function press(words: string): Promise<void> {
+  const found = button(words);
+  if (!found) throw new Error(`no shown button reads ${words}`);
+  found.click();
+  await settle();
+}
+
+function type(selector: string, value: string): void {
+  const input = field(selector);
+  input.value = value;
+  input.dispatchEvent(new Event("input"));
+}
+
+function field(selector: string): HTMLInputElement {
+  const found = document.querySelector<HTMLInputElement>(selector);
+  if (!found) throw new Error(`no ${selector}`);
+  return found;
+}
+
+function text(selector: string): string {
+  return document.querySelector(selector)?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+}
+
+function status(): string {
+  return text(".account-status");
+}
+
+/** The error line beside the field, which its aria-describedby names. */
+function errorOf(selector: string): string {
+  const ids = field(selector).getAttribute("aria-describedby")?.split(" ") ?? [];
+  return ids
+    .map((id) => text(`#${id}`))
+    .join(" ")
+    .trim();
+}
+
+function shown(selector: string): boolean {
+  return isShown(document.querySelector(selector));
+}
+
+function heading(selector: string): Element | null {
+  return document.querySelector(`${selector} h2`);
+}
+
+/** account.html, wired, after the server answered who is signed in. */
+async function open({
+  signedIn = null as AccountView | null,
+  search = "",
+  storage = memory(),
+} = {}) {
+  showPage("account");
+  polyfillDialogs();
+  answer("GET /api/account", signedIn ? ok(signedIn) : refused(401, "signed-out"));
+  await showAccount(document, storage, { hostname: "localhost", search });
+  return storage;
+}
+
+/** Signs up as keltz with the terms ticked, the server claiming `claimed` seats. */
+async function signUp(claimed = 0): Promise<void> {
+  answer("POST /api/sign-up/options", OPTIONS);
+  answer("POST /api/sign-up", { status: 201, body: { name: "keltz", codes: CODES, claimed } });
+  vi.mocked(startRegistration).mockResolvedValue({ id: "made" } as never);
+  await makeAccount();
+}
+
+/** Presses Make an account as keltz with the terms ticked. */
+async function makeAccount(): Promise<void> {
+  type("#name", "keltz");
+  field("#terms").checked = true;
+  await press("Make an account with a passkey");
+}
+
+beforeEach(() => {
+  replies.clear();
+  sent.length = 0;
+  vi.stubGlobal("fetch", async (address: URL, init: RequestInit = {}) => {
+    // Every request is to the API, at the protocol's version.
+    expect(address.searchParams.get("v")).toBe(String(PROTOCOL_VERSION));
+    const key = `${init.method ?? "GET"} ${address.pathname}`;
+    sent.push({ key, body: init.body ? JSON.parse(String(init.body)) : undefined });
+    const { status, body } = await reply(key);
+    return {
+      status,
+      ok: status < 300,
+      json: () => (body === undefined ? Promise.reject(new SyntaxError()) : Promise.resolve(body)),
+    };
+  });
+  vi.mocked(browserSupportsWebAuthn).mockReturnValue(true);
+  // jsdom lays nothing out, so it has no scrollIntoView; the tests see what was scrolled to.
+  Element.prototype.scrollIntoView = vi.fn();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.mocked(startRegistration).mockReset();
+  vi.mocked(startAuthentication).mockReset();
+  vi.useRealTimers();
+});
+
+describe("account page", () => {
+  it("account page: signed out shows Sign in with a passkey, Use a recovery code, and Make an account, focused on the heading", async () => {
+    await open();
+    expect(button("Sign in with a passkey")).toBeDefined();
+    expect(button("Use a recovery code")?.getAttribute("aria-expanded")).toBe("false");
+    expect(text("#sign-up-heading")).toBe("Make an account");
+    expect(button("Make an account with a passkey")).toBeDefined();
+    expect(document.activeElement).toBe(heading(".signed-out"));
+    expect(shown(".signed-in")).toBe(false);
+    expect(status()).toBe("");
+    expect(text("footer [data-year]")).toBe(String(new Date().getUTCFullYear()));
+    for (const control of ["#name", "#terms", "#saved"]) {
+      expect(field(control).required, control).toBe(true);
+    }
+  });
+
+  it("account page: the name line explains the first broken rule as the player types", async () => {
+    await open();
+    type("#name", "k");
+    expect(text("#name-check")).toBe("The name must be 2 to 20 characters.");
+    expect(field("#name").getAttribute("aria-invalid")).toBe("true");
+    type("#name", "_k");
+    expect(text("#name-check")).toBe("The name must start with a letter.");
+    type("#name", "");
+    expect(text("#name-check")).toBe("");
+    expect(field("#name").hasAttribute("aria-invalid")).toBe(false);
+    await new Promise((done) => setTimeout(done, 600));
+    expect(sent.map(({ key }) => key)).toEqual(["GET /api/account"]);
+  });
+
+  it("account page: the name is checked half a second after typing stops, and a stale answer is dropped", async () => {
+    await open();
+    vi.useFakeTimers();
+    type("#name", "ke");
+    await vi.advanceTimersByTimeAsync(300);
+    type("#name", "kel");
+    await vi.advanceTimersByTimeAsync(499);
+    expect(sent).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sent.slice(1)).toEqual([{ key: "POST /api/accounts/name", body: { name: "kel" } }]);
+
+    // `kelt` is checked while its answer waits; `keltz`'s comes back first.
+    const late = waiting<Reply>();
+    answer("POST /api/accounts/name", () => late.promise, ok({ problem: null }));
+    type("#name", "kelt");
+    await vi.advanceTimersByTimeAsync(500);
+    type("#name", "keltz");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(text("#name-check")).toBe("You can use this name.");
+    late.resolve(ok({ problem: "taken" }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text("#name-check")).toBe("You can use this name.");
+
+    answer("POST /api/accounts/name", { status: 429 });
+    type("#name", "keltz_");
+    type("#name", "keltz_7");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(text("#name-check")).toBe(PROBLEMS.rate);
+
+    answer("POST /api/accounts/name", ok({ problem: "unacceptable" }));
+    type("#name", "admin");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(text("#name-check")).toBe("That name isn't allowed. Choose another.");
+    // Typing goes on: the field keeps the focus.
+    expect(document.activeElement).not.toBe(field("#name"));
+  });
+
+  it("account page: making an account shows the codes, focused, and Continue needs the box", async () => {
+    const storage = memory();
+    saveToken(storage, ROOM, "bm9ydGgtc2VhdA", START);
+    await open({ storage });
+    await signUp();
+    expect(sent.find(({ key }) => key === "POST /api/sign-up/options")?.body).toEqual({
+      name: "keltz",
+      terms: true,
+    });
+    expect(sent.find(({ key }) => key === "POST /api/sign-up")?.body).toEqual({
+      challenge: CHALLENGE,
+      response: { id: "made" },
+      seats: [{ room: ROOM, token: "bm9ydGgtc2VhdA" }],
+    });
+    expect(
+      [...document.querySelectorAll(".code-list li code")].map((each) => each.textContent),
+    ).toEqual(CODES);
+    expect(document.activeElement).toBe(heading(".codes"));
+    expect(text(".codes h2")).toBe("Save your recovery codes");
+    expect(status()).toBe("Your account is made, and you're signed in.");
+    expect(shown(".claimed")).toBe(false);
+    expect(text(".account-link")).toBe("Your account, keltz");
+
+    await press("Continue");
+    expect(errorOf("#saved")).toBe(PROBLEMS.unsaved);
+    expect(field("#saved").getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(field("#saved"));
+
+    field("#saved").checked = true;
+    answer("GET /api/account", ok(view()));
+    await press("Continue");
+    expect(shown(".signed-in")).toBe(true);
+    expect(text(".signed-in h2")).toBe("Signed in as keltz");
+    expect(document.activeElement).toBe(heading(".signed-in"));
+    expect(storage.getItem(ACCOUNT_KEY)).toBe("keltz");
+    expect(document.querySelectorAll(".code-list li")).toHaveLength(0);
+  });
+
+  it("account page: the terms box must be ticked, with its error beside it and focus on it", async () => {
+    await open();
+    type("#name", "keltz");
+    await press("Make an account with a passkey");
+    expect(errorOf("#terms")).toBe("Agree to the Terms of service to make an account.");
+    expect(field("#terms").getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(field("#terms"));
+    expect(sent.map(({ key }) => key)).toEqual(["GET /api/account"]);
+
+    // A broken name is told before the box.
+    type("#name", "7up");
+    await press("Make an account with a passkey");
+    expect(document.activeElement).toBe(field("#name"));
+    expect(text("#name-check")).toBe("The name must start with a letter.");
+  });
+
+  it("account page: a claimed game is told on the codes screen", async () => {
+    await open();
+    await signUp(1);
+    expect(text(".claimed")).toBe("The online game you're playing here now shows your name.");
+    expect(shown(".claimed")).toBe(true);
+    await open();
+    await signUp(2);
+    expect(text(".claimed")).toBe("The 2 online games you're playing here now show your name.");
+  });
+
+  it("account page: each failure shows its words", async () => {
+    const refusal = (name: string) => new DOMException("refused", name);
+    const signIn = async (server: Reply, ceremony?: DOMException) => {
+      answer("POST /api/sign-in/options", OPTIONS);
+      answer("POST /api/sign-in", server);
+      if (ceremony) vi.mocked(startAuthentication).mockRejectedValue(ceremony);
+      else vi.mocked(startAuthentication).mockResolvedValue({ id: "used" } as never);
+      await press("Sign in with a passkey");
+    };
+    const cases: [string, () => Promise<void>, string, string][] = [
+      [
+        "cancelled",
+        async () => {
+          answer("POST /api/sign-up/options", OPTIONS);
+          vi.mocked(startRegistration).mockRejectedValue(refusal("NotAllowedError"));
+          await makeAccount();
+        },
+        ".account-status",
+        "The passkey wasn't made: it was cancelled or took too long. Try again.",
+      ],
+      [
+        "sign-in cancelled",
+        () => signIn(ok(), refusal("NotAllowedError")),
+        ".account-status",
+        "Sign-in was cancelled or took too long. Try again.",
+      ],
+      [
+        "exists",
+        async () => {
+          answer("POST /api/sign-up/options", OPTIONS);
+          vi.mocked(startRegistration).mockRejectedValue(refusal("InvalidStateError"));
+          await makeAccount();
+        },
+        ".account-status",
+        "This device already has a passkey for your account.",
+      ],
+      [
+        "a ceremony that fails otherwise",
+        () => signIn(ok(), refusal("SecurityError")),
+        ".account-status",
+        "The passkey couldn't be checked. Try again, or use another passkey.",
+      ],
+      [
+        "unknown-passkey",
+        () => signIn(refused(401, "unknown-passkey", { id: "gone" })),
+        ".account-status",
+        "That passkey isn't for any Spirecrown account. It may be one you removed, or from an account that was deleted. Remove it from your password manager.",
+      ],
+      [
+        "expired",
+        () => signIn(refused(410, "expired")),
+        ".account-status",
+        "That took too long. Try again.",
+      ],
+      [
+        "unverified",
+        () => signIn(refused(400, "unverified")),
+        ".account-status",
+        "The passkey couldn't be checked. Try again, or use another passkey.",
+      ],
+      [
+        "wrong-code",
+        async () => {
+          answer("POST /api/sign-in/recovery", refused(401, "wrong-code"));
+          await press("Use a recovery code");
+          field("#code").value = "nope";
+          await press("Sign in with this code");
+        },
+        "#code-error",
+        "That recovery code isn't right, or it has been used. Check it and try again.",
+      ],
+      [
+        "taken at sign-up",
+        async () => {
+          answer("POST /api/sign-up/options", refused(409, "taken"));
+          type("#name", "Keltz");
+          field("#terms").checked = true;
+          await press("Make an account with a passkey");
+        },
+        "#name-check",
+        "That name is taken. Try another.",
+      ],
+      [
+        "the account unread after signing in",
+        async () => {
+          answer("GET /api/account", "offline");
+          await signIn(ok({ name: "keltz" }));
+        },
+        ".account-status",
+        "Spirecrown couldn't be reached. Check your connection and try again.",
+      ],
+      [
+        "rate",
+        () => signIn({ status: 429 }),
+        ".account-status",
+        "Too many tries from your network. Wait a minute and try again.",
+      ],
+      [
+        "network",
+        () => signIn("offline"),
+        ".account-status",
+        "Spirecrown couldn't be reached. Check your connection and try again.",
+      ],
+      [
+        "an answer the page doesn't expect",
+        () => signIn({ status: 500 }),
+        ".account-status",
+        "Something went wrong. Reload the page and try again.",
+      ],
+    ];
+    for (const [problem, run, where, words] of cases) {
+      await open();
+      await run();
+      expect(text(where), problem).toBe(words);
+    }
+  });
+
+  it("account page: an unknown passkey is signalled to the password manager where the browser can", async () => {
+    const signalUnknownCredential = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("PublicKeyCredential", { signalUnknownCredential });
+    await open();
+    answer("POST /api/sign-in/options", OPTIONS);
+    answer("POST /api/sign-in", refused(401, "unknown-passkey", { id: "gone" }));
+    vi.mocked(startAuthentication).mockResolvedValue({ id: "gone" } as never);
+    await press("Sign in with a passkey");
+    expect(signalUnknownCredential).toHaveBeenCalledWith({
+      rpId: "localhost",
+      credentialId: "gone",
+    });
+    expect(status()).toBe(PROBLEMS["unknown-passkey"]);
+
+    // Taken between the check and the passkey: the new passkey is unknown, and said so.
+    answer("POST /api/sign-up/options", OPTIONS);
+    answer("POST /api/sign-up", refused(409, "taken"));
+    vi.mocked(startRegistration).mockResolvedValue({ id: "made" } as never);
+    await makeAccount();
+    expect(signalUnknownCredential).toHaveBeenLastCalledWith({
+      rpId: "localhost",
+      credentialId: "made",
+    });
+    expect(text("#name-check")).toBe("That name was just taken. Choose another.");
+    expect(document.activeElement).toBe(field("#name"));
+
+    // Where the browser can't tell the password manager, the words name the passkey just made.
+    vi.stubGlobal("PublicKeyCredential", undefined);
+    await makeAccount();
+    const words =
+      "That name was just taken. Choose another. Remove the passkey you just made from your password manager.";
+    expect(text("#name-check")).toBe(words);
+    // The name check that typing started is dropped, so it can't answer over these words.
+    await new Promise((done) => setTimeout(done, 600));
+    expect(text("#name-check")).toBe(words);
+    expect(sent.filter(({ key }) => key === "POST /api/accounts/name")).toEqual([]);
+  });
+
+  // Each way in tells the password manager, the recovery code and sign-up as well as the passkey.
+  it("account page: every sign-in tells the password manager the account's passkeys and name", async () => {
+    const signalAllAcceptedCredentials = vi.fn(() => Promise.reject(new Error("ignored")));
+    const signalCurrentUserDetails = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("PublicKeyCredential", {
+      signalAllAcceptedCredentials,
+      signalCurrentUserDetails,
+    });
+    const ids = { rpId: "localhost", userId: "a2VsdHo" };
+    const told = () => {
+      expect(signalAllAcceptedCredentials).toHaveBeenLastCalledWith({
+        ...ids,
+        allAcceptedCredentialIds: ["p1", "p2"],
+      });
+      expect(signalCurrentUserDetails).toHaveBeenLastCalledWith({
+        ...ids,
+        name: "keltz",
+        displayName: "keltz",
+      });
+      signalAllAcceptedCredentials.mockClear();
+      signalCurrentUserDetails.mockClear();
+    };
+
+    await open();
+    answer("POST /api/sign-in/options", OPTIONS);
+    answer("POST /api/sign-in", ok({ name: "keltz" }));
+    answer("GET /api/account", ok(view(2)));
+    vi.mocked(startAuthentication).mockResolvedValue({ id: "p1" } as never);
+    await press("Sign in with a passkey");
+    expect(sent.find(({ key }) => key === "POST /api/sign-in")?.body).toEqual({
+      challenge: CHALLENGE,
+      response: { id: "p1" },
+    });
+    told();
+    expect(text(".signed-in h2")).toBe("Signed in as keltz");
+    expect(status()).toBe("You're signed in.");
+
+    await open();
+    await press("Use a recovery code");
+    answer("POST /api/sign-in/recovery", ok({ name: "keltz", codesLeft: 9 }));
+    answer("GET /api/account", ok(view(2)));
+    answer("POST /api/account/passkeys/options", OPTIONS);
+    vi.mocked(startRegistration).mockReturnValue(new Promise(() => undefined));
+    field("#code").value = "7kq2 mxw9 pd3r t8bn 4hca ze60";
+    await press("Sign in with this code");
+    told();
+
+    await open();
+    await signUp();
+    expect(signalCurrentUserDetails).not.toHaveBeenCalled();
+    field("#saved").checked = true;
+    answer("GET /api/account", ok(view(2)));
+    await press("Continue");
+    told();
+  });
+
+  it("account page: a recovery code signs in and goes on to Add a passkey", async () => {
+    await open();
+    await press("Use a recovery code");
+    expect(button("Use a recovery code")?.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(field("#code"));
+    answer("POST /api/sign-in/recovery", ok({ name: "keltz", codesLeft: 9 }));
+    answer("GET /api/account", ok(view(1, { codesLeft: 9 })));
+    answer("POST /api/account/passkeys/options", OPTIONS);
+    vi.mocked(startRegistration).mockReturnValue(new Promise(() => undefined));
+    field("#code").value = "7kq2 mxw9 pd3r t8bn 4hca ze60";
+    await press("Sign in with this code");
+    expect(sent.find(({ key }) => key === "POST /api/sign-in/recovery")?.body).toEqual({
+      code: "7kq2 mxw9 pd3r t8bn 4hca ze60",
+    });
+    expect(status()).toBe(
+      "You're signed in with a recovery code. 9 codes are left. Add a passkey now so you can sign in without one.",
+    );
+    expect(startRegistration).toHaveBeenCalledOnce();
+    expect(text(".codes-left")).toBe("9 of 10 recovery codes left.");
+    expect(field("#code").value).toBe("");
+
+    // The passkey sheet stays open; on a new visit, the form folds away again.
+    await open();
+    await press("Use a recovery code");
+    await press("Use a recovery code");
+    expect(shown("#code-form")).toBe(false);
+    await press("Use a recovery code");
+    answer("POST /api/sign-in/recovery", ok({ name: "keltz", codesLeft: 1 }));
+    answer("GET /api/account", ok(view()));
+    answer("POST /api/account/passkeys/options", OPTIONS);
+    answer("POST /api/account/passkeys", ok(view(2)));
+    vi.mocked(startRegistration).mockResolvedValue({ id: "p2" } as never);
+    field("#code").value = "last";
+    await press("Sign in with this code");
+    expect(sent.at(-1)).toEqual({
+      key: "POST /api/account/passkeys",
+      body: { challenge: CHALLENGE, response: { id: "p2" } },
+    });
+    expect(status()).toBe("Passkey added.");
+    expect(document.querySelectorAll(".passkey-list li")).toHaveLength(2);
+  });
+
+  it("account page: signed in lists each passkey with its dates and whether it syncs, and hides Remove for the only one", async () => {
+    await open({ signedIn: view() });
+    expect(text(".passkey-list")).toBe(
+      "Passkey 1, added 9 December 2026. Last used 9 December 2026. Synced by your password manager.",
+    );
+    expect(shown(".last-note")).toBe(true);
+    expect(button("Remove")).toBeUndefined();
+    expect(text(".made")).toBe("9 December 2026");
+    expect(document.querySelector(".made")?.getAttribute("datetime")).toBe("2026-12-09");
+    expect(text(".codes-left")).toBe("10 of 10 recovery codes left.");
+
+    await open({ signedIn: view(2) });
+    const items = [...document.querySelectorAll(".passkey-list li")];
+    expect(items[1]?.textContent).toContain(
+      "Passkey 2, added 10 December 2026. Not used yet. On one device or security key.",
+    );
+    const removes = [...document.querySelectorAll(".passkey-list button")];
+    expect(removes.map((each) => each.getAttribute("aria-label"))).toEqual([
+      "Remove passkey 1, added 9 December 2026",
+      "Remove passkey 2, added 10 December 2026",
+    ]);
+
+    // Two added on one day still have Remove buttons apart.
+    const same = { id: "p1", addedAt: DAY_9, usedAt: null, synced: true };
+    await open({ signedIn: view(2, { passkeys: [same, { ...same, id: "p2" }] }) });
+    const labels = [...document.querySelectorAll(".passkey-list button")].map((each) =>
+      each.getAttribute("aria-label"),
+    );
+    expect(new Set(labels).size).toBe(2);
+    expect(shown(".last-note")).toBe(false);
+  });
+
+  it("account page: a stale removal confirms with the passkey and then removes", async () => {
+    await open({ signedIn: view(2, { fresh: false }) });
+    answer("DELETE /api/account/passkeys/p2", refused(403, "confirm"), ok(view(1)));
+    answer("POST /api/account/confirm/options", OPTIONS);
+    answer("POST /api/account/confirm", ok(view(2)));
+    let said = "";
+    vi.mocked(startAuthentication).mockImplementation(async () => {
+      said = status();
+      return { id: "p1" } as never;
+    });
+    document.querySelectorAll<HTMLButtonElement>(".passkey-list button")[1]?.click();
+    await settle();
+    expect(said).toBe("Confirm it's you with your passkey.");
+    expect(sent.map(({ key }) => key).slice(1)).toEqual([
+      "DELETE /api/account/passkeys/p2",
+      "POST /api/account/confirm/options",
+      "POST /api/account/confirm",
+      "DELETE /api/account/passkeys/p2",
+    ]);
+    expect(document.querySelectorAll(".passkey-list li")).toHaveLength(1);
+    expect(document.activeElement).toBe(document.querySelector("#passkeys-heading"));
+    expect(status()).toBe("Passkey removed. Remove it from your password manager.");
+
+    // Where the browser tells the password manager, the player needn't.
+    const signalAllAcceptedCredentials = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("PublicKeyCredential", { signalAllAcceptedCredentials });
+    await open({ signedIn: view(2) });
+    answer("DELETE /api/account/passkeys/p1", ok(view(1)));
+    document.querySelector<HTMLButtonElement>(".passkey-list button")?.click();
+    await settle();
+    expect(signalAllAcceptedCredentials).toHaveBeenCalledWith({
+      rpId: "localhost",
+      userId: "a2VsdHo",
+      allAcceptedCredentialIds: ["p1"],
+    });
+    expect(status()).toBe("Passkey removed.");
+
+    // The confirmation refused: nothing is removed.
+    await open({ signedIn: view(2, { fresh: false }) });
+    answer("DELETE /api/account/passkeys/p1", refused(403, "confirm"));
+    vi.mocked(startAuthentication).mockRejectedValue(new DOMException("no", "NotAllowedError"));
+    document.querySelector<HTMLButtonElement>(".passkey-list button")?.click();
+    await settle();
+    expect(status()).toBe("Sign-in was cancelled or took too long. Try again.");
+    expect(document.querySelectorAll(".passkey-list li")).toHaveLength(2);
+  });
+
+  it("account page: the delete dialog opens on Keep my account, and deleting signs out", async () => {
+    const storage = await open({ signedIn: view() });
+    const dialog = document.querySelector<HTMLDialogElement>(".delete-dialog");
+    await press("Delete account…");
+    expect(dialog?.open).toBe(true);
+    expect(text("#delete-heading")).toBe("Delete your account?");
+    expect(text("#delete-text")).toBe(
+      "This erases your account, your passkeys, and your recovery codes at once. It can't be undone. No one can take the name keltz after you. Teams and games saved on this device stay here. An online game you're playing keeps your name until it ends.",
+    );
+    // A browser focuses the autofocus button as the dialog opens, and Escape or Keep closes it.
+    const keep = button("Keep my account");
+    expect(keep?.hasAttribute("autofocus")).toBe(true);
+    expect(keep?.type).toBe("submit");
+    expect(keep?.closest("form")?.getAttribute("method")).toBe("dialog");
+
+    answer("DELETE /api/account", { status: 204 });
+    await press("Delete my account");
+    expect(dialog?.open).toBe(false);
+    expect(status()).toBe(
+      "Your account is deleted. You can now remove the Spirecrown passkey from your password manager.",
+    );
+    expect(storage.getItem(ACCOUNT_KEY)).toBeNull();
+    expect(text(".account-link")).toBe("Sign in");
+    expect(document.activeElement).toBe(heading(".signed-out"));
+
+    const signalAllAcceptedCredentials = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("PublicKeyCredential", { signalAllAcceptedCredentials });
+    await open({ signedIn: view() });
+    await press("Delete account…");
+    await press("Delete my account");
+    expect(signalAllAcceptedCredentials).toHaveBeenCalledWith({
+      rpId: "localhost",
+      userId: "a2VsdHo",
+      allAcceptedCredentialIds: [],
+    });
+    expect(status()).toBe("Your account is deleted.");
+  });
+
+  it("account page: a delete that isn't confirmed says why in the dialog, and one signed out elsewhere signs out", async () => {
+    await open({ signedIn: view(1, { fresh: false }) });
+    answer("DELETE /api/account", refused(403, "confirm"));
+    answer("POST /api/account/confirm/options", OPTIONS);
+    vi.mocked(startAuthentication).mockRejectedValue(new DOMException("no", "NotAllowedError"));
+    await press("Delete account…");
+    await press("Delete my account");
+    expect(text(".delete-status")).toBe("Sign-in was cancelled or took too long. Try again.");
+    expect(document.querySelector<HTMLDialogElement>(".delete-dialog")?.open).toBe(true);
+
+    answer("DELETE /api/account", refused(401, "signed-out"));
+    await press("Delete my account");
+    expect(document.querySelector<HTMLDialogElement>(".delete-dialog")?.open).toBe(false);
+    expect(status()).toBe("You were signed out. Sign in again.");
+  });
+
+  it("account page: a 401 shows the signed-out state with You were signed out", async () => {
+    const storage = memory();
+    storage.setItem(ACCOUNT_KEY, "keltz");
+    await open({ storage });
+    expect(shown(".signed-out")).toBe(true);
+    expect(status()).toBe("You were signed out. Sign in again.");
+    expect(text(".account-link")).toBe("Sign in");
+    expect(storage.getItem(ACCOUNT_KEY)).toBeNull();
+  });
+
+  it("account page: the server out of reach on arrival shows the signed-out state, saying so", async () => {
+    showPage("account");
+    answer("GET /api/account", "offline");
+    await showAccount(document, memory(), { hostname: "localhost", search: "" });
+    expect(shown(".signed-out")).toBe(true);
+    expect(status()).toBe(PROBLEMS.network);
+  });
+
+  it("account page: the app hand-off shows a link to the app's loopback address with the code, focused", async () => {
+    const app = "a".repeat(43);
+    answer("POST /api/app/code", ok({ code: "one-time" }));
+    await open({ signedIn: view(), search: `?app=${app}&port=50123` });
+    expect(shown(".app-hand-off")).toBe(true);
+    expect(shown(".signed-in")).toBe(false);
+    expect(text(".app-hand-off h2")).toBe("Signed in as keltz.");
+    const link = document.querySelector<HTMLAnchorElement>(".open-app");
+    expect(link?.getAttribute("href")).toBe("http://127.0.0.1:50123/signed-in?code=one-time");
+    expect(document.activeElement).toBe(link);
+    expect(sent.at(-1)).toEqual({ key: "POST /api/app/code", body: { challenge: app } });
+
+    for (const search of [
+      `?app=${app}&port=80`,
+      `?app=${app.slice(1)}&port=50123`,
+      `?app=${app}&port=70000`,
+    ]) {
+      await open({ signedIn: view(), search });
+      expect(shown(".signed-in"), search).toBe(true);
+      expect(document.querySelector(".open-app")?.hasAttribute("href")).toBe(false);
+    }
+
+    answer("POST /api/app/code", refused(429, "rate"));
+    await open({ signedIn: view(), search: `?app=${app}&port=50123` });
+    expect(status()).toBe(PROBLEMS.rate);
+    expect(document.querySelector(".open-app")?.hasAttribute("href")).toBe(false);
+  });
+
+  it("account page: a stale session confirms with the passkey before the app hand-off, and can try again", async () => {
+    const app = "a".repeat(43);
+    answer("POST /api/app/code", refused(403, "confirm"), ok({ code: "one-time" }));
+    answer("POST /api/account/confirm/options", OPTIONS);
+    answer("POST /api/account/confirm", ok(view()));
+    vi.mocked(startAuthentication).mockRejectedValueOnce(new DOMException("no", "NotAllowedError"));
+    await open({ signedIn: view(1, { fresh: false }), search: `?app=${app}&port=50123` });
+    expect(status()).toBe(PROBLEMS["sign-in-cancelled"]);
+    expect(document.querySelector(".open-app")?.hasAttribute("href")).toBe(false);
+
+    answer("POST /api/app/code", refused(403, "confirm"), ok({ code: "one-time" }));
+    vi.mocked(startAuthentication).mockResolvedValue({ id: "p1" } as never);
+    const before = sent.length;
+    await press("Try again");
+    expect(sent.slice(before).map(({ key }) => key)).toEqual([
+      "POST /api/app/code",
+      "POST /api/account/confirm/options",
+      "POST /api/account/confirm",
+      "POST /api/app/code",
+    ]);
+    const link = document.querySelector<HTMLAnchorElement>(".open-app");
+    expect(link?.getAttribute("href")).toBe("http://127.0.0.1:50123/signed-in?code=one-time");
+    expect(document.activeElement).toBe(link);
+    expect(button("Try again")).toBeUndefined();
+  });
+
+  it("account page: without WebAuthn the passkey buttons are hidden and the recovery code still works", async () => {
+    vi.mocked(browserSupportsWebAuthn).mockReturnValue(false);
+    await open();
+    expect(button("Sign in with a passkey")).toBeUndefined();
+    expect(button("Make an account with a passkey")).toBeUndefined();
+    expect(status()).toBe(
+      "This browser can't use passkeys. Use a recent Safari, Chrome, Edge, or Firefox.",
+    );
+    await press("Use a recovery code");
+    answer("POST /api/sign-in/recovery", ok({ name: "keltz", codesLeft: 1 }));
+    answer("GET /api/account", ok(view()));
+    field("#code").value = "7KQ2-MXW9-PD3R-T8BN-4HCA-ZE60";
+    await press("Sign in with this code");
+    expect(status()).toBe(
+      "You're signed in with a recovery code. 1 code is left. Add a passkey now so you can sign in without one.",
+    );
+    expect(shown(".signed-in")).toBe(true);
+    expect(button("Add a passkey")).toBeUndefined();
+    expect(startRegistration).not.toHaveBeenCalled();
+  });
+
+  it("account page: the codes copy and download, and a refused copy says what to do instead", async () => {
+    await open();
+    await signUp();
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    await press("Copy codes");
+    expect(writeText).toHaveBeenCalledWith(CODES.join("\n"));
+    expect(text(".copied")).toBe("Codes copied.");
+    writeText.mockRejectedValue(new DOMException("no", "NotAllowedError"));
+    await press("Copy codes");
+    expect(text(".copied")).toBe(PROBLEMS["copy-failed"]);
+
+    let saved: Blob | undefined;
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, {
+        createObjectURL: (blob: Blob) => ((saved = blob), "blob:codes"),
+        revokeObjectURL: vi.fn(),
+      }),
+    );
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockReturnValue(undefined);
+    vi.useFakeTimers();
+    button("Download codes")?.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const clicked = click.mock.contexts[0] as HTMLAnchorElement | undefined;
+    expect(clicked?.download).toBe("spirecrown-recovery-codes.txt");
+    expect(clicked?.getAttribute("href")).toBe("blob:codes");
+    const lines = (await saved?.text())?.split("\n") ?? [];
+    expect(lines[0]).toBe("Spirecrown recovery codes for keltz");
+    expect(lines[1]).toMatch(/^\d{1,2} [A-Z][a-z]+ \d{4}$/);
+    expect(lines.slice(3, 13)).toEqual(CODES);
+    expect(lines).toContain("Each code signs you in once.");
+    // The URL outlives the click, so the download has it while it starts.
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:codes");
+    click.mockRestore();
+  });
+
+  it("account page: new codes replace the old, and sign out elsewhere and here say so", async () => {
+    await open({ signedIn: view(1, { codesLeft: 3 }) });
+    answer("POST /api/account/codes", ok({ codes: CODES }));
+    await press("Make new codes");
+    expect(document.activeElement).toBe(heading(".codes"));
+    expect(status()).toBe("Your old codes no longer work.");
+    expect(document.querySelectorAll(".code-list code")).toHaveLength(10);
+    expect(field("#saved").checked).toBe(false);
+    field("#saved").checked = true;
+    answer("GET /api/account", ok(view()));
+    await press("Continue");
+
+    answer("POST /api/sign-out/others", { status: 204 });
+    await press("Sign out on every other device");
+    expect(status()).toBe("You're signed out everywhere else.");
+    // The answer is scrolled into view, for a player zoomed in on the button low on the page.
+    const scrolled = vi.mocked(Element.prototype.scrollIntoView).mock.contexts;
+    expect(scrolled.at(-1)).toBe(document.querySelector(".account-status"));
+    answer("POST /api/sign-out/others", refused(401, "signed-out"));
+    await press("Sign out on every other device");
+    expect(status()).toBe("You were signed out. Sign in again.");
+
+    // A sign-out that doesn't reach the server leaves the player signed in, and says so.
+    const storage = await open({ signedIn: view() });
+    answer("POST /api/sign-out", "offline", { status: 204 });
+    await press("Sign out");
+    expect(status()).toBe(PROBLEMS.network);
+    expect(shown(".signed-in")).toBe(true);
+    expect(storage.getItem(ACCOUNT_KEY)).toBe("keltz");
+    await press("Sign out");
+    expect(shown(".signed-out")).toBe(true);
+    expect(status()).toBe("You're signed out.");
+    expect(text(".account-link")).toBe("Sign in");
+
+    await open({ signedIn: view() });
+    answer("POST /api/account/codes", refused(429, "rate"));
+    await press("Make new codes");
+    expect(status()).toBe(PROBLEMS.rate);
+    expect(shown(".signed-in")).toBe(true);
+  });
+
+  it("account page: a second press while a ceremony is open starts nothing", async () => {
+    await open();
+    answer("POST /api/sign-in/options", OPTIONS);
+    const used = waiting<never>();
+    vi.mocked(startAuthentication).mockReturnValue(used.promise);
+    await press("Sign in with a passkey");
+    await press("Sign in with a passkey");
+    expect(startAuthentication).toHaveBeenCalledOnce();
+    answer("POST /api/sign-in", refused(410, "expired"));
+    used.resolve({ id: "p1" } as never);
+    await settle();
+    await press("Sign in with a passkey");
+    expect(startAuthentication).toHaveBeenCalledTimes(2);
+  });
+
+  it("account page: adding a passkey shows it, and one already on the device is told", async () => {
+    await open({ signedIn: view() });
+    answer("POST /api/account/passkeys/options", OPTIONS);
+    vi.mocked(startRegistration).mockRejectedValue(new DOMException("no", "InvalidStateError"));
+    await press("Add a passkey");
+    expect(status()).toBe(PROBLEMS.exists);
+    answer("POST /api/account/passkeys", { status: 201, body: view(2) });
+    vi.mocked(startRegistration).mockResolvedValue({ id: "p2" } as never);
+    await press("Add a passkey");
+    expect(status()).toBe("Passkey added.");
+    expect(document.querySelectorAll(".passkey-list li")).toHaveLength(2);
+  });
+});

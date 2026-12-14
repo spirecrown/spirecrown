@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <!-- head -->
+    <title>Your Spirecrown account</title>
+    <meta
+      name="description"
+      content="Make a Spirecrown account with a passkey, sign in, and manage or delete it."
+    />
+    <meta name="robots" content="noindex" />
+    <link rel="stylesheet" href="/src/play.css" />
+    <link rel="stylesheet" href="/src/account.css" />
+    <script type="module" src="/src/account.ts"></script>
+  </head>
+  <body class="play">
+    <header class="play-header">
+      <a class="home" href="/">Spirecrown</a>
+      <nav aria-label="Pages">
+        <a href="/play.html">Play</a>
+        <a href="/learn.html">Learn</a>
+        <a href="/team.html">Teams</a>
+        <a href="/play.html?arenas">Arenas</a>
+        <a href="/rules.html">How to play</a>
+        <a href="/units.html">Units</a>
+        <a class="account-link" href="/account.html" aria-current="page">Sign in</a>
+      </nav>
+    </header>
+    <main class="account-main">
+      <h1 tabindex="-1">Your account</h1>
+      <noscript><p>Spirecrown needs JavaScript to sign in.</p></noscript>
+      <p class="account-status" role="status"></p>
+
+      <section class="signed-out" aria-labelledby="sign-in-heading" hidden>
+        <h2 id="sign-in-heading" tabindex="-1">Sign in</h2>
+        <p class="passkey-only">
+          <button type="button" class="sign-in primary">Sign in with a passkey</button>
+        </p>
+        <p>
+          <button type="button" class="use-code" aria-expanded="false" aria-controls="code-form">
+            Use a recovery code
+          </button>
+        </p>
+        <form id="code-form" class="code-form" hidden>
+          <label for="code">Recovery code</label>
+          <input
+            id="code"
+            type="text"
+            autocomplete="one-time-code"
+            autocapitalize="characters"
+            spellcheck="false"
+            aria-describedby="code-error"
+          />
+          <p id="code-error" class="field-error"></p>
+          <button type="submit">Sign in with this code</button>
+        </form>
+
+        <h2 id="sign-up-heading" class="passkey-only">Make an account</h2>
+        <div class="sign-up-form passkey-only">
+          <label for="name">Name</label>
+          <p id="name-hint" class="hint">
+            2 to 20 letters, numbers, underscores, or hyphens, starting with a letter. Other players
+            see it in your games, and it can't be changed later.
+          </p>
+          <input
+            id="name"
+            type="text"
+            autocomplete="username"
+            autocapitalize="none"
+            spellcheck="false"
+            maxlength="64"
+            required
+            aria-describedby="name-hint name-check"
+          />
+          <p id="name-check" class="name-check" role="status"></p>
+          <p class="agree">
+            <input id="terms" type="checkbox" required aria-describedby="terms-error" />
+            <label for="terms">I agree to the <a href="/terms.html">Terms of service</a>.</label>
+          </p>
+          <p id="terms-error" class="field-error"></p>
+          <button type="button" class="sign-up primary">Make an account with a passkey</button>
+          <p class="hint">
+            A passkey signs you in with your fingerprint, face, device PIN, or security key. There
+            is no password, and we never ask for your email address.
+          </p>
+        </div>
+      </section>
+
+      <section class="codes" aria-labelledby="codes-heading" hidden>
+        <h2 id="codes-heading" tabindex="-1">Save your recovery codes</h2>
+        <p>
+          If you lose your passkey, each of these codes signs you in once. This is the only time
+          they are shown.
+        </p>
+        <ol class="code-list"></ol>
+        <p class="code-actions">
+          <button type="button" class="copy-codes">Copy codes</button>
+          <button type="button" class="download-codes">Download codes</button>
+        </p>
+        <p class="copied" role="status"></p>
+        <p class="agree">
+          <input id="saved" type="checkbox" required aria-describedby="saved-error" />
+          <label for="saved">I've saved these codes somewhere safe.</label>
+        </p>
+        <p id="saved-error" class="field-error"></p>
+        <button type="button" class="continue primary">Continue</button>
+        <p class="claimed" hidden></p>
+      </section>
+
+      <section class="signed-in" aria-labelledby="signed-in-heading" hidden>
+        <h2 id="signed-in-heading" tabindex="-1">Signed in as <strong class="who"></strong></h2>
+        <p>Account made on <time class="made"></time></p>
+
+        <h3 id="passkeys-heading" tabindex="-1">Passkeys</h3>
+        <ul class="passkey-list"></ul>
+        <button type="button" class="add-passkey passkey-only">Add a passkey</button>
+        <p class="last-note" hidden>This is your only passkey. Add another before removing it.</p>
+
+        <h3>Recovery codes</h3>
+        <p class="codes-left"></p>
+        <button type="button" class="new-codes">Make new codes</button>
+
+        <h3>Signing out</h3>
+        <p class="sign-out-actions">
+          <button type="button" class="sign-out">Sign out</button>
+          <button type="button" class="sign-out-others">Sign out on every other device</button>
+        </p>
+
+        <h3>Delete your account</h3>
+        <p>
+          Deleting your account erases it at once, with your passkeys and recovery codes. Teams and
+          games saved on this device stay here.
+        </p>
+        <button type="button" class="delete-account danger">Delete account…</button>
+      </section>
+
+      <section class="app-hand-off" aria-labelledby="app-heading" hidden>
+        <h2 id="app-heading" tabindex="-1">Signed in as <span class="who"></span>.</h2>
+        <p><a class="open-app">Return to the Spirecrown app</a></p>
+        <p class="hand-off-again" hidden><button type="button">Try again</button></p>
+      </section>
+    </main>
+    <!-- footer -->
+
+    <dialog
+      class="delete-dialog setup"
+      aria-labelledby="delete-heading"
+      aria-describedby="delete-text"
+    >
+      <form method="dialog">
+        <h2 id="delete-heading">Delete your account?</h2>
+        <p id="delete-text"></p>
+        <p class="delete-status" role="status"></p>
+        <p class="dialog-actions">
+          <button type="submit" value="keep" class="keep primary" autofocus>Keep my account</button>
+          <button type="button" class="confirm-delete danger">Delete my account</button>
+        </p>
+      </form>
+    </dialog>
+  </body>
+</html>

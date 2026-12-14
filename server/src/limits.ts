@@ -4,7 +4,8 @@
 // address, in wrangler.jsonc's CREATE_LIMIT, REPORT_LIMIT, and COUNT_LIMIT bindings. So are lobby
 // connections, 20 a minute per address in LOBBY_LIMIT: a pairing closes two of them, so the rooms
 // the lobby makes for one address stay within CREATE_LIMIT's 10. And so are watching sockets, 30
-// a minute per address in WATCH_LIMIT.
+// a minute per address in WATCH_LIMIT, and account requests, 30 a minute per address in
+// AUTH_LIMIT.
 
 /** A command is under 200 bytes and a join under 1 KiB; anything larger closes the socket (1009). */
 export const MESSAGE_BYTES = 4 * 1024;
@@ -86,7 +87,30 @@ export const REPORT_RETRY_MS = 10_000;
 /** Arena games in play listed for watching, newest first; lichess's current-games page shows 15. */
 export const LIVE_GAMES = 15;
 
-/** The client's address: with no accounts, the only key the limits per address have. */
+/**
+ * The client's address, the key of every limit per address: a request's account is known
+ * only after its limit is checked.
+ */
 export function addressOf(request: Request): string {
   return request.headers.get("cf-connecting-ip") ?? "";
 }
+
+const MINUTE = 60 * 1000;
+
+/** How long a session lasts from sign-in: NIST SP 800-63B-4's overall timeout at AAL1. */
+export const SESSION_MS = 30 * 24 * 60 * MINUTE;
+
+/**
+ * How long a proof lets a session remove a passkey, renew codes, or delete the account (a guess:
+ * long enough to read the deletion dialog).
+ */
+export const FRESH_MS = 5 * MINUTE;
+
+/** How long a WebAuthn challenge lasts: the ceremonies' timeout. */
+export const CHALLENGE_MS = 5 * MINUTE;
+
+/** An app's one-time code is exchanged at once. */
+export const APP_CODE_MS = 60 * 1000;
+
+/** A registration response is under 2 KiB; an account request's body over this is refused (413). */
+export const ACCOUNT_BYTES = 8 * 1024;

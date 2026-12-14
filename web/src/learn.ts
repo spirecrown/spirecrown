@@ -1,6 +1,7 @@
 // The lessons' list, /learn.html. It needs no WebAssembly, so the page loads this module itself
-// rather than start.ts: it reports the page's errors to the server, writes the footer's year, and
-// lists the lessons.
+// rather than start.ts: it reports the page's errors to the server, writes the footer's year and
+// the header's account link, and lists the lessons.
+import { showAccountLink } from "./account-link";
 import { html } from "./dom";
 import { loadLearning } from "./learn-store";
 import { LESSONS, lessonHref } from "./lessons";
@@ -28,6 +29,7 @@ export function showLessons(root: HTMLElement, storage: Pick<Storage, "getItem">
 
 reportErrors(window);
 writeYears(document);
+showAccountLink(document);
 const list = document.querySelector<HTMLElement>("#lessons");
 if (list) {
   showLessons(list, siteStorage());

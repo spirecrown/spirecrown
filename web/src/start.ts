@@ -1,9 +1,10 @@
 // The script play.html, team.html, and units.html load. The page's own module waits for the
 // rules' WebAssembly before any of it runs, so the line saying the page is loading lives here,
 // outside that module, and so does the alert that replaces it if the page can't start: when the
-// rules can't load, or the page's own module throws as it runs. The footer's year is written
-// first, so it is right even when the page can't start. Errors are reported to the server from
-// here on, and a page that can't start is reported too.
+// rules can't load, or the page's own module throws as it runs. The footer's year and the
+// header's account link are written first, so they are right even when the page can't start.
+// Errors are reported to the server from here on, and a page that can't start is reported too.
+import { showAccountLink } from "./account-link";
 import { failureAlert } from "./dom";
 import { reportErrors } from "./reports";
 import { deviceSettings } from "./settings";
@@ -12,6 +13,7 @@ import { writeYears } from "./year";
 
 reportErrors(window);
 writeYears(document);
+showAccountLink(document);
 
 interface Page {
   load: () => Promise<unknown>;

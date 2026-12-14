@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm --filter \"@spirecrown/web...\" build && wrangler dev",
+    "dev": "pnpm --filter \"@spirecrown/web...\" build && wrangler d1 migrations apply DB --local && wrangler dev",
+    "migrate:local": "wrangler d1 migrations apply DB --local --persist-to ../web/.wrangler/state",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "summary": "node scripts/summary.ts",
@@ -11,6 +12,7 @@
     "preview:delete": "wrangler preview delete --skip-confirmation"
   },
   "dependencies": {
+    "@simplewebauthn/server": "^14.2.0",
     "@spirecrown/engine": "workspace:*",
     "@spirecrown/protocol": "workspace:*"
   },

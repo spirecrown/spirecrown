@@ -17,7 +17,7 @@ import { lobbyStub } from "./lobby-object";
 import { logError, logging } from "./log";
 import { pushServices, sendNudge } from "./push";
 import { reaches, Room } from "./room";
-import type { Outgoing, Reply, RoomContext, RoomRecord, SeatNudge } from "./room";
+import type { Account, Outgoing, Reply, RoomContext, RoomRecord, SeatNudge } from "./room";
 import { isWatching, randomBytes } from "./rooms";
 import {
   accept,
@@ -36,6 +36,9 @@ const KEY = "room";
 
 /** Whether the lobby last heard that this room's game is in play; absent until it first is. */
 const REPORTED = "reported";
+
+/** The header in which the Worker, and only the Worker, names a socket's signed-in player. */
+export const ACCOUNT_HEADER = "Spirecrown-Account";
 
 /** Refusals after which a socket with no seat has no business in the room, so it is closed. */
 const PARTING: Refusal[] = ["full", "not-seated"];
@@ -57,6 +60,8 @@ interface Attachment extends Metered {
    * room can count the spectators' sockets one address holds.
    */
   watching: boolean;
+  /** The signed-in player, whom a join puts on the seat it takes; null for a guest. */
+  account: Account | null;
 }
 
 /** Whether the reply refused the caller for one of the reasons. */
@@ -132,12 +137,14 @@ export class RoomObject extends DurableObject<Env> {
       shut(visitor, 1008, "Too many connections");
     }
     const now = Date.now();
+    const account = request.headers.get(ACCOUNT_HEADER);
     const attachment = {
       token: null,
       opened: now,
       greeted: false,
       language: watching ? null : languageFor(request.headers),
       watching,
+      account: account ? (JSON.parse(account) as Account) : null,
     };
     const { client } = accept<Attachment>(this.ctx, attachment, now, watching ? [address] : []);
     return new Response(null, { status: 101, webSocket: client });
@@ -176,7 +183,7 @@ export class RoomObject extends DurableObject<Env> {
     if (swept) this.#unwatched(room.record, ws);
     if (attachment.watching) return this.#watch(room, ws, message, first);
     const before = JSON.stringify(room.record);
-    const reply = room.receive(seatOf(room, ws), message);
+    const reply = room.receive(seatOf(room, ws), message, attachment.account);
     attachment.token = reply.seat ? (room.record.seats[reply.seat]?.token ?? null) : null;
     ws.serializeAttachment(attachment);
     if (reply.seat) this.#replace(room, ws, reply.seat);
@@ -186,6 +193,20 @@ export class RoomObject extends DurableObject<Env> {
 
     if (refused(reply, PARTING) && !reply.seat) shut(ws, 1000, "No seat in this room");
     await this.#report();
+  }
+
+  /**
+   * Puts the account on the seat this token holds, if it has none, and tells the room. Whether it
+   * did: false for a room that is gone, a token with no seat, or a seat with an account.
+   */
+  async claim(token: string, account: Account): Promise<boolean> {
+    const room = await this.#load(null);
+    if (!room) return false;
+    const before = JSON.stringify(room.record);
+    const out = room.claim(token, account);
+    await this.#save(room, before);
+    this.#deliver(room, out, null);
+    return out.length > 0;
   }
 
   async #close(ws: WebSocket): Promise<void> {

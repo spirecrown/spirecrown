@@ -54,8 +54,8 @@ import {
 } from "./online-helpers";
 import type { Player, Table } from "./online-helpers";
 
-const TAKEN: SeatView = { taken: true, connected: true, rematch: false };
-const FREE: SeatView = { taken: false, connected: false, rematch: false };
+const TAKEN: SeatView = { taken: true, connected: true, rematch: false, name: null };
+const FREE: SeatView = { taken: false, connected: false, rematch: false, name: null };
 const SECOND = 1000;
 
 /** North steps up, strikes, and passes; South strikes back. Four commands, two of them with a draw. */
@@ -1390,5 +1390,25 @@ describe("online: spectators", () => {
     table.settle();
     expect(matchOf(watcher).state).toEqual(matchOf(host).state);
     expect(watcher.game.screen).toEqual({ kind: "over", diceChecked: true });
+  });
+});
+
+describe("online: names", () => {
+  it("online: names come from the room message, and a claim updates them", () => {
+    const table = openTable();
+    const host = table.player({ role: "host" });
+    expect(host.game.names).toEqual({ north: null, south: null });
+    host.wire.account = { id: "a", name: "keltz" };
+    host.wire.open();
+    table.settle();
+    const guest = table.player({ role: "guest" });
+    guest.wire.open();
+    table.settle();
+    guest.game.join();
+    table.settle();
+    expect(guest.game.names).toEqual({ north: "keltz", south: null });
+    table.claim(guest.wire.token ?? "", { id: "b", name: "wren" });
+    expect(guest.game.names).toEqual({ north: "keltz", south: "wren" });
+    expect(host.game.names).toEqual({ north: "keltz", south: "wren" });
   });
 });

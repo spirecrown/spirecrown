@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from "node:crypto";
-import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 import { DEPLOYED_VARS } from "./wrangler-config";
 
@@ -28,6 +28,7 @@ export default defineConfig({
             "tests/deploy.test.ts",
             "tests/smoke.test.ts",
             "tests/players.test.ts",
+            "tests/names.test.ts",
           ],
         },
       },
@@ -35,7 +36,8 @@ export default defineConfig({
         plugins: [
           cloudflareTest({
             wrangler: { configPath: "./wrangler.jsonc" },
-            // The deployed values, whatever a developer's .dev.vars says, and a test APNs key.
+            // The deployed values, whatever a developer's .dev.vars says, a test APNs key, and the
+            // migrations, which the tests apply to their D1.
             miniflare: {
               bindings: {
                 ...DEPLOYED_VARS,
@@ -43,11 +45,16 @@ export default defineConfig({
                 APNS_KEY_ID: "TESTKEY123",
                 APPLE_TEAM_ID: "ABCDE12345",
                 FCM_SERVICE_ACCOUNT: "",
+                TEST_MIGRATIONS: await readD1Migrations("./migrations"),
               },
             },
           }),
         ],
-        test: { name: "worker", include: ["tests/worker.test.ts", "tests/lobby-object.test.ts"] },
+        test: {
+          name: "worker",
+          include: ["tests/worker.test.ts", "tests/lobby-object.test.ts", "tests/accounts.test.ts"],
+          setupFiles: ["./tests/migrate.ts"],
+        },
       },
     ],
   },

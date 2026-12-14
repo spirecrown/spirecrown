@@ -135,8 +135,8 @@ describe("play.html", () => {
 
   // How-to-play plan: the header nav gains How to play after Teams. The unit guide: then Units.
   // Arenas plan: Arenas after Teams. The tutorial: Learn after Play's place, first here, since the
-  // page leaves out itself.
-  it("play.html: the header links to Learn, Teams, Arenas, How to play, and Units, in that order", () => {
+  // page leaves out itself. Accounts plan: the account link last.
+  it("play.html: the header links to Learn, Teams, Arenas, How to play, Units, and the account, in that order", () => {
     const links = [...doc.querySelectorAll("header nav a")].map((link) => [
       link.textContent?.trim(),
       link.getAttribute("href"),
@@ -147,6 +147,7 @@ describe("play.html", () => {
       ["Arenas", "/play.html?arenas"],
       ["How to play", "/rules.html"],
       ["Units", "/units.html"],
+      ["Sign in", "/account.html"],
     ]);
   });
 
@@ -509,5 +510,14 @@ describe("play.html: accessibility review", () => {
     expect(doc.querySelector('#lobby label[for="join-team"]')?.textContent?.trim()).toBe(
       "Your team",
     );
+  });
+});
+
+describe("accounts", () => {
+  it("play.html: the online bar has a players line, and the arenas intro no longer promises no names", () => {
+    expect(doc.querySelector("#online #players")).not.toBeNull();
+    const intro = doc.querySelector(".arenas-intro")?.textContent?.replace(/\s+/g, " ") ?? "";
+    expect(intro).toContain("with no ratings.");
+    expect(intro).not.toContain("no names");
   });
 });

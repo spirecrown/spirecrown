@@ -115,6 +115,19 @@ test.describe("on a 320 by 640 screen", () => {
     }
   });
 
+  test("legal pages: signed in, every header shows only the name, and screen readers alone hear the rest", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => localStorage.setItem("spirecrown.account", "keltz"));
+    for (const path of PAGES) {
+      await open(page, path);
+      const link = page.locator("header .account-link");
+      await expect(link, path).toHaveAccessibleName("Your account, keltz");
+      const hidden = await link.locator(".visually-hidden").boundingBox();
+      expect(hidden?.width, path).toBeLessThanOrEqual(1);
+    }
+  });
+
   test("legal pages: on a 320-pixel screen the privacy page doesn't scroll sideways", async ({
     page,
   }) => {
@@ -133,7 +146,7 @@ test.describe("with JavaScript off", () => {
   test("legal pages: with JavaScript off, both pages read in full", async ({ page }) => {
     await page.goto("/privacy.html");
     await expect(page.getByRole("heading", { level: 2 })).toHaveCount(11);
-    await expect(page.locator("main table tbody tr")).toHaveCount(6);
+    await expect(page.locator("main table tbody tr")).toHaveCount(8);
     await expect(page.locator("footer")).toContainText("© 2026 Spirecrown");
     await page.goto("/terms.html");
     await expect(page.getByRole("heading", { level: 2 })).toHaveCount(9);

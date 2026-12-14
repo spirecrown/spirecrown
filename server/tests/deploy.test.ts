@@ -18,6 +18,7 @@ interface Limit {
 interface Bindings {
   durable_objects: { bindings: { name: string; class_name: string }[] };
   r2_buckets: { binding: string; bucket_name: string }[];
+  d1_databases: { binding: string; database_name: string }[];
   ratelimits: Limit[];
   analytics_engine_datasets: { binding: string; dataset: string }[];
   vars: Record<string, string>;
@@ -76,6 +77,7 @@ function names(bindings: Bindings) {
   return {
     durable_objects: bindings.durable_objects.bindings.map((each) => each.name).sort(),
     r2_buckets: bindings.r2_buckets.map((each) => each.binding).sort(),
+    d1_databases: bindings.d1_databases.map((each) => each.binding).sort(),
     ratelimits: bindings.ratelimits.map((each) => each.name).sort(),
     analytics_engine_datasets: bindings.analytics_engine_datasets
       .map((each) => each.binding)
@@ -113,7 +115,7 @@ describe("deploy", () => {
     expect(names(CONFIG.previews)).toEqual(names(CONFIG));
   });
 
-  it("deploy: previews limit on their own namespaces, count into their own dataset, and serve production's downloads", () => {
+  it("deploy: previews limit on their own namespaces, count into their own dataset, keep their own accounts, and serve production's downloads", () => {
     const production = new Map(CONFIG.ratelimits.map((each) => [each.name, each]));
     const namespaces = CONFIG.ratelimits.map((each) => each.namespace_id);
     for (const limit of CONFIG.previews.ratelimits) {
@@ -126,13 +128,21 @@ describe("deploy", () => {
     expect(games?.dataset).toBeDefined();
     expect(games?.dataset).not.toBe(DATASET);
     expect(CONFIG.previews.r2_buckets).toEqual(CONFIG.r2_buckets);
+    const databases = CONFIG.d1_databases.map((each) => each.database_name);
+    for (const database of CONFIG.previews.d1_databases) {
+      expect(databases).not.toContain(database.database_name);
+    }
   });
 
-  it("deploy: Going live names every binding, its class or bucket or dataset, each namespace, and every var", () => {
+  it("deploy: Going live names every binding, its class or bucket or database or dataset, each namespace, and every var", () => {
     const section = /\n## Going live \(once\)\n[\s\S]*?(?=\n## )/.exec(read("../README.md"))?.[0];
     const named = [
       ...CONFIG.durable_objects.bindings.flatMap((each) => [each.name, each.class_name]),
       ...CONFIG.r2_buckets.flatMap((each) => [each.binding, each.bucket_name]),
+      ...[...CONFIG.d1_databases, ...CONFIG.previews.d1_databases].flatMap((each) => [
+        each.binding,
+        each.database_name,
+      ]),
       ...CONFIG.ratelimits.flatMap((each) => [each.name, each.namespace_id]),
       ...[
         ...CONFIG.analytics_engine_datasets,

@@ -5,13 +5,15 @@ import { MAPS } from "../scripts/source-maps.ts";
 
 const isReport = (request: Request) => new URL(request.url()).pathname === "/api/errors";
 
-// One page for each script a page loads: footer.ts, rules.ts, learn.ts, start.ts, and main.ts.
+// One page for each script a page loads: footer.ts, rules.ts, learn.ts, start.ts, main.ts, and
+// account.ts.
 for (const [address, path] of [
   ["/privacy.html", /^\/privacy(\.html)?$/],
   ["/rules.html", /^\/rules(\.html)?$/],
   ["/learn.html", /^\/learn(\.html)?$/],
   ["/units.html", /^\/units(\.html)?$/],
   ["/", /^\/$/],
+  ["/account.html", /^\/account(\.html)?$/],
 ] as const) {
   test(`error reports: an error thrown on ${address} is posted to /api/errors and accepted`, async ({
     page,

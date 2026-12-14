@@ -203,7 +203,7 @@ describe("the Worker, for the desktop app", () => {
     expect(Object.fromEntries(allowed.headers)).toMatchObject({
       "access-control-allow-origin": "tauri://localhost",
       "access-control-allow-methods": "POST",
-      "access-control-allow-headers": "Content-Type",
+      "access-control-allow-headers": "Content-Type, Authorization",
       "access-control-max-age": "7200",
       vary: "Origin",
     });
@@ -269,7 +269,7 @@ describe("the Worker, for another version of the protocol", () => {
     expect(Object.fromEntries(response.headers)).toMatchObject({
       "access-control-allow-origin": "tauri://localhost",
       "access-control-allow-methods": "POST",
-      "access-control-allow-headers": "Content-Type",
+      "access-control-allow-headers": "Content-Type, Authorization",
       "access-control-max-age": "7200",
     });
   });
@@ -823,6 +823,7 @@ describe("who is in a room", () => {
       taken: true,
       connected: false,
       rematch: false,
+      name: null,
     });
     const stored = await runInDurableObject(stubOf(room), (_instance, state) =>
       state.storage.get<{ seats: { north: { rematch: boolean } } }>("room"),
@@ -834,7 +835,7 @@ describe("who is in a room", () => {
     const { players } = await startedGame();
     players.north.socket.close(1000);
     const { seats } = await players.south.nextOfType("room");
-    expect(seats.north).toEqual({ taken: true, connected: false, rematch: false });
+    expect(seats.north).toEqual({ taken: true, connected: false, rematch: false, name: null });
   });
 
   it("a refused command leaves the stored room and its alarm alone", async () => {

@@ -1,3 +1,4 @@
+import { otherSide, SIDES } from "@spirecrown/engine";
 import type { Side } from "@spirecrown/engine";
 import type { TurnTime } from "@spirecrown/protocol";
 import type { Status } from "./connection";
@@ -68,6 +69,18 @@ function watchersText(game: OnlineGame): string {
   return delayed && side ? `${count}. Spectators see this game one round behind.` : count;
 }
 
+/**
+ * Who plays, once both seats are taken: a player's opponent, "Playing against keltz" or "Playing
+ * against a guest", and for a spectator both players, "North: keltz. South: a guest.".
+ */
+function playersText(game: OnlineGame, board: boolean): string {
+  const { side, names } = game;
+  const named = (each: Side) => names[each] ?? "a guest";
+  if (!board) return "";
+  if (side) return `Playing against ${named(otherSide(side))}`;
+  return SIDES.map((each) => `${SIDE_NAMES[each]}: ${named(each)}.`).join(" ");
+}
+
 /** The line about the players away: the opponent for a player, either side for a spectator. */
 function awayText(game: OnlineGame): string {
   const { side, screen, status } = game;
@@ -131,6 +144,7 @@ export function createLobby(
   const main = find<HTMLElement>(doc, ".play-main");
   const bar = find<HTMLElement>(doc, "#online");
   const seat = find(bar, "#seat");
+  const players = find(bar, "#players");
   const line = find(bar, "#connection");
   const away = find(bar, "#opponent");
   const watchers = find(bar, "#watchers");
@@ -275,6 +289,7 @@ export function createLobby(
 
     bar.hidden = note !== undefined;
     setText(seat, side ? `You are ${SIDE_NAMES[side]}` : watcher ? "You are watching" : "");
+    setText(players, playersText(game, board));
     setText(line, connectionText(status.connection, status.attempt));
     setText(away, awayText(game));
     setText(watchers, watchersText(game));

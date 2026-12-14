@@ -8,6 +8,7 @@ import { errorReport, REPORTS_PER_VISIT } from "@spirecrown/protocol/report";
 import { BLOBS, languageFor } from "../../server/src/counts";
 import {
   PHRASE_WINDOW_MS,
+  SESSION_MS,
   PHRASES_PER_WINDOW,
   WATCHERS_PER_ADDRESS,
 } from "../../server/src/limits";
@@ -119,8 +120,11 @@ function storageTable(): HTMLTableElement | undefined {
 const storageRows = () => [...(storageTable()?.tBodies[0]?.rows ?? [])];
 
 const cell = (row: HTMLTableRowElement, index: number) => words(row.cells[index]);
+/** The rows of what the page's own code stores, and of the cookie the server sets. */
+const browserRows = () => storageRows().filter((row) => cell(row, 1) !== "Cookie");
+const cookieRows = () => storageRows().filter((row) => cell(row, 1) === "Cookie");
 const listedKeys = () =>
-  new Set(storageRows().map((row) => words(row.cells[0]?.querySelector("code"))));
+  new Set(browserRows().map((row) => words(row.cells[0]?.querySelector("code"))));
 const bindingLines = () =>
   [...policy.querySelectorAll("[data-binding]")].map((line) => line.getAttribute("data-binding"));
 const bindingLine = (name: string) => words(policy.querySelector(`[data-binding="${name}"]`));
@@ -149,8 +153,20 @@ describe("privacy: the policy lists what the code keeps", () => {
         .map((api) => `web/src uses ${api}, which privacy.html doesn't name.`),
     ).toEqual([]);
     expect(new Set(apis.map((api) => KINDS[api]))).toEqual(
-      new Set(storageRows().map((row) => cell(row, 1))),
+      new Set(browserRows().map((row) => cell(row, 1))),
     );
+  });
+
+  it("privacy: the one cookie is the server's session cookie, which scripts can't read, for its 30 days", () => {
+    // Read as text: sessions.ts needs the Worker's types, which the page's don't have.
+    const sessions = readFileSync(`${SRC}/../../server/src/sessions.ts`, "utf8");
+    const names = [...sessions.matchAll(/"(__Host-[\w-]+)"/g)].map(([, name]) => name);
+    expect(cookieRows().map((row) => cell(row, 0))).toEqual(names);
+    expect(sessions).toContain("HttpOnly");
+    expect(SESSION_MS).toBe(30 * 24 * HOUR);
+    const [session] = cookieRows();
+    expect(session && cell(session, 2)).toContain("Scripts on the page can't read it");
+    expect(session && cell(session, 3)).toBe("30 days, or until you sign out");
   });
 
   it("privacy: every binding and log in server/wrangler.jsonc has a line in privacy.html, and every line's binding exists", () => {
@@ -225,14 +241,14 @@ describe("privacy: the policy lists what the code keeps", () => {
   it("privacy: what the browser section says an online game sends is what the room keeps", () => {
     const sent = words(storageTable()?.nextElementSibling);
     const kept = bindingLine("ROOMS");
-    expect(sent).toMatch(/^Only an online game sends any of this to the server/);
+    expect(sent).toMatch(/^Only an online game and your account send any of this to the server/);
     for (const thing of ["turn time", "team", "seat token", "move"]) {
       expect(sent, thing).toContain(thing);
       expect(kept, thing).toContain(thing);
     }
   });
 
-  it("privacy: the limits on new games, lobby connections, watching connections, error reports, and game counts are the config's, and the counts are Cloudflare's to keep", () => {
+  it("privacy: the limits on new games, lobby connections, watching connections, error reports, game counts, and account requests are the config's, and the counts are Cloudflare's to keep", () => {
     const { ratelimits = [] } = WRANGLER_CONFIG as {
       ratelimits?: { name: string; simple: { limit: number; period: number } }[];
     };
@@ -242,6 +258,7 @@ describe("privacy: the policy lists what the code keeps", () => {
       WATCH_LIMIT: "the connections to watch a game",
       REPORT_LIMIT: "the error reports",
       COUNT_LIMIT: "the game counts",
+      AUTH_LIMIT: "the account requests",
     };
     for (const [name, what] of Object.entries(counted)) {
       const { limit, period: seconds } =
@@ -256,6 +273,12 @@ describe("privacy: the policy lists what the code keeps", () => {
       expect(line, name).toContain(`Cloudflare keeps that count for the ${period} it covers`);
       expect(line, name).toContain("the game's server keeps none");
     }
+  });
+
+  it("privacy: the account requests the limit counts are the ones D1 keeps a request for", () => {
+    const requests = "make an account, sign in, add a passkey, or confirm it's you";
+    expect(bindingLine("DB")).toContain(`While you ${requests}, it keeps the request`);
+    expect(bindingLine("AUTH_LIMIT")).toContain(`When you ${requests}, Cloudflare counts`);
   });
 
   it("privacy: the room's hour and 24 hours are room.ts's FINISHED_LIFE and WAITING_LIFE", () => {

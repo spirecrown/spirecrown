@@ -1,5 +1,5 @@
 // Sockets to the Worker in workerd, and what its objects store, for the tests of rooms and of the
-// lobby.
+// lobby, and the account requests, with a software passkey.
 import { exports } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import { expect } from "vitest";
@@ -9,7 +9,10 @@ import type {
   LobbyServerMessage,
   ServerMessage,
 } from "@spirecrown/protocol";
+import { versioned } from "@spirecrown/protocol/version";
 import { TEAM } from "../../protocol/tests/helpers";
+import { softPasskey } from "./authenticator";
+import type { SoftPasskey } from "./authenticator";
 import { drawToken } from "./helpers";
 
 // The origin wrangler.jsonc allows, and the rooms' and the lobby's addresses at the protocol's
@@ -125,10 +128,14 @@ export async function open(room: string, headers: Record<string, string> = {}) {
 
 export type Client = Awaited<ReturnType<typeof open>>;
 
-/** The upgrade of a spectator's socket to a room, from this address. */
-export function watchUpgrade(room: string, address: string): Promise<Response> {
+/** The upgrade of a spectator's socket to a room, from this address, with these headers too. */
+export function watchUpgrade(
+  room: string,
+  address: string,
+  headers: Record<string, string> = {},
+): Promise<Response> {
   return exports.default.fetch(`${roomAddress(room)}&watch`, {
-    headers: { Upgrade: "websocket", Origin: ORIGIN, "cf-connecting-ip": address },
+    headers: { Upgrade: "websocket", Origin: ORIGIN, "cf-connecting-ip": address, ...headers },
   });
 }
 
@@ -186,4 +193,100 @@ export function storedKeys(stub: DurableObjectStub): Promise<string[]> {
   return runInDurableObject(stub, async (_instance, state) => [
     ...(await state.storage.list()).keys(),
   ]);
+}
+
+/** The headers of a request that a page on `origin` signed in with this cookie sends. */
+export function withSession(cookie: string | null, origin = ORIGIN): Record<string, string> {
+  return {
+    Origin: origin,
+    "Content-Type": "application/json",
+    "cf-connecting-ip": newAddress(),
+    ...(cookie && { Cookie: cookie }),
+  };
+}
+
+/** An account request from a page on `origin`, `POST` with a JSON body unless told otherwise. */
+export function request(
+  path: string,
+  { body = {}, method = "POST", cookie = null, origin = ORIGIN, headers = {} }: RequestOptions = {},
+): Promise<Response> {
+  return exports.default.fetch(versioned(path, origin), {
+    method,
+    headers: { ...withSession(cookie, origin), ...headers },
+    ...(method === "POST" && { body: JSON.stringify(body) }),
+  });
+}
+
+interface RequestOptions {
+  body?: unknown;
+  method?: string;
+  cookie?: string | null;
+  origin?: string;
+  headers?: Record<string, string>;
+}
+
+/** The JSON of a response, typed as the test expects it. */
+export async function read<T = Record<string, unknown>>(response: Response): Promise<T> {
+  return (await response.json()) as T;
+}
+
+/** The cookie a browser sends back for this response's Set-Cookie. */
+export function cookieOf(response: Response): string {
+  const set = response.headers.get("Set-Cookie");
+  if (!set) throw new Error(`no Set-Cookie: status ${response.status}`);
+  return set.split(";")[0] ?? "";
+}
+
+type Options<T> = { challenge: string; options: T };
+
+/** A ceremony's options, from a page on `origin`. */
+export async function optionsFrom<T>(path: string, init: RequestOptions = {}): Promise<Options<T>> {
+  const response = await request(path, init);
+  expect(response.status).toBe(200);
+  return read<Options<T>>(response);
+}
+
+interface SignUpOptions {
+  seats?: { room: string; token: string }[];
+  passkey?: SoftPasskey;
+  origin?: string;
+}
+
+/** Signs up with a software passkey, which must succeed. */
+export async function signUp(
+  name: string,
+  { passkey = softPasskey(), ...options }: SignUpOptions = {},
+) {
+  const response = await signUpResponse(name, { ...options, passkey });
+  expect(response.status).toBe(201);
+  const body = await read<{ name: string; codes: string[]; claimed: number }>(response);
+  const { codes, claimed } = body;
+  return { response, body, cookie: cookieOf(response), codes, claimed, passkey };
+}
+
+/** The answer to a sign-up's second request, after its options, with a software passkey. */
+export async function signUpResponse(
+  name: string,
+  { seats = [], passkey = softPasskey(), origin = ORIGIN }: SignUpOptions = {},
+): Promise<Response> {
+  const { challenge, options } = await optionsFrom<Parameters<SoftPasskey["create"]>[0]>(
+    "/api/sign-up/options",
+    { body: { name, terms: true }, origin },
+  );
+  const response = await passkey.create(options);
+  return request("/api/sign-up", { body: { challenge, response, seats }, origin });
+}
+
+/** The answer to a sign-in with this passkey. */
+export async function signInResponse(passkey: SoftPasskey): Promise<Response> {
+  const { challenge, options } =
+    await optionsFrom<Parameters<SoftPasskey["get"]>[0]>("/api/sign-in/options");
+  return request("/api/sign-in", { body: { challenge, response: await passkey.get(options) } });
+}
+
+/** Signs in with the passkey, which must succeed, and gives the session's cookie. */
+export async function signIn(passkey: SoftPasskey): Promise<string> {
+  const response = await signInResponse(passkey);
+  expect(response.status).toBe(200);
+  return cookieOf(response);
 }

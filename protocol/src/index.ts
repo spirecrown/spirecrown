@@ -1,4 +1,14 @@
 export {
+  parseAppCode,
+  parseAppToken,
+  parseCeremony,
+  parseNameCheck,
+  parseRecovery,
+  parseSignUp,
+  parseSignUpStart,
+} from "./accounts";
+export type { AccountProblem, AccountView, Ceremony, PasskeyView, SignUp } from "./accounts";
+export {
   consistent,
   endedCount,
   ENDINGS,
@@ -13,8 +23,10 @@ export { checkDice, commitTo, newSeed, rollAt } from "./dice";
 export {
   CLOSE,
   isRoomId,
+  newId,
   newRoomId,
   newSeatToken,
+  newToken,
   parseClientMessage,
   parseErrorReport,
   parseGameCount,
@@ -45,6 +57,8 @@ export type {
   SeekEnd,
   SeekView,
 } from "./lobby";
+export { CLAIM_SEATS, NAME_MAX, NAME_MIN, nameKeys, nameProblem, RECOVERY_CODES } from "./sign-up";
+export type { NameProblem } from "./sign-up";
 export { PHRASES } from "./phrases";
 export type { Phrase } from "./phrases";
 export { applyPlayed, recordedRoll, replay } from "./record";

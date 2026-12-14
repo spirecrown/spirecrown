@@ -64,6 +64,17 @@ describe("contrast: the colour tokens, in both schemes", () => {
       expect(ratio(c("--bg"), c("--accent"))).toBeGreaterThanOrEqual(4.5);
     });
 
+    // Review (1.4.11): a text field's fill is close to the page's, so its border is its edge.
+    it(`contrast: ${scheme}: the text fields' borders are at least 3:1 on the page`, () => {
+      for (const file of ["account.css", "team.css"]) {
+        const block = /input\[type="text"\]\s*\{([^}]*)\}/.exec(css(file))?.[1] ?? "";
+        const border = /border:[^;]*var\((--[\w-]+)\)/.exec(block)?.[1] ?? "";
+        for (const page of ["--bg", "--bg-deep"]) {
+          expect(ratio(c(border), c(page)), `${file} on ${page}`).toBeGreaterThanOrEqual(3);
+        }
+      }
+    });
+
     // Review (1.4.11): the move dots and the selection ring sit on both tile colours.
     it(`contrast: ${scheme}: move dots and the selection ring are at least 3:1 on both tiles`, () => {
       for (const tile of ["--tile-even", "--tile-odd"]) {
