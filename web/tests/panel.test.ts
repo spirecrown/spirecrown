@@ -539,7 +539,7 @@ describe("panel: why", () => {
     expect(why().lastElementChild?.textContent).toBe(
       "Read more in How to play: Damage and healing",
     );
-    expect(link?.getAttribute("href")).toBe("/rules.html#damage");
+    expect(link?.getAttribute("href")).toBe("/rules#damage");
     const plain = new window.MouseEvent("click", { bubbles: true, cancelable: true });
     link?.dispatchEvent(plain);
     expect(plain.defaultPrevented).toBe(true);

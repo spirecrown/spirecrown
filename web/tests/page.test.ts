@@ -145,7 +145,7 @@ describe("index.html", () => {
     const link = links[0];
     expect(words(link)).toBe("Play now");
     expect(link?.getAttribute("href")).toBe(
-      "/play.html?opponent=computer&level=beginner&side=south&start",
+      "/play?opponent=computer&level=beginner&side=south&start",
     );
     expect(words(link?.closest("p")?.nextElementSibling)).toBe(
       "Starts a game against the computer on Beginner.",
@@ -167,17 +167,17 @@ describe("index.html", () => {
     ).toEqual([
       [
         "Against the computer",
-        "/play.html?opponent=computer",
+        "/play?opponent=computer",
         "Against the computer, at Beginner, Easy, Normal, or Hard, as North or South.",
       ],
       [
         "Two players at one screen",
-        "/play.html?opponent=human",
+        "/play?opponent=human",
         "Two players at one screen, taking turns.",
       ],
       [
         "A friend online",
-        "/play.html?opponent=online",
+        "/play?opponent=online",
         "A friend online: send a link, and the game starts when they join.",
       ],
     ]);
@@ -186,11 +186,11 @@ describe("index.html", () => {
   // Storefront plan: the home page gets the game pages' nav (WCAG 3.2.3, Consistent Navigation).
   it("16: Build a team links to the team builder, and the header's Pages nav links Play, Teams, and the account", () => {
     const build = [...page().querySelectorAll("a")].find((a) => words(a) === "Build a team");
-    expect(build?.getAttribute("href")).toBe("/team.html");
+    expect(build?.getAttribute("href")).toBe("/team");
     expect(links(page().querySelectorAll('header nav[aria-label="Pages"] a'))).toEqual([
-      ["Play", "/play.html"],
-      ["Teams", "/team.html"],
-      ["Sign in", "/account.html"],
+      ["Play", "/play"],
+      ["Teams", "/team"],
+      ["Sign in", "/account"],
     ]);
   });
 
@@ -307,9 +307,9 @@ describe("index.html", () => {
     const { enterApp } = (await loadMain()).main;
     const went: string[] = [];
     enterApp(new URL("tauri://localhost/"), (url) => went.push(url));
-    expect(went).toEqual(["/play.html"]);
+    expect(went).toEqual(["/play"]);
     enterApp(new URL("https://spirecrown.com/"), (url) => went.push(url));
-    expect(went).toEqual(["/play.html"]);
+    expect(went).toEqual(["/play"]);
   });
 });
 

@@ -54,7 +54,7 @@ function settled(): Promise<void> {
 }
 
 beforeEach(() => {
-  history.replaceState(null, "", "/play.html");
+  history.replaceState(null, "", "/play");
   showPage("play");
   polyfillDialogs();
 });
@@ -90,7 +90,7 @@ describe("setup: a friend online", () => {
 
       // What changes, play.ts: "after creating a room, replaces the address".
       await vi.waitFor(() => expect(new URLSearchParams(location.search).get("room")).toBe(ROOM));
-      expect(location.pathname).toBe("/play.html");
+      expect(location.pathname).toBe("/play");
     },
   );
 
@@ -224,7 +224,7 @@ describe("setup: what the reviews found", () => {
 
   // Review: creating a room dropped ?speed=30 from the address.
   it("setup: the room goes into the address beside what was there, such as ?speed", async () => {
-    history.replaceState(null, "", "/play.html?speed=30");
+    history.replaceState(null, "", "/play?speed=30");
     const { start, press } = remembered(false);
     press();
     await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
@@ -236,7 +236,7 @@ describe("setup: what the reviews found", () => {
 
 describe("setup: a friend's invite link", () => {
   const NOT_AN_INVITE =
-    "That isn't a Spirecrown invite link. It looks like https://spirecrown.com/play.html?room=k7m2q9xr4t.";
+    "That isn't a Spirecrown invite link. It looks like https://spirecrown.com/play?room=k7m2q9xr4t.";
 
   function pasteField(go: (address: string) => void) {
     const { form, choose, fetcher } = openDialog(go);
@@ -265,7 +265,7 @@ describe("setup: a friend's invite link", () => {
     );
     paste(`https://spirecrown.com/play.html?room=${ROOM}`);
     join.click();
-    expect(go).toHaveBeenCalledWith(`${location.origin}/play.html?room=${ROOM}`);
+    expect(go).toHaveBeenCalledWith(`${location.origin}/play?room=${ROOM}`);
 
     // Enter in the field joins too, rather than starting a game of the player's own.
     paste(` ${ROOM} `);

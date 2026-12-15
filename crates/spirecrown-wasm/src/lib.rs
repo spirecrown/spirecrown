@@ -457,6 +457,20 @@ pub fn effects(
     ask(state, &unit, engine::effects)
 }
 
+/// Every unit's id and status effects: what `effects` gives for each, for one reading of the state
+/// rather than one a unit.
+#[wasm_bindgen(js_name = allEffects, unchecked_return_type = "Outcome<[string, Effects][]>")]
+pub fn all_effects(state: Ts<GameState>) -> Result<JsValue, JsError> {
+    let state = state.to_rust()?;
+    outcome(
+        state
+            .units
+            .iter()
+            .map(|unit| Ok((unit.id, engine::effects(&state, unit.id)?)))
+            .collect::<Result<Vec<_>, _>>(),
+    )
+}
+
 #[wasm_bindgen(js_name = turnTimeLimit)]
 pub fn turn_time_limit(state: Ts<GameState>) -> Result<i32, JsError> {
     Ok(engine::turn_time_limit(&state.to_rust()?))

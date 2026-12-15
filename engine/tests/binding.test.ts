@@ -11,6 +11,7 @@ import {
   COMPUTER_TEAMS,
   createGame,
   DEFAULT_TEAM,
+  effects,
   forecast,
   movableTiles,
   RuleError,
@@ -335,6 +336,31 @@ describe("binding: values cross as plain data", () => {
     expect(unitIn(state, "n1")).toMatchObject({ id: "n1", x: 5, y: 5 });
     expect(unitIn(state, "n99")).toBeUndefined();
     expect(unitIn(state, null)).toBeUndefined();
+  });
+
+  // Build: effects works out every unit's at once for a state and looks the rest up.
+  it("binding: effects answers for the state it is given, and an id not on the board breaks rule 3.2", () => {
+    // Rule 7.2: the Enchantress's focus paralyzes the knight two tiles away, not the one three away.
+    const before = createGame({
+      north: [{ type: "enchantress", x: 2, y: 0 }],
+      south: [
+        { type: "knight", x: 2, y: 0 },
+        { type: "knight", x: 4, y: 0 },
+      ],
+      first: "north",
+    });
+    for (const unit of before.units) unit.wait = 0;
+    Object.assign(unitIn(before, "n1") ?? {}, { x: 5, y: 4 });
+    Object.assign(unitIn(before, "s1") ?? {}, { x: 5, y: 6 });
+    Object.assign(unitIn(before, "s2") ?? {}, { x: 5, y: 7 });
+    expect(effects(before, "s1")).toMatchObject({ paralyzed: false });
+    const after = apply(before, { type: "attack", unit: "n1", target: { x: 5, y: 4 } }).state;
+    expect(effects(after, "n1")).toMatchObject({ focusing: true, paralyzed: false });
+    expect(effects(after, "s1")).toMatchObject({ paralyzed: true, focusing: false });
+    expect(effects(after, "s2")).toMatchObject({ paralyzed: false });
+    expect(effects(before, "s1")).toMatchObject({ paralyzed: false });
+    const without = { ...after, units: after.units.filter(({ id }) => id !== "s1") };
+    expectRefused(() => effects(without, "s1"), "3.2");
   });
 });
 

@@ -8,12 +8,12 @@ const isReport = (request: Request) => new URL(request.url()).pathname === "/api
 // One page for each script a page loads: footer.ts, rules.ts, learn.ts, start.ts, main.ts, and
 // account.ts.
 for (const [address, path] of [
-  ["/privacy.html", /^\/privacy(\.html)?$/],
-  ["/rules.html", /^\/rules(\.html)?$/],
-  ["/learn.html", /^\/learn(\.html)?$/],
-  ["/units.html", /^\/units(\.html)?$/],
+  ["/privacy", /^\/privacy$/],
+  ["/rules", /^\/rules$/],
+  ["/learn", /^\/learn$/],
+  ["/units", /^\/units$/],
   ["/", /^\/$/],
-  ["/account.html", /^\/account(\.html)?$/],
+  ["/account", /^\/account$/],
 ] as const) {
   test(`error reports: an error thrown on ${address} is posted to /api/errors and accepted`, async ({
     page,
@@ -30,7 +30,6 @@ for (const [address, path] of [
     const report = request.postDataJSON() as Record<string, string>;
     expect(report["kind"]).toBe("error");
     expect(report["message"]).toContain("e2e trial");
-    // The asset server serves /privacy.html at /privacy.
     expect(report["page"]).toMatch(path);
     expect(report["build"]).toMatch(/^([0-9a-f]{12}(-dirty)?|unknown)$/);
     expect((await request.response())?.status()).toBe(204);
@@ -40,7 +39,7 @@ for (const [address, path] of [
 test("error reports: the game page reports a rejection, with no query from its address", async ({
   page,
 }) => {
-  await page.goto("/play.html?speed=1");
+  await page.goto("/play?speed=1");
   await expect(page.locator("dialog#setup")).toHaveAttribute("open");
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog#setup")).not.toHaveAttribute("open");
@@ -52,7 +51,7 @@ test("error reports: the game page reports a rejection, with no query from its a
   ]);
   const report = request.postDataJSON() as Record<string, string>;
   expect(report["kind"]).toBe("rejection");
-  expect(report["page"]).toMatch(/^\/play(\.html)?$/);
+  expect(report["page"]).toBe("/play");
   for (const value of Object.values(report)) expect(value).not.toContain("speed");
   expect((await request.response())?.status()).toBe(204);
 });
@@ -65,7 +64,7 @@ test("error reports: a clean session sends none", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Play now" }).click();
   await expect(page.locator(".panel .turn")).toHaveText("South to move", { timeout: 30_000 });
-  await page.goto("/team.html");
+  await page.goto("/team");
   await expect(page.getByRole("button", { name: "Save to my teams" })).toBeVisible();
   expect(reports).toEqual([]);
 });
@@ -79,7 +78,7 @@ test("error reports: the built site serves no source map, and dist-maps has them
     const { pathname } = new URL(response.url());
     if (/^\/assets\/.+\.js$/.test(pathname)) scripts.set(pathname, await response.text());
   });
-  await page.goto("/play.html");
+  await page.goto("/play");
   await expect(page.locator("dialog#setup")).toHaveAttribute("open");
   await page.waitForLoadState("networkidle");
   expect(scripts.size).toBeGreaterThan(0);

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// The lessons' list, /learn.html: its head, its header, what it says without JavaScript, and the
+// The lessons' list, /learn: its head, its header, what it says without JavaScript, and the
 // list its script writes, which needs no WebAssembly.
 import axe from "axe-core";
 import { JSDOM } from "jsdom";
@@ -49,12 +49,12 @@ describe("learn.html", () => {
       link.getAttribute("href"),
     ]);
     expect(links).toEqual([
-      ["Play", "/play.html"],
-      ["Teams", "/team.html"],
-      ["Arenas", "/play.html?arenas"],
-      ["How to play", "/rules.html"],
-      ["Units", "/units.html"],
-      ["Sign in", "/account.html"],
+      ["Play", "/play"],
+      ["Teams", "/team"],
+      ["Arenas", "/play?arenas"],
+      ["How to play", "/rules"],
+      ["Units", "/units"],
+      ["Sign in", "/account"],
     ]);
   });
 
@@ -100,61 +100,61 @@ describe("learn.html", () => {
     expect(items).toEqual([
       [
         "Moving and facing",
-        "/play.html?lesson=moving",
+        "/play?lesson=moving",
         "",
         "Select a unit, move it, end the turn, and turn to face the enemy.",
       ],
       [
         "Attacking",
-        "/play.html?lesson=attacking",
+        "/play?lesson=attacking",
         "Done",
         "Move next to an enemy, aim, read what the attack would do, then strike.",
       ],
       [
         "Blocking",
-        "/play.html?lesson=blocking",
+        "/play?lesson=blocking",
         "",
         "See why an attack from the side or the back beats one from the front.",
       ],
       [
         "Recovery",
-        "/play.html?lesson=recovery",
+        "/play?lesson=recovery",
         "",
         "Why a unit sits out turns after it acts, and how its wait counts down.",
       ],
       [
         "The start of a game",
-        "/play.html?lesson=opening",
+        "/play?lesson=opening",
         "",
         "Why some units sit out the first turn, and why going second makes up for it.",
       ],
       [
         "Focus spells",
-        "/play.html?lesson=focus",
+        "/play?lesson=focus",
         "",
         "How a caster holds a spell on a unit for as long as it focuses, and how to break it.",
       ],
       [
         "Poison and the Barrier",
-        "/play.html?lesson=poison",
+        "/play?lesson=poison",
         "",
         "Leave a Blight Moth's poison by moving, and shield a unit with the Aegis Spire's Barrier.",
       ],
       [
         "Special attacks",
-        "/play.html?lesson=specials",
+        "/play?lesson=specials",
         "",
         "The Thornkeeper's Wild Growth, the Shade's Last Rite, and the Mire Titan's Quake.",
       ],
       [
         "How a game ends",
-        "/play.html?lesson=ending",
+        "/play?lesson=ending",
         "",
         "Win by leaving the enemy no unit that can move, and see the draws coming.",
       ],
       [
         "Your first game",
-        "/play.html?lesson=first-game",
+        "/play?lesson=first-game",
         "",
         "Choose a team of 4 and play a whole game against the computer on Beginner.",
       ],
@@ -185,8 +185,8 @@ describe("learn.html", () => {
         link.getAttribute("href"),
       ]),
     ).toEqual([
-      ["How to play", "/rules.html"],
-      ["Units", "/units.html"],
+      ["How to play", "/rules"],
+      ["Units", "/units"],
     ]);
   });
 

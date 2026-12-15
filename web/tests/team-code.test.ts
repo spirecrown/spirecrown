@@ -107,9 +107,14 @@ describe("team-code", () => {
     const code = encodeTeam(DEFAULT_TEAM);
     const name = "Sam & Alex's fast team";
     const link = teamLink(code, name);
-    expect(link.startsWith("/team.html#t=")).toBe(true);
+    expect(link.startsWith("/team#t=")).toBe(true);
     const hash = new URL(link, "https://spirecrown.test").hash;
     expect(readLink(hash)).toEqual({ code, name });
+  });
+
+  // Performance budgets plan, decision 10: links go to the clean address, with no redirect.
+  it("team code: a link to play with a team is /play with the team in the hash", () => {
+    expect(teamLink("CODE", "Name", "play")).toBe("/play#t=CODE&n=Name");
   });
 
   // Interface lines: a link with no name gives a null name, and a hash with no code is no link.

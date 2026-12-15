@@ -1,4 +1,4 @@
-// The lessons' list, /learn.html. It needs no WebAssembly, so the page loads this module itself
+// The lessons' list, /learn. It needs no WebAssembly, so the page loads this module itself
 // rather than start.ts: it reports the page's errors to the server, writes the footer's year and
 // the header's account link, and lists the lessons.
 import { showAccountLink } from "./account-link";

@@ -6,6 +6,16 @@
   padding: 1rem 1.25rem 2rem;
 }
 
+/*
+ * A screen tall, so that the footer starts below the fold and the state the script shows, a moment
+ * after the page, moves nothing in view as it arrives (CLS).
+ */
+@media (scripting: enabled) {
+  .account-main {
+    min-height: 100svh;
+  }
+}
+
 .account-main h1,
 .account-main h2 {
   font-family: var(--display);

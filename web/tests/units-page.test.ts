@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 //
-// The units page, /units.html: its head, its header, what it says before its script runs, and the
+// The units page, /units: its head, its header, what it says before its script runs, and the
 // guide the script writes.
 import axe from "axe-core";
 import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { UNIT_NAMES } from "../src/names";
+import { afterNextFrame } from "../src/dom";
 import { showUnitGuide } from "../src/unit-guide";
 import { builtPage, showPage, stubScroll, words } from "./dom-helpers";
 
@@ -54,12 +55,12 @@ describe("units.html", () => {
       link.getAttribute("href"),
     ]);
     expect(links).toEqual([
-      ["Play", "/play.html"],
-      ["Learn", "/learn.html"],
-      ["Teams", "/team.html"],
-      ["Arenas", "/play.html?arenas"],
-      ["How to play", "/rules.html"],
-      ["Sign in", "/account.html"],
+      ["Play", "/play"],
+      ["Learn", "/learn"],
+      ["Teams", "/team"],
+      ["Arenas", "/play?arenas"],
+      ["How to play", "/rules"],
+      ["Sign in", "/account"],
     ]);
   });
 
@@ -76,7 +77,7 @@ describe("units.html", () => {
     const link = opening?.querySelector("a");
     expect([words(link), link?.getAttribute("href")]).toEqual([
       "How to play explains the numbers",
-      "/rules.html#numbers",
+      "/rules#numbers",
     ]);
     expect(noscript?.tagName).toBe("NOSCRIPT");
     expect(words(new JSDOM(noscript?.innerHTML ?? "").window.document.body)).toBe(
@@ -87,10 +88,10 @@ describe("units.html", () => {
     expect(box?.children).toHaveLength(0);
   });
 
-  it("units.html: showUnitGuide writes Contents and twenty entries in section 9's order, each linked from Contents", () => {
+  it("units.html: showUnitGuide writes Contents and twenty entries in section 9's order, each linked from Contents", async () => {
     showPage("units");
     const root = document.getElementById("units") as HTMLElement;
-    showUnitGuide(root);
+    await showUnitGuide(root);
     const nav = root.querySelector("nav.contents");
     expect(words(nav?.querySelector("h2"))).toBe("Contents");
     const hrefs = [...(nav?.querySelectorAll("ol a") ?? [])].map((link) =>
@@ -108,19 +109,69 @@ describe("units.html", () => {
   });
 
   // Review: the entry was only scrolled to, so the keyboard and a screen reader started at the top.
-  it("units.html: an address naming a unit opens at its entry with its heading focused, and one naming no unit at the top", () => {
+  // It writes the whole guide three times, about a second each in jsdom, more while other files run.
+  it(
+    "units.html: an address naming a unit opens at its entry with its heading focused, and one naming no unit at the top",
+    { timeout: 30_000 },
+    async () => {
+      const scrolled = stubScroll();
+      const focused: (Element | null)[] = [];
+      for (const hash of ["#elder-drake", "#knight", ""]) {
+        showPage("units");
+        history.replaceState(null, "", `/units${hash}`);
+        await showUnitGuide(document.getElementById("units") as HTMLElement);
+        focused.push(document.activeElement);
+      }
+      history.replaceState(null, "", "/units");
+      expect(scrolled).toHaveLength(1);
+      expect(scrolled[0]?.id).toBe("elder-drake");
+      expect(scrolled[0]?.tagName).toBe("H2");
+      expect(focused).toEqual([scrolled[0], document.body, document.body]);
+    },
+  );
+
+  // CI: the twenty entries written in one task held the page up for 420 ms, over its 200 ms budget.
+  it("units.html: showUnitGuide writes each entry after the last is drawn, with the box marked busy until the last", async () => {
+    showPage("units");
+    const root = document.getElementById("units") as HTMLElement;
+    const written = showUnitGuide(root);
+    expect(root.querySelectorAll("section.unit-entry")).toHaveLength(0);
+    expect(root.getAttribute("aria-busy")).toBe("true");
+    await afterNextFrame();
+    expect(root.querySelectorAll("section.unit-entry")).toHaveLength(1);
+    await afterNextFrame();
+    expect(root.querySelectorAll("section.unit-entry")).toHaveLength(2);
+    await written;
+    expect(root.querySelectorAll("section.unit-entry")).toHaveLength(20);
+    expect(root.hasAttribute("aria-busy")).toBe(false);
+  });
+
+  it("units.html: a Contents link clicked while the guide is written goes to its entry when it arrives", async () => {
     const scrolled = stubScroll();
-    const focused = ["#elder-drake", "#knight", ""].map((hash) => {
-      showPage("units");
-      history.replaceState(null, "", `/units.html${hash}`);
-      showUnitGuide(document.getElementById("units") as HTMLElement);
-      return document.activeElement;
-    });
-    history.replaceState(null, "", "/units.html");
-    expect(scrolled).toHaveLength(1);
-    expect(scrolled[0]?.id).toBe("elder-drake");
-    expect(scrolled[0]?.tagName).toBe("H2");
-    expect(focused).toEqual([scrolled[0], document.body, document.body]);
+    showPage("units");
+    history.replaceState(null, "", "/units");
+    const written = showUnitGuide(document.getElementById("units") as HTMLElement);
+    await afterNextFrame();
+    history.replaceState(null, "", "/units#elder-drake");
+    await written;
+    history.replaceState(null, "", "/units");
+    expect(scrolled.map(({ id }) => id)).toEqual(["elder-drake"]);
+    expect(document.activeElement).toBe(scrolled[0]);
+  });
+
+  // Review: a guide that failed partway was left marked busy, so a screen reader could pass it by.
+  it("units.html: a guide that can't be finished is no longer marked busy", async () => {
+    showPage("units");
+    const root = document.getElementById("units") as HTMLElement;
+    try {
+      vi.stubGlobal("requestAnimationFrame", () => {
+        throw new Error("No more frames");
+      });
+      await expect(showUnitGuide(root)).rejects.toThrow("No more frames");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(root.hasAttribute("aria-busy")).toBe(false);
   });
 
   it("units.html: units.ts writes the guide into the page", async () => {
@@ -135,7 +186,7 @@ describe("units.html", () => {
     { timeout: 60_000 },
     async () => {
       showPage("units");
-      showUnitGuide(document.getElementById("units") as HTMLElement);
+      await showUnitGuide(document.getElementById("units") as HTMLElement);
       expect(document.querySelectorAll(".diagram svg")).toHaveLength(36);
       // jsdom lays nothing out, so contrast is checked from the colour tokens in contrast.test.ts.
       const results = await axe.run(document, { rules: { "color-contrast": { enabled: false } } });

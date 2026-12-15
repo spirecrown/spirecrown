@@ -131,7 +131,7 @@ export function roomSocket(room: string, watching = false): string {
 
 /** The play page's path, with the room under `name`. */
 function playPath(name: "room" | "watch", room: string): string {
-  return `/play.html?${name}=${room}`;
+  return `/play?${name}=${room}`;
 }
 
 /**
@@ -160,9 +160,9 @@ export function roomFromLink(
   }
   const origins = [SITE, siteOrigin(where), where.origin];
   const room = link.searchParams.get("room");
-  return origins.includes(link.origin) && link.pathname === "/play.html" && room && isRoomId(room)
-    ? room
-    : null;
+  // Invites sent before the play page's clean address ended in .html.
+  const play = link.pathname.replace(/\.html$/, "") === "/play";
+  return origins.includes(link.origin) && play && room && isRoomId(room) ? room : null;
 }
 
 /**

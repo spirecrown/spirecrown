@@ -69,21 +69,9 @@ export function createFormationView(
     }
   });
 
+  // The list's heading and the hint that describes it are team.html's, so that they show before
+  // the rules load.
   const items = html(doc, "ul", { class: "on-field", "aria-describedby": "on-field-keys" });
-  const heading = html(doc, "h2", { id: "on-field-heading", tabindex: -1 }, "On the field");
-  const list = html(
-    doc,
-    "section",
-    { class: "on-field-wrap", "aria-labelledby": "on-field-heading" },
-    heading,
-    html(
-      doc,
-      "p",
-      { id: "on-field-keys", class: "hint" },
-      "The list is one Tab stop: the Up and Down arrows move between units.",
-    ),
-    items,
-  );
 
   // The list is one tab stop, its Remove buttons a roving focus, so ten units cost one Tab.
   const buttons = () => [...items.querySelectorAll("button")];
@@ -245,8 +233,8 @@ export function createFormationView(
       left.find((button) => button.dataset["at"] === stop.tile) ??
       left[Math.min(stop.index, left.length - 1)];
     for (const button of left) button.tabIndex = button === next ? 0 : -1;
-    if (focused) (next ?? heading).focus();
+    if (focused) (next ?? doc.getElementById("on-field-heading"))?.focus();
   }
 
-  return { element, list, update, focus: grid.focus, drag };
+  return { element, list: items, update, focus: grid.focus, drag };
 }

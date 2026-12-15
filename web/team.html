@@ -15,12 +15,12 @@
     <header class="play-header">
       <a class="home" href="/">Spirecrown</a>
       <nav aria-label="Pages">
-        <a href="/play.html">Play</a>
-        <a href="/learn.html">Learn</a>
-        <a href="/play.html?arenas">Arenas</a>
-        <a href="/rules.html">How to play</a>
-        <a href="/units.html">Units</a>
-        <a class="account-link" href="/account.html">Sign in</a>
+        <a href="/play">Play</a>
+        <a href="/learn">Learn</a>
+        <a href="/play?arenas">Arenas</a>
+        <a href="/rules">How to play</a>
+        <a href="/units">Units</a>
+        <a class="account-link" href="/account">Sign in</a>
       </nav>
     </header>
     <main class="team-main">
@@ -49,6 +49,7 @@
         <div class="field-area">
           <div id="field" class="field-wrap">
             <p id="in-hand" class="in-hand"></p>
+            <div class="field-space"></div>
             <p class="caption">
               You set your formation as North. Playing South, it is turned half a circle, so from
               your side of the board it looks just as it does here. Row 5, at the top, is the front
@@ -60,9 +61,21 @@
               empties your hand, R goes back to the roster, and Ctrl or Command Z undoes.
             </p>
           </div>
-          <div id="on-field"></div>
+          <section id="on-field" class="on-field-wrap" aria-labelledby="on-field-heading">
+            <h2 id="on-field-heading" tabindex="-1">On the field</h2>
+            <p id="on-field-keys" class="hint">
+              The list is one Tab stop: the Up and Down arrows move between units.
+            </p>
+          </section>
         </div>
-        <div id="roster"></div>
+        <section class="roster-section">
+          <h2 id="roster-heading">Roster</h2>
+          <p class="hint">
+            Choose a unit, then a tile. It stays in hand for the next tile until you press Escape or
+            choose it again. You can also drag a unit onto the field.
+          </p>
+          <div id="roster"></div>
+        </section>
       </section>
       <section class="share" aria-labelledby="share-heading">
         <h2 id="share-heading">Share</h2>

@@ -395,12 +395,12 @@ describe("result dialog: a watched game", () => {
   });
 
   it("result: Watch other games opens the arenas and takes watch out of the address", () => {
-    history.replaceState(null, "", "/play.html?watch=k7m2q9xr4t");
+    history.replaceState(null, "", "/play?watch=k7m2q9xr4t");
     const { watcher } = watchedToTheEnd();
     const { watchOthers } = dialogFor(matchOf(watcher), watcher.game);
     button("Watch other games")?.click();
     expect(watchOthers).toHaveBeenCalledOnce();
-    expect(`${location.pathname}${location.search}`).toBe("/play.html?arenas");
+    expect(`${location.pathname}${location.search}`).toBe("/play?arenas");
     history.replaceState(null, "", "/");
   });
 

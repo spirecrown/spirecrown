@@ -43,7 +43,7 @@ export async function preset(page: Page, settings: object, random: number): Prom
  */
 export async function board(page: Page): Promise<void> {
   await page.route("**/api/counts*", (route) => route.fulfill({ status: 204 }));
-  await page.goto("/play.html");
+  await page.goto("/play");
   await closeSetup(page);
 }
 
@@ -51,7 +51,7 @@ export const quickGame = (page: Page) => page.getByRole("button", { name: "Quick
 
 /** The arenas, once the page has heard the lobby. */
 export async function arenas(page: Page): Promise<void> {
-  await page.goto("/play.html?arenas");
+  await page.goto("/play?arenas");
   await expect(page.locator("#arenas .connection")).toHaveText("Connected");
 }
 

@@ -75,6 +75,51 @@ export function goToHeading(heading: HTMLElement): void {
   heading.focus({ preventScroll: true });
 }
 
+/**
+ * Resolves once the browser has drawn its next frame, in a task of its own after it. Work done a
+ * piece after each call is drawn a piece at a time, each frame styling and laying out only the
+ * newest piece, and the page answers input in between. A hidden page draws no frames, so it waits
+ * until the page is shown.
+ */
+export function afterNextFrame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => void nextTask().then(resolve)));
+}
+
+/**
+ * Resolves once the browser reports `element` painted, which needs its `elementtiming` attribute;
+ * where the browser doesn't report paints, after the next frame. A frame's callbacks run before
+ * the frame reaches the screen, so only the report says the element is there. An element never
+ * painted, such as one closed or scrolled away first, is never reported, so the wait ends `wait`
+ * milliseconds after the next frame whether or not the report has come.
+ */
+export function afterPainted(element: Element, wait = 1000): Promise<void> {
+  if (!globalThis.PerformanceObserver?.supportedEntryTypes.includes("element")) {
+    return afterNextFrame();
+  }
+  return new Promise((resolve) => {
+    const done = () => {
+      observer.disconnect();
+      resolve();
+    };
+    const observer = new PerformanceObserver((list) => {
+      // The element's own entry: PerformanceElementTiming, which TypeScript's DOM types don't have.
+      if (list.getEntries().some((entry) => (entry as { element?: Element }).element === element)) {
+        done();
+      }
+    });
+    observer.observe({ type: "element", buffered: true });
+    void afterNextFrame().then(() => setTimeout(done, wait));
+  });
+}
+
+/**
+ * Resolves in a task of its own, after the tasks already queued: work done before the call and
+ * work done after it are two tasks, and the page can answer input between them.
+ */
+export function nextTask(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve));
+}
+
 /** Whether any dialog in the document is open, so that the page's own keys stand aside. */
 export function anyDialogOpen(doc: Document): boolean {
   return doc.querySelector("dialog[open]") !== null;

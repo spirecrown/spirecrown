@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// The rules page, /rules.html, as the how-to-play plan gives it: its head, its parts and their
+// The rules page, /rules, as the how-to-play plan gives it: its head, its parts and their
 // rule numbers against docs/rules.md, Spirecrown's names, its diagram boxes, and the numbers it
 // quotes against the engine.
 import { apply, damage, hitChance } from "@spirecrown/engine";
@@ -41,7 +41,7 @@ describe("rules.html", () => {
     expect(meta("description")?.trim()).toBeTruthy();
     expect(meta("viewport")).toBeTruthy();
     expect(meta("color-scheme")).toBe("dark light");
-    // Review: the link named /rules.html, which the Worker's assets answer with a redirect. With
+    // Review: the link named /rules, which the Worker's assets answer with a redirect. With
     // no html_handling they use auto-trailing-slash, which serves the page at /rules.
     expect(read("../server/wrangler.jsonc")).not.toContain("html_handling");
     expect(doc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(
@@ -64,12 +64,12 @@ describe("rules.html", () => {
       link.getAttribute("href"),
     ]);
     expect(links).toEqual([
-      ["Play", "/play.html"],
-      ["Learn", "/learn.html"],
-      ["Teams", "/team.html"],
-      ["Arenas", "/play.html?arenas"],
-      ["Units", "/units.html"],
-      ["Sign in", "/account.html"],
+      ["Play", "/play"],
+      ["Learn", "/learn"],
+      ["Teams", "/team"],
+      ["Arenas", "/play?arenas"],
+      ["Units", "/units"],
+      ["Sign in", "/account"],
     ]);
   });
 

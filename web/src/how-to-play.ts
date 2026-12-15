@@ -8,7 +8,7 @@ type Diagrams = typeof import("./rules-diagrams");
 type Load = () => Promise<Diagrams>;
 type Shown = ReturnType<typeof pageDialog>;
 
-const PAGE = "/rules.html";
+const PAGE = "/rules";
 /** The rules page's ids in the dialog, kept apart from the page's own. */
 const PREFIX = "rules-";
 
@@ -105,7 +105,7 @@ function adopt(doc: Document, article: Element, app: boolean): HTMLElement {
 }
 
 /**
- * Makes the header's link to /rules.html open the page in a dialog. `open` opens it at a part, by
+ * Makes the header's link to /rules open the page in a dialog. `open` opens it at a part, by
  * its id on the rules page. When the dialog closes and what opened it is gone or hidden, the focus
  * goes to `fallback`'s element.
  */

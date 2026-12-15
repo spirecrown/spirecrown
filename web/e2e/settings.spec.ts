@@ -97,7 +97,7 @@ test("settings: with no time limit against the computer, the game never times ou
   page,
 }) => {
   await page.clock.install();
-  await page.goto("/play.html");
+  await page.goto("/play");
   const setup = page.locator("dialog#setup");
   await setup.locator('input[name="opponent"][value="computer"]').check();
   await expect(setup.locator('input[name="turn-time"][value="off"]')).toBeChecked();

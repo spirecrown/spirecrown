@@ -11,9 +11,10 @@ pub mod update;
 #[cfg(desktop)]
 mod zoom;
 
-/// The site, whose play and team pages open in the app.
+/// The site, whose play and team pages open in the app, at their addresses with or without
+/// `.html`: the site links the clean ones, and links shared before then end in `.html`.
 const SITE_HOST: &str = "spirecrown.com";
-const LINKED_PAGES: [&str; 2] = ["/play.html", "/team.html"];
+const LINKED_PAGES: [&str; 4] = ["/play", "/team", "/play.html", "/team.html"];
 
 /// Gives the app's configuration and its pages, built in from `web/dist`.
 pub fn context<R: Runtime>() -> Context<R> {
@@ -67,7 +68,7 @@ pub fn room_link(room: &str) -> Option<Url> {
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit());
     plain
-        .then(|| Url::parse(&format!("https://{SITE_HOST}/play.html?room={room}")).ok())
+        .then(|| Url::parse(&format!("https://{SITE_HOST}/play?room={room}")).ok())
         .flatten()
 }
 
@@ -247,14 +248,31 @@ mod tests {
             app_address(&Url::parse(address).unwrap(), &Url::parse(app).unwrap())
                 .map(|url| url.to_string())
         };
-        let invite = "https://spirecrown.com/play.html?room=k7m2q9xr4t";
+        let invite = "https://spirecrown.com/play?room=k7m2q9xr4t";
         assert_eq!(
             link(invite, "tauri://localhost/").as_deref(),
-            Some("tauri://localhost/play.html?room=k7m2q9xr4t")
+            Some("tauri://localhost/play?room=k7m2q9xr4t")
         );
         assert_eq!(
-            link(invite, "http://tauri.localhost/team.html?x=1#y").as_deref(),
-            Some("http://tauri.localhost/play.html?room=k7m2q9xr4t")
+            link(invite, "http://tauri.localhost/team?x=1#y").as_deref(),
+            Some("http://tauri.localhost/play?room=k7m2q9xr4t")
+        );
+        assert_eq!(
+            link(
+                "https://spirecrown.com/team#t=ABC&n=Mine",
+                "tauri://localhost/"
+            )
+            .as_deref(),
+            Some("tauri://localhost/team#t=ABC&n=Mine")
+        );
+        // Links shared before the site linked its clean addresses.
+        assert_eq!(
+            link(
+                "https://spirecrown.com/play.html?room=k7m2q9xr4t",
+                "tauri://localhost/"
+            )
+            .as_deref(),
+            Some("tauri://localhost/play.html?room=k7m2q9xr4t")
         );
         assert_eq!(
             link(
@@ -274,6 +292,8 @@ mod tests {
             "https://spirecrown.com.example.com/play.html",
             "https://user@spirecrown.com/play.html",
             "https://spirecrown.com:8443/play.html",
+            "https://spirecrown.com/player",
+            "https://spirecrown.com/play/",
             "https://spirecrown.com/download/macos",
             "https://spirecrown.com/api/rooms",
             "https://spirecrown.com/",
@@ -291,7 +311,7 @@ mod tests {
     fn room_links_name_a_room() {
         assert_eq!(
             room_link("k7m2q9xr4t").map(String::from).as_deref(),
-            Some("https://spirecrown.com/play.html?room=k7m2q9xr4t")
+            Some("https://spirecrown.com/play?room=k7m2q9xr4t")
         );
         for room in ["K7M2Q9XR4T", "k7m2q9xr4", "k7m2q9xr4t&x=1", ""] {
             assert_eq!(room_link(room), None, "{room}");

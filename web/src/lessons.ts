@@ -349,5 +349,5 @@ export const LESSONS: Lesson[] = [
 
 /** The address of a lesson on the play page. */
 export function lessonHref(id: string): string {
-  return `/play.html?lesson=${id}`;
+  return `/play?lesson=${id}`;
 }

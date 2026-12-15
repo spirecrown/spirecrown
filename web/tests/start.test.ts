@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { showPage } from "./dom-helpers";
+import { polyfillDialogs, showPage } from "./dom-helpers";
 import type { Page } from "./dom-helpers";
 
 // start.ts is the script play.html, team.html, and units.html load. It runs as it is imported,
@@ -20,6 +20,7 @@ const UNITS_FAILED =
  */
 async function open(page: Page, load: () => Promise<void>): Promise<{ asked: Page[] }> {
   showPage(page);
+  polyfillDialogs();
   const asked: Page[] = [];
   const standIn = (name: Page) => async () => {
     asked.push(name);
@@ -44,6 +45,7 @@ function line(): Element | null {
 }
 
 afterEach(() => {
+  localStorage.clear();
   vi.doUnmock("../src/play");
   vi.doUnmock("../src/team");
   vi.doUnmock("../src/units");
@@ -121,6 +123,30 @@ describe("start: loading the page", () => {
       expect(year).toBe("2031");
     },
   );
+
+  // Review: the Larger board was wired only once the rules had loaded, so the room kept for the
+  // board was the smaller board's and the panel moved down when the larger board arrived.
+  it("start: on play.html a Larger board chosen in Settings is shown before the module loads", async () => {
+    localStorage.setItem("spirecrown.settings", JSON.stringify({ size: "larger" }));
+    let shown: [boolean | undefined, string | null | undefined] = [undefined, undefined];
+    await open("play", async () => {
+      shown = [
+        document.querySelector("#board")?.classList.contains("is-zoomed"),
+        document.querySelector("#zoom-board")?.getAttribute("aria-pressed"),
+      ];
+    });
+    expect(shown).toEqual([true, "true"]);
+  });
+
+  // Performance budgets: the offer was made once the rules had loaded, so on a phone it was the
+  // play page's largest paint, 4.6 s after Play now.
+  it("start: on play.html the lessons are offered before the module loads", async () => {
+    let offered: boolean | undefined;
+    await open("play", async () => {
+      offered = document.querySelector<HTMLDialogElement>("#welcome")?.open;
+    });
+    expect(offered).toBe(true);
+  });
 
   // Plan: a rejected load shows the alert and a Reload button that reloads. Review: the alert
   // is worded to be true for a bug in the page's module as well as a failed download. Errors-report

@@ -11,7 +11,7 @@
 // the plan leaves a detail open, the tests fix this much:
 //   - The game connects as it is made. A host takes the free seat by itself, with its team; a
 //     guest takes it when `join()` is called.
-//   - The invite link is the page's origin, then /play.html?room=<id>; the address given to
+//   - The invite link is the page's origin, then /play?room=<id>; the address given to
 //     `connect` ends /api/rooms/<id>?v=1, the protocol's version. Neither carries the seat token.
 //   - A room with no free seat shows a visitor `full` from the room's first message, with no join
 //     sent; a join the room refuses as `full` shows it too.
@@ -219,14 +219,14 @@ describe("online: taking a seat", () => {
     expect(heard).toHaveBeenCalled();
   });
 
-  // Decision, invite link: "`/play.html?room=k7m2q9xr4t`", and "The token goes in the first
+  // Decision, invite link: "`/play?room=k7m2q9xr4t`", and "The token goes in the first
   // WebSocket message, never in a URL." The invite shows the turn time (Decision, Long turns).
   it("online: the waiting screen's link is this page with the room in it, and no address carries the seat token", () => {
     const { table, host } = hosted({ turnTime: "long" });
     const { screen } = host.game;
     if (screen.kind !== "waiting") throw new Error(`the host's screen is ${screen.kind}`);
     expect(screen.turnTime).toBe("long");
-    expect(screen.link).toBe(`${location.origin}/play.html?room=${ROOM}`);
+    expect(screen.link).toBe(`${location.origin}/play?room=${ROOM}`);
 
     const address = new URL(host.wire.options.url, location.href);
     expect(address.pathname).toBe(`/api/rooms/${ROOM}`);
@@ -619,8 +619,8 @@ describe("online: in the desktop app", () => {
     "online: from %s the invite link, the socket, and new rooms are on spirecrown.com, and a watch link stays in the app",
     async (address) => {
       vi.stubGlobal("location", new URL(address));
-      expect(inviteLink(ROOM)).toBe(`https://spirecrown.com/play.html?room=${ROOM}`);
-      expect(watchLink(ROOM)).toBe(`/play.html?watch=${ROOM}`);
+      expect(inviteLink(ROOM)).toBe(`https://spirecrown.com/play?room=${ROOM}`);
+      expect(watchLink(ROOM)).toBe(`/play?watch=${ROOM}`);
       expect(roomSocket(ROOM)).toBe(`wss://spirecrown.com/api/rooms/${ROOM}?v=1`);
 
       const fetcher = vi.fn<Fetch>(async () => Response.json({ room: ROOM }, { status: 201 }));
@@ -987,8 +987,10 @@ describe("online: in the phone apps", () => {
   it("online: roomFromLink reads invite links and bare ids", () => {
     const here = new URL("http://tauri.localhost/play.html");
     for (const text of [
+      `https://spirecrown.com/play?room=${ROOM}`,
+      // An invite sent before the site linked its clean addresses.
       `https://spirecrown.com/play.html?room=${ROOM}`,
-      `  https://spirecrown.com/play.html?room=${ROOM}\n`,
+      `  https://spirecrown.com/play?room=${ROOM}\n`,
       `http://tauri.localhost/play.html?room=${ROOM}`,
       `https://spirecrown.com/play.html?speed=2&room=${ROOM}#t=ABC`,
       ROOM,
@@ -997,7 +999,8 @@ describe("online: in the phone apps", () => {
     }
     for (const text of [
       `https://example.com/play.html?room=${ROOM}`,
-      `https://spirecrown.com/team.html?room=${ROOM}`,
+      `https://spirecrown.com/team?room=${ROOM}`,
+      `https://spirecrown.com/player?room=${ROOM}`,
       `https://spirecrown.com/play.html?room=${ROOM.toUpperCase()}`,
       `https://spirecrown.com/play.html`,
       ROOM.slice(1),
@@ -1228,7 +1231,7 @@ describe("online: spectators", () => {
     expect(address.searchParams.get("v")).toBe(String(PROTOCOL_VERSION));
     expect(watcher.wire.sent).toEqual([{ type: "hello", token: null }]);
     expect(storage.getItem("spirecrown.seats")).toBeNull();
-    expect(watchLink(ROOM)).toBe(`/play.html?watch=${ROOM}`);
+    expect(watchLink(ROOM)).toBe(`/play?watch=${ROOM}`);
   });
 
   it("online: a spectator sees the game in play and its match plays neither side", () => {

@@ -27,7 +27,7 @@ describe("account link", () => {
   it("account link: signed out it reads Sign in", () => {
     showAccountLink(document, memory());
     expect(link().textContent).toBe("Sign in");
-    expect(link().getAttribute("href")).toBe("/account.html");
+    expect(link().getAttribute("href")).toBe("/account");
   });
 
   it("account link: signed in it reads the name, named Your account, keltz", () => {

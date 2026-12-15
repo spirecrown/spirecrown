@@ -123,6 +123,49 @@ describe("thinker: asking the worker", () => {
     expect(workers).toHaveLength(2);
   });
 
+  // Review: the worker was made at the computer's first turn, so whether the play page loaded its
+  // code depended on which side moved first, and so did the bytes Lighthouse measured.
+  it("thinker: warm makes the worker before any request, and its ready starts the first deadline at the request", async () => {
+    const worker = fakeWorker();
+    let made = 0;
+    const thinker = createThinker(() => {
+      made += 1;
+      return worker as unknown as Worker;
+    }, 10_000);
+    thinker.warm();
+    expect(made).toBe(1);
+    worker.answer("ready");
+    vi.advanceTimersByTime(60_000);
+
+    const answer = thinker.think(request());
+    expect(made).toBe(1);
+    vi.advanceTimersByTime(10_000);
+    await expect(answer).rejects.toThrow();
+    expect(worker.terminated).toBe(true);
+  });
+
+  it("thinker: warm leaves a worker that can't be made for the first request to report", async () => {
+    const thinker = createThinker(() => {
+      throw new Error("no workers here");
+    });
+    expect(() => thinker.warm()).not.toThrow();
+    await expect(thinker.think(request())).rejects.toThrow();
+  });
+
+  it("thinker: a warmed worker that fails before any request is replaced at the first", async () => {
+    const workers = [fakeWorker(), fakeWorker()];
+    const thinker = createThinker(() => workers.shift() as unknown as Worker);
+    const failed = workers[0];
+    const replacement = workers[1];
+    thinker.warm();
+    failed?.onerror?.();
+    expect(failed?.terminated).toBe(true);
+    const answer = thinker.think(request());
+    replacement?.answer("ready");
+    replacement?.answer(PASS);
+    await expect(answer).resolves.toEqual(PASS);
+  });
+
   it("thinker: stop rejects the question in flight", async () => {
     const worker = fakeWorker();
     const thinker = createThinker(() => worker as unknown as Worker);

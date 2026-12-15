@@ -23,7 +23,7 @@ const spireBlock = (unless: string) =>
 const NO_POWER = "It has no Power: it never deals damage.";
 
 /** The note of a unit Dragonspeak changes. */
-const dragonspeak = (change: string) => `${change}: see [Wyrmcaller](/units.html#wyrmcaller).`;
+const dragonspeak = (change: string) => `${change}: see [Wyrmcaller](/units#wyrmcaller).`;
 
 const FIRE =
   "It aims at a tile up to 3 steps away, its own included, and burns that tile and its 4 neighbors, friends included";
@@ -109,7 +109,7 @@ export const UNIT_TEXT: Record<UnitType, UnitText> = {
     attack: fire("Wyrmcaller", `${FIRE}, as the Flamecaster does.`),
     passive: {
       name: "Dragonspeak",
-      text: "While its team also has an [Elder Drake](/units.html#elder-drake), the Drake gives 12 of its Power to each Flamecaster and Wyrmcaller on the team. When that is more than the Drake's 28, the Drake keeps none and the 28 is shared evenly. With one caster, the Drake has 16 Power and the caster 27; with two, the Drake has 4 and each caster 27; with three, the Drake has 0 and each caster 24. It is worked out again whenever one of them is destroyed.",
+      text: "While its team also has an [Elder Drake](/units#elder-drake), the Drake gives 12 of its Power to each Flamecaster and Wyrmcaller on the team. When that is more than the Drake's 28, the Drake keeps none and the 28 is shared evenly. With one caster, the Drake has 16 Power and the caster 27; with two, the Drake has 4 and each caster 27; with three, the Drake has 0 and each caster 24. It is worked out again whenever one of them is destroyed.",
     },
     rules: ["5.2", "9.10"],
   },

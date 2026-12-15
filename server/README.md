@@ -64,7 +64,7 @@ The scripts reach the server at `http://localhost:8787`; with `wrangler dev` on 
 
 These steps need the owner's Cloudflare and GitHub accounts.
 
-1. **Sign off the legal pages.** The release publishes `/privacy.html` and `/terms.html`, accounts' sections included; do the steps below after signing them off.
+1. **Sign off the legal pages.** The release publishes `/privacy` and `/terms`, accounts' sections included; do the steps below after signing them off.
 2. **A Cloudflare API token.** Dashboard, Account API tokens, Create Token, with the "Edit Cloudflare Workers" template and the account permission D1 Edit added, scoped to the account and the `spirecrown.com` zone; it can deploy the Worker, write the downloads bucket, and apply the account tables' migrations. Add it to the GitHub repository as the secret `CLOUDFLARE_API_TOKEN` (Settings, Secrets and variables, Actions, Secrets). Keep it in the password manager and in GitHub, nowhere else. The deploy, the Previews, and the Publish workflow all use it.
 3. **What `wrangler.jsonc` binds.** Check each against the account before the first deploy:
    - Durable Objects: `ROOMS` (`RoomObject`) and `LOBBY` (`LobbyObject`), created by the deploy from the migrations `v1` and `v2`.

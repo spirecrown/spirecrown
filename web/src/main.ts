@@ -12,7 +12,7 @@ export function enterApp(
   where: Pick<Location, "protocol" | "hostname">,
   replace: (url: string) => void,
 ): void {
-  if (inApp(where)) replace("/play.html");
+  if (inApp(where)) replace("/play");
 }
 
 reportErrors(window);

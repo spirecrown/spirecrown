@@ -19,7 +19,7 @@ const NOT_DRAWN = "This picture couldn't be drawn. The words beside it say the s
 /** A fetch that answers every request with the rules page, or with what `answers` gives in turn. */
 function server(...answers: (() => Promise<Response>)[]) {
   return vi.fn((input: Parameters<typeof fetch>[0]) => {
-    expect(String(input)).toBe("/rules.html");
+    expect(String(input)).toBe("/rules");
     const next = answers.shift();
     return next ? next() : Promise.resolve(new Response(RULES));
   });
@@ -52,7 +52,7 @@ afterEach(() => {
 /** The play page wired as play.ts wires it, on this fetch. */
 function playPage(fetchPage = server()) {
   const how = wireHowToPlay(document, { note: KEEPS_RUNNING, fetchPage });
-  const link = document.querySelector<HTMLAnchorElement>('header a[href="/rules.html"]');
+  const link = document.querySelector<HTMLAnchorElement>('header a[href="/rules"]');
   if (!link) throw new Error("no How to play link");
   return { how, link, fetchPage };
 }
@@ -112,7 +112,7 @@ describe("How to play", () => {
     expect(article()?.querySelectorAll("h2").length).toBeGreaterThan(10);
   });
 
-  it("How to play: in the dialog, ids carry the prefix rules-, in-page links point to /rules.html#…, and links to other pages open in a new tab and say so", async () => {
+  it("How to play: in the dialog, ids carry the prefix rules-, in-page links point to /rules#…, and links to other pages open in a new tab and say so", async () => {
     showPage("play");
     const own = new Set([...document.querySelectorAll("[id]")].map((element) => element.id));
     await playPage().how.open();
@@ -129,9 +129,9 @@ describe("How to play", () => {
     const links = [...(article()?.querySelectorAll("a") ?? [])];
     const inPage = links.filter((link) => link.closest("nav"));
     expect(inPage).toHaveLength(12);
-    for (const link of inPage) expect(link.getAttribute("href")).toMatch(/^\/rules\.html#[a-z-]+$/);
+    for (const link of inPage) expect(link.getAttribute("href")).toMatch(/^\/rules#[a-z-]+$/);
     const away = links.filter((link) => !link.closest("nav"));
-    expect(away.map((link) => link.getAttribute("href"))).toEqual(["/team.html"]);
+    expect(away.map((link) => link.getAttribute("href"))).toEqual(["/team"]);
     for (const link of away) {
       expect(link.getAttribute("target")).toBe("_blank");
       expect(link.querySelector(".visually-hidden")?.textContent).toBe(", in a new tab");
@@ -308,7 +308,7 @@ describe("How to play", () => {
     const fetchPage = server();
     vi.stubGlobal("fetch", fetchPage);
     createTeamPage(window, memory());
-    document.querySelector<HTMLElement>('header a[href="/rules.html"]')?.click();
+    document.querySelector<HTMLElement>('header a[href="/rules"]')?.click();
     await loaded();
     expect(fetchPage).toHaveBeenCalledTimes(1);
     expect(dialog()?.hasAttribute("aria-describedby")).toBe(false);

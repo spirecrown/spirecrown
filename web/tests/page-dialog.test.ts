@@ -44,9 +44,9 @@ describe("page dialog", () => {
   it("page dialog: adoptLinks gives links to other pages a new tab and the hidden words, and leaves in-page links alone", () => {
     const root = document.createElement("div");
     root.innerHTML = [
-      '<a href="/rules.html#moving">moving</a>',
+      '<a href="/rules#moving">moving</a>',
       '<a href="#here">here</a>',
-      '<a href="/units.html#lancer" data-unit="beast-rider">Lancer</a>',
+      '<a href="/units#lancer" data-unit="beast-rider">Lancer</a>',
     ].join("");
     adoptLinks(root, false);
     const [away, here, unit] = [...root.querySelectorAll("a")];
@@ -57,21 +57,21 @@ describe("page dialog", () => {
     expect(unit?.getAttribute("target")).toBe("_blank");
 
     const again = document.createElement("div");
-    again.innerHTML = '<a href="/units.html#lancer" data-unit="beast-rider">Lancer</a>';
+    again.innerHTML = '<a href="/units#lancer" data-unit="beast-rider">Lancer</a>';
     adoptLinks(again, false, "[data-unit]");
-    expect(again.innerHTML).toBe('<a href="/units.html#lancer" data-unit="beast-rider">Lancer</a>');
+    expect(again.innerHTML).toBe('<a href="/units#lancer" data-unit="beast-rider">Lancer</a>');
   });
 
   it("page dialog: in the apps, which have one window, adoptLinks makes a link to another page its words", () => {
     const root = document.createElement("div");
     root.innerHTML = [
-      '<a href="/rules.html#moving">moving</a>',
+      '<a href="/rules#moving">moving</a>',
       '<a href="#here">here</a>',
-      '<a href="/units.html#lancer" data-unit="beast-rider">Lancer</a>',
+      '<a href="/units#lancer" data-unit="beast-rider">Lancer</a>',
     ].join("");
     adoptLinks(root, true, '[href^="#"], [data-unit]');
     expect(root.innerHTML).toBe(
-      'moving<a href="#here">here</a><a href="/units.html#lancer" data-unit="beast-rider">Lancer</a>',
+      'moving<a href="#here">here</a><a href="/units#lancer" data-unit="beast-rider">Lancer</a>',
     );
   });
 
@@ -82,7 +82,7 @@ describe("page dialog", () => {
     wireUnitGuide(document, { app: true }).open("knight");
     const dialog = document.querySelector("dialog#unit-guide");
     expect(dialog?.querySelector(".page-dialog-bar a")).toBeNull();
-    expect(dialog?.querySelector('.page-dialog-body a[href^="/rules.html"]')).toBeNull();
+    expect(dialog?.querySelector('.page-dialog-body a[href^="/rules"]')).toBeNull();
     expect(dialog?.querySelector(".page-dialog-body .visually-hidden")).toBeNull();
   });
 });

@@ -4,13 +4,13 @@ import type { Page } from "@playwright/test";
 import { fontsReady, noViolations } from "./axe";
 import { closeSetup } from "./setup";
 
-const PAGES = ["/", "/play.html", "/team.html", "/privacy.html", "/terms.html"];
-const LEGAL = ["/privacy.html", "/terms.html"];
+const PAGES = ["/", "/play", "/team", "/privacy", "/terms"];
+const LEGAL = ["/privacy", "/terms"];
 
 /** Opens a page and waits until its footer can be used: the play page's new-game dialog is modal. */
 async function open(page: Page, path: string): Promise<void> {
   await page.goto(path);
-  if (path === "/play.html") await closeSetup(page);
+  if (path === "/play") await closeSetup(page);
 }
 
 test("legal pages: the footer's Privacy and Terms open their pages from every page", async ({
@@ -36,8 +36,8 @@ test("legal pages: the built play and team pages apply style.css, board.css, pla
     readFileSync(`${import.meta.dirname}/../src/${name}.css`, "utf8"),
   );
   for (const [path, count] of [
-    ["/play.html", 3],
-    ["/team.html", 4],
+    ["/play", 3],
+    ["/team", 4],
   ] as const) {
     await page.goto(path);
     // Where each source file's rules start on the page: its first selector no other file has.
@@ -73,8 +73,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     test.use({ colorScheme });
 
     for (const [name, path] of [
-      ["privacy", "/privacy.html"],
-      ["terms", "/terms.html"],
+      ["privacy", "/privacy"],
+      ["terms", "/terms"],
     ] as const) {
       test(`legal pages: ${name} has no axe-core violations at WCAG 2.2 AA, in ${colorScheme}`, async ({
         page,
@@ -92,7 +92,7 @@ test.describe("in dark", () => {
   test("legal pages: the footer adds no axe-core violations to the play and team pages", async ({
     page,
   }) => {
-    for (const path of ["/play.html", "/team.html"]) {
+    for (const path of ["/play", "/team"]) {
       await open(page, path);
       await noViolations(page, "footer");
     }
@@ -144,11 +144,11 @@ test.describe("with JavaScript off", () => {
   test.use({ javaScriptEnabled: false });
 
   test("legal pages: with JavaScript off, both pages read in full", async ({ page }) => {
-    await page.goto("/privacy.html");
+    await page.goto("/privacy");
     await expect(page.getByRole("heading", { level: 2 })).toHaveCount(11);
     await expect(page.locator("main table tbody tr")).toHaveCount(8);
     await expect(page.locator("footer")).toContainText("© 2026 Spirecrown");
-    await page.goto("/terms.html");
+    await page.goto("/terms");
     await expect(page.getByRole("heading", { level: 2 })).toHaveCount(9);
   });
 });
@@ -169,11 +169,11 @@ test.describe("on a 360 by 640 screen", () => {
     await page.getByRole("link", { name: "Play now" }).click();
     await expect(page.locator(".panel .turn")).toHaveText("South to move", { timeout: 30_000 });
     await page.getByRole("button", { name: "Larger board" }).click();
-    await page.goto("/team.html");
+    await page.goto("/team");
     await page.getByRole("button", { name: "Save to my teams" }).click();
     await expect(page.locator("#saved-list [data-id]")).toHaveCount(1);
 
-    await page.goto("/privacy.html");
+    await page.goto("/privacy");
     const listed = await page.locator("main table tbody tr code").allTextContents();
     const held = await page.evaluate(() => ({
       keys: [...Object.keys(localStorage), ...Object.keys(sessionStorage)],

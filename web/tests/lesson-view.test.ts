@@ -247,7 +247,7 @@ describe("lesson view", () => {
     const next = document.activeElement as HTMLAnchorElement;
     expect([next.textContent, next.getAttribute("href")]).toEqual([
       "Next lesson: Attacking",
-      "/play.html?lesson=attacking",
+      "/play?lesson=attacking",
     ]);
     expect(page.heard.at(-1)?.endsWith(`Lesson complete. ${MOVING.done}`)).toBe(true);
     expect(page.heard.filter((said) => said.includes("Lesson complete."))).toHaveLength(1);
@@ -295,7 +295,7 @@ describe("lesson view", () => {
     await finishByGoals(page.run, page.draw);
     expect(text(".more")).toBe("Read more in How to play: Moving");
     const more = find<HTMLAnchorElement>(document, ".more a");
-    expect([more.textContent, more.getAttribute("href")]).toEqual(["Moving", "/rules.html#moving"]);
+    expect([more.textContent, more.getAttribute("href")]).toEqual(["Moving", "/rules#moving"]);
     const modified = new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true });
     more.dispatchEvent(modified);
     expect(modified.defaultPrevented).toBe(false);
@@ -470,9 +470,9 @@ describe("lesson view: the first game", () => {
     expect(page.panel.dialog.open).toBe(false);
     expect(loadLearning(storage).done).toEqual(["first-game"]);
     const next = document.activeElement as HTMLAnchorElement;
-    expect([next.textContent, next.getAttribute("href")]).toEqual(["Build a team", "/team.html"]);
+    expect([next.textContent, next.getAttribute("href")]).toEqual(["Build a team", "/team"]);
     expect(text(".more")).toBe("Read more in How to play: Your team");
-    expect(find(document, ".more a").getAttribute("href")).toBe("/rules.html#team");
+    expect(find(document, ".more a").getAttribute("href")).toBe("/rules#team");
 
     const lost = practicePage(FIRST_GAME, memory());
     chooseTeam(TEAM);

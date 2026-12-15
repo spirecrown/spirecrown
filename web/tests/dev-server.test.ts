@@ -286,7 +286,7 @@ describe("pnpm dev: the site and the Worker together", () => {
       message,
       stack: "",
       build: "0123456789ab",
-      page: "/play.html",
+      page: "/play",
     });
     expect(response.status).toBe(204);
     await vi.waitFor(

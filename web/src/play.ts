@@ -2,7 +2,7 @@ import { DEFAULT_TEAM } from "@spirecrown/engine";
 import type { Command, GameState, Level, Placement, Side } from "@spirecrown/engine";
 import { isRoomId } from "@spirecrown/protocol";
 import type { RoomOptions } from "@spirecrown/protocol";
-import { setAddress } from "./address";
+import { opensNewGame, readVisit, setAddress } from "./address";
 import { Arenas } from "./arenas";
 import { CLOSED, createArenas } from "./arenas-view";
 import { createAwake } from "./awake";
@@ -11,13 +11,14 @@ import { pause, playTurn } from "./computer";
 import { Connection } from "./connection";
 import { countGames, lessonPlay, localGame } from "./counts";
 import type { Counted } from "./counts";
-import { announce, createVoice, find, flagTitle, html } from "./dom";
+import { announce, createVoice, find, flagTitle, html, nextTask } from "./dom";
 import { KEEPS_RUNNING, STAYS, wireHowToPlay } from "./how-to-play";
 import { markOffered } from "./learn-store";
 import { LessonRun, startRun } from "./lesson";
 import type { Lesson, Run } from "./lesson";
 import { LESSONS } from "./lessons";
-import { createLessonView, offerLessons } from "./lesson-view";
+import { afterOffer } from "./lesson-offer";
+import { createLessonView } from "./lesson-view";
 import { createLobby } from "./lobby-view";
 import { Match } from "./match";
 import type { TurnTimer } from "./match";
@@ -42,7 +43,11 @@ import { findTeam, loadTeams } from "./team-store";
 import type { SavedTeam } from "./team-store";
 import { createThinker } from "./thinker";
 import { wireUnitGuide } from "./unit-guide";
-import { wireZoom } from "./zoom";
+
+// The modules above run in one task once the rules' WebAssembly arrives. The page is built and its
+// first game drawn in the next, so that on a slow phone neither holds up input as long as both
+// would.
+await nextTask();
 
 /** Wall-clock time, sped up in development by `?speed=N` to try the turn timer. */
 function clock(): () => number {
@@ -101,14 +106,15 @@ const welcome = mount<HTMLDialogElement>("#welcome");
 // `start` starts the game at once, unless its room was bad, which the dialog has to say. A device
 // never offered the lessons is offered them first. The address keeps only a good room, a good
 // room to watch, the arenas, or a lesson, which a reload shows again, so a reload never replays
-// the link.
-const search = new URLSearchParams(location.search);
-const room = search.get("room");
+// the link. What the address names is read by readVisit alone, which start.ts reads too, to offer
+// the lessons only on a visit that comes to the new-game dialog.
+const visit = readVisit(location.search);
+const room = visit.room;
 const joining = room !== null && isRoomId(room);
-const watched = search.get("watch");
+const watched = visit.watch;
 const watching = !joining && watched !== null && isRoomId(watched);
-const arenasLink = !joining && !watching && search.has("arenas");
-const lessonId = joining || watching || arenasLink ? null : search.get("lesson");
+const arenasLink = !joining && !watching && visit.arenas !== null;
+const lessonId = joining || watching || arenasLink ? null : visit.lesson;
 const addressed = LESSONS.find(({ id }) => id === lessonId);
 
 /** The game on the board: none while an online game has not begun. */
@@ -138,8 +144,13 @@ const thinker = createThinker(
   () => new Worker(new URL("./opponent-worker.ts", import.meta.url), { type: "module" }),
 );
 
-/** The computer, thinking in its worker at this level. */
+/**
+ * The computer, thinking in its worker at this level. The worker starts loading now, as the game
+ * begins, so that the computer's first turn doesn't wait for it, whichever side moves first. Made
+ * after the game is put on the board, which ends the worker of the game it replaces.
+ */
 function computerOpponent(side: Side, level: Level): Opponent {
+  thinker.warm();
   return {
     side,
     choose: (state) => thinker.think({ state, level, seed: Math.floor(Math.random() * 2 ** 32) }),
@@ -155,10 +166,12 @@ const offered = () => offeredTeams(loadTeams(storage), linked);
 
 /**
  * Puts a game on the board, with its log so far, which the announcer doesn't read out again. The
- * computer's search for the game it replaces is ended.
+ * computer's search for the game it replaces is ended. With no game to replace, as when a lesson's
+ * first game begins after its team form, the computer's worker is kept, which is already loading
+ * for the game put.
  */
 function put(next: Match | null): void {
-  thinker.stop();
+  if (match) thinker.stop();
   match = next;
   const lines = next?.log ?? [];
   log.replaceChildren(...lines.map((line) => html(document, "li", {}, line)));
@@ -227,10 +240,10 @@ function startLocal(setup: Setup): void {
   const game = resolveSetup(setup, Math.random, offered(), fielded?.id ?? null);
   begun = true;
   const { computer, level } = game;
-  opponent = computer && computerOpponent(computer, level);
   fielded = game.computerTeam;
   const next = newMatch(game.north, game.south, game.humans, game.turnTime);
   show(next, localGame(next, computer, level));
+  opponent = computer && computerOpponent(computer, level);
   render();
 }
 
@@ -311,12 +324,12 @@ function startLesson(lesson: Lesson): void {
   const started = startRun(lesson, { now: clock() }, run);
   begun = true;
   run = started;
+  lessonView.show(started);
+  show(started.match, lessonPlay(started));
   opponent =
     started instanceof LessonRun
       ? { side: "north", choose: () => Promise.resolve(started.reply()) }
       : computerOpponent("north", started.lesson.game.level);
-  lessonView.show(started);
-  show(started.match, lessonPlay(started));
   render();
 }
 
@@ -345,7 +358,6 @@ const panel = createPanel(
   (part) => void howToPlay.open(part),
 );
 mount("#board .board-scroll").append(board.element);
-wireZoom(mount<HTMLButtonElement>("#zoom-board"), mount<HTMLElement>("#board"), settings);
 mount("#panel").append(panel.element);
 document.body.append(panel.dialog);
 
@@ -515,11 +527,10 @@ if (joining) {
     if (match === behind) counts.start(localGame(behind, null, "easy"));
   };
   setupDialog.addEventListener("close", played);
-  if (room !== null || watched !== null) setup.open(true, BAD_LINK);
-  else if (lessonId !== null) setup.open(true, NO_LESSON);
-  else
-    offerLessons(welcome, storage, () => {
+  if (opensNewGame(visit)) {
+    afterOffer(welcome, () => {
       if (chosen?.start) start(chosen.setup, null);
       else setup.open(true);
     });
+  } else setup.open(true, room !== null || watched !== null ? BAD_LINK : NO_LESSON);
 }

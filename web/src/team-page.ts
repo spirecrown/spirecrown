@@ -79,7 +79,7 @@ export function createTeamPage(
   const field = createFormationView(doc, builder, changed, () => look);
   const roster = createRosterTable(doc, builder, changed, () => look);
   const inHand = mount("#in-hand");
-  inHand.after(field.element);
+  mount(".field-space").append(field.element);
   field.element.setAttribute("aria-describedby", "field-keys");
   field.element.setAttribute("aria-keyshortcuts", "R");
   mount("#on-field").append(field.list);
@@ -316,12 +316,15 @@ export function createTeamPage(
   });
 
   // The game gets the team in its link, so it plays whether or not this device could keep it. A
-  // team that isn't kept stays in this page's address, for the Back button.
+  // team that isn't kept stays in this page's address, for the Back button: in its hash alone, as
+  // the apps' tauri: pages may change nothing else, whether this page is /team or /team.html.
   playButton.addEventListener("click", () => {
     if (!legal()) return;
     const code = encodeTeam(builder.view().formation);
     const name = shownName(current.name);
-    if (current.id === null || refused) win.history.replaceState(null, "", teamLink(code, name));
+    if (current.id === null || refused) {
+      win.history.replaceState(null, "", new URL(teamLink(code, name), win.location.href).hash);
+    }
     go(teamLink(code, name, "play"));
   });
 

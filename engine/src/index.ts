@@ -194,9 +194,23 @@ export function canSpecial(state: GameState, unit: string): boolean {
   return settled(wasm.canSpecial(state, unit));
 }
 
-/** A unit's status effects, worked out from every focus on the board. */
+/** Every unit's effects in each state asked about, by unit id. */
+const effectsIn = new WeakMap<GameState, Map<string, Effects>>();
+
+/**
+ * A unit's status effects, worked out from every focus on the board. A board drawn asks for each
+ * unit's, and the rules read the whole state on every call, so the first call for a state works
+ * out every unit's at once and the rest are looked up. A state is never changed once made, so
+ * what was worked out for it stays right.
+ */
 export function effects(state: GameState, unit: string): Effects {
-  return settled(wasm.effects(state, unit));
+  let all = effectsIn.get(state);
+  if (!all) {
+    all = new Map(settled(wasm.allEffects(state)));
+    effectsIn.set(state, all);
+  }
+  // A unit not on the board is refused by the rules, as before.
+  return all.get(unit) ?? settled(wasm.effects(state, unit));
 }
 
 /** Rules 3.14 to 3.16: the turn's limit in seconds. */

@@ -381,7 +381,7 @@ describe("setup: review fixes", () => {
   });
 
   // Review: Play hands the team over in the link, so the game never depends on storage.
-  it("setup: a /play.html link's team is offered and chosen first, as the saved team with its code", () => {
+  it("setup: a /play link's team is offered and chosen first, as the saved team with its code", () => {
     const formation = team(["knight", "cleric"]);
     const code = encodeTeam(formation);
     const hash = new URL(teamLink(code, "  Pair  ", "play"), "http://localhost").hash;

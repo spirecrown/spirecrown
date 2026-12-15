@@ -1,4 +1,4 @@
-// The unit guide: an entry for every unit type, on /units.html and in a dialog over a game or a
+// The unit guide: an entry for every unit type, on /units and in a dialog over a game or a
 // team. Its words are unit-text.ts's; every number, flag, and marked tile is the engine's.
 import {
   aimsAtSelf,
@@ -14,13 +14,13 @@ import {
 import type { UnitType } from "@spirecrown/engine";
 import { drawPosition, position, stopWhileScrolling, tileOf, unitAt } from "./diagram";
 import type { Diagram, Mark, Piece } from "./diagram";
-import { goToHeading, html, term } from "./dom";
+import { afterNextFrame, goToHeading, html, term } from "./dom";
 import { unitSwatch } from "./grid";
 import { SPECIAL_NAMES, STATS, UNIT_NAMES } from "./names";
 import { adoptLinks, pageDialog, plainClick } from "./page-dialog";
 import { UNIT_TEXT } from "./unit-text";
 
-const PAGE = "/units.html";
+const PAGE = "/units";
 /** Section 9's order, which is the roster's. */
 const TYPES = Object.keys(UNIT_NAMES) as UnitType[];
 /** Where the unit an entry is about stands in its diagrams. */
@@ -42,7 +42,7 @@ export function typeOfSlug(slug: string): UnitType | undefined {
   return TYPES.find((type) => unitSlug(type) === slug);
 }
 
-/** "/units.html#vanguard": the address of the unit's entry. */
+/** "/units#vanguard": the address of the unit's entry. */
 export function unitHref(type: UnitType): string {
   return `${PAGE}#${unitSlug(type)}`;
 }
@@ -74,22 +74,22 @@ const TRAIT_LINES: TraitLine[] = [
   },
   line(
     (type) => UNITS[type].attack === "blockable",
-    "Its attack is [blockable](/rules.html#attack-kinds): it can be blocked from the front and side.",
+    "Its attack is [blockable](/rules#attack-kinds): it can be blocked from the front and side.",
     ["5.7"],
   ),
   line(
     (type) => UNITS[type].attack === "unblockable",
-    "Its attack is [unblockable](/rules.html#attack-kinds): only a Barrier stops it.",
+    "Its attack is [unblockable](/rules#attack-kinds): only a Barrier stops it.",
     ["5.8"],
   ),
   line(
     (type) => UNITS[type].attack === "focus",
-    "Its attack is a [focus spell](/rules.html#focus): it lasts while the unit keeps focusing, and nothing stops it.",
+    "Its attack is a [focus spell](/rules#focus): it lasts while the unit keeps focusing, and nothing stops it.",
     ["5.9"],
   ),
   line(
     (type) => UNITS[type].attack === "heal",
-    "Its attack [heals](/rules.html#damage) and never harms.",
+    "Its attack [heals](/rules#damage) and never harms.",
     ["5.25"],
   ),
   line(
@@ -99,17 +99,17 @@ const TRAIT_LINES: TraitLine[] = [
   ),
   line(
     (type) => UNITS[type].teleports,
-    "It [teleports](/rules.html#teleport): it lands on any empty tile in reach, whatever stands between.",
+    "It [teleports](/rules#teleport): it lands on any empty tile in reach, whatever stands between.",
     ["4.6"],
   ),
   line(
     (type) => TRAITS[type].holdsGround,
-    "It never [steps aside](/rules.html#moving) to let a friend through.",
+    "It never [steps aside](/rules#moving) to let a friend through.",
     ["4.4"],
   ),
   line(
     (type) => TRAITS[type].opensWaiting,
-    "It [sits out](/rules.html#start) its side's first turn when its side moves first.",
+    "It [sits out](/rules#start) its side's first turn when its side moves first.",
     ["3.12", "3.13"],
   ),
 ];
@@ -304,9 +304,11 @@ export function unitEntry(
 
 /**
  * Writes Contents and every unit's entry, in section 9's order, into `root`, and goes to the entry
- * the address names: it wasn't there yet when the browser looked for it.
+ * the address names: it wasn't there yet when the browser looked for it. Each entry is written
+ * after the last is drawn: the twenty at once held up the page for a moment on a phone, and so did
+ * drawing several in one frame.
  */
-export function showUnitGuide(root: HTMLElement): void {
+export async function showUnitGuide(root: HTMLElement): Promise<void> {
   const doc = root.ownerDocument;
   const contents = html(
     doc,
@@ -322,7 +324,18 @@ export function showUnitGuide(root: HTMLElement): void {
       ),
     ),
   );
-  root.replaceChildren(contents, ...TYPES.map((type) => unitEntry(doc, type)));
+  root.setAttribute("aria-busy", "true");
+  root.replaceChildren(contents);
+  try {
+    for (const type of TYPES) {
+      await afterNextFrame();
+      root.append(unitEntry(doc, type));
+    }
+  } finally {
+    root.removeAttribute("aria-busy");
+  }
+  // Read now, not at the start: a Contents link clicked before its entry was there names it. Going
+  // there any sooner would scroll before what follows the entry exists, and that would then move.
   const named = typeOfSlug(doc.location.hash.slice(1));
   const heading = named && doc.getElementById(unitSlug(named));
   if (heading) goToHeading(heading);

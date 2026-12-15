@@ -157,7 +157,7 @@ export function saveSetup(storage: Pick<Storage, "setItem">, setup: Setup): void
 }
 
 /**
- * The choice a link to /play.html makes, laid over the stored one. The link can carry `opponent`,
+ * The choice a link to /play makes, laid over the stored one. The link can carry `opponent`,
  * `level`, and `side`, each kept only when it is one of the dialog's values, and `start`, which
  * presses Start for the player unless the game is online, since only Start makes a room. Teams and
  * turn time come from the stored choice. Null when the link carries none of the four.
@@ -179,7 +179,7 @@ export function linkedSetup(
 const LINKED = "link";
 
 /**
- * The legal team a /play.html link carries, as the saved team with the same code if there is one,
+ * The legal team a /play link carries, as the saved team with the same code if there is one,
  * so that the choice is remembered by its id; null if the hash carries no legal team.
  */
 export function linkedTeam(hash: string, saved: SavedTeam[]): SavedTeam | null {
@@ -278,7 +278,7 @@ export function resolveSetup(
 
 /** What the new-game dialog is given besides itself, its storage, and `start`. */
 export interface SetupOptions {
-  /** The team a /play.html link carries. */
+  /** The team a /play link carries. */
   linked?: SavedTeam | null;
   /** Leaves for an address, as joining a friend's game does. */
   go?: (address: string) => void;
@@ -478,7 +478,7 @@ export function createSetup(
 }
 
 const NOT_AN_INVITE =
-  "That isn't a Spirecrown invite link. It looks like https://spirecrown.com/play.html?room=k7m2q9xr4t.";
+  "That isn't a Spirecrown invite link. It looks like https://spirecrown.com/play?room=k7m2q9xr4t.";
 
 /**
  * The field for a friend's invite link: "Join their game", or Enter in the field, goes to its
@@ -497,7 +497,7 @@ function wireJoinLink(form: HTMLFormElement, go: (address: string) => void): voi
   };
   const join = () => {
     const room = roomFromLink(input.value);
-    if (room) return go(new URL(`/play.html?room=${room}`, location.origin).href);
+    if (room) return go(new URL(`/play?room=${room}`, location.origin).href);
     showError(NOT_AN_INVITE);
     input.focus();
   };

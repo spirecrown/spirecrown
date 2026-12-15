@@ -5,17 +5,175 @@
       "startServerReadyPattern": "Local",
       "url": [
         "http://localhost:4174/",
-        "http://localhost:4174/privacy.html",
-        "http://localhost:4174/terms.html"
+        "http://localhost:4174/play",
+        "http://localhost:4174/play?opponent=computer&level=beginner&side=south&start",
+        "http://localhost:4174/team",
+        "http://localhost:4174/learn",
+        "http://localhost:4174/rules",
+        "http://localhost:4174/units",
+        "http://localhost:4174/account",
+        "http://localhost:4174/privacy",
+        "http://localhost:4174/terms"
       ],
-      "numberOfRuns": 1,
-      "settings": { "onlyCategories": ["seo", "accessibility"] }
+      "numberOfRuns": 3,
+      "settings": { "onlyCategories": ["performance", "accessibility", "seo"] }
     },
     "assert": {
-      "assertions": {
-        "categories:seo": ["error", { "minScore": 1 }],
-        "categories:accessibility": ["error", { "minScore": 1 }]
-      }
+      "assertMatrix": [
+        {
+          "matchingUrlPattern": ".*",
+          "aggregationMethod": "pessimistic",
+          "assertions": {
+            "categories:accessibility": ["error", { "minScore": 1 }],
+            "largest-contentful-paint": [
+              "error",
+              { "maxNumericValue": 2500, "aggregationMethod": "median" }
+            ],
+            "cumulative-layout-shift": [
+              "error",
+              { "maxNumericValue": 0.1, "aggregationMethod": "median" }
+            ],
+            "total-blocking-time": [
+              "error",
+              { "maxNumericValue": 200, "aggregationMethod": "median" }
+            ],
+            "resource-summary:third-party:count": ["error", { "maxNumericValue": 0 }]
+          }
+        },
+        {
+          "matchingUrlPattern": "^https?://[^/]+/(learn|rules|units|privacy|terms)?$",
+          "aggregationMethod": "pessimistic",
+          "assertions": {
+            "categories:seo": ["error", { "minScore": 1 }]
+          }
+        },
+        {
+          "matchingUrlPattern": "^https?://[^/]+/$",
+          "aggregationMethod": "pessimistic",
+          "assertions": {
+            "resource-summary:document:size": ["error", { "maxNumericValue": 76800 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 20480 }],
+            "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 15360 }],
+            "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
+            "resource-summary:image:size": ["error", { "maxNumericValue": 15360 }],
+            "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
+            "resource-summary:other:size": ["error", { "maxNumericValue": 15360 }],
+            "resource-summary:total:size": ["error", { "maxNumericValue": 153600 }]
+          }
+        },
+        {
+          "matchingUrlPattern": "^https?://[^/]+/play$",
+          "aggregationMethod": "pessimistic",
+          "assertions": {
+            "resource-summary:document:size": ["error", { "maxNumericValue": 20480 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 348160 }],
+            "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 35840 }],
+            "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
+            "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
+            "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
+            "resource-summary:other:size": ["error", { "maxNumericValue": 256000 }],
+            "resource-summary:total:size": ["error", { "maxNumericValue": 680960 }]
+          }
+        },
+        {
+          "matchingUrlPattern": "^https?://[^/]+/play\\?",
+          "aggregationMethod": "pessimistic",
+          "assertions": {
+            "resource-summary:document:size": ["error", { "maxNumericValue": 20480 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 363520 }],
+            "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 35840 }],
+            "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
+            "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
+            "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
+            "resource-summary:other:size": ["error", { "maxNumericValue": 261120 }],
+            "resource-summary:total:size": ["error", { "maxNumericValue": 696320 }]
+          }
+        },
+        {
+          "matchingUrlPattern": "^https?://[^/]+/team$",
+          "aggregationMethod": "pessimistic",
+          "assertions": {
+            "resource-summary:document:size": ["error", { "maxNumericValue": 10240 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 174080 }],
+            "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 40960 }],
+            "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
+            "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
+            "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
+            "resource-summary:other:size": ["error", { "maxNumericValue": 256000 }],
+            "resource-summary:total:size": ["error", { "maxNumericValue": 496640 }]
+          }
+        },
+        {
+          "matchingUrlPattern": "^https?://[^/]+/learn$",
+          "aggregationMethod": "pessimistic",
+          "assertions": {
+            "resource-summary:document:size": ["error", { "maxNumericValue": 5120 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 40960 }],
+            "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 35840 }],
+            "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
+            "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
+            "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
+            "resource-summary:other:size": ["error", { "maxNumericValue": 15360 }],
+            "resource-summary:total:size": ["error", { "maxNumericValue": 112640 }]
+          }
+        },
+        {
+          "matchingUrlPattern": "^https?://[^/]+/rules$",
+          "aggregationMethod": "pessimistic",
+          "assertions": {
+            "resource-summary:document:size": ["error", { "maxNumericValue": 30720 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 143360 }],
+            "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 35840 }],
+            "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
+            "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
+            "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
+            "resource-summary:other:size": ["error", { "maxNumericValue": 256000 }],
+            "resource-summary:total:size": ["error", { "maxNumericValue": 486400 }]
+          }
+        },
+        {
+          "matchingUrlPattern": "^https?://[^/]+/units$",
+          "aggregationMethod": "pessimistic",
+          "assertions": {
+            "resource-summary:document:size": ["error", { "maxNumericValue": 5120 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 153600 }],
+            "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 35840 }],
+            "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
+            "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
+            "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
+            "resource-summary:other:size": ["error", { "maxNumericValue": 256000 }],
+            "resource-summary:total:size": ["error", { "maxNumericValue": 471040 }]
+          }
+        },
+        {
+          "matchingUrlPattern": "^https?://[^/]+/account$",
+          "aggregationMethod": "pessimistic",
+          "assertions": {
+            "resource-summary:document:size": ["error", { "maxNumericValue": 10240 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 40960 }],
+            "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 40960 }],
+            "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
+            "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
+            "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
+            "resource-summary:other:size": ["error", { "maxNumericValue": 15360 }],
+            "resource-summary:total:size": ["error", { "maxNumericValue": 128000 }]
+          }
+        },
+        {
+          "matchingUrlPattern": "^https?://[^/]+/(privacy|terms)$",
+          "aggregationMethod": "pessimistic",
+          "assertions": {
+            "resource-summary:document:size": ["error", { "maxNumericValue": 25600 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 20480 }],
+            "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 10240 }],
+            "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
+            "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
+            "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
+            "resource-summary:other:size": ["error", { "maxNumericValue": 15360 }],
+            "resource-summary:total:size": ["error", { "maxNumericValue": 81920 }]
+          }
+        }
+      ]
     },
     "upload": { "target": "filesystem", "outputDir": ".lighthouseci" }
   }

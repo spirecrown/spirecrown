@@ -47,9 +47,24 @@ jobs:
       - run: pnpm format:check
       - run: pnpm test
       - run: pnpm build
-      # The browser tests and Lighthouse, on the built site, in the Google Chrome the runner has.
+      # The browser tests, on the built site, in the Google Chrome the runner has.
       - run: pnpm --filter @spirecrown/web e2e
-      - run: pnpm --filter @spirecrown/web lighthouse
+      # Lighthouse: each page's LCP, CLS, blocking time, and bytes against its budget, and its
+      # accessibility and SEO scores.
+      - id: lighthouse
+        run: pnpm --filter @spirecrown/web lighthouse
+      # Each page's measures against its budgets, on the run's summary page, whether or not they
+      # passed. It fails if a JavaScript budget has so much room that 100 KB more JavaScript passes.
+      - if: ${{ !cancelled() && (steps.lighthouse.outcome == 'success' || steps.lighthouse.outcome == 'failure') }}
+        run: pnpm --filter @spirecrown/web budgets
+      # The full reports of a failed run, for the people who can see this repository.
+      - if: ${{ failure() && steps.lighthouse.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lighthouse
+          path: web/.lighthouseci
+          include-hidden-files: true
+          retention-days: 7
       # The built Worker's config (routes, previews, bindings), checked offline with no token.
       - run: pnpm --filter @spirecrown/server exec wrangler deploy --dry-run --cwd ../web
       # The build that was checked is the build that deploys, with its source maps for reading

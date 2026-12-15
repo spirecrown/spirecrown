@@ -119,7 +119,7 @@ describe("team page: review fixes", () => {
     expect(view.text("#announcer")).toMatch(/Couldn't save on this device/);
   });
 
-  it("team page: Play hands the team to /play.html in a link, whether or not it was saved", () => {
+  it("team page: Play hands the team to /play in a link, whether or not it was saved", () => {
     const view = page(refusing());
     view.get("#play").click();
     const code = encodeTeam(DEFAULT_TEAM);
@@ -257,6 +257,7 @@ describe("team page: accessibility review", () => {
   // Review: the unit in hand is shown as text near the field.
   it("team page: the unit in hand is written beside the field", () => {
     const view = page(memory());
+    expect(view.doc.querySelector('#in-hand + .field-space > svg[role="grid"]')).not.toBeNull();
     expect(view.text("#in-hand")).toBe("Nothing in hand.");
     view.get('#roster button[data-type="cleric"]').click();
     expect(view.text("#in-hand")).toBe("In hand: Mender, from the roster.");
@@ -303,7 +304,7 @@ describe("team page: in the desktop app", () => {
       const view = page(memory(), "", origin);
       const code = encodeTeam(DEFAULT_TEAM);
       const link = view.get<HTMLInputElement>("#share-link").value;
-      expect(link.startsWith("https://spirecrown.com/team.html#")).toBe(true);
+      expect(link.startsWith("https://spirecrown.com/team#")).toBe(true);
       expect(link).toBe(`https://spirecrown.com${teamLink(code, "Team 1")}`);
       view.get("#play").click();
       expect(view.left).toEqual([teamLink(code, "Team 1", "play")]);

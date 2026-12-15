@@ -926,7 +926,7 @@ describe("lobby-view: spectators", () => {
     await frame();
     expect(alerts()).toContain("This game already has two players.");
     const watch = shownLink("Watch this game");
-    expect(watch?.href).toBe(`${location.origin}/play.html?watch=${ROOM}`);
+    expect(watch?.href).toBe(`${location.origin}/play?watch=${ROOM}`);
     expect(document.activeElement).toBe(watch);
     expect(shownLink("Start a new game")).toBeDefined();
     expect(shownLink("Watch other games")).toBeUndefined();
@@ -959,7 +959,7 @@ describe("lobby-view: spectators", () => {
     await frame();
     expect(alerts()).toContain("This game is over and no longer kept.");
     const others = shownLink("Watch other games");
-    expect(others?.getAttribute("href")).toBe("/play.html?arenas");
+    expect(others?.getAttribute("href")).toBe("/play?arenas");
     expect(document.activeElement).toBe(others);
     expect(button("Reload")).toBeUndefined();
   });

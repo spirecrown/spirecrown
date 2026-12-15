@@ -221,6 +221,34 @@
   gap: 0.5rem;
 }
 
+/*
+ * The field's room, kept before it is drawn so that nothing below it moves (CLS), and only while it
+ * can still arrive: not without JavaScript, and not once the page couldn't start. It is the ratio
+ * of its viewBox in formation-view.ts, as wide as the field can be. The roster's room is in
+ * play.css, with the unit guide's.
+ */
+@media (scripting: enabled) {
+  .team-main:not(:has(> .loading[role="alert"])) .field-space:empty {
+    max-width: 40rem;
+    aspect-ratio: 456 / 266;
+  }
+}
+
+/*
+ * The page carries the headings and hints of the list on the field and of the roster, so that they
+ * show at once, but only its script draws what goes under them: without JavaScript, or once the
+ * page couldn't start, they are left out.
+ */
+@media (scripting: none) {
+  :is(#on-field, .roster-section) {
+    display: none;
+  }
+}
+
+.team-main:has(> .loading[role="alert"]) :is(#on-field, .roster-section) {
+  display: none;
+}
+
 /* The roster */
 
 .roster-scroll {

@@ -138,7 +138,7 @@ describe("the phone apps", () => {
     await $('input[name="opponent"][value="online"]').click();
     await $("#join-link").setValue(`https://spirecrown.com/play.html?room=${room}`);
     await $("button=Join their game").click();
-    await shows(`/play.html?room=${room}`);
+    await shows(`/play?room=${room}`);
     await expect($(".lobby-join")).toBeDisplayed();
   });
 
@@ -171,7 +171,7 @@ describe("the phone apps", () => {
     const { room } = (await (await createRoom(SERVER)).json()) as { room: string };
     // What a tap on a turn notification sends the app.
     adb("am", "start", "-n", `${APP_ID}/.MainActivity`, "--es", "room", room);
-    await shows(`/play.html?room=${room}`);
+    await shows(`/play?room=${room}`);
   });
 
   it("the turn switch stays hidden without a push service", async () => {

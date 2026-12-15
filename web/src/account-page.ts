@@ -1,4 +1,4 @@
-// The account page, /account.html: signed out, it signs in with a passkey or a recovery code, or
+// The account page, /account: signed out, it signs in with a passkey or a recovery code, or
 // makes an account; after sign-up it shows the recovery codes once; signed in, it lists the
 // passkeys, makes new codes, signs out, and deletes the account. Opened by an app shell with
 // `?app=&port=`, it hands the app a one-time code once the player is signed in. It loads no part

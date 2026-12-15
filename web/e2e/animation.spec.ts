@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { noViolations } from "./axe";
+import { interactions, recordInteractions, slowCpu, slowInteractions } from "./interactions";
 import { board, preset } from "./setup";
 
 /** Stores Animation as `motion` for the page's next load, with North to move first. */
@@ -63,35 +64,17 @@ test("animation: input answers within 200 ms while the board animates, on a slow
   page,
 }) => {
   await animated(page, "normal");
+  await recordInteractions(page);
   await board(page);
-  const client = await page.context().newCDPSession(page);
-  await client.send("Emulation.setCPUThrottlingRate", { rate: 6 });
-  await page.evaluate(() => {
-    const seen: { name: string; duration: number }[] = [];
-    Object.assign(window, { seen });
-    // An event is reported once the frame after it is drawn, so the Escape that closed the
-    // new-game dialog can come in late, timed to the game's first drawing on the slowed CPU. Only
-    // the input from here on is this test's.
-    const since = performance.now();
-    new PerformanceObserver((list) => {
-      for (const { name, duration, startTime } of list.getEntries()) {
-        if (startTime >= since) seen.push({ name, duration });
-      }
-    }).observe({
-      type: "event",
-      durationThreshold: 16,
-      buffered: false,
-    } as PerformanceObserverInit);
-  });
+  // Only this test's own input: the Escape that closed the new-game dialog can be reported late,
+  // timed to the game's first drawing on the slowed CPU.
+  const since = await page.evaluate(() => performance.now());
+  await slowCpu(page, 6);
   await fire(page);
   await page.waitForTimeout(100);
   await tile(page, "f3").click();
   await page.waitForTimeout(1000);
-  const seen = await page.evaluate(
-    () => (window as unknown as { seen: { name: string; duration: number }[] }).seen,
-  );
-  for (const { name, duration } of seen) expect(duration, name).toBeLessThan(200);
-  await client.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  expect(slowInteractions(await interactions(page, since))).toEqual([]);
 });
 
 test("animation: the board has no axe-core violations while it animates", async ({ page }) => {
@@ -111,7 +94,7 @@ test("animation: at one screen the rose turns with the board, once the animation
   page,
 }) => {
   await animated(page, "normal");
-  await page.goto("/play.html?opponent=human&start");
+  await page.goto("/play?opponent=human&start");
   const grid = page.locator('[role="grid"]');
   const corner = () => page.locator(".rose button").first().getAttribute("aria-label");
   const before = await corner();
@@ -124,7 +107,7 @@ test("animation: at one screen the rose turns with the board, once the animation
 
 test("animation: the computer waits for the animation", async ({ page }) => {
   await animated(page, "normal");
-  await page.goto("/play.html");
+  await page.goto("/play");
   const setup = page.locator("dialog#setup");
   await setup.locator('input[name="opponent"][value="computer"]').check();
   await setup.getByRole("button", { name: "Start" }).click();

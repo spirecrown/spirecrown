@@ -57,7 +57,7 @@ describe("the desktop app", () => {
     // From another page, so that ending on the board shows the home page sent the window there.
     await visit("/team.html");
     await browser.url(`${ORIGIN}/`);
-    await browser.waitUntil(async () => (await path()) === "/play.html", {
+    await browser.waitUntil(async () => (await path()) === "/play", {
       timeoutMsg: "the home address stayed",
     });
   });

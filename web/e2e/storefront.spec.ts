@@ -2,11 +2,8 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { noViolations } from "./axe";
 
-/**
- * The play page with nothing after its path. The asset server redirects /play.html to /play,
- * keeping the query, so the address the page cleans is /play.
- */
-const PLAY_PAGE = /\/play(\.html)?$/;
+/** The play page with nothing after its path, once the page has read and cleaned its query. */
+const PLAY_PAGE = /\/play$/;
 
 const dialog = (page: Page) => page.locator("dialog#setup");
 const radio = (page: Page, name: string, value: string) =>
@@ -65,7 +62,7 @@ test("storefront: a link that starts an online game opens the dialog instead", a
   page.on("request", (request) => {
     if (new URL(request.url()).pathname.startsWith("/api/rooms")) rooms.push(request.url());
   });
-  await page.goto("/play.html?opponent=online&start");
+  await page.goto("/play?opponent=online&start");
   await expect(dialog(page)).toHaveAttribute("open");
   await expect(radio(page, "opponent", "online")).toBeChecked();
   await expect(page).toHaveURL(PLAY_PAGE);
@@ -75,7 +72,7 @@ test("storefront: a link that starts an online game opens the dialog instead", a
 test("storefront: a link with a bad room and start opens the dialog and says the link was bad", async ({
   page,
 }) => {
-  await page.goto("/play.html?room=bad&opponent=computer&start");
+  await page.goto("/play?room=bad&opponent=computer&start");
   await expect(dialog(page)).toHaveAttribute("open");
   await expect(dialog(page)).toContainText("That game link isn't complete.");
   await expect(radio(page, "opponent", "computer")).toBeChecked();
@@ -84,8 +81,8 @@ test("storefront: a link with a bad room and start opens the dialog and says the
 
 // Review: a good room stayed in the address with the link's choices, so a later reload replayed them.
 test("storefront: a link to a good room keeps only the room in the address", async ({ page }) => {
-  await page.goto("/play.html?room=k7m2q9xr4t&opponent=computer&level=easy&side=south&start");
-  await expect(page).toHaveURL(/\/play(\.html)?\?room=k7m2q9xr4t$/);
+  await page.goto("/play?room=k7m2q9xr4t&opponent=computer&level=easy&side=south&start");
+  await expect(page).toHaveURL(/\/play\?room=k7m2q9xr4t$/);
 });
 
 // Review: the two columns began at 60rem, before the hero fit half the screen, and the picture
@@ -112,7 +109,7 @@ test("storefront: the wordmark is on the screen and clear of the picture, at any
 
 // Review: the home page's grid also matched the game pages' Spirecrown link, which took two columns.
 test("storefront: the game pages' Spirecrown link is as wide as its name", async ({ page }) => {
-  for (const path of ["/play.html", "/team.html"]) {
+  for (const path of ["/play", "/team"]) {
     await page.goto(path);
     const [link, name] = await page.locator("header a.home").evaluate((home) => {
       const range = document.createRange();
@@ -133,13 +130,23 @@ test("storefront: the home page's links get the game pages' focus ring", async (
       return [style.outlineStyle, style.outlineWidth, style.outlineColor];
     });
   };
-  await page.goto("/team.html");
+  await page.goto("/team");
   const played = await ring("Play");
   expect(played.slice(0, 2)).toEqual(["solid", "3px"]);
   await page.goto("/");
   for (const name of ["Play", "Teams", "Against the computer", "Build a team"]) {
     expect(await ring(name), name).toEqual(played);
   }
+});
+
+// Performance budgets plan, decision 10: links already sent with .html still work, through the redirect.
+test("storefront: an old .html address still opens its page, keeping its query", async ({
+  page,
+}) => {
+  await page.goto("/play.html?opponent=human");
+  await expect(page).toHaveURL(PLAY_PAGE);
+  await expect(dialog(page)).toHaveAttribute("open");
+  await expect(radio(page, "opponent", "human")).toBeChecked();
 });
 
 test.describe("on a 360 by 640 screen", () => {
@@ -164,10 +171,10 @@ test.describe("with JavaScript off", () => {
   test("storefront: the home page works without JavaScript", async ({ page }) => {
     await page.goto("/");
     const links = [
-      ["Play now", "/play.html?opponent=computer&level=beginner&side=south&start"],
-      ["Against the computer", "/play.html?opponent=computer"],
-      ["Two players at one screen", "/play.html?opponent=human"],
-      ["A friend online", "/play.html?opponent=online"],
+      ["Play now", "/play?opponent=computer&level=beginner&side=south&start"],
+      ["Against the computer", "/play?opponent=computer"],
+      ["Two players at one screen", "/play?opponent=human"],
+      ["A friend online", "/play?opponent=online"],
     ] as const;
     for (const [name, href] of links) {
       await expect(page.getByRole("link", { name })).toHaveAttribute("href", href);

@@ -55,9 +55,9 @@ function rulesOfEntry(type: UnitType): string[] {
 }
 
 /** The guide, written into a fresh box. */
-function guide(): HTMLElement {
+async function guide(): Promise<HTMLElement> {
   const root = document.createElement("div");
-  showUnitGuide(root);
+  await showUnitGuide(root);
   return root;
 }
 
@@ -124,15 +124,15 @@ describe("unit guide: the words", () => {
     expect(UNIT_TEXT.shrub.attack).toBeUndefined();
   });
 
-  it("unit guide: every note of section 9 is explained by an entry", () => {
+  it("unit guide: every note of section 9 is explained by an entry", async () => {
     const notes = RULES.filter((rule) => rule.startsWith("9."));
-    const cited = [...guide().querySelectorAll(".rule-numbers")].map(words).join(" ");
+    const cited = [...(await guide()).querySelectorAll(".rule-numbers")].map(words).join(" ");
     expect(notes).toHaveLength(16);
     for (const note of notes) expect(cited, note).toMatch(new RegExp(`\\b${note}\\b`));
   });
 
-  it("unit guide: every rule number an entry cites is in the spec", () => {
-    const lines = [...guide().querySelectorAll(".rule-numbers")].map(words);
+  it("unit guide: every rule number an entry cites is in the spec", async () => {
+    const lines = [...(await guide()).querySelectorAll(".rule-numbers")].map(words);
     expect(lines).toHaveLength(20);
     for (const line of lines) {
       expect(line).toMatch(/^Rules \d/);
@@ -143,8 +143,8 @@ describe("unit guide: the words", () => {
     );
   });
 
-  it("unit guide: units go by Spirecrown's names, never the original's", () => {
-    const shown = guide();
+  it("unit guide: units go by Spirecrown's names, never the original's", async () => {
+    const shown = await guide();
     const text = [...allText(), words(shown)].join(" ");
     const originals = [
       ...TYPES.map((type) => type.replace(/-/g, " ")),
@@ -239,8 +239,8 @@ describe("unit guide: the words", () => {
     }
     const links = [...entry("scout").querySelectorAll(".unit-traits a")];
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
-      "/rules.html#attack-kinds",
-      "/rules.html#start",
+      "/rules#attack-kinds",
+      "/rules#start",
     ]);
     expect(words(entry("shrub").querySelector(".unit-traits"))).toBe(
       "It never steps aside to let a friend through.",
@@ -571,8 +571,8 @@ describe("unit guide: the diagrams", () => {
     ]);
   });
 
-  it("unit guide: each diagram is an svg hidden from screen readers, named by its caption, with no roles and no tab stops", () => {
-    const boxes = [...guide().querySelectorAll(".diagram")];
+  it("unit guide: each diagram is an svg hidden from screen readers, named by its caption, with no roles and no tab stops", async () => {
+    const boxes = [...(await guide()).querySelectorAll(".diagram")];
     expect(boxes).toHaveLength(36);
     for (const box of boxes) {
       expect(box.getAttribute("role")).toBe("img");
@@ -587,9 +587,9 @@ describe("unit guide: the diagrams", () => {
   });
 
   // Review: every box was a tab stop, though on a wide screen it doesn't scroll (WCAG 2.4.3).
-  it("unit guide: a diagram's box is a tab stop only while it scrolls sideways", () => {
+  it("unit guide: a diagram's box is a tab stop only while it scrolls sideways", async () => {
     const resize = stubResize();
-    const root = guide();
+    const root = await guide();
     const stops = () => root.querySelectorAll('.diagram[tabindex="0"]').length;
     resize(320, 600);
     expect(stops()).toBe(36);

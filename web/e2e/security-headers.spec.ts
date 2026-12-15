@@ -38,15 +38,7 @@ test("security headers: playing against the computer, online, and on every page 
   const found: string[] = [];
   await watch(page, found);
 
-  for (const path of [
-    "/",
-    "/privacy.html",
-    "/terms.html",
-    "/rules.html",
-    "/units.html",
-    "/learn.html",
-    "/team.html",
-  ]) {
+  for (const path of ["/", "/privacy", "/terms", "/rules", "/units", "/learn", "/team"]) {
     await page.goto(path);
   }
   await page.getByRole("button", { name: "Save to my teams" }).click();
@@ -75,7 +67,7 @@ test("security headers: playing against the computer, online, and on every page 
   }
   await arrived;
 
-  await page.goto("/play.html");
+  await page.goto("/play");
   const dialog = page.locator("dialog#setup");
   await expect(dialog).toHaveAttribute("open");
   await dialog.getByLabel("A friend online").check();
@@ -97,6 +89,6 @@ test("security headers: playing against the computer, online, and on every page 
 });
 
 test("security headers: the play page is cross-origin isolated", async ({ page }) => {
-  await page.goto("/play.html");
+  await page.goto("/play");
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
 });

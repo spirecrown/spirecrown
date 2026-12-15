@@ -15,12 +15,12 @@
     <header class="play-header">
       <a class="home" href="/">Spirecrown</a>
       <nav aria-label="Pages">
-        <a href="/learn.html">Learn</a>
-        <a href="/team.html">Teams</a>
-        <a href="/play.html?arenas">Arenas</a>
-        <a href="/rules.html">How to play</a>
-        <a href="/units.html">Units</a>
-        <a class="account-link" href="/account.html">Sign in</a>
+        <a href="/learn">Learn</a>
+        <a href="/team">Teams</a>
+        <a href="/play?arenas">Arenas</a>
+        <a href="/rules">How to play</a>
+        <a href="/units">Units</a>
+        <a class="account-link" href="/account">Sign in</a>
       </nav>
     </header>
     <main class="play-main">
@@ -34,7 +34,7 @@
           Quick game: it seats you at the longest-waiting arena with your turn time, or opens one
           for you. Games here are casual, with no ratings. You can also watch any game in play.
         </p>
-        <p class="arenas-other"><a href="/play.html">Play the computer or a friend instead</a></p>
+        <p class="arenas-other"><a href="/play">Play the computer or a friend instead</a></p>
         <p class="arenas-counts"></p>
         <p class="connection" role="status"></p>
         <div class="arenas-start">
@@ -156,8 +156,8 @@
         <p class="notice-actions" hidden>
           <button type="button" class="reload primary" hidden>Reload</button>
           <a class="watch-game" hidden>Watch this game</a>
-          <a class="new-game" href="/play.html">Start a new game</a>
-          <a class="watch-others" href="/play.html?arenas" hidden>Watch other games</a>
+          <a class="new-game" href="/play">Start a new game</a>
+          <a class="watch-others" href="/play?arenas" hidden>Watch other games</a>
         </p>
       </section>
       <section id="lesson" class="lesson" aria-labelledby="lesson-heading" hidden>
@@ -177,7 +177,7 @@
         <p class="lesson-actions">
           <a class="next primary" hidden></a>
           <button type="button" class="restart">Start over</button>
-          <a href="/learn.html">All lessons</a>
+          <a href="/learn">All lessons</a>
         </p>
       </section>
       <div id="board" class="board-wrap">
@@ -217,7 +217,7 @@
           <label><input type="radio" name="opponent" value="online" /> A friend online</label>
         </fieldset>
         <p class="find-opponent">
-          <a href="/play.html?arenas">Find an opponent online in the arenas</a>
+          <a href="/play?arenas">Find an opponent online in the arenas</a>
         </p>
         <fieldset>
           <legend>Turn time</legend>
@@ -280,7 +280,7 @@
             </select>
             <p id="computer-team-note" class="team-note" aria-live="polite"></p>
           </div>
-          <p class="edit-teams"><a href="/team.html">Edit teams</a></p>
+          <p class="edit-teams"><a href="/team">Edit teams</a></p>
         </fieldset>
         <p class="dialog-foot">
           <button type="submit" class="primary">Start</button>
@@ -295,12 +295,12 @@
       aria-describedby="welcome-note"
     >
       <h2 id="welcome-heading">New to Spirecrown?</h2>
-      <p id="welcome-note">
+      <p id="welcome-note" elementtiming="welcome-note">
         Ten short lessons teach the game on its own board, from moving a unit to a first game
         against the computer. You can come back to them at any time from Learn.
       </p>
       <p class="welcome-actions">
-        <a class="primary" href="/play.html?lesson=moving">Start the lessons</a>
+        <a class="primary" href="/play?lesson=moving">Start the lessons</a>
         <button type="button" class="skip">Skip to a game</button>
       </p>
     </dialog>

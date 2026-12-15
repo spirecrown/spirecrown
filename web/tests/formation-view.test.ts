@@ -246,8 +246,8 @@ describe("formation-view: review fixes", () => {
     doc.body.append(roster.element);
     const named = doc.querySelectorAll('[aria-labelledby="roster-heading"]');
     expect(named).toHaveLength(1);
-    expect(named[0]?.getAttribute("role")).toBe("region");
-    expect(roster.element.getAttribute("aria-labelledby")).toBeNull();
+    expect(named[0]).toBe(roster.element);
+    expect(roster.element.getAttribute("role")).toBe("region");
   });
 
   // Review: browsers read touch-action from the svg, not from its groups.

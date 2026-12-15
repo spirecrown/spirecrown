@@ -77,11 +77,11 @@ export function decodeTeam(code: string): Placement[] | null {
 }
 
 /**
- * "/team.html#t=CODE&n=NAME", or the same for /play.html, which starts a game with the team. The
+ * "/team#t=CODE&n=NAME", or the same for /play, which starts a game with the team. The
  * hash never reaches the server.
  */
 export function teamLink(code: string, name: string, page: "team" | "play" = "team"): string {
-  return `/${page}.html#${new URLSearchParams({ t: code, n: name }).toString()}`;
+  return `/${page}#${new URLSearchParams({ t: code, n: name }).toString()}`;
 }
 
 /** The code and name a link's hash carries, or null if it carries no code. */

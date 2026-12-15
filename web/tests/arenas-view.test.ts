@@ -490,8 +490,8 @@ describe("arenas-view: Live games", () => {
       "Watch: Standard turns. Casual.",
     ]);
     expect(watches().map((each) => each.href)).toEqual([
-      `${location.origin}/play.html?watch=${LONG_GAME.room}`,
-      `${location.origin}/play.html?watch=${GAME.room}`,
+      `${location.origin}/play?watch=${LONG_GAME.room}`,
+      `${location.origin}/play?watch=${GAME.room}`,
     ]);
     expect(isShown(document.querySelector(".live-empty") ?? document.body)).toBe(false);
   });

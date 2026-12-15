@@ -13,7 +13,12 @@ describe("app links", () => {
         details: [
           {
             appIDs: ["ABCDE12345.com.spirecrown.game"],
-            components: [{ "/": "/play.html" }, { "/": "/team.html" }],
+            components: [
+              { "/": "/play" },
+              { "/": "/team" },
+              { "/": "/play.html" },
+              { "/": "/team.html" },
+            ],
           },
         ],
       },

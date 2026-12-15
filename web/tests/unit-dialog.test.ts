@@ -73,13 +73,13 @@ function heading(): HTMLElement | null {
 }
 
 describe("About this unit", () => {
-  it("About this unit: with a unit selected, the panel shows About the Longbow, linking to /units.html#longbow", () => {
+  it("About this unit: with a unit selected, the panel shows About the Longbow, linking to /units#longbow", () => {
     const { select, act } = playPage();
     expect(isShown(about())).toBe(false);
     select();
     expect(isShown(about())).toBe(true);
     expect(words(about())).toBe("About the Longbow");
-    expect(about()?.getAttribute("href")).toBe("/units.html#longbow");
+    expect(about()?.getAttribute("href")).toBe("/units#longbow");
     expect(about()?.getAttribute("data-unit")).toBe("scout");
     const details = document.querySelector(".details");
     expect(details?.nextElementSibling).toBe(about()?.parentElement);
@@ -105,7 +105,7 @@ describe("About this unit", () => {
     const newTab = dialog()?.querySelector(".page-dialog-bar a");
     expect([words(newTab), newTab?.getAttribute("href"), newTab?.getAttribute("target")]).toEqual([
       "Open in a new tab",
-      "/units.html#longbow",
+      "/units#longbow",
       "_blank",
     ]);
   });
@@ -147,7 +147,7 @@ describe("About this unit", () => {
     const link = dialog()?.querySelector<HTMLAnchorElement>("a[data-unit]");
     expect([words(link), link?.getAttribute("href"), link?.getAttribute("data-unit")]).toEqual([
       "Wyrmcaller",
-      "/units.html#wyrmcaller",
+      "/units#wyrmcaller",
       "dragonspeaker-mage",
     ]);
     expect(link?.hasAttribute("target")).toBe(false);
@@ -161,7 +161,7 @@ describe("About this unit", () => {
       "Dragonspeak (always on)",
     );
     expect(dialog()?.querySelector(".page-dialog-bar a")?.getAttribute("href")).toBe(
-      "/units.html#wyrmcaller",
+      "/units#wyrmcaller",
     );
     // Review: the Wyrmcaller's entry had no link back to the Elder Drake.
     dialog()?.querySelector<HTMLAnchorElement>('a[data-unit="dragon-tyrant"]')?.click();
@@ -174,7 +174,7 @@ describe("About this unit", () => {
     const links = [...(dialog()?.querySelectorAll(".page-dialog-body a") ?? [])];
     expect(links.length).toBeGreaterThan(0);
     for (const link of links) {
-      expect(link.getAttribute("href")).toMatch(/^\/rules\.html#/);
+      expect(link.getAttribute("href")).toMatch(/^\/rules#/);
       expect(link.getAttribute("target")).toBe("_blank");
       expect(link.querySelector(".visually-hidden")?.textContent).toBe(", in a new tab");
     }

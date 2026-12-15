@@ -29,13 +29,36 @@ export function createThinker(spawn: () => Worker, deadline = DEADLINE_MS) {
     abandon = null;
   }
 
+  /** The worker, made if there is none; its "ready" is kept even if it comes before a request. */
+  function current(): Worker {
+    if (!worker) {
+      worker = spawn();
+      ready = false;
+      worker.onmessage = (event: MessageEvent<Reply>) => {
+        if (event.data === "ready") ready = true;
+      };
+      worker.onerror = stop;
+    }
+    return worker;
+  }
+
+  /**
+   * Starts a worker loading the engine as a game begins, so that the computer's first turn doesn't
+   * wait for it, whichever side moves first. One that can't be made is left for the first request
+   * to report.
+   */
+  function warm(): void {
+    try {
+      current();
+    } catch {
+      // The first request makes it again, and rejects.
+    }
+  }
+
   function think(request: Request): Promise<Command> {
     if (abandon) stop();
     return new Promise((resolve, reject) => {
-      if (!worker) {
-        worker = spawn();
-        ready = false;
-      }
+      const searcher = current();
       let timer: ReturnType<typeof setTimeout> | undefined;
       const startClock = () => (timer = setTimeout(stop, deadline));
       if (ready) startClock();
@@ -43,7 +66,7 @@ export function createThinker(spawn: () => Worker, deadline = DEADLINE_MS) {
         clearTimeout(timer);
         reject(new Error("The search was stopped."));
       };
-      worker.onmessage = (event: MessageEvent<Reply>) => {
+      searcher.onmessage = (event: MessageEvent<Reply>) => {
         if (event.data === "ready") {
           ready = true;
           startClock();
@@ -53,10 +76,9 @@ export function createThinker(spawn: () => Worker, deadline = DEADLINE_MS) {
           resolve(event.data);
         }
       };
-      worker.onerror = stop;
-      worker.postMessage(request);
+      searcher.postMessage(request);
     });
   }
 
-  return { think, stop };
+  return { think, warm, stop };
 }

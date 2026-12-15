@@ -167,7 +167,7 @@ fn configures_the_phones() {
         json!([{
             "scheme": ["https"],
             "host": "spirecrown.com",
-            "pathPrefix": ["/play.html", "/team.html"],
+            "pathPrefix": ["/play", "/team"],
             "appLink": true
         }])
     );

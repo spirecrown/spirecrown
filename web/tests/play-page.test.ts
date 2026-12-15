@@ -1,5 +1,7 @@
+import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
-import { builtPage, read, words } from "./dom-helpers";
+import { createBoard } from "../src/board-view";
+import { builtPage, keptRoom, read, words } from "./dom-helpers";
 
 const html = read("play.html");
 const doc = builtPage("play.html");
@@ -46,6 +48,12 @@ describe("play.html", () => {
   });
 
   // Plan: a new-game dialog asks for the opponent, the level, and the side.
+  // Performance budgets: start.ts waits for the browser to report the lessons offer painted, which
+  // it reports only for an element marked to be timed. Unmarked, every first visit waits a second.
+  it("play.html: the lessons offer's note is marked for the browser to report its paint", () => {
+    expect(doc.querySelector("#welcome #welcome-note")?.hasAttribute("elementtiming")).toBe(true);
+  });
+
   it("play.html: the new-game dialog asks for the opponent, the level, and the side by radio groups", () => {
     const choices = [...doc.querySelectorAll("dialog#setup form fieldset")].filter((fieldset) =>
       fieldset.querySelector('input[type="radio"]'),
@@ -108,7 +116,7 @@ describe("play.html", () => {
 
   // Plan: the new-game dialog gains two team choices, each with the default team, and "Edit teams".
   // Corrected for computer-teams: the computer's team has a select of its own, a third.
-  it("play.html: the new-game dialog has the three team choices and a link to /team.html", () => {
+  it("play.html: the new-game dialog has the three team choices and a link to /team", () => {
     const selects = [...doc.querySelectorAll("dialog#setup form select")];
     expect(selects.map((select) => select.id)).toEqual([
       "first-team",
@@ -125,12 +133,12 @@ describe("play.html", () => {
     for (const label of ["North's team", "South's team", "Your team", "The computer's team"]) {
       expect(text, label).toContain(label);
     }
-    const link = doc.querySelector('dialog#setup a[href="/team.html"]');
+    const link = doc.querySelector('dialog#setup a[href="/team"]');
     expect(link?.textContent?.trim()).toBe("Edit teams");
   });
 
-  it("play.html: the header has a Teams link to /team.html", () => {
-    expect(doc.querySelector('header a[href="/team.html"]')?.textContent?.trim()).toBe("Teams");
+  it("play.html: the header has a Teams link to /team", () => {
+    expect(doc.querySelector('header a[href="/team"]')?.textContent?.trim()).toBe("Teams");
   });
 
   // How-to-play plan: the header nav gains How to play after Teams. The unit guide: then Units.
@@ -142,12 +150,12 @@ describe("play.html", () => {
       link.getAttribute("href"),
     ]);
     expect(links).toEqual([
-      ["Learn", "/learn.html"],
-      ["Teams", "/team.html"],
-      ["Arenas", "/play.html?arenas"],
-      ["How to play", "/rules.html"],
-      ["Units", "/units.html"],
-      ["Sign in", "/account.html"],
+      ["Learn", "/learn"],
+      ["Teams", "/team"],
+      ["Arenas", "/play?arenas"],
+      ["How to play", "/rules"],
+      ["Units", "/units"],
+      ["Sign in", "/account"],
     ]);
   });
 
@@ -265,7 +273,7 @@ describe("play.html", () => {
     expect(watchGame?.textContent).toBe("Watch this game");
     const others = actions?.querySelector("a.watch-others[hidden]");
     expect(others?.textContent).toBe("Watch other games");
-    expect(others?.getAttribute("href")).toBe("/play.html?arenas");
+    expect(others?.getAttribute("href")).toBe("/play?arenas");
 
     const heading = doc.querySelector("#arenas h3#live-heading");
     expect(heading?.textContent).toBe("Live games");
@@ -312,13 +320,13 @@ describe("play.html", () => {
   });
 
   it("play.html: the new-game dialog links to the arenas", () => {
-    const link = doc.querySelector('dialog#setup a[href="/play.html?arenas"]');
+    const link = doc.querySelector('dialog#setup a[href="/play?arenas"]');
     expect(link?.textContent?.trim()).toBe("Find an opponent online in the arenas");
   });
 
   // Second review: the arenas had no way to the other games but Back.
   it("play.html: the arenas link to the other games", () => {
-    const link = doc.querySelector('#arenas a[href="/play.html"]');
+    const link = doc.querySelector('#arenas a[href="/play"]');
     expect(link?.textContent?.trim()).toBe("Play the computer or a friend instead");
   });
 
@@ -349,7 +357,7 @@ describe("play.html", () => {
     expect(actions).toEqual([
       ["A", "next primary", "", null, true],
       ["BUTTON", "restart", "Start over", null, false],
-      ["A", "", "All lessons", "/learn.html", false],
+      ["A", "", "All lessons", "/learn", false],
     ]);
   });
 
@@ -406,7 +414,7 @@ describe("play.html", () => {
       each.getAttribute("href"),
     ]);
     expect(choices).toEqual([
-      ["A", "Start the lessons", "/play.html?lesson=moving"],
+      ["A", "Start the lessons", "/play?lesson=moving"],
       ["BUTTON", "Skip to a game", null],
     ]);
   });
@@ -425,13 +433,13 @@ describe("what changes, file by file", () => {
   });
 
   // Storefront plan: the home page links the game pages; merging it is the release.
-  it("decisions: the home page links /play.html and /team.html", () => {
+  it("decisions: the home page links /play and /team", () => {
     const home = builtPage("index.html");
     const paths = [...home.querySelectorAll("a[href]")].map(
       (link) => new URL(link.getAttribute("href") ?? "", "https://spirecrown.com").pathname,
     );
-    expect(paths).toContain("/play.html");
-    expect(paths).toContain("/team.html");
+    expect(paths).toContain("/play");
+    expect(paths).toContain("/team");
   });
 
   // Storefront plan: one copy of how the board is drawn, in board.css, before what playing adds.
@@ -519,5 +527,38 @@ describe("accounts", () => {
     const intro = doc.querySelector(".arenas-intro")?.textContent?.replace(/\s+/g, " ") ?? "";
     expect(intro).toContain("with no ratings.");
     expect(intro).not.toContain("no names");
+  });
+});
+
+describe("play.html: performance budgets", () => {
+  // Performance budgets plan, decision 9: the board's room is kept, so nothing below it moves.
+  it("play.html: before the board is drawn its room is kept at the ratio of the board's viewBox", () => {
+    const board = createBoard(new JSDOM("").window.document, () => {});
+    const [kept, drawn] = keptRoom(read("src/play.css"), ".board-scroll", board.element);
+    expect(kept).toHaveLength(2);
+    expect(kept).toEqual(drawn);
+  });
+
+  // Review: a Larger board chosen earlier in the visit drew the board taller than the room kept
+  // for it, so the panel and the log moved down when it arrived.
+  it("play.html: a Larger board keeps a room as wide as the larger board", () => {
+    expect(read("src/play.css")).toMatch(
+      /\.board-wrap\.is-zoomed \.board,\s*\.board-wrap\.is-zoomed \.board-scroll:empty::before\s*\{[^}]*width:\s*30rem/,
+    );
+  });
+
+  // Review: the alert shared the board's grid area and was drawn under the board's box, which
+  // took the clicks and taps meant for its Reload button. e2e/start.spec.ts clicks it.
+  it("play.html: the loading line sits in the board's grid area, drawn above the board's box", () => {
+    expect(read("src/play.css")).toMatch(
+      /\.play-main > \.loading\s*\{[^}]*grid-area:\s*board;[^}]*z-index:\s*1;/,
+    );
+  });
+
+  // Review: without JavaScript the room was blank space above the line saying why no board came.
+  it("play.html: the board's room is kept only when scripts run", () => {
+    expect(read("src/play.css")).toMatch(
+      /@media \(scripting: enabled\)\s*\{\s*\.board-scroll:empty::before\s*\{[^}]*aspect-ratio/,
+    );
   });
 });

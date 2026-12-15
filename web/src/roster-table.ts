@@ -98,25 +98,14 @@ export function createRosterTable(
     ),
     html(doc, "tbody", {}, ...rows.map(({ row }) => row)),
   );
-  // One landmark, the scrolling region, takes the heading's name; the section around it is plain.
+  // A wide table scrolls sideways on a narrow screen, by keyboard too (WCAG 1.4.10). The scrolling
+  // region is the one landmark, named by the roster's heading, which team.html holds with its hint
+  // so that they show before the rules load.
   const element = html(
     doc,
-    "section",
-    { class: "roster-section" },
-    html(doc, "h2", { id: "roster-heading" }, "Roster"),
-    html(
-      doc,
-      "p",
-      { class: "hint" },
-      "Choose a unit, then a tile. It stays in hand for the next tile until you press Escape or choose it again. You can also drag a unit onto the field.",
-    ),
-    // A wide table scrolls sideways on a narrow screen, by keyboard too (WCAG 1.4.10).
-    html(
-      doc,
-      "div",
-      { class: "roster-scroll", role: "region", "aria-labelledby": "roster-heading", tabindex: 0 },
-      table,
-    ),
+    "div",
+    { class: "roster-scroll", role: "region", "aria-labelledby": "roster-heading", tabindex: 0 },
+    table,
   );
 
   function update(): void {

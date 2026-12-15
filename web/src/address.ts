@@ -23,3 +23,38 @@ export function setAddress(params: Record<string, string | null>): void {
   address.search = address.searchParams.toString().replace(/=(?=&|$)/g, "");
   if (address.href !== location.href) history.replaceState(null, "", address);
 }
+
+/**
+ * What an address of the play page names in place of a new game, each as its parameter's value
+ * (`?arenas` has ""), or null where it names none.
+ */
+export interface Visit {
+  /** A room to join. */
+  room: string | null;
+  /** A room whose game to watch. */
+  watch: string | null;
+  /** The arenas. */
+  arenas: string | null;
+  /** A lesson. */
+  lesson: string | null;
+}
+
+/**
+ * What the play page's address names, by its query `search`. play.ts routes the visit by it alone,
+ * and start.ts offers the lessons only on a visit that opens the new-game dialog, so the two always
+ * agree on which visit that is.
+ */
+export function readVisit(search: string): Visit {
+  const query = new URLSearchParams(search);
+  return {
+    room: query.get("room"),
+    watch: query.get("watch"),
+    arenas: query.get("arenas"),
+    lesson: query.get("lesson"),
+  };
+}
+
+/** Whether the visit names nothing, and so opens the new-game dialog. */
+export function opensNewGame(visit: Visit): boolean {
+  return Object.values(visit).every((value) => value === null);
+}

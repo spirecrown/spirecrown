@@ -18,7 +18,12 @@ export function appleAssociation(teamId: string) {
       details: [
         {
           appIDs: [`${teamId}.${APP_ID}`],
-          components: [{ "/": "/play.html" }, { "/": "/team.html" }],
+          components: [
+            { "/": "/play" },
+            { "/": "/team" },
+            { "/": "/play.html" },
+            { "/": "/team.html" },
+          ],
         },
       ],
     },

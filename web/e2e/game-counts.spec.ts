@@ -60,7 +60,7 @@ test("game counts: Play now counts a game against the computer on Beginner, and 
     timeout: 30_000,
   });
 
-  await page.goto("/team.html");
+  await page.goto("/team");
   const ended = (await keptCounts(page)).at(-1);
   expect(ended).toMatchObject({
     event: "game-ended",
@@ -76,12 +76,12 @@ test("game counts: a lesson is counted when it starts, and left with its steps d
   page,
 }) => {
   await keepCounts(page);
-  await page.goto("/play.html?lesson=moving");
+  await page.goto("/play?lesson=moving");
   const lesson = page.locator("section#lesson");
   await expect(lesson.locator(".lesson-count")).toHaveText("Step 1 of 4");
   await page.locator('[data-tile="f9"]').click();
   await expect(lesson.locator(".lesson-count")).toHaveText("Step 2 of 4");
-  await page.goto("/team.html");
+  await page.goto("/team");
   await expect(page.getByRole("button", { name: "Save to my teams" })).toBeVisible();
   expect(await keptCounts(page)).toEqual([
     { event: "lesson-started", mode: "lesson", level: "moving", ending: "", winner: "", turns: 0 },
@@ -98,17 +98,17 @@ test("game counts: a lesson is counted when it starts, and left with its steps d
 
 test("game counts: the new-game dialog alone counts nothing", async ({ page }) => {
   const sent = countsOf(page);
-  await page.goto("/play.html");
+  await page.goto("/play");
   await expect(page.locator("dialog#setup")).toHaveAttribute("open");
   await page.waitForTimeout(2_000);
-  await page.goto("/team.html");
+  await page.goto("/team");
   await expect(page.getByRole("button", { name: "Save to my teams" })).toBeVisible();
   expect(sent).toEqual([]);
 });
 
 test("game counts: an online game sends no count from the page", async ({ page }) => {
   const sent = countsOf(page);
-  await page.goto("/play.html");
+  await page.goto("/play");
   const dialog = page.locator("dialog#setup");
   await expect(dialog).toHaveAttribute("open");
   await dialog.getByLabel("A friend online").check();
@@ -116,7 +116,7 @@ test("game counts: an online game sends no count from the page", async ({ page }
   await expect(page.getByRole("textbox", { name: /link/i })).toHaveValue(/room=/, {
     timeout: 30_000,
   });
-  await page.goto("/team.html");
+  await page.goto("/team");
   await expect(page.getByRole("button", { name: "Save to my teams" })).toBeVisible();
   expect(sent).toEqual([]);
 });
@@ -126,7 +126,7 @@ test("game counts: Escape on the first dialog with A friend online counts the ga
   page,
 }) => {
   const sent = countsOf(page);
-  await page.goto("/play.html");
+  await page.goto("/play");
   const dialog = page.locator("dialog#setup");
   await expect(dialog).toHaveAttribute("open");
   await dialog.getByLabel("A friend online").check();

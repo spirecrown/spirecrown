@@ -53,9 +53,9 @@ function legalPage({ file, title, description, canonical, h1 }: Legal): Document
   const nav = home?.nextElementSibling;
   expect(nav?.matches('nav[aria-label="Pages"]')).toBe(true);
   expect(links(nav?.querySelectorAll("a") ?? [])).toEqual([
-    ["Play", "/play.html"],
-    ["Teams", "/team.html"],
-    ["Sign in", "/account.html"],
+    ["Play", "/play"],
+    ["Teams", "/team"],
+    ["Sign in", "/account"],
   ]);
 
   expect([...doc.querySelectorAll("h1")].map(words)).toEqual([h1]);
@@ -95,7 +95,7 @@ describe("pages: what every page shares", () => {
         'header nav[aria-label="Pages"]',
       )?.lastElementChild;
       expect(last?.classList.contains("account-link"), file).toBe(true);
-      expect(last?.getAttribute("href"), file).toBe("/account.html");
+      expect(last?.getAttribute("href"), file).toBe("/account");
     }
   });
 
@@ -135,8 +135,8 @@ describe("pages: what every page shares", () => {
       expect(navs, file).toHaveLength(1);
       expect(navs[0]?.getAttribute("aria-label"), file).toBe("Policies");
       expect(links(navs[0]?.querySelectorAll("a") ?? []), file).toEqual([
-        ["Privacy", "/privacy.html"],
-        ["Terms", "/terms.html"],
+        ["Privacy", "/privacy"],
+        ["Terms", "/terms"],
       ]);
       const lines = [...(footer?.querySelectorAll("p") ?? [])].map(words);
       expect(lines, file).toContain(`Contact: ${CONTACT}`);

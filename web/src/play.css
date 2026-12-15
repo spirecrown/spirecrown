@@ -116,11 +116,25 @@ body.play {
   .play-main:is([data-screen="playing"], [data-screen="over"], [data-screen="arenas-waiting"]) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "online" "board" "panel" "log";
+    grid-template-rows: none;
+    align-content: start;
+  }
+
+  /*
+   * At least a screen tall while the board and the panel can still arrive, so the footer starts
+   * below the fold and their arrival can't push it, still on screen, off it: not without
+   * JavaScript, and not once the page couldn't start.
+   */
+  @media (scripting: enabled) {
+    .play-main:not(:has(> .loading[role="alert"])) {
+      min-height: 100svh;
+    }
   }
 
   .play-main:is([data-screen="outdated"], [data-screen="replaced"]) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "lobby" "board" "panel" "log";
+    grid-template-rows: none;
   }
 }
 
@@ -135,6 +149,18 @@ body.play {
   margin: 0;
 }
 
+/*
+ * On the play page the line, and the alert that replaces it, sit where the board will be, so that
+ * removing it moves nothing. They are drawn above the board's box, which shares their grid area
+ * and comes later in the page, so that the alert's Reload button takes clicks and taps.
+ */
+.play-main > .loading {
+  grid-area: board;
+  place-self: center;
+  z-index: 1;
+  text-align: center;
+}
+
 .loading p {
   margin: 0 0 0.5rem;
 }
@@ -146,6 +172,19 @@ body.play {
 
 .board-scroll {
   overflow-x: auto;
+}
+
+/*
+ * The board's room, kept before it is drawn so that nothing below it moves (CLS): as wide as the
+ * board, at the ratio of its viewBox in board-view.ts. Without JavaScript no board comes, so no
+ * room is kept above the line that says so.
+ */
+@media (scripting: enabled) {
+  .board-scroll:empty::before {
+    content: "";
+    display: block;
+    aspect-ratio: 600 / 352;
+  }
 }
 
 /*
@@ -176,7 +215,8 @@ body.play {
     color: var(--bg-deep);
   }
 
-  .board-wrap.is-zoomed .board {
+  .board-wrap.is-zoomed .board,
+  .board-wrap.is-zoomed .board-scroll:empty::before {
     width: 30rem;
   }
 }
@@ -1040,6 +1080,7 @@ body.play {
 @media (max-width: 56rem) {
   .play-main[data-lesson] {
     grid-template-areas: "lesson" "board" "panel" "log";
+    grid-template-rows: none;
   }
 }
 
@@ -1230,6 +1271,20 @@ body.play {
 .rematch-line,
 .result-team {
   font-size: 0.95rem;
+}
+
+/*
+ * The room of a list only a script draws, the team builder's roster, the unit guide, or the
+ * lessons, kept so that nothing below it moves (CLS), and only while it can still arrive or is still
+ * being written: not without JavaScript, and not once the page couldn't start. Each list is taller
+ * than a screen, so a screen's height puts what follows it below the fold, where its arrival moves
+ * nothing in view.
+ */
+@media (scripting: enabled) {
+  main:not(:has(> .loading[role="alert"]))
+    :is(#roster, #units, #lessons):is(:empty, [aria-busy="true"]) {
+    min-height: 100svh;
+  }
 }
 
 /* How to play and the unit guide: the pages and the dialogs */

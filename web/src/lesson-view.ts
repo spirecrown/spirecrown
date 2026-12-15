@@ -4,7 +4,7 @@ import { UNITS } from "@spirecrown/engine";
 import type { UnitType } from "@spirecrown/engine";
 import { find, html, setText } from "./dom";
 import { pointAt, READ_MORE, rulesLink } from "./how-to-play";
-import { loadLearning, markDone, markOffered } from "./learn-store";
+import { markDone } from "./learn-store";
 import { PracticeRun } from "./lesson";
 import type { More, Practice, Run } from "./lesson";
 import { LESSONS, lessonHref } from "./lessons";
@@ -15,7 +15,7 @@ import { unitHref } from "./unit-guide";
 const COMPLETE = "Lesson complete";
 const STARTING_OVER = "Starting over.";
 const HINT = "Hint:";
-const LAST_NEXT = { text: "Build a team", href: "/team.html" };
+const LAST_NEXT = { text: "Build a team", href: "/team" };
 
 /** What the lesson section says of a game's end, before the lesson's done line. */
 const RESULT = {
@@ -233,21 +233,4 @@ export function createLessonView(
   }
 
   return { show, update };
-}
-
-/**
- * Offers the lessons once, before a first game, to a device that has never been offered them nor
- * begun one. Any answer, Escape included, records the offer; Skip and Escape then `carryOn` with
- * what the visit would have done, as a device already offered does at once.
- */
-export function offerLessons(dialog: HTMLDialogElement, storage: Store, carryOn: () => void): void {
-  if (loadLearning(storage).offered) {
-    carryOn();
-    return;
-  }
-  markOffered(storage);
-  dialog.addEventListener("close", carryOn, { once: true });
-  find(dialog, ".skip").addEventListener("click", () => dialog.close(), { once: true });
-  dialog.showModal();
-  find<HTMLElement>(dialog, "a.primary").focus();
 }

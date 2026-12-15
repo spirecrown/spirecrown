@@ -26,7 +26,7 @@ test("lessons: a first Play now offers the lessons once, and Skip starts its gam
 test("lessons: Start the lessons runs the first lesson on the board, step by step", async ({
   page,
 }) => {
-  await page.goto("/play.html");
+  await page.goto("/play");
   await page.getByRole("link", { name: "Start the lessons" }).click();
   const lesson = page.locator("section#lesson");
   await expect(lesson.getByRole("heading")).toHaveText("Lesson 1 of 10: Moving and facing");
@@ -45,7 +45,7 @@ test("lessons: Start the lessons runs the first lesson on the board, step by ste
 test("lessons: the first game hides the board until a team of 4 is chosen, then starts it", async ({
   page,
 }) => {
-  await page.goto("/play.html?lesson=first-game");
+  await page.goto("/play?lesson=first-game");
   const lesson = page.locator("section#lesson");
   await expect(lesson.getByRole("heading")).toHaveText("Lesson 10 of 10: Your first game");
   await expect(page.locator("#board")).toBeHidden();
@@ -64,4 +64,18 @@ test("lessons: the first game hides the board until a team of 4 is chosen, then 
   await expect(page.locator("#board")).toBeVisible();
   await expect(lesson.locator(".lesson-count")).toHaveText("Your game");
   await expect(page.locator(".panel .turn")).toHaveText("South to move");
+});
+
+// Review: on a narrow screen the play page keeps a screen's height while the board loads, and a
+// lesson gave what its content left of it to the panel, whose box stretched to fill it.
+test("lessons: on a narrow screen the panel is only as tall as what it holds, however tall the screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 412, height: 823 });
+  await page.goto("/play?lesson=moving");
+  await expect(page.locator('[data-tile="f9"]')).toHaveClass(/is-goal/);
+  const panel = page.locator("#panel");
+  const height = (await panel.boundingBox())?.height;
+  await page.setViewportSize({ width: 412, height: 2400 });
+  await expect.poll(async () => (await panel.boundingBox())?.height).toBe(height);
 });

@@ -140,3 +140,16 @@ export function stubResize(): (width: number, contentWidth: number) => void {
     }
   };
 }
+
+/**
+ * The width and height of the room `css` keeps for `selector` while it is empty, by its own
+ * aspect-ratio or its ::before's, beside the width and height of `drawn`'s viewBox, which they
+ * should match.
+ */
+export function keptRoom(css: string, selector: string, drawn: Element): [string[], string[]] {
+  const rule = new RegExp(
+    `${selector.replace(/[.#]/g, "\\$&")}:empty(?:::before)?\\s*\\{[^}]*aspect-ratio:\\s*(\\d+)\\s*/\\s*(\\d+)`,
+  );
+  const kept = rule.exec(css)?.slice(1) ?? [];
+  return [kept, drawn.getAttribute("viewBox")?.split(/\s+/).slice(2) ?? []];
+}
