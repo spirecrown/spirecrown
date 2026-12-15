@@ -366,10 +366,14 @@ describe("pnpm dev: the site and the Worker together", () => {
     expect(matchOf(south).state).toEqual(matchOf(north).state);
     expect(matchOf(north).state.result).toEqual({ kind: "win", winner: first, by: "surrender" });
 
-    // The room counted the game once for each seat, as it began and as it ended.
-    const counted = (event: string) =>
-      dev.output.join("").split(`count {"event":"${event}","mode":"online"`).length - 1;
-    await until(() => counted("game-ended") === 2, "the counts of the game's end");
+    // The room counted the game once for each seat, as it began and as it ended. A room an earlier
+    // run left open keeps its clock in the dev Worker's saved state and can time out meanwhile,
+    // so the end is told apart by how it ended.
+    const counted = (event: string, ending = "") => {
+      const line = `count {"event":"${event}","mode":"online","level":"","ending":"${ending}"`;
+      return dev.output.join("").split(line).length - 1;
+    };
+    await until(() => counted("game-ended", "surrender") === 2, "the counts of the game's end");
     expect(counted("game-started")).toBe(2);
   }, 90_000);
 

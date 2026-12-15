@@ -2,14 +2,12 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { noViolations } from "./axe";
 import { interactions, recordInteractions, slowCpu, slowInteractions } from "./interactions";
-import { board, preset } from "./setup";
+import { board, preset, tile } from "./setup";
 
 /** Stores Animation as `motion` for the page's next load, with North to move first. */
 async function animated(page: Page, motion: "normal" | "fast" | "off"): Promise<void> {
   await preset(page, { motion }, 0.25);
 }
-
-const tile = (page: Page, name: string) => page.locator(`[role="gridcell"][data-tile="${name}"]`);
 
 /** North's middle Vanguard walks two tiles, from f3 to f5. */
 async function walk(page: Page): Promise<void> {

@@ -1,7 +1,7 @@
 // What the browser tests of the play page share: its new-game dialog opens as the page loads,
 // and its arenas pair players who each have a browser context of their own.
 import { expect } from "@playwright/test";
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, Locator, Page } from "@playwright/test";
 
 /**
  * Closes the new-game dialog by Escape once it has opened. It opens only when the rules have
@@ -37,14 +37,24 @@ export async function preset(page: Page, settings: object, random: number): Prom
 }
 
 /**
- * The play page with the new-game dialog closed by Escape, so the board is in front. Its game
- * counts are answered in the browser: these tests aren't about them, and every count the suite
- * posts spends the one per-address limit the smoke test's count needs.
+ * The play page with its new-game dialog open. Its game counts are answered in the browser: these
+ * tests aren't about them, and every count the suite posts spends the one per-address limit the
+ * smoke test's count needs.
  */
-export async function board(page: Page): Promise<void> {
+export async function open(page: Page): Promise<void> {
   await page.route("**/api/counts*", (route) => route.fulfill({ status: 204 }));
   await page.goto("/play");
+}
+
+/** The play page with the new-game dialog closed by Escape, so the board is in front. */
+export async function board(page: Page): Promise<void> {
+  await open(page);
   await closeSetup(page);
+}
+
+/** The board's tile with this name, such as "f3". */
+export function tile(page: Page, name: string): Locator {
+  return page.locator(`[role="gridcell"][data-tile="${name}"]`);
 }
 
 export const quickGame = (page: Page) => page.getByRole("button", { name: "Quick game" });

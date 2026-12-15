@@ -9,6 +9,7 @@ import {
   STATS,
   TEAM_NAMES,
   teamWords,
+  tenths,
   UNIT_NAMES,
 } from "../src/names";
 import { builtPage } from "./dom-helpers";
@@ -95,6 +96,22 @@ describe("names", () => {
     expect(marking("knight", "figures")).toBe("");
     expect(marking("knight", "figures", ["1", "V"])).toBe("marked 1 V");
     expect(marking("knight", "letters", ["1"])).toBe("marked Va 1");
+  });
+
+  // Game-summary plan, test 14: "1609 → "16.1", 263 → "2.6", 1100 → "11.0", 125 → "1.3", 0 →
+  // "0.0", 5 → "0.1"."
+  it("names: tenths shows hundredths with one decimal, halves up", () => {
+    const shown: [number, string][] = [
+      [1609, "16.1"],
+      [263, "2.6"],
+      [1100, "11.0"],
+      [125, "1.3"],
+      [0, "0.0"],
+      [5, "0.1"],
+    ];
+    for (const [hundredths, words] of shown) {
+      expect(tenths(hundredths), String(hundredths)).toBe(words);
+    }
   });
 
   it("names.ts: the sides are North and South, and the three specials have their names", () => {

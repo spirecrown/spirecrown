@@ -293,7 +293,7 @@ pub struct TurnNotes {
 
 /// One number for each side, as TypeScript's `Record<Side, number>`.
 #[cfg_attr(feature = "typescript", derive(Tsify))]
-#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
 pub struct PerSide<T> {
     pub north: T,
     pub south: T,
@@ -389,6 +389,8 @@ pub enum GameEvent {
     Hit {
         unit: UnitId,
         damage: i32,
+        /// Rule 7.11: poison's damage, at its cast or at a turn's end, rather than a blow's.
+        poison: bool,
     },
     Block {
         unit: UnitId,

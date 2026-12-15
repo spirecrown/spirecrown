@@ -29,6 +29,7 @@ mod random;
 mod recovery;
 mod roll;
 mod status;
+mod summary;
 mod team;
 mod timer;
 mod turn;

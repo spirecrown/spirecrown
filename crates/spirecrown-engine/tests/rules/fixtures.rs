@@ -9,16 +9,9 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use spirecrown_engine::{Command, Refused, apply, create_game, turn_time_limit};
+use spirecrown_engine::{Refused, apply, create_game, turn_time_limit};
 
 use crate::helpers::*;
-
-#[derive(Deserialize)]
-struct Step {
-    command: Command,
-    #[serde(default)]
-    rolls: Vec<f64>,
-}
 
 /// One case of fixtures/*.json.
 #[derive(Deserialize)]

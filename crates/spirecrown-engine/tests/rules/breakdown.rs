@@ -66,15 +66,24 @@ fn side_on() -> GameState {
     )
 }
 
-/// North's attacker n1 at (5,4), beside the south Knight s1 at (5,5), which the south Barrier
-/// Ward s2 holds under a Barrier.
-fn warded(attacker: UnitType) -> GameState {
-    let state = arena_first(
+/// North's attacker n1 at (5,4), beside the south Knight s1 at (5,5), with the south Barrier Ward
+/// s2 to move first.
+pub fn unwarded(attacker: UnitType) -> GameState {
+    arena_first(
         [p(attacker, 5, 4), north_spare()],
         [p(Knight, 5, 5), p(BarrierWard, 5, 7)],
         South,
-    );
-    play(&state, [attack("s2", 5, 5)])
+    )
+}
+
+/// The Barrier Ward s2 puts s1 under its Barrier.
+pub fn ward() -> Command {
+    attack("s2", 5, 5)
+}
+
+/// The position of `unwarded` once s2 holds s1 under a Barrier.
+fn warded(attacker: UnitType) -> GameState {
+    play(&unwarded(attacker), [ward()])
 }
 
 /// A Wyrmcaller n1 and an Elder Drake n2 north of the south Knight s1, which the Granite Titan s2's

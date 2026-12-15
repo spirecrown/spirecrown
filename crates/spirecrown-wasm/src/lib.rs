@@ -18,7 +18,7 @@ use serde::de::{DeserializeOwned, IntoDeserializer};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use spirecrown_engine::{
     self as engine, Command, DEFAULT_TEAM, Direction, GameState, Level, Placement, Refused,
-    RuleError, Side, TEAM_PLACES, Tile, UnitId, UnitType,
+    RuleError, Side, Summary, TEAM_PLACES, Tile, UnitId, UnitType,
 };
 use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::*;
@@ -469,6 +469,33 @@ pub fn all_effects(state: Ts<GameState>) -> Result<JsValue, JsError> {
             .map(|unit| Ok((unit.id, engine::effects(&state, unit.id)?)))
             .collect::<Result<Vec<_>, _>>(),
     )
+}
+
+/// Adds one command, applied to `before` with the block draws `rolls`, to a game's summary. The
+/// command is applied again here, so that its events never cross back from JavaScript: reading
+/// them would cost the WebAssembly a deserializer for every kind of event.
+#[wasm_bindgen(unchecked_return_type = "Outcome<Summary>")]
+pub fn tally(
+    #[wasm_bindgen(unchecked_param_type = "Summary | null")] summary: JsValue,
+    before: Ts<GameState>,
+    #[wasm_bindgen(unchecked_param_type = "Command")] command: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "number[]")] rolls: Vec<f64>,
+) -> Result<JsValue, JsError> {
+    let mut summary = if summary.is_null() {
+        Summary::default()
+    } else {
+        read(summary)?
+    };
+    let before = before.to_rust()?;
+    let mut rolls = rolls.into_iter();
+    match engine::apply(&before, &read(command)?, &mut || rolls.next()) {
+        Ok(applied) => {
+            engine::tally(&mut summary, &before, &applied);
+            outcome(Ok(summary))
+        }
+        Err(Refused::Rule(error)) => outcome::<Summary>(Err(error)),
+        Err(Refused::NoDraw) => Err(JsError::new(NO_ROLL)),
+    }
 }
 
 #[wasm_bindgen(js_name = turnTimeLimit)]

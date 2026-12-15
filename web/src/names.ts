@@ -136,6 +136,11 @@ export function blockingText(blocking: number, modifier = 0): string {
   return shown === 0 ? `${blocking}%` : `${blocking}%, modifier ${signed(shown)}`;
 }
 
+/** "16.1" for 1609 hundredths: always one decimal, halves up. */
+export function tenths(hundredths: number): string {
+  return (Math.round(hundredths / 10) / 10).toFixed(1);
+}
+
 /** The status effects on a unit, each as words and as the one-letter mark its token shows. */
 export function statusMarks(effects: Effects): { words: string; mark: string }[] {
   const marks: { words: string; mark: string; on: boolean }[] = [

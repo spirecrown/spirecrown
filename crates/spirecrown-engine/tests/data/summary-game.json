@@ -1,0 +1,37 @@
+{
+  "name": "a short game whose summary is worked out by hand",
+  "setup": {
+    "north": [{ "type": "knight", "x": 2, "y": 0 }, { "type": "knight", "x": 3, "y": 0 }],
+    "south": [{ "type": "knight", "x": 2, "y": 0 }, { "type": "pyromancer", "x": 3, "y": 0 }],
+    "first": "north",
+    "clearWaits": true,
+    "patch": {
+      "n1": { "x": 5, "y": 4, "facing": "S" },
+      "n2": { "x": 4, "y": 5, "facing": "E" },
+      "s1": { "x": 5, "y": 5, "facing": "N", "hp": 30 },
+      "s2": { "x": 4, "y": 7, "facing": "N" }
+    }
+  },
+  "steps": [
+    { "command": { "type": "attack", "unit": "n1", "target": { "x": 5, "y": 5 } }, "rolls": [79] },
+    { "command": { "type": "pass" } },
+    { "command": { "type": "attack", "unit": "s2", "target": { "x": 4, "y": 5 } } },
+    { "command": { "type": "pass" } },
+    { "command": { "type": "attack", "unit": "n2", "target": { "x": 5, "y": 5 } }, "rolls": [50] },
+    { "command": { "type": "pass" } },
+    { "command": { "type": "pass" } },
+    { "command": { "type": "attack", "unit": "n1", "target": { "x": 5, "y": 5 } } },
+    { "command": { "type": "pass" } },
+    { "command": { "type": "pass" } },
+    { "command": { "type": "attack", "unit": "n2", "target": { "x": 5, "y": 5 } }, "rolls": [60] },
+    { "command": { "type": "pass" } },
+    { "command": { "type": "surrender", "side": "south" } }
+  ],
+  "expect": {
+    "summary": {
+      "north": { "attacks": 4, "damageDealt": 19, "expectedDamage": 1609, "damageTaken": 11, "ownDamage": 0, "unitsLost": 0, "blocks": 0, "expectedBlocks": 0 },
+      "south": { "attacks": 1, "damageDealt": 11, "expectedDamage": 1100, "damageTaken": 19, "ownDamage": 11, "unitsLost": 1, "blocks": 2, "expectedBlocks": 263 }
+    },
+    "result": { "kind": "win", "winner": "north", "by": "surrender" }
+  }
+}

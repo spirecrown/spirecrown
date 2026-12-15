@@ -20,6 +20,7 @@ import type { OnlineGame } from "./online";
 import type { Look } from "./settings";
 import { unitHref } from "./unit-guide";
 import { pointAt, READ_MORE, rulesLink } from "./how-to-play";
+import { createSummary } from "./summary-view";
 
 /** Rule 8.7: the surrender button is held for one full second. */
 const HOLD_MS = 1000;
@@ -341,6 +342,7 @@ export function createPanel(
   );
   othersButton.addEventListener("click", watchOthers);
   const actions = [rematchButton, opponentButton, othersButton, again];
+  const summary = createSummary(doc);
   // The ending says how the game ended, which the dialog's name alone doesn't (WCAG 4.1.3).
   const dialog = html(
     doc,
@@ -360,6 +362,7 @@ export function createPanel(
     }),
     html(doc, "p", { class: "result-said", role: "status" }),
     html(doc, "p", { class: "result-actions" }, ...actions),
+    summary.element,
   );
   // The game is over, so Escape leaves the result up rather than an unplayable board.
   dialog.addEventListener("cancel", (event) => event.preventDefault());
@@ -538,6 +541,7 @@ export function createPanel(
     if (result && ended && still && !dialog.open) {
       heading.textContent = resultHeading(result);
       ending.textContent = match.ending ?? "";
+      summary.show(match.summary);
       dialog.showModal();
       // The team line's link comes before the actions, but the focus starts on the first action,
       // not on a link that leaves the page (WCAG 2.4.3).

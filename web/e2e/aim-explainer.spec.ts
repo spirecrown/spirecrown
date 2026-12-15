@@ -1,9 +1,8 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { noViolations } from "./axe";
-import { board, preset } from "./setup";
+import { board, preset, tile } from "./setup";
 
-const tile = (page: Page, name: string) => page.locator(`[role="gridcell"][data-tile="${name}"]`);
 const why = (page: Page) => page.locator("#panel details.why");
 const summary = (page: Page) => why(page).locator("summary");
 

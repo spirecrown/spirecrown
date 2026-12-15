@@ -125,6 +125,16 @@ describe("contrast: the colour tokens, in both schemes", () => {
       expect(ratio(c("--token-line"), c("--bg"))).toBeGreaterThanOrEqual(4.5);
     });
 
+    // Game-summary plan, test 35 (1.4.11): "`--chart` against `--bg`, and `--text` against
+    // `--chart` and `--bg`, in both schemes."
+    it(`contrast: ${scheme}: the chart's bars are at least 3:1 on the dialog, and its expected line at least 3:1 on the bars and the dialog`, () => {
+      expect(c("--chart")).toBe("#a855f7");
+      expect(ratio(c("--chart"), c("--bg"))).toBeGreaterThanOrEqual(3);
+      for (const under of ["--chart", "--bg"]) {
+        expect(ratio(c("--text"), c(under)), under).toBeGreaterThanOrEqual(3);
+      }
+    });
+
     // 1.4.11: a figure's inner lines lie on its two tones and on its trim, in either side's color.
     it(`contrast: ${scheme}: a figure's inner lines are at least 3:1 on its tones and both sides' trim`, () => {
       expect(SHEETS).toMatch(/\n\.fig-detail\s*\{[^}]*stroke: var\(--figure-detail\);/);

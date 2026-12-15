@@ -62,7 +62,7 @@ const SENTENCES: [string, GameEvent[], (string | RegExp)[]][] = [
     "hit",
     [
       { type: "attack", unit: "n1", target: aimedAt, special: false },
-      { type: "hit", unit: "s1", damage: 17 },
+      { type: "hit", unit: "s1", damage: 17, poison: false },
     ],
     ["South", "Vanguard", "17"],
   ],

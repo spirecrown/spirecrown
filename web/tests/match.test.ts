@@ -18,11 +18,13 @@ import { Match } from "../src/match";
 import type { Allow } from "../src/match";
 import {
   aimedVolley,
+  arena,
   BLOCKS,
   confirming,
   DEFAULT_TEAM,
   HITS,
   KNIGHT,
+  matchAt,
   newMatch,
   sorted,
   unitOf,
@@ -810,5 +812,45 @@ describe("match: animation", () => {
       timeLeftMs: 60_000,
     });
     expect(rebuilt.last?.number).toBe(3);
+  });
+});
+
+describe("match: the game summary", () => {
+  // Game-summary plan, test 15: "the North Knight is selected with `activate`, `setMode("attack")`,
+  // and (5,5) activated twice (aim, then commit): `match.summary.north` has `attacks` 1,
+  // `damageDealt` 17, `expectedDamage` 340; South `damageTaken` 17, `expectedBlocks` 80."
+  it("match: the summary adds up each command as it is applied", () => {
+    const [north, south] = [NORTH_KNIGHT, BETWEEN];
+    const { match } = matchAt(arena([["knight", 5, 4]], [["knight", 5, 5]]), HITS);
+    match.activate(north);
+    match.setMode("attack");
+    match.activate(south);
+    match.activate(south);
+    expect(unitOf(match.state, "s1").hp).toBe(33);
+    expect(match.summary?.north).toMatchObject({
+      attacks: 1,
+      damageDealt: 17,
+      expectedDamage: 340,
+    });
+    expect(match.summary?.south).toMatchObject({ damageTaken: 17, expectedBlocks: 80 });
+
+    // South strikes back, and its blow is added to the same summary.
+    match.endTurn();
+    match.activate(south);
+    match.setMode("attack");
+    match.activate(north);
+    match.activate(north);
+    for (const side of ["north", "south"] as const) {
+      expect(match.summary?.[side], side).toMatchObject({
+        attacks: 1,
+        damageDealt: 17,
+        damageTaken: 17,
+      });
+    }
+  });
+
+  // Game-summary plan, test 16: "`newMatch(...)`'s `summary` is null."
+  it("match: there is no summary before the first command", () => {
+    expect(newMatch(KNIGHT, KNIGHT).match.summary).toBeNull();
   });
 });

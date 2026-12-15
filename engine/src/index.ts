@@ -11,6 +11,7 @@ import type {
   Outcome,
   Placement,
   Side,
+  Summary,
   Tile,
   UnitState,
   UnitStats,
@@ -42,10 +43,13 @@ export type {
   Harm,
   Level,
   NoBlock,
+  PerSide,
   Placement,
   Result,
   Side,
+  Summary,
   Tile,
+  Totals,
   TurnNotes,
   UnitState,
   UnitStats,
@@ -211,6 +215,20 @@ export function effects(state: GameState, unit: string): Effects {
   }
   // A unit not on the board is refused by the rules, as before.
   return all.get(unit) ?? settled(wasm.effects(state, unit));
+}
+
+/**
+ * Adds one command, applied to `before` with the block draws `rolls`, to a game's summary; null
+ * starts a new one. The engine applies the command again with those draws, so it throws as
+ * `apply` would for a command that `before` refuses or that needs a draw `rolls` lacks.
+ */
+export function tally(
+  summary: Summary | null,
+  before: GameState,
+  command: Command,
+  rolls: number[],
+): Summary {
+  return settled(wasm.tally(summary, before, command, rolls));
 }
 
 /** Rules 3.14 to 3.16: the turn's limit in seconds. */

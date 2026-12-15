@@ -26,6 +26,9 @@
 //!   attack has no choice of target, and [`forecast`] the chance, damage, and heal for every unit
 //!   the attack would touch, with how each is worked out: [`Guard`] for the chance to block and
 //!   [`Harm`] for the damage.
+//! - [`tally`] adds one applied command to a game's [`Summary`]: for each side the attacks made,
+//!   the damage dealt, taken, and done to its own units, the units lost, the blocks made, and
+//!   what its chances to hit and to block were worth.
 //! - [`can_special`] says whether the unit can make its special attack now.
 //! - [`choose_command`] gives the computer opponent's next command for the side to move, at a
 //!   beginner, easy, normal, or hard [`Level`]. The first three look one turn ahead; Hard looks
@@ -71,6 +74,7 @@ mod movement;
 mod opponent;
 mod random;
 mod specials;
+mod summary;
 mod team;
 mod turn;
 mod types;
@@ -86,6 +90,7 @@ pub use effects::effects;
 pub use movement::movable_tiles;
 pub use opponent::{Level, SEARCH_NODES, choose_command, worth};
 pub use random::Mulberry32;
+pub use summary::{Summary, Totals, tally};
 pub use team::{
     DEFAULT_TEAM, TEAM_PLACES, add_blocker, create_game, formation_tiles, places_for, places_used,
     unit_limit, validate_team,

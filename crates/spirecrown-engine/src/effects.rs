@@ -17,15 +17,23 @@ fn is_dragonspeak_caster(kind: UnitType) -> bool {
 /// Rule 7.11: the Poison Wisp's Power is its poison.
 pub const POISON: i32 = UnitType::PoisonWisp.stats().power;
 
-/// How many foci of this kind hold the unit (rule 7.1).
-pub fn holders(state: &GameState, id: UnitId, kind: FocusKind) -> i32 {
-    let holds = |caster: &&UnitState| {
+/// The units whose focus of this kind holds the unit (rule 7.1).
+pub(crate) fn holding(
+    state: &GameState,
+    id: UnitId,
+    kind: FocusKind,
+) -> impl Iterator<Item = &UnitState> {
+    state.units.iter().filter(move |caster| {
         caster
             .focus
             .as_ref()
             .is_some_and(|focus| focus.kind == kind && focus.targets.contains(&id))
-    };
-    state.units.iter().filter(holds).count() as i32
+    })
+}
+
+/// How many foci of this kind hold the unit (rule 7.1).
+pub fn holders(state: &GameState, id: UnitId, kind: FocusKind) -> i32 {
+    holding(state, id, kind).count() as i32
 }
 
 pub fn held_by(state: &GameState, id: UnitId, kind: FocusKind) -> bool {
@@ -153,6 +161,7 @@ pub fn sicken(unit: &mut UnitState, doses: i32, events: &mut Vec<GameEvent>) {
         events.push(GameEvent::Hit {
             unit: unit.id,
             damage,
+            poison: true,
         });
     }
 }

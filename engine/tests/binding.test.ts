@@ -138,6 +138,13 @@ describe("binding: values cross as plain data", () => {
     expect(events[0]).toStrictEqual({ type: "move", unit: "n1", to, path: [{ x: 4, y: 4 }, to] });
   });
 
+  // Game-summary plan, test 13: "a Knight's attack gives `{ type: "hit", unit: "s1", damage: 17,
+  // poison: false }`."
+  it("binding: a blow's hit is not poison", () => {
+    const { events } = apply(duel(), attack("n1", 5, 6), () => 99);
+    expect(events).toContainEqual({ type: "hit", unit: "s1", damage: 17, poison: false });
+  });
+
   // Plan: apply leaves the state it is given unchanged.
   it("binding: apply leaves the state it is given unchanged, whether it accepts the command or not", () => {
     const state = duel();
@@ -286,6 +293,7 @@ describe("binding: values cross as plain data", () => {
 
   // Plan, the package's interface: the exports of engine/src/index.ts. `mulberry32` and `worth`
   // leave the TypeScript API, and every other export keeps its name.
+  // Game-summary plan, the engine: `tally` joins them.
   it("binding: the package exports the plan's names and no others", () => {
     expect(Object.keys(engine).sort()).toEqual(
       [
@@ -317,6 +325,7 @@ describe("binding: values cross as plain data", () => {
         "damage",
         "canSpecial",
         "effects",
+        "tally",
         "turnTimeLimit",
         "SIDES",
         "otherSide",

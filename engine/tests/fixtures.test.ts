@@ -1,41 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import {
-  apply,
-  createGame,
-  effects,
-  forecast,
-  RuleError,
-  turnTimeLimit,
-  unitIn,
-} from "../src/index";
-import type {
-  Command,
-  Effects,
-  Forecast,
-  GameState,
-  Placement,
-  Result,
-  Side,
-  Tile,
-  UnitState,
-} from "../src/index";
+import { createGame, effects, forecast, RuleError, turnTimeLimit, unitIn } from "../src/index";
+import type { Effects, Forecast, GameState, Result, Side, Tile, UnitState } from "../src/index";
+import { position, take } from "./position";
+import type { Setup, Step } from "./position";
 
 // The fixtures of fixtures/*.json, run through the WebAssembly. fixtures/README.md describes them.
-
-/** A position: a game as createGame makes it, then edited. */
-interface Setup {
-  north: Placement[];
-  south: Placement[];
-  first: Side;
-  patch?: Record<string, Partial<UnitState>>;
-  clearWaits?: boolean;
-}
-
-interface Step {
-  command: Command;
-  rolls?: number[];
-}
 
 interface Expected {
   error?: string;
@@ -89,35 +59,6 @@ const files = readdirSync(folder)
 
 function load(file: string): Fixture[] {
   return JSON.parse(readFileSync(new URL(file, folder), "utf8")) as Fixture[];
-}
-
-/** The waits are cleared first, so that a patch can still set one. */
-function position(setup: Setup): GameState {
-  const { north, south, first } = setup;
-  const state = createGame({ north, south, first });
-  if (setup.clearWaits) for (const unit of state.units) unit.wait = 0;
-  for (const [id, fields] of Object.entries(setup.patch ?? {})) {
-    const unit = unitIn(state, id);
-    if (!unit) throw new Error(`the patch names ${id}, which is not on the board`);
-    Object.assign(unit, fields);
-  }
-  return state;
-}
-
-/**
- * Applies a step, which must draw exactly the numbers it lists, in their order. What crosses to
- * the engine and back is added to `crossed`, when it is given.
- */
-function take(state: GameState, step: Step, crossed?: unknown[]): GameState {
-  const left = [...(step.rolls ?? [])];
-  const applied = apply(state, step.command, () => {
-    const next = left.shift();
-    if (next === undefined) throw new Error("the engine drew a number the step does not list");
-    return next;
-  });
-  if (left.length > 0) throw new Error(`the engine left ${left.length} of the step's draws unused`);
-  crossed?.push(state, step.command, applied);
-  return applied.state;
 }
 
 /** What `work` threw, or undefined when it threw nothing. */

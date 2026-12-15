@@ -127,6 +127,15 @@ pub struct Setup {
     pub clear_waits: bool,
 }
 
+/// A command and the numbers its block draws must give, in order. The fixtures' steps have the
+/// same shape.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Step {
+    pub command: Command,
+    #[serde(default)]
+    pub rolls: Vec<f64>,
+}
+
 /// A unit of the state, which must be there.
 #[track_caller]
 pub fn unit<'a>(state: &'a GameState, unit: &str) -> &'a UnitState {

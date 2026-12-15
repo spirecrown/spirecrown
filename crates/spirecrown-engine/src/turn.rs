@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 #[cfg(feature = "typescript")]
 use tsify::Tsify;
 
-use crate::attacks::{aims_at_self, attack, attack_refusal, attackable_tiles, bury};
+use crate::attacks::{aims_at_self, attack, attack_refusal, attackable_tiles, bury, engage};
 use crate::board::{find_index, find_unit};
 use crate::effects::{end_focus, held_by, holders, is_ready, release, sicken};
 use crate::movement::{movable_tiles, move_refusal, move_unit};
@@ -265,7 +265,6 @@ fn command(
     let (side, mobile, kind) = (unit.side, unit.kind.is_mobile(), unit.kind);
 
     let before = unit.focus.clone();
-    end_focus(state, index, events);
     let acted = state.acted.get_or_insert(Acted {
         unit: id,
         moved: false,
@@ -275,10 +274,12 @@ fn command(
 
     match *order {
         Command::Face { direction, .. } => {
+            end_focus(state, index, events);
             state.units[index].facing = Some(direction);
             return Ok(true);
         }
         Command::Move { to, .. } => {
+            end_focus(state, index, events);
             state.notes.left_poison = held_by(state, id, FocusKind::Poison);
             release(state, id, &[FocusKind::Barrier, FocusKind::Poison], events);
             move_unit(state, index, to, events);
@@ -293,7 +294,7 @@ fn command(
     if let Some(acted) = state.acted.as_mut() {
         acted.attacked = true;
     }
-    release(state, id, &[FocusKind::Barrier], events);
+    engage(state, index, events);
     let reached = match *order {
         Command::Attack { target, .. } => {
             attack(state, index, target, draw, events).ok_or(Refused::NoDraw)?

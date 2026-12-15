@@ -8,6 +8,7 @@ import {
   forecast,
   movableTiles,
   RuleError,
+  tally,
   unitIn,
 } from "@spirecrown/engine";
 import type {
@@ -21,6 +22,7 @@ import type {
   Placement,
   Roll,
   Side,
+  Summary,
   Tile,
   UnitState,
 } from "@spirecrown/engine";
@@ -113,6 +115,15 @@ function refusal(what: keyof typeof REFUSED, error: RuleError): string {
 /** Checking a command needs a roll, but a remote match never draws: the server does. */
 const UNDRAWN: Roll = () => 0;
 
+/** `roll`, keeping each number it gives in `drawn`. */
+function keeping(roll: Roll, drawn: number[]): Roll {
+  return () => {
+    const value = roll();
+    drawn.push(value);
+    return value;
+  };
+}
+
 /** The command as a player sends it: a surrender names no side, since the server knows it. */
 function asSent(command: Command): PlayerCommand {
   if (command.type === "timeout") throw new Error("Only the server's clock sends timeout.");
@@ -155,6 +166,9 @@ export class Match {
   /** A spectator's choice to see the board from North's side. */
   private flipped = false;
   private happened: Happened | null = null;
+  private totals: Summary | null = null;
+  /** Whether the match has applied every command of the game, with no state taken as it was. */
+  private followed = true;
   /** When the turn's time runs out. The limit is set as the turn starts (rule 3.15). */
   private deadline: number;
   private readonly roll: Roll;
@@ -222,6 +236,14 @@ export class Match {
    */
   get last(): Happened | null {
     return this.happened;
+  }
+
+  /**
+   * What each side did, command by command: null before the first command, and once the match has
+   * taken a state it didn't follow.
+   */
+  get summary(): Summary | null {
+    return this.followed ? this.totals : null;
   }
 
   /**
@@ -442,7 +464,12 @@ export class Match {
     const remote = this.expectRemote();
     const before = this.current;
     const applied = applyPlayed(before, entry);
-    this.take(before, applied, entry.by === "clock" ? describeTimeout(before.toMove) : undefined);
+    this.take(
+      before,
+      entry,
+      applied,
+      entry.by === "clock" ? describeTimeout(before.toMove) : undefined,
+    );
     remote.played += 1;
     // The player's own command is the answer to the one sent; the clock's or the opponent's
     // leaves it waiting for its own answer.
@@ -478,6 +505,7 @@ export class Match {
   adopt(state: GameState): void {
     this.expectRemote().sent = null;
     this.current = state;
+    this.followed = false;
     this.clear();
   }
 
@@ -571,7 +599,8 @@ export class Match {
   private run(command: Command, reason?: string): RuleError | null {
     const before = this.current;
     if (before.result) return null;
-    const outcome = attempt(before, command, this.remote ? UNDRAWN : this.roll);
+    const rolls: number[] = [];
+    const outcome = attempt(before, command, this.remote ? UNDRAWN : keeping(this.roll, rolls));
     if (outcome instanceof RuleError) return outcome;
     if (this.remote) {
       // Waiting before the send, so that a send that fails at once can call `refused`.
@@ -581,19 +610,28 @@ export class Match {
       this.remote.send(sent, this.remote.played);
       return null;
     }
-    this.take(before, outcome, reason);
+    this.take(before, { command, rolls }, outcome, reason);
     if (command.type === "timeout" && outcome.state.result) this.clockEnded = true;
     if (outcome.state.turn !== before.turn) this.deadline = this.turnDeadline();
     return null;
   }
 
-  /** Takes an applied command into the game and its log, with a reason given before what it does. */
-  private take(before: GameState, applied: Applied, reason?: string): void {
+  /**
+   * Takes an applied command into the game, its log, and its summary, with a reason given before
+   * what it does. `played` is the command with the draws it was applied with.
+   */
+  private take(
+    before: GameState,
+    played: Pick<Played, "command" | "rolls">,
+    applied: Applied,
+    reason?: string,
+  ): void {
     const { state: after, events } = applied;
     this.happened = { number: (this.happened?.number ?? 0) + 1, before, events, after };
     const lines = describeEvents(events, before, after);
     if (reason) lines.unshift(reason);
     this.lines.push(...lines);
+    this.totals = tally(this.totals, before, played.command, played.rolls);
     this.current = after;
     this.message = null;
 

@@ -362,3 +362,43 @@ describe("match: spectators", () => {
     expect(newMatch(KNIGHT, KNIGHT).match.played).toBe(0);
   });
 });
+
+describe("match: remote mode, the game summary", () => {
+  /** North steps up and strikes South's knight for 17, then passes. */
+  const RECORD: Played[] = [
+    { by: "north", command: STEP, rolls: [] },
+    { by: "north", command: STRIKE, rolls: [99] },
+    { by: "north", command: PASS, rolls: [] },
+  ];
+
+  // Game-summary plan, test 17: "play three commands on one remote match, `Match.replay(setup,
+  // record, …)` another from the record, and compare `summary` with `toEqual`."
+  it("match: a remote match rebuilt from its record has the summary of the match that played it", () => {
+    const { match } = remote();
+    for (const entry of RECORD) match.receive(entry, 60_000);
+    expect(match.summary?.north).toMatchObject({ attacks: 1, damageDealt: 17 });
+
+    const rebuilt = Match.replay(SETUP, RECORD, {
+      humans: ["south"],
+      send: vi.fn(),
+      timeLeftMs: 60_000,
+    });
+    expect(rebuilt.summary).toEqual(match.summary);
+  });
+
+  // Game-summary plan, test 18: "after `adopt(state)`, `summary` is null." When it fails: "no
+  // partial summary can ever be shown".
+  it("match: a match that takes the server's state has no summary", () => {
+    const { match } = remote();
+    const [step, ...rest] = RECORD;
+    if (!step) throw new Error("the record is empty");
+    match.receive(step, 60_000);
+    expect(match.summary).not.toBeNull();
+
+    match.adopt(replay(SETUP, RECORD.slice(0, 2)));
+    expect(match.summary).toBeNull();
+    // What it follows from there is not the whole game's.
+    match.receive(rest[1] ?? step, 60_000);
+    expect(match.summary).toBeNull();
+  });
+});

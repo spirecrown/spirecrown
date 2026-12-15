@@ -286,7 +286,7 @@ fn no_block(state: &GameState, target: &UnitState, way: Approach) -> Option<NoBl
 
 /// Rules 5.11 to 5.14 and 5.20: how the chance in 100 that the target blocks a blockable attack
 /// is worked out. The modifier is added and the sum rounded down before the half from the side.
-fn guard(state: &GameState, from: Tile, target: &UnitState) -> Guard {
+pub(crate) fn guard(state: &GameState, from: Tile, target: &UnitState) -> Guard {
     let approach = approach(from, target);
     let no_block = no_block(state, target, approach);
     let blocking = target.kind.stats().blocking;
@@ -357,7 +357,7 @@ pub fn reduce(power: i32, armor: i32) -> i32 {
 }
 
 /// Rules 5.22 and 7.13: how the damage of the attacker's blow on the target is worked out.
-fn harm(state: &GameState, attacker: &UnitState, target: &UnitState) -> Harm {
+pub(crate) fn harm(state: &GameState, attacker: &UnitState, target: &UnitState) -> Harm {
     let total_power = attack_power(state, attacker);
     let total_armor = armor_of(state, target);
     Harm {
@@ -474,6 +474,7 @@ pub fn land(
             events.push(GameEvent::Hit {
                 unit: unit.id,
                 damage: blow.damage,
+                poison: false,
             });
             if unit.hp <= 0 {
                 fallen.push(unit.id);
@@ -640,6 +641,14 @@ pub fn attack_refusal(state: &GameState, unit: &UnitState, target: Tile) -> Resu
         return Err(RuleError("9.13"));
     }
     Ok(())
+}
+
+/// Rules 7.4 and 7.9: an attacker's own focus ends and it loses every Barrier on it before any
+/// block is drawn, so a ward whose Barrier held only the attacker is free to block it.
+pub(crate) fn engage(state: &mut GameState, index: usize, events: &mut Vec<GameEvent>) {
+    end_focus(state, index, events);
+    let id = state.units[index].id;
+    release(state, id, &[FocusKind::Barrier], events);
 }
 
 /// Makes the unit's ordinary attack, which must be legal, and returns the units it reached that

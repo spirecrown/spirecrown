@@ -12,9 +12,19 @@ import type { Match } from "../src/match";
 import type { OnlineGame } from "../src/online";
 import { createPanel } from "../src/panel";
 import { decodeTeam, readLink, teamLink } from "../src/team-code";
-import { button, polyfillDialogs, shownText } from "./dom-helpers";
-import { KNIGHT, newMatch, sorted } from "./helpers";
-import { loneLink, matchOf, openTable, playerOn, started } from "./online-helpers";
+import { button, isShown, polyfillDialogs, shownText } from "./dom-helpers";
+import { arena, HITS, KNIGHT, matchAt, newMatch, sorted } from "./helpers";
+import {
+  home,
+  loneLink,
+  matchOf,
+  MIDDLE,
+  openTable,
+  playerOn,
+  started,
+  stepUp,
+  strike,
+} from "./online-helpers";
 
 const CHECKED = "Dice checked: every roll came from the seed the server fixed before the game.";
 
@@ -408,5 +418,78 @@ describe("result dialog: a watched game", () => {
     const { host } = ended();
     dialogFor(matchOf(host), host.game);
     expect(shownButtons()).toEqual(["Rematch", "New game"]);
+  });
+});
+
+describe("result dialog: the summary", () => {
+  const NO_ATTACK = "Neither side attacked, so there is nothing to sum up.";
+
+  /** The words of the summary table's row with this label: North's cell, then South's. */
+  function row(dialog: Element, label: string): string[] {
+    const found = [...dialog.querySelectorAll("section.game-summary tr")].find(
+      (each) => each.querySelector("th")?.textContent === label,
+    );
+    if (!found) throw new Error(`no row reads ${label}`);
+    return [...found.querySelectorAll("td")].map((cell) => cell.textContent ?? "");
+  }
+
+  // Game-summary plan, test 33: "a local `matchAt` game played to a surrender after one Knight
+  // attack: the dialog's children end with `.result-actions` and then `section.game-summary`,
+  // whose table's "Damage dealt" row reads "17" and "0"; the focus after `showModal` is unchanged
+  // (on "Play again" in a browser; in jsdom, nothing in the summary is focusable)."
+  it("result: after a game the summary follows the buttons", () => {
+    const { match } = matchAt(arena([["knight", 5, 4]], [["knight", 5, 5]]), HITS);
+    match.activate({ x: 5, y: 4 });
+    match.setMode("attack");
+    match.activate({ x: 5, y: 5 });
+    match.commit();
+    match.surrender();
+    expect(match.state.result).toEqual({ kind: "win", winner: "south", by: "surrender" });
+
+    const { panel } = dialogFor(match, null);
+    expect(panel.dialog.open).toBe(true);
+    const [actions, summary] = [...panel.dialog.children].slice(-2);
+    expect(actions?.matches("p.result-actions")).toBe(true);
+    expect(actions?.contains(button("Play again") ?? null)).toBe(true);
+    expect(summary?.matches("section.game-summary")).toBe(true);
+    expect(isShown(summary)).toBe(true);
+    expect(row(panel.dialog, "Damage dealt")).toEqual(["17", "0"]);
+    expect(row(panel.dialog, "Units lost")).toEqual(["0", "0"]);
+
+    // The summary takes no focus and no place in the tab order (WCAG 2.4.3).
+    const focusable = "a[href], button, input, select, textarea, summary, [tabindex]";
+    expect(summary?.querySelectorAll(focusable)).toHaveLength(0);
+    expect(summary?.contains(document.activeElement)).toBe(false);
+  });
+
+  // Game-summary plan, test 34: "an online game ended with one attack, then a rematch ended by a
+  // surrender with none: the second dialog reads "Neither side attacked, so there is nothing to
+  // sum up.""
+  it("result: a rematch's dialog shows the new game's summary", () => {
+    const { table, host, guest } = started();
+    stepUp(matchOf(host), "north");
+    table.settle();
+    strike(matchOf(host), MIDDLE, home("south"));
+    table.settle();
+    matchOf(guest).surrender();
+    table.settle();
+    const { panel } = dialogFor(matchOf(host), host.game);
+    expect(panel.dialog.open).toBe(true);
+    expect(row(panel.dialog, "Attacks made")).toEqual(["1", "0"]);
+    expect(shownText(panel.dialog)).not.toContain(NO_ATTACK);
+
+    host.game.rematch();
+    table.settle();
+    guest.game.rematch();
+    table.settle();
+    panel.update(matchOf(host), host.game);
+    expect(panel.dialog.open).toBe(false);
+
+    matchOf(guest).surrender();
+    table.settle();
+    panel.update(matchOf(host), host.game);
+    expect(panel.dialog.open).toBe(true);
+    expect(shownText(panel.dialog)).toContain(NO_ATTACK);
+    expect(panel.dialog.querySelector("section.game-summary table")).toBeNull();
   });
 });

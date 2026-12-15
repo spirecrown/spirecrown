@@ -8,16 +8,20 @@ import type {
   Direction,
   Focus,
   Forecast,
+  GameEvent,
   GameState,
   Guard,
   Harm,
   Level,
   NoBlock,
+  PerSide,
   Placement,
   Result,
   Roll,
   Side,
+  Summary,
   Tile,
+  Totals,
   UnitState,
   UnitStats,
   UnitTraits,
@@ -50,6 +54,29 @@ describe("types: the shapes generated from Rust", () => {
     expectTypeOf<NoBlock>().toEqualTypeOf<
       "zero-block" | "behind" | "focusing" | "paralyzed" | "exhausted"
     >();
+  });
+
+  // Game-summary plan, test 12: "`Summary` is `PerSide<Totals>`, `Totals` has the eight number
+  // fields, and the `hit` member of `GameEvent` has `poison: boolean`."
+  it("types: a summary is a Totals for each side, and a hit says whether it was poison", () => {
+    expectTypeOf<Summary>().toEqualTypeOf<PerSide<Totals>>();
+    expectTypeOf<PerSide<Totals>>().toEqualTypeOf<{ north: Totals; south: Totals }>();
+    expectTypeOf<Totals>().toEqualTypeOf<{
+      attacks: number;
+      damageDealt: number;
+      expectedDamage: number;
+      damageTaken: number;
+      ownDamage: number;
+      unitsLost: number;
+      blocks: number;
+      expectedBlocks: number;
+    }>();
+    expectTypeOf<Extract<GameEvent, { type: "hit" }>>().toEqualTypeOf<{
+      type: "hit";
+      unit: string;
+      damage: number;
+      poison: boolean;
+    }>();
   });
 
   // Plan: Command is the seven-way union on `type`.

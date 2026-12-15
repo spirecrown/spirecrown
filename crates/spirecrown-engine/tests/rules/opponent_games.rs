@@ -21,7 +21,8 @@ use std::thread;
 
 use serde::{Deserialize, Serialize};
 use spirecrown_engine::{
-    GameResult, Level, Mulberry32, Placement, SelfPlay, apply, at, choose_command, create_game,
+    AttackKind, GameResult, Level, Mulberry32, PerSide, Placement, SelfPlay, Summary, apply, at,
+    choose_command, create_game, tally,
 };
 
 use crate::helpers::*;
@@ -133,6 +134,59 @@ pub struct Replay {
     pub last: GameState,
     /// The game's position before its command number 0, 20, 40, ...
     pub sampled: Vec<GameState>,
+    /// `tally`, folded over every command.
+    pub summary: Summary,
+    /// What the forecasts before the game's blockable attacks made of them, worked out apart from
+    /// `tally`.
+    pub odds: Odds,
+    /// Each side's `Block` events.
+    pub blocked: PerSide<i32>,
+}
+
+/// Rule 5.21 over a whole game, from `forecast` alone: what each side's ordinary blockable attacks
+/// on the other side's units were worth before they were made.
+#[derive(Default)]
+pub struct Odds {
+    /// The attacker's side: each chance to hit times the hit points the blow could take, less 100
+    /// times those hit points for every blow that landed, in hundredths of a hit point.
+    pub luck: PerSide<i32>,
+    /// The target's side: its units' chances to block, added up, in hundredths of a block.
+    pub blocks: PerSide<i32>,
+}
+
+impl Odds {
+    /// Adds a command, forecast on the state before it, with the events it then caused.
+    fn add(&mut self, before: &GameState, command: &Command, events: &[GameEvent]) {
+        let Command::Attack { unit: id, target } = *command else {
+            return;
+        };
+        let attacker = unit(before, &name(id));
+        if attacker.kind.stats().attack != AttackKind::Blockable {
+            return;
+        }
+        // An attack with no choice of target is aimed at the attacker's own tile, whatever the
+        // command names.
+        let aimed = if aims_at_self(before, &name(id)) {
+            attacker.tile()
+        } else {
+            target
+        };
+        let reached =
+            spirecrown_engine::forecast(before, id, aimed).expect("the attacker is there");
+        for each in reached {
+            if each.unit.side != attacker.side {
+                let worth = each.damage.min(unit(before, &name(each.unit)).hp);
+                let landed = events.iter().any(|event| {
+                    matches!(event, GameEvent::Hit { unit, poison: false, .. } if *unit == each.unit)
+                });
+                self.luck[attacker.side] +=
+                    each.chance * worth - if landed { 100 * worth } else { 0 };
+                if each.guard.is_some() {
+                    self.blocks[each.unit.side] += 100 - each.chance;
+                }
+            }
+        }
+    }
 }
 
 fn file() -> PathBuf {
@@ -154,6 +208,9 @@ pub fn play_out(setup: &GameSetup, levels: &Levels, seed: u32, limit: usize) -> 
     let mut state = create_game(&setup.north, &setup.south, setup.first)
         .unwrap_or_else(|error| panic!("not a game: {error:?}"));
     let mut sampled = Vec::new();
+    let mut summary = Summary::default();
+    let mut odds = Odds::default();
+    let mut blocked = PerSide::default();
     let mut commands = 0;
     while commands < limit && state.result.is_none() {
         if commands % SAMPLE_EVERY == 0 {
@@ -167,15 +224,25 @@ pub fn play_out(setup: &GameSetup, levels: &Levels, seed: u32, limit: usize) -> 
         let mut random = Mulberry32::new((seeds.draw() * 4294967296.0).floor() as u32);
         let command = choose_command(&state, level, &mut || random.draw(), &mut || false)
             .unwrap_or_else(|error| panic!("choose_command refused: {error:?}"));
-        state = apply(&state, &command, &mut || Some(rolls.draw() * 100.0))
-            .unwrap_or_else(|refused| panic!("{command:?} was refused: {refused:?}"))
-            .state;
+        let applied = apply(&state, &command, &mut || Some(rolls.draw() * 100.0))
+            .unwrap_or_else(|refused| panic!("{command:?} was refused: {refused:?}"));
+        tally(&mut summary, &state, &applied);
+        odds.add(&state, &command, &applied.events);
+        for event in &applied.events {
+            if let GameEvent::Block { unit } = event {
+                blocked[unit.side] += 1;
+            }
+        }
+        state = applied.state;
         commands += 1;
     }
     Replay {
         commands,
         last: state,
         sampled,
+        summary,
+        odds,
+        blocked,
     }
 }
 
