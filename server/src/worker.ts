@@ -7,7 +7,8 @@ import {
   PROTOCOL_VERSION,
   REPORT_BYTES,
 } from "@spirecrown/protocol";
-import { ACCOUNT_POSTS, accountMethods, accountRoute, sweep } from "./accounts";
+import { sweep } from "./accounts";
+import { API_POSTS, apiMethods, apiRoute } from "./api";
 import { serveAppLinks } from "./app-links";
 import { browserOf } from "./browser";
 import { countIn, languageFor } from "./counts";
@@ -48,7 +49,7 @@ function withCors(response: Response, origin: Origin | null): Response {
 }
 
 /**
- * `OPTIONS` on a path of POSTS or of an account route: the preflight a page on another origin sends
+ * `OPTIONS` on a path of POSTS or of an API route: the preflight a page on another origin sends
  * before posting JSON, or before sending an app's bearer token. Only an allowed origin is told it
  * may use the path's `methods`.
  */
@@ -134,7 +135,7 @@ const POSTS: Record<string, (request: Request, env: Env) => Promise<Response>> =
   "/api/rooms": create,
   "/api/errors": report,
   "/api/counts": count,
-  ...ACCOUNT_POSTS,
+  ...API_POSTS,
 };
 
 /**
@@ -152,7 +153,7 @@ async function post(
 }
 
 /**
- * An account route's answer to a `GET` or a `DELETE`, which a page on another allowed origin, such
+ * An API route's answer to a `GET` or a `DELETE`, which a page on another allowed origin, such
  * as an app's with its bearer token, may read.
  */
 async function readable(
@@ -166,8 +167,9 @@ async function readable(
 /**
  * `GET /api/rooms/:room`: the room's WebSocket, for an allowed Origin only; with `?watch`, a
  * spectator's, or 429 past WATCH_LIMIT. A player's socket carries their signed-in account to the
- * room in ACCOUNT_HEADER, which only this sets: whatever the client sent there is replaced, or
- * removed for a guest or a spectator. An expired or unknown session plays as a guest.
+ * room in ACCOUNT_HEADER, with its mute's end while a moderator has it muted, which only this
+ * sets: whatever the client sent there is replaced, or removed for a guest or a spectator. An
+ * expired or unknown session, or a closed account, plays as a guest.
  */
 async function connect(request: Request, env: Env, room: string): Promise<Response> {
   if (!isRoomId(room)) return status(400, "That is not a room id.");
@@ -179,7 +181,7 @@ async function connect(request: Request, env: Env, room: string): Promise<Respon
   }
   const headers = new Headers(request.headers);
   const signed = watching ? null : await sessionOf(env.DB, request, Date.now());
-  if (signed) headers.set(ACCOUNT_HEADER, JSON.stringify(signed.account));
+  if (signed && !signed.closed) headers.set(ACCOUNT_HEADER, JSON.stringify(signed.account));
   else headers.delete(ACCOUNT_HEADER);
   return env.ROOMS.getByName(room).fetch(new Request(request, { headers }));
 }
@@ -243,10 +245,10 @@ function route(request: Request, env: Env): Promise<Response> | Response {
   }
   const answer = POSTS[pathname];
   if (answer && request.method === "POST") return post(request, env, answer);
-  const methods = [...(answer ? ["POST"] : []), ...accountMethods(pathname)];
+  const methods = [...(answer ? ["POST"] : []), ...apiMethods(pathname)];
   if (methods.length > 0 && request.method === "OPTIONS") return preflight(request, env, methods);
-  const account = accountRoute(request, env);
-  if (account) return readable(request, env, account);
+  const routed = apiRoute(request, env);
+  if (routed) return readable(request, env, routed);
   if (pathname === "/api/lobby" && request.method === "GET") return lobby(request, env);
   const room = ROOM_PATH.exec(pathname)?.[1];
   if (room !== undefined && request.method === "GET") return connect(request, env, room);
@@ -263,7 +265,10 @@ export default {
     }
   },
 
-  /** The daily Cron Trigger: expired sessions, challenges, and app codes are deleted. */
+  /**
+   * The daily Cron Trigger: expired sessions, challenges, and app codes are deleted, and old
+   * resolved reports and log rows.
+   */
   async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
     await sweep(env.DB, Date.now());
   },

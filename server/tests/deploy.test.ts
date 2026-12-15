@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -151,6 +151,18 @@ describe("deploy", () => {
       ...Object.keys(CONFIG.vars),
     ];
     for (const name of named) expect(section, name).toContain(name);
+  });
+
+  it("deploy: Going live names every D1 migration and every API route", () => {
+    const section = /\n## Going live \(once\)\n[\s\S]*?(?=\n## )/.exec(read("../README.md"))?.[0];
+    const migrations = readdirSync(new URL("../migrations", import.meta.url));
+    const routes = ["accounts", "reports", "moderation"].flatMap((file) =>
+      [...read(`../src/${file}.ts`).matchAll(/^ {2}"(?:GET|POST|DELETE) (\/api\/[^"]+)"/gm)].map(
+        ([, path]) => path ?? "",
+      ),
+    );
+    expect(routes).toContain("/api/mod/actions");
+    for (const name of [...migrations, ...routes]) expect(section, name).toContain(`\`${name}\``);
   });
 
   it("deploy: previews allow only their own origin, run the timer at full speed, and serve no app links", () => {

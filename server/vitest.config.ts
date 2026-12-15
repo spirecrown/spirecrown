@@ -29,6 +29,7 @@ export default defineConfig({
             "tests/smoke.test.ts",
             "tests/players.test.ts",
             "tests/names.test.ts",
+            "tests/privacy.test.ts",
           ],
         },
       },
@@ -52,7 +53,13 @@ export default defineConfig({
         ],
         test: {
           name: "worker",
-          include: ["tests/worker.test.ts", "tests/lobby-object.test.ts", "tests/accounts.test.ts"],
+          include: [
+            "tests/worker.test.ts",
+            "tests/lobby-object.test.ts",
+            "tests/accounts.test.ts",
+            "tests/moderation.test.ts",
+            "tests/reports.test.ts",
+          ],
           setupFiles: ["./tests/migrate.ts"],
         },
       },

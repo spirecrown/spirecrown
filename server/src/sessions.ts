@@ -2,7 +2,9 @@
 // HttpOnly cookie or, in an app, as a bearer token; D1 keeps only its SHA-256, so a copy of the
 // database can't sign anyone in.
 import { newToken } from "@spirecrown/protocol";
-import { FRESH_MS, SESSION_MS } from "./limits";
+import { FRESH_MS, MOD_VERIFIED_MS, SESSION_MS } from "./limits";
+import { moderated } from "./moderation";
+import type { ModeratedRow } from "./moderation";
 import { hashOf } from "./recovery";
 import type { Account } from "./room";
 
@@ -10,14 +12,17 @@ const TOKEN_BYTES = 32;
 const SESSION_SECONDS = SESSION_MS / 1000;
 
 /**
- * A request's session: the hash it is kept by, its account, when it last proved itself, and
- * whether that was lately.
+ * A request's session: the hash it is kept by, its account (with its mute's end while muted),
+ * whether a moderator has closed the account, when it last proved itself and whether that was
+ * lately, and whether a proof with user verification opens the moderator routes.
  */
 export interface Signed {
   hash: string;
   account: Account;
+  closed: boolean;
   verifiedAt: number;
   fresh: boolean;
+  verifiedByUser: boolean;
 }
 
 /**
@@ -87,25 +92,48 @@ export async function sessionOf(
   const hash = await hashOf(token);
   const row = await db
     .prepare(
-      `SELECT accounts.id, accounts.name, sessions.verified_at FROM sessions
+      `SELECT accounts.id, accounts.name, accounts.closed_at, accounts.muted_until,
+         accounts.rename_due, sessions.verified_at, sessions.user_verified_at FROM sessions
        JOIN accounts ON accounts.id = sessions.account_id
        WHERE sessions.hash = ? AND sessions.expires_at > ?`,
     )
     .bind(hash, now)
-    .first<{ id: string; name: string; verified_at: number }>();
+    .first<SessionRow>();
   if (!row) return null;
-  const { id, name, verified_at } = row;
+  const { id, name, verified_at, user_verified_at } = row;
+  const { closed, mutedUntil } = moderated(row, now);
   return {
     hash,
-    account: { id, name },
+    account: { id, name, ...(mutedUntil !== null && { mutedUntil }) },
+    closed,
     verifiedAt: verified_at,
     fresh: now - verified_at < FRESH_MS,
+    verifiedByUser: user_verified_at !== null && now - user_verified_at < MOD_VERIFIED_MS,
   };
 }
 
-/** Records a proof now, so the session is fresh for FRESH_MS. */
-export async function markFresh(db: D1Database, hash: string, now: number): Promise<void> {
-  await db.prepare("UPDATE sessions SET verified_at = ? WHERE hash = ?").bind(now, hash).run();
+interface SessionRow extends ModeratedRow {
+  id: string;
+  name: string;
+  verified_at: number;
+  user_verified_at: number | null;
+}
+
+/**
+ * Records a proof now, so the session is fresh for FRESH_MS, and, for a proof with user
+ * verification, opens the moderator routes for MOD_VERIFIED_MS.
+ */
+export async function markFresh(
+  db: D1Database,
+  hash: string,
+  now: number,
+  userVerified = false,
+): Promise<void> {
+  const verified = userVerified ? ", user_verified_at = ?1" : "";
+  await db
+    .prepare(`UPDATE sessions SET verified_at = ?1${verified} WHERE hash = ?2`)
+    .bind(now, hash)
+    .run();
 }
 
 export async function endSession(db: D1Database, hash: string): Promise<void> {

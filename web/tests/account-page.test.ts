@@ -9,14 +9,19 @@ import {
   startAuthentication,
   startRegistration,
 } from "@simplewebauthn/browser";
-import { PROTOCOL_VERSION } from "@spirecrown/protocol/version";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Notice, Standing } from "@spirecrown/protocol";
 import type { AccountView } from "../src/account-api";
 import { PROBLEMS } from "../src/account-api";
 import { ACCOUNT_KEY } from "../src/account-link";
 import { showAccount } from "../src/account-page";
+// Loaded up front, as a browser holds it after its first sign-in, so that the page's lazy import of
+// it is done by the time a test settles.
+import "../src/account-standing";
 import { saveToken } from "../src/seats";
-import { button, isShown, polyfillDialogs, showPage } from "./dom-helpers";
+import { button, CONTACT, isShown, polyfillDialogs, showPage } from "./dom-helpers";
+import { answer, ok, refused, sent, settle, standInServer } from "./fetch-helpers";
+import type { Reply } from "./fetch-helpers";
 import { memory, ROOM, START } from "./helpers";
 
 vi.mock("@simplewebauthn/browser", () => ({
@@ -24,30 +29,6 @@ vi.mock("@simplewebauthn/browser", () => ({
   startAuthentication: vi.fn(),
   startRegistration: vi.fn(),
 }));
-
-type Reply = { status: number; body?: unknown } | "offline" | (() => Promise<Reply>);
-
-const replies = new Map<string, Reply[]>();
-const sent: { key: string; body: unknown }[] = [];
-
-/** The server answers "METHOD path" with these, one a request, the last again and again. */
-function answer(key: string, ...queue: Reply[]): void {
-  replies.set(key, queue);
-}
-
-const ok = (body: unknown = {}) => ({ status: 200, body });
-const refused = (status: number, problem: string, extra = {}) => ({
-  status,
-  body: { problem, ...extra },
-});
-
-async function reply(key: string): Promise<{ status: number; body?: unknown }> {
-  const queue = replies.get(key) ?? [];
-  let next = (queue.length > 1 ? queue.shift() : queue[0]) ?? refused(404, "none");
-  while (typeof next === "function") next = await next();
-  if (next === "offline") throw new TypeError("Failed to fetch");
-  return next;
-}
 
 const DAY_9 = Date.UTC(2026, 11, 9, 12);
 const DAY_10 = Date.UTC(2026, 11, 10, 12);
@@ -67,6 +48,7 @@ function view(passkeys = 1, change: Partial<AccountView> = {}): AccountView {
     passkeys: keys.slice(0, passkeys),
     codesLeft: 10,
     fresh: true,
+    standing: { closed: false, mutedUntil: null, renameDue: false, moderator: false, notices: [] },
     ...change,
   };
 }
@@ -76,11 +58,6 @@ function waiting<T>() {
   let resolve: (value: T) => void = () => undefined;
   const promise = new Promise<T>((done) => (resolve = done));
   return { promise, resolve: (value: T) => resolve(value) };
-}
-
-/** Lets every answer and ceremony that is ready run, and what they started. */
-function settle(): Promise<void> {
-  return new Promise((done) => setTimeout(done, 0));
 }
 
 async function press(words: string): Promise<void> {
@@ -94,6 +71,14 @@ function type(selector: string, value: string): void {
   const input = field(selector);
   input.value = value;
   input.dispatchEvent(new Event("input"));
+}
+
+/**
+ * Puts a name in the field as autofill would, with no keystroke, so that no half-second name check
+ * is left to fire in a later test.
+ */
+function fill(selector: string, value: string): void {
+  field(selector).value = value;
 }
 
 function field(selector: string): HTMLInputElement {
@@ -132,11 +117,12 @@ async function open({
   signedIn = null as AccountView | null,
   search = "",
   storage = memory(),
+  loadStanding = undefined as Parameters<typeof showAccount>[3],
 } = {}) {
   showPage("account");
   polyfillDialogs();
   answer("GET /api/account", signedIn ? ok(signedIn) : refused(401, "signed-out"));
-  await showAccount(document, storage, { hostname: "localhost", search });
+  await showAccount(document, storage, { hostname: "localhost", search }, loadStanding);
   return storage;
 }
 
@@ -150,33 +136,20 @@ async function signUp(claimed = 0): Promise<void> {
 
 /** Presses Make an account as keltz with the terms ticked. */
 async function makeAccount(): Promise<void> {
-  type("#name", "keltz");
+  fill("#name", "keltz");
   field("#terms").checked = true;
   await press("Make an account with a passkey");
 }
 
+standInServer();
+
 beforeEach(() => {
-  replies.clear();
-  sent.length = 0;
-  vi.stubGlobal("fetch", async (address: URL, init: RequestInit = {}) => {
-    // Every request is to the API, at the protocol's version.
-    expect(address.searchParams.get("v")).toBe(String(PROTOCOL_VERSION));
-    const key = `${init.method ?? "GET"} ${address.pathname}`;
-    sent.push({ key, body: init.body ? JSON.parse(String(init.body)) : undefined });
-    const { status, body } = await reply(key);
-    return {
-      status,
-      ok: status < 300,
-      json: () => (body === undefined ? Promise.reject(new SyntaxError()) : Promise.resolve(body)),
-    };
-  });
   vi.mocked(browserSupportsWebAuthn).mockReturnValue(true);
   // jsdom lays nothing out, so it has no scrollIntoView; the tests see what was scrolled to.
   Element.prototype.scrollIntoView = vi.fn();
 });
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.mocked(startRegistration).mockReset();
   vi.mocked(startAuthentication).mockReset();
   vi.useRealTimers();
@@ -388,7 +361,7 @@ describe("account page", () => {
         "taken at sign-up",
         async () => {
           answer("POST /api/sign-up/options", refused(409, "taken"));
-          type("#name", "Keltz");
+          fill("#name", "Keltz");
           field("#terms").checked = true;
           await press("Make an account with a passkey");
         },
@@ -611,7 +584,8 @@ describe("account page", () => {
     document.querySelectorAll<HTMLButtonElement>(".passkey-list button")[1]?.click();
     await settle();
     expect(said).toBe("Confirm it's you with your passkey.");
-    expect(sent.map(({ key }) => key).slice(1)).toEqual([
+    // Corrected for moderation: the page reads the player's reports after the account.
+    expect(sent.map(({ key }) => key).slice(2)).toEqual([
       "DELETE /api/account/passkeys/p2",
       "POST /api/account/confirm/options",
       "POST /api/account/confirm",
@@ -743,6 +717,11 @@ describe("account page", () => {
     await open({ signedIn: view(), search: `?app=${app}&port=50123` });
     expect(status()).toBe(PROBLEMS.rate);
     expect(document.querySelector(".open-app")?.hasAttribute("href")).toBe(false);
+
+    // A closed account can't hand off, and is told only that it is closed.
+    answer("POST /api/app/code", refused(403, "closed"));
+    await open({ signedIn: view(), search: `?app=${app}&port=50123` });
+    expect(status()).toBe("Your account is closed.");
   });
 
   it("account page: a stale session confirms with the passkey before the app hand-off, and can try again", async () => {
@@ -898,5 +877,213 @@ describe("account page", () => {
     await press("Add a passkey");
     expect(status()).toBe("Passkey added.");
     expect(document.querySelectorAll(".passkey-list li")).toHaveLength(2);
+  });
+});
+
+// Moderation plan: what a player acted on reads, on their account page, and what a reporter reads.
+describe("account page: moderation", () => {
+  const DAY_17 = Date.UTC(2026, 11, 17, 12);
+  const REASON = "You played moves chosen by a program in several games.";
+  const REDRESS = `A person made this decision, not a program. If you think it's wrong, write to ${CONTACT} within six months and it will be looked at again. The law where you live may give you other ways to challenge it.`;
+
+  function notice(change: Partial<Notice>): Notice {
+    return {
+      at: DAY_10,
+      action: "close",
+      term: "fair-play",
+      reason: REASON,
+      endsAt: null,
+      oldName: "keltz",
+      newName: null,
+      ...change,
+    };
+  }
+
+  function standing(change: Partial<Standing>): Partial<AccountView> {
+    return {
+      standing: {
+        closed: false,
+        mutedUntil: null,
+        renameDue: false,
+        moderator: false,
+        notices: [],
+        ...change,
+      },
+    };
+  }
+
+  function paragraphs(selector: string): string[] {
+    return [...document.querySelectorAll(`${selector} p`)].map(
+      (each) => each.textContent?.replace(/\s+/g, " ").trim() ?? "",
+    );
+  }
+
+  it("account page: a closed account shows its notice with the rule, the reason, and how to appeal, focused, and only sign-out and delete", async () => {
+    await open({
+      signedIn: view(1, standing({ closed: true, notices: [notice({})] })),
+    });
+    expect(text("#standing-heading")).toBe("Your account is closed");
+    expect(document.activeElement).toBe(document.querySelector("#standing-heading"));
+    expect(shown(".standing-unloaded")).toBe(false);
+    expect(paragraphs(".standing")).toEqual([
+      `On 10 December 2026 a moderator closed your account under the terms' rule on Fair play. They wrote: “${REASON}”`,
+      "Your name can't be used in games, but you can still play as a guest. You can delete this account below.",
+      REDRESS,
+    ]);
+    const links = [...document.querySelectorAll<HTMLAnchorElement>(".standing a")];
+    expect(links.map((each) => each.getAttribute("href"))).toEqual([
+      "/terms#fair-play",
+      `mailto:${CONTACT}`,
+    ]);
+    expect(button("Add a passkey")).toBeUndefined();
+    expect(button("Make new codes")).toBeUndefined();
+    for (const words of ["Sign out", "Sign out on every other device", "Delete account…"]) {
+      expect(button(words), words).toBeDefined();
+    }
+    expect(shown(".sent-reports")).toBe(false);
+    expect(sent.map(({ key }) => key)).toEqual(["GET /api/account"]);
+  });
+
+  it("account page: if the moderators' part can't load, the account shows without it, says so, and reports the error", async () => {
+    vi.stubGlobal("reportError", vi.fn());
+    const failure = new Error("Failed to fetch dynamically imported module");
+    await open({
+      signedIn: view(1, standing({ closed: true, notices: [notice({})] })),
+      loadStanding: () => Promise.reject(failure),
+    });
+    expect(shown(".signed-in")).toBe(true);
+    expect(document.activeElement).toBe(document.querySelector("#signed-in-heading"));
+    expect(text(".standing-unloaded")).toBe(
+      "Notices from the moderators and your reports couldn't be loaded. Reload the page to see them.",
+    );
+    expect(shown(".standing-unloaded")).toBe(true);
+    expect(reportError).toHaveBeenCalledWith(failure);
+  });
+
+  it("account page: a mute shows its end date and reason", async () => {
+    const muted = notice({ action: "mute", term: "conduct", endsAt: DAY_17 });
+    await open({ signedIn: view(1, standing({ mutedUntil: DAY_17, notices: [muted] })) });
+    expect(text("#standing-heading")).toBe("Your phrases are muted until 17 December 2026");
+    expect(paragraphs(".standing")).toEqual([
+      `On 10 December 2026 a moderator muted your phrases for 7 days under the terms' rule on Conduct. They wrote: “${REASON}”`,
+      REDRESS,
+    ]);
+    expect(shown(".rename")).toBe(false);
+    expect(button("Add a passkey")).toBeDefined();
+  });
+
+  it("account page: a reset name shows the placeholder and a New name field with the live check", async () => {
+    const reset = notice({ action: "rename", term: "accounts", newName: "Player-7KQ2MX" });
+    const storage = await open({
+      signedIn: view(1, {
+        name: "Player-7KQ2MX",
+        ...standing({ renameDue: true, notices: [reset] }),
+      }),
+    });
+    expect(text("#standing-heading")).toBe("Choose a new name");
+    expect(paragraphs(".standing")[0]).toBe(
+      `On 10 December 2026 a moderator reset your name, keltz, under the terms' rule on Accounts. They wrote: “${REASON}” Other players see you as Player-7KQ2MX until you choose a new name.`,
+    );
+    expect(shown(".rename")).toBe(true);
+    expect(text('label[for="new-name"]')).toBe("New name");
+
+    vi.useFakeTimers();
+    type("#new-name", "k");
+    expect(errorOf("#new-name")).toContain("The name must be 2 to 20 characters.");
+    answer("POST /api/accounts/name", ok({ problem: "taken" }));
+    type("#new-name", "keltz");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(errorOf("#new-name")).toContain("That name is taken. Try another.");
+    vi.useRealTimers();
+
+    const renamed = view(1, { name: "Keltz_new" });
+    answer("POST /api/account/name", ok(renamed));
+    field("#new-name").value = "Keltz_new";
+    await press("Use this name");
+    expect(sent.find(({ key }) => key === "POST /api/account/name")?.body).toEqual({
+      name: "Keltz_new",
+    });
+    expect(status()).toBe("Your name is now Keltz_new.");
+    expect(document.activeElement).toBe(document.querySelector("#signed-in-heading"));
+    expect(storage.getItem(ACCOUNT_KEY)).toBe("Keltz_new");
+    expect(text(".account-link")).toBe("Your account, Keltz_new");
+    expect(shown(".rename")).toBe(false);
+    expect(shown(".standing")).toBe(false);
+
+    // A stale page, whose reset was already used.
+    await open({
+      signedIn: view(1, standing({ renameDue: true, notices: [reset] })),
+    });
+    answer("POST /api/account/name", refused(403, "not-due"));
+    field("#new-name").value = "Keltz_new";
+    await press("Use this name");
+    expect(status()).toBe("Your name can't be changed. Reload the page.");
+  });
+
+  it("account page: older notices list under Notices from the moderators", async () => {
+    const notices = [
+      notice({
+        action: "reopen",
+        at: DAY_17,
+        term: null,
+        reason: "Your appeal showed it was a mistake.",
+      }),
+      notice({ action: "unmute", at: DAY_17, term: null, reason: "Lifted early." }),
+      notice({}),
+    ];
+    await open({ signedIn: view(1, standing({ notices })) });
+    expect(shown(".standing")).toBe(false);
+    expect(text("#notices-heading")).toBe("Notices from the moderators");
+    expect([...document.querySelectorAll(".notices li")].map((each) => each.textContent)).toEqual([
+      "17 December 2026: a moderator reopened your account. They wrote: “Your appeal showed it was a mistake.”",
+      "17 December 2026: a moderator lifted the mute on your phrases. They wrote: “Lifted early.”",
+      `10 December 2026: a moderator closed your account under the terms' rule on Fair play. They wrote: “${REASON}”`,
+    ]);
+    // Review: with no notice standing, the older ones still say who decided and how to appeal.
+    expect(paragraphs(".notices")).toEqual([REDRESS]);
+
+    // With a notice standing, its paragraph says it once for the page.
+    const muted = notice({ action: "mute", term: "conduct", endsAt: DAY_17 });
+    await open({
+      signedIn: view(1, standing({ mutedUntil: DAY_17, notices: [muted, ...notices] })),
+    });
+    expect(shown(".notices")).toBe(true);
+    expect(paragraphs(".notices")).toEqual([]);
+    expect(paragraphs(".standing").at(-1)).toBe(REDRESS);
+  });
+
+  it("account page: Your reports lists each report with its state in words", async () => {
+    answer(
+      "GET /api/reports",
+      ok([
+        { at: DAY_10, reportedName: "keltz", reason: "cheating", outcome: null },
+        { at: DAY_10, reportedName: "bob", reason: "name", outcome: "acted" },
+        { at: DAY_9, reportedName: "ann", reason: "conduct", outcome: "dismissed" },
+      ]),
+    );
+    await open({ signedIn: view() });
+    expect(text("#sent-reports-heading")).toBe("Your reports");
+    expect(
+      [...document.querySelectorAll(".sent-reports li")].map((each) => each.textContent),
+    ).toEqual([
+      "10 December 2026: you reported keltz for cheating. Waiting for a moderator.",
+      "10 December 2026: you reported bob for their name. A moderator acted on this report.",
+      "9 December 2026: you reported ann for their conduct. A moderator looked at this report and took no action.",
+    ]);
+
+    // None sent, or none to read: no section.
+    answer("GET /api/reports", ok([]));
+    await open({ signedIn: view() });
+    expect(shown(".sent-reports")).toBe(false);
+  });
+
+  it("account page: a moderator sees the Moderation link, and a player doesn't", async () => {
+    await open({ signedIn: view(1, standing({ moderator: true })) });
+    const link = document.querySelector(".mod-link a");
+    expect(shown(".mod-link")).toBe(true);
+    expect(link?.textContent).toBe("Moderation");
+    expect(link?.getAttribute("href")).toBe("/mod");
+    await open({ signedIn: view() });
+    expect(shown(".mod-link")).toBe(false);
   });
 });

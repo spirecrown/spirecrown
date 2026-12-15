@@ -6,6 +6,7 @@
     ".": "./src/index.ts",
     "./counts": "./src/counts.ts",
     "./downloads": "./src/downloads.ts",
+    "./moderation-views": "./src/moderation-views.ts",
     "./report": "./src/report.ts",
     "./sign-up": "./src/sign-up.ts",
     "./version": "./src/version.ts"

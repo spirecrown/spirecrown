@@ -1,6 +1,7 @@
 // WebAuthn ceremonies, through SimpleWebAuthn: the only calls into it. Registration asks for a
 // discoverable credential with preferred user verification and no attestation, as passkeys.dev
-// advises, and for ES256 and RS256 only; the server requires presence, not verification.
+// advises, and for ES256 and RS256 only; the server requires presence, not verification, except
+// where a moderator confirms, which reads the user verification flag.
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
@@ -91,16 +92,20 @@ export function creationOptions(
   });
 }
 
-/** The options that use a passkey: any of the site's for signing in, the account's to confirm. */
+/**
+ * The options that use a passkey: any of the site's for signing in, the account's to confirm. A
+ * moderator's confirmation requires user verification: a fingerprint, face, or PIN.
+ */
 export function requestOptions(
   rp: RelyingParty,
   allow: PasskeyRow[],
+  userVerification: "preferred" | "required" = "preferred",
 ): Promise<PublicKeyCredentialRequestOptionsJSON> {
   return generateAuthenticationOptions({
     rpID: rp.id,
     allowCredentials: allow.map(descriptor),
     timeout: CHALLENGE_MS,
-    userVerification: "preferred",
+    userVerification,
   });
 }
 
@@ -125,13 +130,16 @@ export async function checkCreation(
   }
 }
 
-/** The passkey's new counter if the response used it for this challenge and party, else null. */
+/**
+ * The passkey's new counter, and whether the authenticator verified its user (the UV flag), if the
+ * response used it for this challenge and party, else null.
+ */
 export async function checkRequest(
   rp: RelyingParty,
   challenge: string,
   response: Ceremony["response"],
   passkey: PasskeyRow,
-): Promise<number | null> {
+): Promise<{ counter: number; userVerified: boolean } | null> {
   try {
     const { verified, authenticationInfo } = await verifyAuthenticationResponse({
       response: response as unknown as AuthenticationResponseJSON,
@@ -145,7 +153,9 @@ export async function checkRequest(
       },
       requireUserVerification: false,
     });
-    return verified ? authenticationInfo.newCounter : null;
+    return verified
+      ? { counter: authenticationInfo.newCounter, userVerified: authenticationInfo.userVerified }
+      : null;
   } catch {
     return null;
   }

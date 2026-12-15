@@ -5,13 +5,14 @@ import { JSDOM } from "jsdom";
 import { withPartials } from "../scripts/partials";
 import { vi } from "vitest";
 
-export type Page = "index" | "play" | "team" | "rules" | "units" | "learn" | "account";
+export type Page = "index" | "play" | "team" | "rules" | "units" | "learn" | "account" | "mod";
 
 /** Every page of web/, each an input of the build. */
 export const PAGES = [
   "account.html",
   "index.html",
   "learn.html",
+  "mod.html",
   "play.html",
   "privacy.html",
   "rules.html",
@@ -30,6 +31,9 @@ export function read(path: string): string {
 export function words(element: Element | null | undefined): string {
   return element?.textContent?.replace(/\s+/g, " ").trim() ?? "";
 }
+
+/** The address src/contact.html links, as its text: the one contact address. */
+export const CONTACT = words(JSDOM.fragment(read("src/contact.html")).querySelector("a"));
 
 /** A page of web/, such as `index.html`, as the build serves it: with its partials put in. */
 export function builtHtml(file: string): string {

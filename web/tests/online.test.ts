@@ -37,7 +37,7 @@ import {
 import type { Screen } from "../src/online";
 import { loadToken } from "../src/seats";
 import { requestOf } from "./dom-helpers";
-import { fakeStorage, ROOM, unitOf } from "./helpers";
+import { fakeStorage, ROOM, START, unitOf } from "./helpers";
 import {
   home,
   hosted,
@@ -57,6 +57,7 @@ import type { Player, Table } from "./online-helpers";
 const TAKEN: SeatView = { taken: true, connected: true, rematch: false, name: null };
 const FREE: SeatView = { taken: false, connected: false, rematch: false, name: null };
 const SECOND = 1000;
+const DAY = 24 * 60 * 60 * SECOND;
 
 /** North steps up, strikes, and passes; South strikes back. Four commands, two of them with a draw. */
 function opening(table: Table, north: Player, south: Player): void {
@@ -1206,6 +1207,26 @@ describe("online: phrases", () => {
     rematch(table, host, guest);
     expect(host.game.screen.kind).toBe("playing");
     expect(host.game.phraseProblem).toBeNull();
+  });
+
+  it("online: a muted refusal reads the moderator's words", () => {
+    const table = openTable();
+    const host = table.player({ role: "host" });
+    host.wire.account = { id: "a", name: "keltz", mutedUntil: START + DAY };
+    host.wire.open();
+    table.settle();
+    const guest = table.player({ role: "guest" });
+    guest.wire.open();
+    table.settle();
+    guest.game.join();
+    table.settle();
+    const message = matchOf(host).view().message;
+    host.game.say("good-luck");
+    table.settle();
+    expect(host.game.phraseProblem?.words).toBe(
+      "A moderator has muted your phrases. Your account page says why and until when.",
+    );
+    expect(matchOf(host).view().message).toBe(message);
   });
 });
 

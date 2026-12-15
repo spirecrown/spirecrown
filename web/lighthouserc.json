@@ -12,6 +12,7 @@
         "http://localhost:4174/rules",
         "http://localhost:4174/units",
         "http://localhost:4174/account",
+        "http://localhost:4174/mod",
         "http://localhost:4174/privacy",
         "http://localhost:4174/terms"
       ],
@@ -157,6 +158,20 @@
             "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:other:size": ["error", { "maxNumericValue": 15360 }],
             "resource-summary:total:size": ["error", { "maxNumericValue": 128000 }]
+          }
+        },
+        {
+          "matchingUrlPattern": "^https?://[^/]+/mod$",
+          "aggregationMethod": "pessimistic",
+          "assertions": {
+            "resource-summary:document:size": ["error", { "maxNumericValue": 15360 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 46080 }],
+            "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 46080 }],
+            "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
+            "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
+            "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
+            "resource-summary:other:size": ["error", { "maxNumericValue": 15360 }],
+            "resource-summary:total:size": ["error", { "maxNumericValue": 138240 }]
           }
         },
         {

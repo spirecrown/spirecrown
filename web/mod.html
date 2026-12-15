@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <!-- head -->
+    <title>Moderation: Spirecrown</title>
+    <meta name="description" content="Spirecrown's moderators review players' reports here." />
+    <meta name="robots" content="noindex" />
+    <link rel="stylesheet" href="/src/play.css" />
+    <link rel="stylesheet" href="/src/account.css" />
+    <link rel="stylesheet" href="/src/mod.css" />
+    <script type="module" src="/src/mod.ts"></script>
+  </head>
+  <body class="play">
+    <header class="play-header">
+      <a class="home" href="/">Spirecrown</a>
+      <nav aria-label="Pages">
+        <a href="/play">Play</a>
+        <a href="/learn">Learn</a>
+        <a href="/team">Teams</a>
+        <a href="/play?arenas">Arenas</a>
+        <a href="/rules">How to play</a>
+        <a href="/units">Units</a>
+        <a class="account-link" href="/account">Sign in</a>
+      </nav>
+    </header>
+    <main class="account-main mod-main">
+      <h1>Moderation</h1>
+      <noscript><p>Spirecrown needs JavaScript to moderate.</p></noscript>
+      <p class="mod-status" role="status"></p>
+
+      <section class="refused" tabindex="-1" hidden>
+        <p>This page is for Spirecrown's moderators.</p>
+        <p class="sign-in-line" hidden><a href="/account">Sign in</a></p>
+      </section>
+
+      <section class="verify" aria-labelledby="verify-heading" hidden>
+        <h2 id="verify-heading" tabindex="-1">Confirm it's you</h2>
+        <p>Moderation needs your passkey with its fingerprint, face, or PIN check, once an hour.</p>
+        <button type="button" class="confirm primary">Confirm with your passkey</button>
+      </section>
+
+      <section class="queue" aria-labelledby="queue-heading" hidden>
+        <h2 id="queue-heading" tabindex="-1">Open reports</h2>
+        <div class="table-scroll" tabindex="0" role="region" aria-labelledby="queue-caption">
+          <table>
+            <caption id="queue-caption">
+              Players with open reports, most reporters first
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Player</th>
+                <th scope="col">Reports</th>
+                <th scope="col">Reporters</th>
+                <th scope="col">Reasons</th>
+                <th scope="col">Oldest</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p class="queue-empty" hidden>No reports are open.</p>
+      </section>
+
+      <form class="find" novalidate hidden>
+        <label for="find-name">Find a player</label>
+        <input
+          id="find-name"
+          type="text"
+          autocapitalize="none"
+          spellcheck="false"
+          maxlength="64"
+          aria-describedby="find-error"
+        />
+        <p id="find-error" class="field-error"></p>
+        <button type="submit">Find</button>
+      </form>
+
+      <section class="case" aria-labelledby="case-heading" hidden>
+        <h2 id="case-heading" tabindex="-1"></h2>
+        <dl class="case-facts">
+          <dt>Account made</dt>
+          <dd class="case-made"></dd>
+          <dt>Standing</dt>
+          <dd class="case-standing"></dd>
+        </dl>
+
+        <h3>Reports</h3>
+        <ul class="case-reports"></ul>
+        <p class="case-no-reports" hidden>No reports name this player.</p>
+        <section class="game" aria-label="Game" tabindex="-1" hidden>
+          <p class="game-players"></p>
+          <p class="game-note" hidden>
+            This game can't be replayed by this version of the rules. Its record is below.
+          </p>
+          <ol class="game-log" tabindex="0" aria-label="Game log"></ol>
+          <pre class="game-record" tabindex="0" role="region" aria-label="Game record" hidden></pre>
+        </section>
+
+        <h3>History</h3>
+        <div class="table-scroll" tabindex="0" role="region" aria-labelledby="history-caption">
+          <table>
+            <caption id="history-caption">
+              What moderators have done to this account, newest first
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">When</th>
+                <th scope="col">Moderator</th>
+                <th scope="col">Action</th>
+                <th scope="col">Rule</th>
+                <th scope="col">Why</th>
+              </tr>
+            </thead>
+            <tbody class="history"></tbody>
+          </table>
+        </div>
+
+        <form class="act" novalidate>
+          <fieldset class="actions-choice">
+            <legend>Action</legend>
+            <label><input type="radio" name="action" value="rename" /> Reset the name</label>
+            <label><input type="radio" name="action" value="mute" /> Mute phrases</label>
+            <label><input type="radio" name="action" value="unmute" /> Lift the mute</label>
+            <label><input type="radio" name="action" value="close" /> Close the account</label>
+            <label><input type="radio" name="action" value="reopen" /> Reopen the account</label>
+            <label><input type="radio" name="action" value="dismiss" /> Dismiss the reports</label>
+          </fieldset>
+          <p class="days" hidden>
+            <label for="mute-days">For</label>
+            <select id="mute-days">
+              <option value="1">1 day</option>
+              <option value="7">7 days</option>
+              <option value="30">30 days</option>
+            </select>
+          </p>
+          <fieldset class="rule" aria-describedby="rule-error" hidden>
+            <legend>Rule broken</legend>
+            <label><input type="radio" name="rule" value="fair-play" /> Fair play</label>
+            <label><input type="radio" name="rule" value="conduct" /> Conduct</label>
+            <label><input type="radio" name="rule" value="accounts" /> Accounts</label>
+            <p id="rule-error" class="field-error"></p>
+          </fieldset>
+          <label for="action-reason">Why, in words the player will read</label>
+          <p id="action-reason-hint" class="hint">
+            The player sees this on their account page, word for word. Say what they did, not who
+            reported it.
+          </p>
+          <textarea
+            id="action-reason"
+            maxlength="500"
+            rows="3"
+            required
+            aria-describedby="action-reason-hint action-reason-error"
+          ></textarea>
+          <p id="action-reason-error" class="field-error"></p>
+          <button type="submit" class="primary" hidden></button>
+        </form>
+      </section>
+
+      <section class="mod-log" aria-labelledby="log-heading" hidden>
+        <h2 id="log-heading">Moderation log</h2>
+        <div class="table-scroll" tabindex="0" role="region" aria-labelledby="log-caption">
+          <table>
+            <caption id="log-caption">
+              Every action and change of moderators, newest first
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">When</th>
+                <th scope="col">Moderator</th>
+                <th scope="col">Player</th>
+                <th scope="col">Action</th>
+                <th scope="col">Rule</th>
+                <th scope="col">Why</th>
+              </tr>
+            </thead>
+            <tbody class="log-rows"></tbody>
+          </table>
+        </div>
+        <button type="button" class="older" hidden>Older entries</button>
+      </section>
+    </main>
+
+    <!-- footer -->
+  </body>
+</html>

@@ -1,8 +1,9 @@
 // The account page, /account: signed out, it signs in with a passkey or a recovery code, or
 // makes an account; after sign-up it shows the recovery codes once; signed in, it lists the
-// passkeys, makes new codes, signs out, and deletes the account. Opened by an app shell with
-// `?app=&port=`, it hands the app a one-time code once the player is signed in. It loads no part
-// of the rules engine.
+// passkeys, makes new codes, signs out, and deletes the account, and account-standing.ts, loaded
+// then, shows what the moderators have done to it and the player's reports. Opened by an app
+// shell with `?app=&port=`, it hands the app a one-time code once the player is signed in. It
+// loads no part of the rules engine.
 import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
 import { nameProblem, RECOVERY_CODES, TOKEN } from "@spirecrown/protocol/sign-up";
 import {
@@ -11,6 +12,7 @@ import {
   appCode,
   checkName,
   deleteAccount,
+  NAME_PROBLEMS,
   newCodes,
   PROBLEMS,
   recover,
@@ -20,39 +22,21 @@ import {
   signOut,
   signOutOthers,
   signUp,
+  wireNameField,
 } from "./account-api";
 import type { AccountView, Problem } from "./account-api";
 import { rememberName, showAccountLink, signedInName } from "./account-link";
-import { announce, find, html, setText } from "./dom";
+import type { Moderated } from "./account-standing";
+import { oneAtATime } from "./api";
+import { announce, beside, find, html, setText } from "./dom";
 import { heldSeats } from "./seats";
 import type { SiteStore } from "./storage";
-import { writeYears } from "./year";
+import { day, writeYears } from "./year";
 
 type State = "signed-out" | "codes" | "signed-in" | "app-hand-off";
 
-/** The name check waits this long after the last keystroke, so a typist sends one request. */
-const NAME_CHECK_MS = 500;
-
-/** The problems shown beside a field rather than in the status line. */
-const NAME_PROBLEMS: Problem[] = [
-  "length",
-  "start",
-  "end",
-  "characters",
-  "taken",
-  "taken-late",
-  "unacceptable",
-];
-
 /** How long a download's object URL is kept, so the browser has it while the download starts. */
 const DOWNLOAD_MS = 40_000;
-
-const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
-
-/** "9 December 2026". */
-function day(at: number): string {
-  return DAY.format(new Date(at));
-}
 
 /** The app that opened the page, if its `app` is an S256 challenge and its `port` one it may use. */
 function appOf(search: string): { challenge: string; port: number } | null {
@@ -74,6 +58,7 @@ export async function showAccount(
   doc: Document,
   storage: SiteStore,
   location: Pick<Location, "hostname" | "search">,
+  loadStanding = () => import("./account-standing"),
 ) {
   const rpId = location.hostname;
   const app = appOf(location.search);
@@ -105,6 +90,7 @@ export async function showAccount(
   const passkeysHeading = find<HTMLElement>(signedIn, "#passkeys-heading");
   const lastNote = find<HTMLElement>(signedIn, ".last-note");
   const made = find<HTMLTimeElement>(signedIn, ".made");
+  const unloaded = find<HTMLElement>(signedIn, ".standing-unloaded");
   const openApp = find<HTMLAnchorElement>(doc, ".open-app");
   const handOffAgain = find<HTMLElement>(doc, ".hand-off-again");
 
@@ -118,21 +104,13 @@ export async function showAccount(
   let current: AccountView | null = null;
   let codes: string[] = [];
   /** A request on its way: buttons pressed meanwhile do nothing. */
-  let busy = false;
+  const act = oneAtATime();
 
   function show(next: State): void {
     for (const [each, section] of Object.entries(sections)) section.hidden = each !== next;
     if (next === state) return;
     state = next;
     find<HTMLElement>(sections[next], "h2").focus();
-  }
-
-  /** Shows the words beside the control, or clears them, and marks it invalid while they show. */
-  function beside(control: HTMLInputElement, line: Element, words: string, focus = true): void {
-    setText(line, words);
-    if (words) control.setAttribute("aria-invalid", "true");
-    else control.removeAttribute("aria-invalid");
-    if (words && focus) control.focus();
   }
 
   /**
@@ -143,7 +121,6 @@ export async function showAccount(
     announce(status, words);
     status.scrollIntoView({ block: "nearest" });
   }
-
   function remember(name: string | null): void {
     rememberName(storage, name);
     showAccountLink(doc, storage);
@@ -173,15 +150,6 @@ export async function showAccount(
     say(said);
   }
 
-  /** Runs one request at a time, so a second press doesn't start a second ceremony. */
-  function act(run: () => Promise<void>): () => void {
-    return () => {
-      if (busy) return;
-      busy = true;
-      run().finally(() => (busy = false));
-    };
-  }
-
   function on(selector: string, run: () => Promise<void>): void {
     find(doc, selector).addEventListener("click", act(run));
   }
@@ -192,7 +160,7 @@ export async function showAccount(
       ...shown.map((code) => html(doc, "li", {}, html(doc, "code", {}, code))),
     );
     saved.checked = false;
-    beside(saved, savedError, "", false);
+    beside(saved, savedError, "", null);
     setText(copied, "");
     claimed.hidden = !claim;
     setText(claimed, claim);
@@ -249,8 +217,30 @@ export async function showAccount(
       find(signedIn, ".codes-left"),
       `${shown.codesLeft} of ${RECOVERY_CODES} recovery codes left.`,
     );
+    const moderated = await standingPart();
+    const told = moderated?.show(shown.standing) ?? false;
     if (app) return handOff(app);
+    const arriving = state !== "signed-in";
     show("signed-in");
+    if (!arriving) return;
+    if (told) moderated?.focus();
+    if (!shown.standing.closed) await moderated?.showReports();
+  }
+
+  /**
+   * What the moderators have done to the account, loaded once the player is signed in. If it
+   * can't load, the account shows without it, and says so.
+   */
+  let standing: Moderated | null = null;
+  async function standingPart(): Promise<Moderated | null> {
+    try {
+      const { createStanding } = await loadStanding();
+      standing ??= createStanding(doc, signedIn, { act, failed, say, showSignedIn });
+    } catch (error) {
+      reportError(error);
+    }
+    unloaded.hidden = standing !== null;
+    return standing;
   }
 
   /** Reads the account again after a sign-in, tells the password manager about it, and shows it. */
@@ -328,7 +318,7 @@ export async function showAccount(
     act(async () => {
       const recovered = await recover(codeInput.value);
       if (!recovered.ok) return failed(recovered.problem);
-      beside(codeInput, codeError, "", false);
+      beside(codeInput, codeError, "", null);
       codeInput.value = "";
       const left = recovered.data.codesLeft;
       const counted = `${left} ${left === 1 ? "code is" : "codes are"} left`;
@@ -337,31 +327,16 @@ export async function showAccount(
     })();
   });
 
-  let checking: ReturnType<typeof setTimeout> | undefined;
-  nameInput.addEventListener("input", () => {
-    clearTimeout(checking);
-    const name = nameInput.value;
-    const broken = name ? nameProblem(name) : null;
-    beside(nameInput, nameCheck, broken ? PROBLEMS[broken] : "", false);
-    if (!name || broken) return;
-    checking = setTimeout(async () => {
-      const checked = await checkName(name);
-      // An answer for a name no longer in the field is dropped.
-      if (nameInput.value !== name) return;
-      const problem = checked.ok ? checked.data.problem : checked.problem;
-      beside(nameInput, nameCheck, problem ? PROBLEMS[problem] : "", false);
-      if (!problem) setText(nameCheck, "You can use this name.");
-    }, NAME_CHECK_MS);
-  });
+  const dropNameCheck = wireNameField(nameInput, nameCheck, checkName);
 
   on(".sign-up", async () => {
     const name = nameInput.value;
     const broken = nameProblem(name);
     if (broken) return beside(nameInput, nameCheck, PROBLEMS[broken]);
     if (!terms.checked) return beside(terms, termsError, PROBLEMS.terms);
-    beside(terms, termsError, "", false);
+    beside(terms, termsError, "", null);
     // The sign-up checks the name itself; a check still waiting would answer over what it says.
-    clearTimeout(checking);
+    dropNameCheck();
     const signed = await signUp(name, heldSeats(storage));
     if (!signed.ok) return failed(signed.problem, signed.id);
     remember(signed.data.name);

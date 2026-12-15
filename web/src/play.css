@@ -523,7 +523,8 @@ body.play {
 .facing,
 .form-dialog fieldset,
 .arenas fieldset,
-.lesson-team fieldset {
+.lesson-team fieldset,
+.mod-main fieldset {
   margin: 0.5rem 0;
   padding: 0.25rem 0.75rem 0.75rem;
   border: 1px solid var(--line);
@@ -814,7 +815,8 @@ body.play {
 
 .setup select,
 .lobby select,
-.arenas select {
+.arenas select,
+.report textarea {
   width: 100%;
   min-height: 2.75rem;
   margin-bottom: 0.5rem;
@@ -1677,4 +1679,43 @@ body.play {
   to {
     transform: rotate(360deg);
   }
+}
+
+/* The report dialog: the new-game dialog's look, with a field for the details. */
+
+.report textarea {
+  display: block;
+  padding: 0.4rem 0.6rem;
+}
+
+.report fieldset[aria-invalid="true"],
+.report textarea[aria-invalid="true"] {
+  border: 2px solid var(--text);
+}
+
+.report textarea:focus-visible,
+.report a:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.report .dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.report .field-error {
+  margin: 0.25rem 0;
+  font-weight: 700;
+}
+
+.report .field-error:empty,
+.report-status:empty {
+  margin: 0;
+}
+
+.report a {
+  color: var(--text);
 }

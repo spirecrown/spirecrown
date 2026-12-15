@@ -127,7 +127,11 @@ export const WORDS = [
   "official",
 ];
 
-/** Names refused only as the whole name, so that `admin` is refused and `Admiral` is not. */
+/**
+ * Names refused only as the whole name, so that `admin` is refused and `Admiral` is not. A
+ * moderator's placeholder, `Player-` and six characters, is an ordinary name, free once its
+ * player chooses another.
+ */
 export const RESERVED_NAMES = [
   "admin",
   "mod",

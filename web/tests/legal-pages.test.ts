@@ -1,16 +1,14 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { TERM_NAMES } from "@spirecrown/protocol/moderation-views";
 import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { withPartials } from "../scripts/partials";
 import { writeYears } from "../src/year";
-import { builtHtml, builtPage, links, PAGES, words } from "./dom-helpers";
+import { builtHtml, builtPage, CONTACT, links, PAGES, words } from "./dom-helpers";
 
 const WEB = `${import.meta.dirname}/..`;
 
 const read = (path: string) => readFileSync(`${WEB}/${path}`, "utf8");
-
-/** The address src/contact.html links, as its text. */
-const CONTACT = words(JSDOM.fragment(read("src/contact.html")).querySelector("a"));
 
 interface Legal {
   file: string;
@@ -247,11 +245,20 @@ describe("the legal pages", () => {
       "Fair play",
       "Conduct",
       "Accounts",
+      "Reports and moderators",
       "Who owns Spirecrown",
       "No warranty",
       "Changes",
       "Contact",
     ]);
+  });
+
+  // Moderation plan: a moderator's notice links to the rule it rests on, by these ids.
+  it("terms.html: the sections a notice links to have their ids", () => {
+    const doc = builtPage(TERMS.file);
+    for (const [id, name] of Object.entries(TERM_NAMES)) {
+      expect(doc.getElementById(id)?.textContent, id).toBe(name);
+    }
   });
 
   it("terms.html: the owner and the reserved rights are LICENSE's", () => {

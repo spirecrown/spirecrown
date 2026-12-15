@@ -29,7 +29,11 @@
         </li>
         <li>An account is optional, and you can delete it at once from your account page.</li>
         <li>Your choices and your teams stay in your browser.</li>
-        <li>An online game is kept on the server until an hour after it ends, then deleted.</li>
+        <li>
+          An online game is kept on the server until an hour after it ends, then deleted. A game a
+          player reports is copied and kept until a moderator decides on the report, and for a year
+          after.
+        </li>
         <li>
           Anyone with an online game's link can watch it, and the arenas list their games for anyone
           to watch. Nothing is kept about who watches.
@@ -145,7 +149,8 @@
       <h2>What the server keeps</h2>
       <p data-binding="ROOMS">
         When you play a friend online, the server keeps the game's room: the two seat tokens, the
-        account id and name of each player who is signed in, the two teams, each player's browser
+        account id and name of each player who is signed in, with the end of any mute a moderator
+        had put on their quick phrases when they joined, the two teams, each player's browser
         language for the game counts below, the turn time, the secret the dice are drawn from, and
         every move. It holds no addresses. For each player it also keeps the times of their last few
         quick phrases, but not which phrases they were, so that no one can say more than 3 in any 10
@@ -174,8 +179,27 @@
         are deleted every day. When you delete your account, everything about it is erased at once,
         except two keys made from your name, lowercased and with lookalike letters such as 1 and l
         made one, kept so that no one else can take your name, or one that looks like it, and pass
-        as you, which is our legitimate interest. An online game you're playing keeps your name
-        until its room is deleted, an hour after the game ends.
+        as you, which is our legitimate interest, and the reports you sent and the moderators'
+        records, as below. An online game you're playing keeps your name until its room is deleted,
+        an hour after the game ends.
+      </p>
+      <p data-binding="DB">
+        If you report a player, the server keeps your report: your account, theirs, their name as it
+        was in the game, the reason, anything you wrote, and a copy of the game with both players'
+        names. Only moderators read it, and the player you report is never told who sent it. If
+        someone reports you, the same is kept about you. A report is kept until a moderator decides
+        on it and for a year after. Deleting your account erases the reports about you; the reports
+        you sent are kept without your account, but their copies of the game still hold your name.
+        When a moderator acts on an account, the server keeps a record of what was done, by which
+        moderator, and why, with the account's name at the time and any placeholder name it was
+        given, and shows it to that account's player. It keeps the same record each time a player is
+        made a moderator or stops being one. These records are kept for three years, also after the
+        account is deleted, so that a decision can be explained and checked if it is challenged. A
+        name a moderator resets stays in these records, and is also kept as the same two keys, so
+        that no one can use it again. Your account also keeps when a moderator closed it, until when
+        your quick phrases are muted, and whether you have a new name to choose. We keep reports and
+        these records because it's in every player's interest that games stay fair and names stay
+        decent.
       </p>
       <p data-binding="LOBBY">
         When you open the lobby, the server lists the seats players offer: each seat's random id,
@@ -252,10 +276,10 @@
         Cloudflare keeps that count for the minute it covers, and the game's server keeps none.
       </p>
       <p data-binding="AUTH_LIMIT">
-        When you make an account, sign in, add a passkey, or confirm it's you, Cloudflare counts the
-        account requests from your IP address in the last minute, and the server refuses more than
-        30, so that no one can flood it. Cloudflare keeps that count for the minute it covers, and
-        the game's server keeps none.
+        When you make an account, sign in, add a passkey, confirm it's you, choose a new name, or
+        send a report, Cloudflare counts these requests from your IP address in the last minute, and
+        the server refuses more than 30, so that no one can flood it. Cloudflare keeps that count
+        for the minute it covers, and the game's server keeps none.
       </p>
       <p data-binding="LOBBY_LIMIT">
         When you connect to the lobby, Cloudflare counts the lobby connections from your IP address
@@ -298,8 +322,9 @@
 
       <h2>Your rights</h2>
       <p>
-        If you have an account, your account page shows what it holds, and deletes it at once.
-        Wherever you live, you may ask to see the data we hold about you, to correct it, or to
+        If you have an account, your account page shows what it holds, and deletes it at once. Your
+        account page also shows any moderator's decision about your account, and the reports you've
+        sent. Wherever you live, you may ask to see the data we hold about you, to correct it, or to
         delete it, and you may object to how we use it. Without an account, Spirecrown keeps nothing
         that says who you are, so we can find your data only if you tell us something that
         identifies it, such as the link to an online game while its room is kept. Clearing this

@@ -12,6 +12,7 @@ import {
 import type {
   ClientMessage,
   GameCount,
+  GameSnapshot,
   Phase,
   Phrase,
   Played,
@@ -55,6 +56,15 @@ const HURRY_BEFORE = 30 * SECOND;
 export interface Account {
   id: string;
   name: string;
+  /** Set while a moderator has muted this account's phrases, as it was when the seat was taken. */
+  mutedUntil?: number;
+}
+
+/** What a report from this token's seat names: the opponent's account and the game as it stands. */
+export interface Reported {
+  reporter: Side;
+  reported: Account;
+  game: GameSnapshot;
 }
 
 export interface Seat {
@@ -280,6 +290,33 @@ export class Room {
   }
 
   /**
+   * What a report from the seat this token holds names: the opponent's account and a copy of the
+   * game, with both seats' names. A token with no seat or a guest opponent can't report, and
+   * neither can a game not over: one not begun, or a rematch begun since the game the player saw.
+   */
+  report(token: string): Reported | "no-seat" | "guest" | "not-over" {
+    const reporter = this.seatOf(token);
+    if (!reporter) return "no-seat";
+    const { game, options, seats } = this.#record;
+    if (!game || game.state.result === null) return "not-over";
+    const reported = seats[otherSide(reporter)]?.account;
+    if (!reported) return "guest";
+    const nameOf = (side: Side) => seats[side]?.account?.name ?? null;
+    return {
+      reporter,
+      reported: { id: reported.id, name: reported.name },
+      game: {
+        options,
+        setup: game.setup,
+        record: [...game.record],
+        result: game.state.result,
+        names: { north: nameOf("north"), south: nameOf("south") },
+        reporter,
+      },
+    };
+  }
+
+  /**
    * Answers a watching socket's message. Its first, a hello, gets the room with no seat, and the
    * game as spectators see it; anything else is refused `watching`. Everyone else hears the new
    * count of spectators. It never changes the record.
@@ -443,7 +480,8 @@ export class Room {
 
   /**
    * Sends a phrase to both seats, and to the spectators unless the game is delayed, once the game
-   * has begun, at most PHRASES_PER_WINDOW in any window. The seat keeps the times, not the words, so the limit holds through a reconnect and a
+   * has begun, at most PHRASES_PER_WINDOW in any window, unless a moderator has muted the seat's
+   * account. The seat keeps the times, not the words, so the limit holds through a reconnect and a
    * rematch's swap of sides. The game is left alone.
    */
   #phrase(seat: Side | null, phrase: Phrase): Reply {
@@ -451,6 +489,7 @@ export class Room {
     if (!this.#record.game) return this.#refuse(seat, [], "stale");
     const now = this.#context.now();
     const held = this.#seat(seat);
+    if ((held.account?.mutedUntil ?? 0) > now) return this.#refuse(seat, [], "muted");
     const phrased = (held.phrased ?? []).filter((at) => now - at < PHRASE_WINDOW_MS);
     if (phrased.length >= PHRASES_PER_WINDOW) return this.#refuse(seat, [], "phrase-rate");
     held.phrased = [...phrased, now];

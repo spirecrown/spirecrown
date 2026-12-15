@@ -248,6 +248,26 @@ describe("pnpm dev: the site and the Worker together", () => {
     expect(await account.json()).toEqual({ problem: "signed-out" });
   });
 
+  // Moderation plan: 0002 applied through migrate:local. Review: a request with no cookie is
+  // refused before any SQL runs, so each request carries a made-up session. Its lookup reads
+  // columns 0002 adds, and answers 401 with them or 500 without.
+  it("dev: the moderation migration is applied to the dev database", async () => {
+    const origin = `http://localhost:${dev.port}`;
+    const cookie = "session=made-up";
+    const queue = await fetch(`${origin}/api/mod/queue?v=${PROTOCOL_VERSION}`, {
+      headers: { Cookie: cookie },
+    });
+    expect(queue.status).toBe(401);
+    expect(await queue.json()).toEqual({ problem: "signed-out" });
+    const report = await fetch(`${origin}/api/reports?v=${PROTOCOL_VERSION}`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json", Cookie: cookie },
+      body: "{}",
+    });
+    expect(report.status).toBe(401);
+    expect(await report.json()).toEqual({ problem: "signed-out" });
+  });
+
   // Review: a dev server on a port other than 5173, as a second worktree's, couldn't open rooms.
   // This one runs on a free port, and the Worker lets its own pages in.
   it("dev: a page on the dev server's own origin may open rooms, whatever its port", async () => {

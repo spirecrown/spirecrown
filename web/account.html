@@ -108,16 +108,23 @@
 
       <section class="signed-in" aria-labelledby="signed-in-heading" hidden>
         <h2 id="signed-in-heading" tabindex="-1">Signed in as <strong class="who"></strong></h2>
-        <p>Account made on <time class="made"></time></p>
+        <p class="standing-unloaded" hidden>
+          Notices from the moderators and your reports couldn't be loaded. Reload the page to see
+          them.
+        </p>
 
-        <h3 id="passkeys-heading" tabindex="-1">Passkeys</h3>
-        <ul class="passkey-list"></ul>
-        <button type="button" class="add-passkey passkey-only">Add a passkey</button>
-        <p class="last-note" hidden>This is your only passkey. Add another before removing it.</p>
+        <div class="open-only">
+          <p>Account made on <time class="made"></time></p>
 
-        <h3>Recovery codes</h3>
-        <p class="codes-left"></p>
-        <button type="button" class="new-codes">Make new codes</button>
+          <h3 id="passkeys-heading" tabindex="-1">Passkeys</h3>
+          <ul class="passkey-list"></ul>
+          <button type="button" class="add-passkey passkey-only">Add a passkey</button>
+          <p class="last-note" hidden>This is your only passkey. Add another before removing it.</p>
+
+          <h3>Recovery codes</h3>
+          <p class="codes-left"></p>
+          <button type="button" class="new-codes">Make new codes</button>
+        </div>
 
         <h3>Signing out</h3>
         <p class="sign-out-actions">

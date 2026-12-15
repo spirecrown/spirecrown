@@ -149,7 +149,7 @@ test.describe("with JavaScript off", () => {
     await expect(page.locator("main table tbody tr")).toHaveCount(8);
     await expect(page.locator("footer")).toContainText("© 2026 Spirecrown");
     await page.goto("/terms");
-    await expect(page.getByRole("heading", { level: 2 })).toHaveCount(9);
+    await expect(page.getByRole("heading", { level: 2 })).toHaveCount(10);
   });
 });
 

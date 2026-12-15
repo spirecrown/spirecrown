@@ -1,0 +1,104 @@
+// The pages' calls to the API routes, and the words for everything that can go wrong. It loads
+// neither the rules engine nor SimpleWebAuthn, so the play page's report dialog can use it. Each
+// call answers `{ ok: true, data }` or `{ ok: false, problem }`, and never throws.
+import type { AccountProblem } from "@spirecrown/protocol";
+import { apiAddress } from "./address";
+import { jsonPost } from "./post";
+
+/** What the server refused, or what went wrong on the way: no network, or a ceremony refused. */
+export type Problem =
+  | AccountProblem
+  | "network"
+  /** The player closed the passkey sheet, or it timed out: making a passkey, or using one. */
+  | "cancelled"
+  | "sign-in-cancelled"
+  /** This device already holds a passkey for the account. */
+  | "exists"
+  /** Another account took the name between its check and the passkey. */
+  | "taken-late";
+
+/** What only the page finds wrong, or adds to a problem's words. */
+type Noticed = "remove-it" | "remove-new" | "unsaved" | "unsupported" | "copy-failed";
+
+export type Result<T> =
+  | { ok: true; data: T }
+  /** `id`: the passkey, when the server doesn't know it. */
+  | { ok: false; problem: Problem; id?: string };
+
+/** The words for each problem, as the page shows them, beside a field or in the status line. */
+export const PROBLEMS: Record<Problem | Noticed, string> = {
+  length: "The name must be 2 to 20 characters.",
+  start: "The name must start with a letter.",
+  end: "The name must end with a letter or a number.",
+  characters:
+    "The name can only have letters, numbers, underscores, and hyphens, with no two underscores or hyphens in a row.",
+  taken: "That name is taken. Try another.",
+  "taken-late": "That name was just taken. Choose another.",
+  unacceptable: "That name isn't allowed. Choose another.",
+  terms: "Agree to the Terms of service to make an account.",
+  cancelled: "The passkey wasn't made: it was cancelled or took too long. Try again.",
+  "sign-in-cancelled": "Sign-in was cancelled or took too long. Try again.",
+  exists: "This device already has a passkey for your account.",
+  "unknown-passkey":
+    "That passkey isn't for any Spirecrown account. It may be one you removed, or from an account that was deleted.",
+  "remove-it": "Remove it from your password manager.",
+  "remove-new": "Remove the passkey you just made from your password manager.",
+  expired: "That took too long. Try again.",
+  unverified: "The passkey couldn't be checked. Try again, or use another passkey.",
+  "wrong-code": "That recovery code isn't right, or it has been used. Check it and try again.",
+  unsaved: "Save the codes first: copy or download them, then tick the box.",
+  unsupported: "This browser can't use passkeys. Use a recent Safari, Chrome, Edge, or Firefox.",
+  rate: "Too many tries from your network. Wait a minute and try again.",
+  network: "Spirecrown couldn't be reached. Check your connection and try again.",
+  "signed-out": "You were signed out. Sign in again.",
+  "last-passkey": "This is your only passkey. Add another before removing it.",
+  confirm: "Confirm it's you with your passkey.",
+  "copy-failed": "Copying didn't work here. Select the codes and copy them, or download them.",
+  closed: "Your account is closed.",
+  "not-moderator": "This page is for Spirecrown's moderators.",
+  verify:
+    "That passkey didn't check your fingerprint, face, or PIN. Use one that does, or turn on its PIN.",
+  self: "You can't act on your own account.",
+  guest: "Only a player with an account can be reported.",
+  "no-seat": "This browser didn't play in this game, so it can't report it.",
+  gone: "This game's room has closed, so it can't be reported from here.",
+  reported: "You've already reported this player for this game.",
+  "reports-today": "You've sent 10 reports today. You can send more tomorrow.",
+  "not-due": "Your name can't be changed. Reload the page.",
+  "not-found": "That player or report no longer exists.",
+  state: "The account changed since you opened it. Here it is now.",
+  // The page never sends these: the server's answer to a request it didn't expect.
+  malformed: "Something went wrong. Reload the page and try again.",
+  origin: "Something went wrong. Reload the page and try again.",
+};
+
+/**
+ * Wraps a page's actions so that one runs at a time: a second press while a request or a
+ * ceremony is under way does nothing.
+ */
+export function oneAtATime(): (run: () => Promise<void>) => () => void {
+  let busy = false;
+  return (run) => () => {
+    if (busy) return;
+    busy = true;
+    run().finally(() => (busy = false));
+  };
+}
+
+/** A request to an API route, at the protocol's version, its body as JSON for a `POST`. */
+export async function api<T>(
+  path: string,
+  { method = "POST", body = {} }: { method?: string; body?: object } = {},
+): Promise<Result<T>> {
+  let response: Response;
+  try {
+    response = await fetch(apiAddress(path), method === "POST" ? jsonPost(body) : { method });
+  } catch {
+    return { ok: false, problem: "network" };
+  }
+  const data = (await response.json().catch(() => ({}))) as T & { problem?: Problem; id?: string };
+  if (response.ok) return { ok: true, data };
+  // A 429 with no words of its own is the rate limit's.
+  const problem = data.problem ?? (response.status === 429 ? "rate" : "malformed");
+  return { ok: false, problem, ...(data.id && { id: data.id }) };
+}

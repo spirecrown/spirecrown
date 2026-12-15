@@ -12,7 +12,7 @@ import type { ClientMessage, Phrase, PlayerCommand, ServerMessage } from "@spire
 import { DUEL, duelRound, lcg, opening, TEAM } from "../../protocol/tests/helpers";
 import { logging } from "../src/log";
 import { Room } from "../src/room";
-import type { Reply } from "../src/room";
+import type { Account, Reply } from "../src/room";
 import type { Table } from "./helpers";
 import {
   command,
@@ -1195,5 +1195,74 @@ describe("accounts", () => {
     const { seats } = one(toCaller(stored.connect(null)), "room");
     expect(seats.north.name).toBeNull();
     expect(seats.south.name).toBeNull();
+  });
+});
+
+describe("moderation", () => {
+  const KELTZ = { id: "a", name: "keltz" };
+  const ANN = { id: "b", name: "ann" };
+
+  /** A room whose North is keltz and South ann, signed in, with the game begun. */
+  function signedIn(north: Account = KELTZ) {
+    const table = openRoom();
+    const tokens = { north: drawToken(), south: drawToken() };
+    table.room.receive(null, { type: "join", team: TEAM, token: tokens.north }, north);
+    table.room.receive(null, { type: "join", team: OTHER_TEAM, token: tokens.south }, ANN);
+    return { ...table, tokens };
+  }
+
+  it("report gives the opponent's account and the game as it stands", () => {
+    const { room, tokens } = signedIn();
+    command(room, "north", { type: "surrender" });
+    const reported = room.report(tokens.south);
+    if (typeof reported === "string") throw new Error(`refused ${reported}`);
+    expect(reported.reporter).toBe("south");
+    expect(reported.reported).toEqual(KELTZ);
+    const { game } = reported;
+    expect(game.result).toEqual(gameOf(room).state.result);
+    expect(replay(game.setup, game.record)).toEqual(gameOf(room).state);
+    expect(game).toMatchObject({
+      options: { turnTime: "standard" },
+      names: { north: "keltz", south: "ann" },
+      reporter: "south",
+    });
+  });
+
+  it("report refuses a token with no seat, a guest opponent, and a game not over", () => {
+    const { room, tokens } = signedIn();
+    expect(room.report(drawToken())).toBe("no-seat");
+    expect(room.report(tokens.south)).toBe("not-over");
+    command(room, "north", { type: "surrender" });
+    expect(room.report(tokens.north)).not.toBe("guest");
+    // A rematch replaces the game the players saw end.
+    room.receive("north", { type: "rematch" });
+    room.receive("south", { type: "rematch" });
+    expect(gameOf(room).state.result).toBeNull();
+    expect(room.report(tokens.south)).toBe("not-over");
+
+    const guests = start();
+    command(guests.room, gameOf(guests.room).state.toMove, { type: "surrender" });
+    expect(guests.room.report(guests.players.north.token)).toBe("guest");
+
+    const waiting = openRoom();
+    const token = drawToken();
+    waiting.room.receive(null, { type: "join", team: TEAM, token }, KELTZ);
+    expect(waiting.room.report(token)).toBe("not-over");
+  });
+
+  it("a muted seat's phrase is refused muted, and the mute ends on time", () => {
+    const { room, clock } = signedIn({ ...KELTZ, mutedUntil: START + HOUR });
+    const refused = room.receive("north", { type: "phrase", phrase: "good-game" });
+    expect(toCaller(refused)).toEqual([{ type: "refused", reason: "muted" }]);
+    expect(heardBy(refused.out, "south")).toEqual([]);
+    expect(heardByWatchers(refused.out)).toEqual([]);
+
+    clock.now = START + HOUR;
+    const said = room.receive("north", { type: "phrase", phrase: "good-game" });
+    expect(one(heardBy(said.out, "south"), "phrase")).toEqual({
+      type: "phrase",
+      side: "north",
+      phrase: "good-game",
+    });
   });
 });

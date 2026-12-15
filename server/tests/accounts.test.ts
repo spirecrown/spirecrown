@@ -5,6 +5,7 @@ import { createScheduledController, runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { versioned } from "@spirecrown/protocol/version";
 import { TEAM } from "../../protocol/tests/helpers";
+import { ACCOUNT_ROUTES } from "../src/accounts";
 import worker from "../src/worker";
 import { softPasskey } from "./authenticator";
 import type { SoftPasskey } from "./authenticator";
@@ -17,6 +18,8 @@ import {
   optionsFrom,
   read,
   request,
+  rows,
+  run,
   signIn,
   signInResponse,
   signUp,
@@ -40,20 +43,6 @@ beforeEach(async () => {
 
 type Creation = Parameters<SoftPasskey["create"]>[0];
 type Assertion = Parameters<SoftPasskey["get"]>[0];
-
-/** The rows of a table, for the checks of what D1 holds. */
-async function rows<T = Record<string, unknown>>(sql: string, ...values: unknown[]) {
-  const { results } = await env.DB.prepare(sql)
-    .bind(...values)
-    .all<T>();
-  return results;
-}
-
-function run(sql: string, ...values: unknown[]) {
-  return env.DB.prepare(sql)
-    .bind(...values)
-    .run();
-}
 
 function account(cookie: string | null) {
   return request("/api/account", { method: "GET", cookie });
@@ -613,6 +602,29 @@ describe("guarding the routes", () => {
     expect(deleted.status).toBe(204);
     expect(deleted.headers.get("access-control-allow-origin")).toBe(app);
     expect(await rows("SELECT id FROM accounts")).toHaveLength(0);
+  });
+
+  it("a closed account can read its account, sign out, confirm, and delete, and nothing else", async () => {
+    const { cookie } = await signUp("keltz");
+    await run("UPDATE accounts SET closed_at = ?", Date.now());
+    const open = [
+      "GET /api/account",
+      "POST /api/sign-out/others",
+      "POST /api/account/confirm/options",
+      "POST /api/account/confirm",
+      "DELETE /api/account",
+    ];
+    const needing = Object.entries(ACCOUNT_ROUTES)
+      .filter(([, route]) => route.needs)
+      .map(([key]) => key);
+    // Deleting goes last, since it ends the account.
+    const last = "DELETE /api/account";
+    for (const key of [...needing.filter((each) => each !== last), last]) {
+      const [method = "", path = ""] = key.split(" ");
+      const response = await request(path.replace(":id", "x"), { method, cookie });
+      const closed = response.status === 403 && (await read(response)).problem === "closed";
+      expect(closed, key).toBe(!open.includes(key));
+    }
   });
 
   it("the daily sweep deletes expired sessions, challenges, and app codes, and nothing else", async () => {

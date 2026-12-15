@@ -1,7 +1,6 @@
 // The account routes: sign-up, sign-in by passkey or recovery code, the account page's changes,
-// and the app shells' hand-off, all in D1. A problem answers `{ problem }` with its status, but a
-// body that isn't JSON or is too big, and a POST from an origin that isn't allowed, are refused as
-// the Worker's other POSTs are.
+// a new name after a moderator's reset, and the app shells' hand-off, all in D1. They go through
+// routes.ts's pipeline.
 import { isoBase64URL } from "@simplewebauthn/server/helpers";
 import {
   nameKeys,
@@ -16,29 +15,24 @@ import {
   parseSignUp,
   parseSignUpStart,
 } from "@spirecrown/protocol";
-import type {
-  AccountProblem,
-  AccountView,
-  Ceremony,
-  NameProblem,
-  SignUp,
-} from "@spirecrown/protocol";
-import { ACCOUNT_BYTES, APP_CODE_MS } from "./limits";
+import type { AccountView, Ceremony, NameProblem, SignUp } from "@spirecrown/protocol";
+import { APP_CODE_MS, MOD_LOG_MS, REPORT_KEEP_MS } from "./limits";
+import { standingOf } from "./moderation";
 import { unacceptable } from "./names";
 import {
   checkCreation,
   checkRequest,
   creationOptions,
   issue,
-  relyingParty,
   requestOptions,
   take,
 } from "./passkeys";
-import type { ChallengeRow, PasskeyRow, Purpose, RelyingParty } from "./passkeys";
+import type { ChallengeRow, PasskeyRow, Purpose } from "./passkeys";
 import { hashOf, newCodes, normalizeCode, sha256 } from "./recovery";
-import { allowedOrigin, jsonBody, withinLimit } from "./requests";
 import type { Account } from "./room";
 import { randomBytes } from "./rooms";
+import { answer, done, malformed, problem } from "./routes";
+import type { Context, Route } from "./routes";
 import {
   clearedCookie,
   endOthers,
@@ -48,46 +42,12 @@ import {
   sessionOf,
   startSession,
 } from "./sessions";
-import type { Signed } from "./sessions";
 
-/** An account's id: 26 Crockford base32 characters, also its WebAuthn user handle. */
-const ACCOUNT_ID_LENGTH = 26;
-
-/** What a route has to work with. `signed` and `rp` are there only for routes that ask for them. */
-interface Context {
-  request: Request;
-  env: Env;
-  db: D1Database;
-  url: URL;
-  now: number;
-  body: string;
-  readonly signed: Signed;
-  readonly rp: RelyingParty;
-}
-
-interface Route {
-  /** Counted against AUTH_LIMIT: the ceremonies, the name check, recovery, and the app token. */
-  limited?: true;
-  /** A session, or a fresh one, which proved itself in the last FRESH_MS. */
-  needs?: "session" | "fresh";
-  /** A WebAuthn ceremony, which needs the page's relying party. */
-  ceremony?: true;
-  handle(context: Context): Promise<Response>;
-}
-
-function answer(data: unknown, status = 200, cookie?: string): Response {
-  return Response.json(data, { status, headers: cookie ? { "Set-Cookie": cookie } : {} });
-}
-
-function problem(status: number, refused: AccountProblem, more: object = {}): Response {
-  return Response.json({ problem: refused, ...more }, { status });
-}
-
-function done(cookie?: string): Response {
-  return new Response(null, { status: 204, headers: cookie ? { "Set-Cookie": cookie } : {} });
-}
-
-const malformed = () => problem(400, "malformed");
+/**
+ * An account's or a report's id: 26 Crockford base32 characters; an account's is its WebAuthn user
+ * handle too.
+ */
+export const ID_LENGTH = 26;
 
 /** The account's WebAuthn user handle, its id's bytes, in base64url as the options carry it. */
 function userIdOf(accountId: string): string {
@@ -95,7 +55,7 @@ function userIdOf(accountId: string): string {
 }
 
 /** Whether an account, or a retired name, has either of this name's keys. */
-async function nameTaken(db: D1Database, name: string): Promise<boolean> {
+export async function nameTaken(db: D1Database, name: string): Promise<boolean> {
   const row = await db
     .prepare(
       `SELECT 1 FROM accounts WHERE name_key = ?1 OR look_key = ?2
@@ -104,6 +64,15 @@ async function nameTaken(db: D1Database, name: string): Promise<boolean> {
     .bind(...nameKeys(name))
     .first();
   return row !== null;
+}
+
+/** The statement that retires the account's name keys, so no one can take the name again. */
+export function retireName(db: D1Database, accountId: string): D1PreparedStatement {
+  return db
+    .prepare(
+      "INSERT OR IGNORE INTO retired_names SELECT name_key, look_key FROM accounts WHERE id = ?",
+    )
+    .bind(accountId);
 }
 
 function nameOf(db: D1Database, accountId: string): Promise<string | null> {
@@ -133,17 +102,22 @@ function passkeyById(db: D1Database, id: string): Promise<PasskeyRow | null> {
   return db.prepare("SELECT * FROM passkeys WHERE id = ?").bind(id).first<PasskeyRow>();
 }
 
-async function accountView(db: D1Database, signed: Signed, fresh = signed.fresh) {
-  const { id, name } = signed.account;
-  const [account, codes, passkeys] = await Promise.all([
-    db.prepare("SELECT created_at FROM accounts WHERE id = ?").bind(id).first<number>("created_at"),
+/** The account as its own page shows it, its name as it is now. */
+async function accountView({ db, signed, now }: Context, fresh = signed.fresh) {
+  const { id } = signed.account;
+  const [account, codes, passkeys, standing] = await Promise.all([
+    db
+      .prepare("SELECT name, created_at FROM accounts WHERE id = ?")
+      .bind(id)
+      .first<{ name: string; created_at: number }>(),
     codesLeft(db, id),
     passkeysOf(db, id),
+    standingOf(db, id, now),
   ]);
   const view: AccountView = {
-    name,
+    name: account?.name ?? signed.account.name,
     userId: userIdOf(id),
-    createdAt: account ?? 0,
+    createdAt: account?.created_at ?? 0,
     passkeys: passkeys.map((each) => ({
       id: each.id,
       addedAt: each.added_at,
@@ -152,6 +126,7 @@ async function accountView(db: D1Database, signed: Signed, fresh = signed.fresh)
     })),
     codesLeft: codes,
     fresh,
+    standing,
   };
   return view;
 }
@@ -236,15 +211,15 @@ async function madePasskey(
 }
 
 /**
- * The passkey a request-ceremony used, checked against the challenge, or the problem: an expired
- * challenge, a passkey the server doesn't know (or, to confirm, not the account's), or a response
- * that doesn't verify. Its use is recorded.
+ * The passkey a request-ceremony used, checked against the challenge, and whether it verified its
+ * user, or the problem: an expired challenge, a passkey the server doesn't know (or, to confirm,
+ * not the account's), or a response that doesn't verify. Its use is recorded.
  */
-async function usedPasskey(
+export async function usedPasskey(
   context: Context,
   purpose: Purpose,
   accountId?: string,
-): Promise<PasskeyRow | Response> {
+): Promise<{ passkey: PasskeyRow; userVerified: boolean } | Response> {
   const body = parseCeremony(context.body);
   if (!body) return malformed();
   const { db, now, rp } = context;
@@ -253,10 +228,10 @@ async function usedPasskey(
   const passkey = await passkeyById(db, body.response.id);
   if (!passkey) return problem(401, "unknown-passkey", { id: body.response.id });
   if (accountId && passkey.account_id !== accountId) return problem(400, "unverified");
-  const counter = await checkRequest(rp, challenge.challenge, body.response, passkey);
-  if (counter === null) return problem(400, "unverified");
-  await usePasskey(db, passkey.id, counter, now);
-  return passkey;
+  const checked = await checkRequest(rp, challenge.challenge, body.response, passkey);
+  if (!checked) return problem(400, "unverified");
+  await usePasskey(db, passkey.id, checked.counter, now);
+  return { passkey, userVerified: checked.userVerified };
 }
 
 /** A session for the account, proved now, and the cookie that holds it. */
@@ -290,7 +265,7 @@ async function signUpOptions(context: Context): Promise<Response> {
   const refused = await nameUse(db, body.name);
   if (refused) return problem(refused === "taken" ? 409 : 422, refused);
   if (!body.terms) return problem(422, "terms");
-  const account = { id: newId(randomBytes, ACCOUNT_ID_LENGTH), name: body.name };
+  const account = { id: newId(randomBytes, ID_LENGTH), name: body.name };
   const options = await creationOptions(rp, account, []);
   const fields = { newId: account.id, name: account.name };
   return answer(await issue(db, "sign-up", options, fields, now, randomBytes));
@@ -334,10 +309,11 @@ async function signInOptions({ db, now, rp }: Context): Promise<Response> {
 }
 
 async function signInWithPasskey(context: Context): Promise<Response> {
-  const passkey = await usedPasskey(context, "sign-in");
-  if (passkey instanceof Response) return passkey;
-  const name = await nameOf(context.db, passkey.account_id);
-  return answer({ name }, 200, await signIn(context, passkey.account_id));
+  const used = await usedPasskey(context, "sign-in");
+  if (used instanceof Response) return used;
+  const accountId = used.passkey.account_id;
+  const name = await nameOf(context.db, accountId);
+  return answer({ name }, 200, await signIn(context, accountId));
 }
 
 async function signInWithCode(context: Context): Promise<Response> {
@@ -365,22 +341,29 @@ async function signOutOthers({ db, signed }: Context): Promise<Response> {
   return done();
 }
 
-async function showAccount({ db, signed }: Context): Promise<Response> {
-  return answer(await accountView(db, signed));
+async function showAccount(context: Context): Promise<Response> {
+  return answer(await accountView(context));
 }
 
-async function confirmOptions({ db, now, rp, signed }: Context): Promise<Response> {
+/**
+ * The options that prove the signed-in player again with one of the account's passkeys; a
+ * moderator's require user verification.
+ */
+export async function confirmOptions(
+  { db, now, rp, signed }: Context,
+  userVerification: "preferred" | "required" = "preferred",
+): Promise<Response> {
   const { id } = signed.account;
-  const options = await requestOptions(rp, await passkeysOf(db, id));
+  const options = await requestOptions(rp, await passkeysOf(db, id), userVerification);
   return answer(await issue(db, "confirm", options, { accountId: id }, now, randomBytes));
 }
 
 async function confirm(context: Context): Promise<Response> {
   const { db, now, signed } = context;
-  const passkey = await usedPasskey(context, "confirm", signed.account.id);
-  if (passkey instanceof Response) return passkey;
+  const used = await usedPasskey(context, "confirm", signed.account.id);
+  if (used instanceof Response) return used;
   await markFresh(db, signed.hash, now);
-  return answer(await accountView(db, signed, true));
+  return answer(await accountView(context, true));
 }
 
 async function addOptions({ db, now, rp, signed }: Context): Promise<Response> {
@@ -396,16 +379,12 @@ async function addPasskey(context: Context): Promise<Response> {
   const made = await madePasskey(context, body, "add", signed.account.id);
   if (made instanceof Response) return made;
   await insertPasskey(db, signed.account.id, made.info, now).run();
-  return answer(await accountView(db, signed), 201);
+  return answer(await accountView(context), 201);
 }
 
-async function removePasskey({ db, url, signed }: Context): Promise<Response> {
-  let id: string;
-  try {
-    id = decodeURIComponent(url.pathname.slice(PASSKEY_PATH.length));
-  } catch {
-    return malformed();
-  }
+async function removePasskey(context: Context): Promise<Response> {
+  const { db, params, signed } = context;
+  const { id = "" } = params;
   const { id: accountId } = signed.account;
   // One statement removes the passkey only while the account has another, so two removals at
   // once can't take the last.
@@ -419,7 +398,40 @@ async function removePasskey({ db, url, signed }: Context): Promise<Response> {
   if (meta.changes === 0 && (await passkeyById(db, id))?.account_id === accountId) {
     return problem(409, "last-passkey");
   }
-  return answer(await accountView(db, signed));
+  return answer(await accountView(context));
+}
+
+/**
+ * Takes the name the player chose after a moderator reset theirs, once: the name rules, the word
+ * list, and the keys taken or retired, as at sign-up. The placeholder's keys are left free.
+ */
+async function rename(context: Context): Promise<Response> {
+  const body = parseNameCheck(context.body);
+  if (!body) return malformed();
+  const { db, signed } = context;
+  const { id } = signed.account;
+  const due = await db
+    .prepare("SELECT rename_due FROM accounts WHERE id = ?")
+    .bind(id)
+    .first<number>("rename_due");
+  if (due !== 1) return problem(403, "not-due");
+  const refused = await nameUse(db, body.name);
+  if (refused) return problem(refused === "taken" ? 409 : 422, refused);
+  try {
+    const { meta } = await db
+      .prepare(
+        `UPDATE accounts SET name = ?2, name_key = ?3, look_key = ?4, rename_due = 0
+         WHERE id = ?1 AND rename_due = 1
+         AND NOT EXISTS (SELECT 1 FROM retired_names WHERE name_key = ?3 OR look_key = ?4)`,
+      )
+      .bind(id, body.name, ...nameKeys(body.name))
+      .run();
+    if (meta.changes === 0) return problem(403, "not-due");
+  } catch (error) {
+    if (/UNIQUE/.test(String(error))) return problem(409, "taken");
+    throw error;
+  }
+  return answer(await accountView(context));
 }
 
 async function renewCodes({ db, signed }: Context): Promise<Response> {
@@ -435,14 +447,7 @@ async function renewCodes({ db, signed }: Context): Promise<Response> {
 /** Erases the account and all it owns, by cascade, and retires its name's keys. */
 async function deleteAccount({ db, url, signed }: Context): Promise<Response> {
   const { id } = signed.account;
-  await db.batch([
-    db
-      .prepare(
-        "INSERT OR IGNORE INTO retired_names SELECT name_key, look_key FROM accounts WHERE id = ?",
-      )
-      .bind(id),
-    db.prepare("DELETE FROM accounts WHERE id = ?").bind(id),
-  ]);
+  await db.batch([retireName(db, id), db.prepare("DELETE FROM accounts WHERE id = ?").bind(id)]);
   return done(clearedCookie(url));
 }
 
@@ -493,9 +498,7 @@ async function appToken({ db, body, now }: Context): Promise<Response> {
   return answer({ token, name });
 }
 
-const PASSKEY_PATH = "/api/account/passkeys/";
-
-const ROUTES: Record<string, Route> = {
+export const ACCOUNT_ROUTES: Record<string, Route> = {
   "POST /api/accounts/name": { limited: true, handle: checkName },
   "POST /api/sign-up/options": { limited: true, ceremony: true, handle: signUpOptions },
   "POST /api/sign-up": { limited: true, ceremony: true, handle: signUp },
@@ -503,16 +506,24 @@ const ROUTES: Record<string, Route> = {
   "POST /api/sign-in": { limited: true, ceremony: true, handle: signInWithPasskey },
   "POST /api/sign-in/recovery": { limited: true, handle: signInWithCode },
   "POST /api/sign-out": { handle: signOut },
-  "POST /api/sign-out/others": { needs: "session", handle: signOutOthers },
-  "GET /api/account": { needs: "session", handle: showAccount },
-  "DELETE /api/account": { needs: "fresh", handle: deleteAccount },
+  "POST /api/sign-out/others": { needs: "session", forClosed: true, handle: signOutOthers },
+  "GET /api/account": { needs: "session", forClosed: true, handle: showAccount },
+  "DELETE /api/account": { needs: "fresh", forClosed: true, handle: deleteAccount },
   "POST /api/account/confirm/options": {
     limited: true,
     ceremony: true,
     needs: "session",
-    handle: confirmOptions,
+    forClosed: true,
+    handle: (context) => confirmOptions(context),
   },
-  "POST /api/account/confirm": { limited: true, ceremony: true, needs: "session", handle: confirm },
+  "POST /api/account/confirm": {
+    limited: true,
+    ceremony: true,
+    needs: "session",
+    forClosed: true,
+    handle: confirm,
+  },
+  "POST /api/account/name": { limited: true, needs: "session", handle: rename },
   "POST /api/account/passkeys/options": {
     limited: true,
     ceremony: true,
@@ -532,81 +543,17 @@ const ROUTES: Record<string, Route> = {
 };
 
 /**
- * Answers an account route. Each checks, in order: a ceremony's relying party, AUTH_LIMIT, the
- * content type and size of a `POST`'s body, the session, and its freshness.
+ * Deletes the expired sessions, challenges, and app codes, the reports resolved over
+ * REPORT_KEEP_MS ago, and the log rows past MOD_LOG_MS; the Cron Trigger runs it daily. The log's
+ * cut is taken on the database's own clock, as its mod_log_kept trigger takes it, so that the
+ * sweep never asks for a row the trigger keeps.
  */
-async function serve(request: Request, env: Env, route: Route): Promise<Response> {
-  const now = Date.now();
-  const url = new URL(request.url);
-  const rp = relyingParty(request, env);
-  if (route.ceremony && !rp) return problem(403, "origin");
-  if (route.limited && !(await withinLimit(env.AUTH_LIMIT, request))) return problem(429, "rate");
-  const body = request.method === "POST" ? await jsonBody(request, ACCOUNT_BYTES) : "";
-  if (body instanceof Response) return body;
-  const db = env.DB;
-  const signed = route.needs ? await sessionOf(db, request, now) : null;
-  if (route.needs && !signed) return answer({ problem: "signed-out" }, 401, clearedCookie(url));
-  if (route.needs === "fresh" && !signed?.fresh) return problem(403, "confirm");
-  return route.handle({
-    request,
-    env,
-    db,
-    url,
-    now,
-    body,
-    get signed() {
-      if (!signed) throw new Error(`${request.method} ${url.pathname} asked for no session.`);
-      return signed;
-    },
-    get rp() {
-      if (!rp) throw new Error(`${request.method} ${url.pathname} is no ceremony.`);
-      return rp;
-    },
-  });
-}
-
-/** The account routes that POST, by path, for the Worker's POSTS, which checks their Origin. */
-export const ACCOUNT_POSTS = Object.fromEntries(
-  Object.entries(ROUTES)
-    .filter(([key]) => key.startsWith("POST "))
-    .map(([key, route]) => [
-      key.slice("POST ".length),
-      (request: Request, env: Env) => serve(request, env, route),
-    ]),
-);
-
-/** The key of a path in ROUTES: a passkey's own path stands for them all. */
-function routePath(pathname: string): string {
-  return pathname.startsWith(PASSKEY_PATH) ? `${PASSKEY_PATH}:id` : pathname;
-}
-
-/** The methods other than `POST` that an account route answers at this path. */
-export function accountMethods(pathname: string): string[] {
-  const path = routePath(pathname);
-  return Object.keys(ROUTES).flatMap((key) => {
-    const [method = "", at] = key.split(" ");
-    return method !== "POST" && at === path ? [method] : [];
-  });
-}
-
-/**
- * The answer to an account route that doesn't POST, or null for any other request: a `GET`, or a
- * `DELETE`, which only an allowed Origin may send (403).
- */
-export function accountRoute(request: Request, env: Env): Promise<Response> | Response | null {
-  const { pathname } = new URL(request.url);
-  const { method } = request;
-  const route = method === "POST" ? undefined : ROUTES[`${method} ${routePath(pathname)}`];
-  if (!route) return null;
-  if (method !== "GET" && !allowedOrigin(request, env)) return problem(403, "origin");
-  return serve(request, env, route);
-}
-
-/** Deletes the expired sessions, challenges, and app codes; the Cron Trigger runs it daily. */
 export async function sweep(db: D1Database, now: number): Promise<void> {
-  await db.batch(
-    ["sessions", "challenges", "app_codes"].map((table) =>
+  await db.batch([
+    ...["sessions", "challenges", "app_codes"].map((table) =>
       db.prepare(`DELETE FROM ${table} WHERE expires_at <= ?`).bind(now),
     ),
-  );
+    db.prepare("DELETE FROM reports WHERE resolved_at <= ?").bind(now - REPORT_KEEP_MS),
+    db.prepare("DELETE FROM mod_log WHERE at <= unixepoch() * 1000 - ?").bind(MOD_LOG_MS),
+  ]);
 }

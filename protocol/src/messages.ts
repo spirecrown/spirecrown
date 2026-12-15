@@ -212,6 +212,8 @@ export type Refusal =
   | "team"
   | "over"
   | "phrase-rate"
+  /** A moderator has muted this seat's phrases. */
+  | "muted"
   /** A spectator's socket sent something other than its one hello. */
   | "watching"
   /** The room already has as many spectators as it takes. */

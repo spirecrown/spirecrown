@@ -1,87 +1,33 @@
-// The account page's only calls to the server and to the browser's passkeys, through
-// SimpleWebAuthn, and the words for everything that can go wrong. Each call answers
-// `{ ok: true, data }` or `{ ok: false, problem }`, and never throws.
+// The account page's calls to the server and to the browser's passkeys, through SimpleWebAuthn,
+// and the live check of a name field. Each call answers `{ ok: true, data }` or
+// `{ ok: false, problem }`, and never throws.
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import type {
   PublicKeyCredentialCreationOptionsJSON,
   PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
-import type { AccountProblem, AccountView } from "@spirecrown/protocol";
-import { apiAddress } from "./address";
-import { jsonPost } from "./post";
+import type { AccountView, SentReport } from "@spirecrown/protocol";
+import { nameProblem } from "@spirecrown/protocol/sign-up";
+import { api, PROBLEMS } from "./api";
+import type { Problem, Result } from "./api";
+import { beside, setText } from "./dom";
 
-export type { AccountView };
+export { api, PROBLEMS } from "./api";
+export type { AccountView, Problem, Result };
 
-/** What the server refused, or what went wrong on the way: no network, or a ceremony refused. */
-export type Problem =
-  | AccountProblem
-  | "network"
-  /** The player closed the passkey sheet, or it timed out: making a passkey, or using one. */
-  | "cancelled"
-  | "sign-in-cancelled"
-  /** This device already holds a passkey for the account. */
-  | "exists"
-  /** Another account took the name between its check and the passkey. */
-  | "taken-late";
+/** The name check waits this long after the last keystroke, so a typist sends one request. */
+const NAME_CHECK_MS = 500;
 
-/** What only the page finds wrong, or adds to a problem's words. */
-type Noticed = "remove-it" | "remove-new" | "unsaved" | "unsupported" | "copy-failed";
-
-export type Result<T> =
-  | { ok: true; data: T }
-  /** `id`: the passkey, when the server doesn't know it. */
-  | { ok: false; problem: Problem; id?: string };
-
-/** The words for each problem, as the page shows them, beside a field or in the status line. */
-export const PROBLEMS: Record<Problem | Noticed, string> = {
-  length: "The name must be 2 to 20 characters.",
-  start: "The name must start with a letter.",
-  end: "The name must end with a letter or a number.",
-  characters:
-    "The name can only have letters, numbers, underscores, and hyphens, with no two underscores or hyphens in a row.",
-  taken: "That name is taken. Try another.",
-  "taken-late": "That name was just taken. Choose another.",
-  unacceptable: "That name isn't allowed. Choose another.",
-  terms: "Agree to the Terms of service to make an account.",
-  cancelled: "The passkey wasn't made: it was cancelled or took too long. Try again.",
-  "sign-in-cancelled": "Sign-in was cancelled or took too long. Try again.",
-  exists: "This device already has a passkey for your account.",
-  "unknown-passkey":
-    "That passkey isn't for any Spirecrown account. It may be one you removed, or from an account that was deleted.",
-  "remove-it": "Remove it from your password manager.",
-  "remove-new": "Remove the passkey you just made from your password manager.",
-  expired: "That took too long. Try again.",
-  unverified: "The passkey couldn't be checked. Try again, or use another passkey.",
-  "wrong-code": "That recovery code isn't right, or it has been used. Check it and try again.",
-  unsaved: "Save the codes first: copy or download them, then tick the box.",
-  unsupported: "This browser can't use passkeys. Use a recent Safari, Chrome, Edge, or Firefox.",
-  rate: "Too many tries from your network. Wait a minute and try again.",
-  network: "Spirecrown couldn't be reached. Check your connection and try again.",
-  "signed-out": "You were signed out. Sign in again.",
-  "last-passkey": "This is your only passkey. Add another before removing it.",
-  confirm: "Confirm it's you with your passkey.",
-  "copy-failed": "Copying didn't work here. Select the codes and copy them, or download them.",
-  // The page never sends these: the server's answer to a request it didn't expect.
-  malformed: "Something went wrong. Reload the page and try again.",
-  origin: "Something went wrong. Reload the page and try again.",
-};
-
-/** A request to an account route, at the protocol's version, its body as JSON for a `POST`. */
-export async function api<T>(
-  path: string,
-  { method = "POST", body = {} }: { method?: string; body?: object } = {},
-): Promise<Result<T>> {
-  let response: Response;
-  try {
-    response = await fetch(apiAddress(path), method === "POST" ? jsonPost(body) : { method });
-  } catch {
-    return { ok: false, problem: "network" };
-  }
-  if (response.status === 429) return { ok: false, problem: "rate" };
-  const data = (await response.json().catch(() => ({}))) as T & { problem?: Problem; id?: string };
-  if (response.ok) return { ok: true, data };
-  return { ok: false, problem: data.problem ?? "malformed", ...(data.id && { id: data.id }) };
-}
+/** The problems shown beside a field rather than in the status line. */
+export const NAME_PROBLEMS: Problem[] = [
+  "length",
+  "start",
+  "end",
+  "characters",
+  "taken",
+  "taken-late",
+  "unacceptable",
+];
 
 /** What a refused ceremony means: `cancelled`, a passkey already on this device, or neither. */
 function refusal(error: unknown, cancelled: Problem): Problem {
@@ -265,4 +211,50 @@ export function appCode(
   confirming: () => void,
 ): Promise<Result<{ code: string }>> {
   return confirmed(() => api("/api/app/code", { body: { challenge } }), confirming);
+}
+
+/** Takes the name the player chose after a moderator reset theirs. */
+export function rename(name: string): Promise<Result<AccountView>> {
+  return api("/api/account/name", { body: { name } });
+}
+
+/** The player's last 20 reports, newest first, each with whether a moderator acted on it. */
+export function sentReports(): Promise<Result<SentReport[]>> {
+  return api("/api/reports", { method: "GET" });
+}
+
+/**
+ * Proves a moderator with a passkey that checks their fingerprint, face, or PIN, which opens the
+ * moderator routes for an hour.
+ */
+export function confirmModerator(): Promise<Result<{ name: string }>> {
+  return usePasskey("/api/mod/confirm/options", "/api/mod/confirm");
+}
+
+/**
+ * Wires a name field: at each keystroke its line explains the first rule the name breaks, and
+ * half a second after typing stops the server says whether it can be used; an answer for a name
+ * no longer in the field is dropped. Gives what drops a check still waiting.
+ */
+export function wireNameField(
+  field: HTMLInputElement,
+  line: Element,
+  check: typeof checkName,
+): () => void {
+  let checking: ReturnType<typeof setTimeout> | undefined;
+  field.addEventListener("input", () => {
+    clearTimeout(checking);
+    const name = field.value;
+    const broken = name ? nameProblem(name) : null;
+    beside(field, line, broken ? PROBLEMS[broken] : "", null);
+    if (!name || broken) return;
+    checking = setTimeout(async () => {
+      const checked = await check(name);
+      if (field.value !== name) return;
+      const problem = checked.ok ? checked.data.problem : checked.problem;
+      beside(field, line, problem ? PROBLEMS[problem] : "", null);
+      if (!problem) setText(line, "You can use this name.");
+    }, NAME_CHECK_MS);
+  });
+  return () => clearTimeout(checking);
 }

@@ -54,6 +54,8 @@ export interface SoftPasskeyOptions {
   origin?: string;
   /** Whether its password manager syncs it: the backup flags BE and BS. */
   synced?: boolean;
+  /** Whether it checks a fingerprint, face, or PIN: the user verification flag UV. */
+  userVerified?: boolean;
 }
 
 export type SoftPasskey = ReturnType<typeof softPasskey>;
@@ -62,6 +64,7 @@ export function softPasskey({
   rpId = "spirecrown.com",
   origin = "https://spirecrown.com",
   synced = true,
+  userVerified = true,
 }: SoftPasskeyOptions = {}) {
   const rawId = crypto.getRandomValues(new Uint8Array(16));
   const id = isoBase64URL.fromBuffer(rawId);
@@ -70,6 +73,7 @@ export function softPasskey({
     "verify",
   ]) as Promise<CryptoKeyPair>;
   const backup = synced ? BE | BS : 0;
+  const verified = userVerified ? UV : 0;
   let counter = 0;
   let userHandle = "";
 
@@ -98,7 +102,7 @@ export function softPasskey({
       );
       const authData = concat(
         await sha256(new TextEncoder().encode(rpId)),
-        Uint8Array.of(UP | UV | AT | backup),
+        Uint8Array.of(UP | verified | AT | backup),
         new Uint8Array(4),
         new Uint8Array(16),
         Uint8Array.of(0, rawId.length),
@@ -132,7 +136,7 @@ export function softPasskey({
       new DataView(count.buffer).setUint32(0, counter);
       const authData = concat(
         await sha256(new TextEncoder().encode(rpId)),
-        Uint8Array.of(UP | UV | backup),
+        Uint8Array.of(UP | verified | backup),
         count,
       );
       const data = clientData("webauthn.get", options.challenge);

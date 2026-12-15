@@ -81,12 +81,14 @@
   font-weight: 700;
 }
 
+.account-main select,
+.account-main textarea,
 .account-main input[type="text"] {
   display: block;
   width: 100%;
   max-width: 24rem;
   min-height: 2.75rem;
-  padding: 0 0.6rem;
+  padding: 0.4rem 0.6rem;
   border: 1px solid var(--accent);
   border-radius: 0.5rem;
   background: var(--bg-deep);
@@ -94,7 +96,7 @@
   font: inherit;
 }
 
-.account-main input[aria-invalid="true"] {
+.account-main :is(input, textarea, fieldset)[aria-invalid="true"] {
   border: 2px solid var(--text);
 }
 
@@ -123,8 +125,10 @@
 
 .account-main button:focus-visible,
 .account-main input:focus-visible,
+.account-main select:focus-visible,
+.account-main textarea:focus-visible,
 .account-main a:focus-visible,
-.account-main [tabindex="-1"]:focus-visible,
+.account-main [tabindex]:focus-visible,
 .delete-dialog button:focus-visible {
   outline: 3px solid var(--ring);
   outline-offset: 2px;

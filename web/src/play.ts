@@ -27,6 +27,7 @@ import type { Role, Screen } from "./online";
 import { createPanel, seatText, turnText, wireKeys } from "./panel";
 import { phone } from "./phone";
 import { createPhrases } from "./phrases-view";
+import { createReport } from "./report-view";
 import { deviceSettings, onSettings } from "./settings";
 import {
   createSetup,
@@ -131,6 +132,7 @@ let online: {
   game: OnlineGame;
   lobby: ReturnType<typeof createLobby>;
   phrases: ReturnType<typeof createPhrases>;
+  report: ReturnType<typeof createReport>;
 } | null = null;
 /** Whether the player has started a game, not just the one behind the dialog the page opens on. */
 let begun = false;
@@ -202,6 +204,7 @@ function leaveOnline(): void {
   online?.game.leave();
   online?.lobby.leave();
   online?.phrases.leave();
+  online?.report.leave();
   online = null;
   leaveArenas();
 }
@@ -230,7 +233,12 @@ function enterRoom(room: string, team: Placement[], role: Role): void {
     device,
     storage,
   );
-  online = { game, lobby, phrases: createPhrases(document, game, panel.dialog) };
+  online = {
+    game,
+    lobby,
+    phrases: createPhrases(document, game, panel.dialog),
+    report: createReport(document, game, storage, panel.dialog),
+  };
   game.onChange(render);
   render();
 }
@@ -419,6 +427,7 @@ function render(): void {
   // After the board, so that what the lobby says as the game begins is what is read.
   online?.lobby.update();
   online?.phrases.update();
+  online?.report.update();
   if (arenas) showWaiting(arenas);
   counts.update();
   // The screen stays on while a game is played, and only then.

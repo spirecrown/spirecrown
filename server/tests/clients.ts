@@ -1,6 +1,6 @@
 // Sockets to the Worker in workerd, and what its objects store, for the tests of rooms and of the
-// lobby, and the account requests, with a software passkey.
-import { exports } from "cloudflare:workers";
+// lobby, and the account, report, and moderator requests, with a software passkey.
+import { env, exports } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import { expect } from "vitest";
 import type {
@@ -289,4 +289,64 @@ export async function signIn(passkey: SoftPasskey): Promise<string> {
   const response = await signInResponse(passkey);
   expect(response.status).toBe(200);
   return cookieOf(response);
+}
+
+type Assertion = Parameters<SoftPasskey["get"]>[0];
+
+/** Confirms as a moderator with the passkey, and gives the answer. */
+export async function confirmModerator(cookie: string, passkey: SoftPasskey): Promise<Response> {
+  const { challenge, options } = await optionsFrom<Assertion>("/api/mod/confirm/options", {
+    cookie,
+  });
+  return request("/api/mod/confirm", {
+    cookie,
+    body: { challenge, response: await passkey.get(options) },
+  });
+}
+
+/**
+ * Signs up, is made a moderator by SQL as the owner would, and confirms with a passkey that
+ * verifies its user; gives the session's cookie, verified.
+ */
+export async function moderator(name: string) {
+  const { cookie, passkey, response } = await signUp(name);
+  const id =
+    (await env.DB.prepare("SELECT id FROM accounts WHERE name = ?")
+      .bind(name)
+      .first<string>("id")) ?? "";
+  await env.DB.prepare("INSERT INTO moderators (account_id, added_at) VALUES (?, ?)")
+    .bind(id, Date.now())
+    .run();
+  expect((await confirmModerator(cookie, passkey)).status).toBe(200);
+  return { cookie, passkey, id, response };
+}
+
+/** A game ended by a surrender, its players signed in with these cookies, North's first, or guests. */
+export async function finishedGame([north, south]: (string | null)[] = []) {
+  const cookie = (each = null as string | null) => (each ? { Cookie: each } : {});
+  const game = await startedGame(undefined, [cookie(north), cookie(south)]);
+  await surrender(game);
+  return game;
+}
+
+/** Posts a report with this session, and gives the answer. */
+export function report(
+  cookie: string | null,
+  body: { room: string; token: string; reason: string; note?: string },
+): Promise<Response> {
+  return request("/api/reports", { cookie, body: { note: "", ...body } });
+}
+
+/** The rows a query gives, for the checks of what D1 holds. */
+export async function rows<T = Record<string, unknown>>(sql: string, ...values: unknown[]) {
+  const { results } = await env.DB.prepare(sql)
+    .bind(...values)
+    .all<T>();
+  return results;
+}
+
+export function run(sql: string, ...values: unknown[]) {
+  return env.DB.prepare(sql)
+    .bind(...values)
+    .run();
 }

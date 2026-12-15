@@ -7,7 +7,9 @@ import { lessonEnded, lessonStarted, startedCount } from "@spirecrown/protocol";
 import { errorReport, REPORTS_PER_VISIT } from "@spirecrown/protocol/report";
 import { BLOBS, languageFor } from "../../server/src/counts";
 import {
+  MOD_LOG_MS,
   PHRASE_WINDOW_MS,
+  REPORT_KEEP_MS,
   SESSION_MS,
   PHRASES_PER_WINDOW,
   WATCHERS_PER_ADDRESS,
@@ -127,7 +129,9 @@ const listedKeys = () =>
   new Set(browserRows().map((row) => words(row.cells[0]?.querySelector("code"))));
 const bindingLines = () =>
   [...policy.querySelectorAll("[data-binding]")].map((line) => line.getAttribute("data-binding"));
-const bindingLine = (name: string) => words(policy.querySelector(`[data-binding="${name}"]`));
+/** The words of every line bound to this name, in order. */
+const bindingLine = (name: string) =>
+  [...policy.querySelectorAll(`[data-binding="${name}"]`)].map(words).join(" ");
 
 describe("privacy: the policy lists what the code keeps", () => {
   it("privacy: the keys web/src stores are exactly the keys privacy.html lists", () => {
@@ -258,7 +262,7 @@ describe("privacy: the policy lists what the code keeps", () => {
       WATCH_LIMIT: "the connections to watch a game",
       REPORT_LIMIT: "the error reports",
       COUNT_LIMIT: "the game counts",
-      AUTH_LIMIT: "the account requests",
+      AUTH_LIMIT: "these requests",
     };
     for (const [name, what] of Object.entries(counted)) {
       const { limit, period: seconds } =
@@ -275,10 +279,39 @@ describe("privacy: the policy lists what the code keeps", () => {
     }
   });
 
-  it("privacy: the account requests the limit counts are the ones D1 keeps a request for", () => {
-    const requests = "make an account, sign in, add a passkey, or confirm it's you";
-    expect(bindingLine("DB")).toContain(`While you ${requests}, it keeps the request`);
-    expect(bindingLine("AUTH_LIMIT")).toContain(`When you ${requests}, Cloudflare counts`);
+  it("privacy: a report's year and the moderators' records' three years are limits.ts's REPORT_KEEP_MS and MOD_LOG_MS", () => {
+    expect(REPORT_KEEP_MS).toBe(365 * 24 * HOUR);
+    expect(MOD_LOG_MS).toBe(3 * 365 * 24 * HOUR);
+    const kept = bindingLine("DB");
+    expect(kept).toContain("A report is kept until a moderator decides on it and for a year after");
+    expect(kept).toContain(
+      "These records are kept for three years, also after the account is deleted",
+    );
+    expect(words(section("In short")[0])).toContain(
+      "A game a player reports is copied and kept until a moderator decides on the report, and for a year after.",
+    );
+  });
+
+  it("privacy: what deleting an account does to reports, and what a moderator's record holds, is the schema's", () => {
+    const schema = readFileSync(
+      `${import.meta.dirname}/../../server/migrations/0002_moderation.sql`,
+      "utf8",
+    );
+    expect(schema).toContain("reporter_id TEXT REFERENCES accounts (id) ON DELETE SET NULL");
+    expect(schema).toContain(
+      "reported_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE",
+    );
+    expect(schema).toContain("reported_name TEXT NOT NULL");
+    expect(schema).toContain("account_name TEXT NOT NULL");
+    expect(schema).toContain("new_name TEXT");
+    const kept = bindingLine("DB");
+    expect(kept).toContain("their name as it was in the game");
+    expect(kept).toContain(
+      "Deleting your account erases the reports about you; the reports you sent are kept without your account, but their copies of the game still hold your name.",
+    );
+    expect(kept).toContain(
+      "with the account's name at the time and any placeholder name it was given",
+    );
   });
 
   it("privacy: the room's hour and 24 hours are room.ts's FINISHED_LIFE and WAITING_LIFE", () => {
@@ -301,6 +334,9 @@ describe("privacy: the policy lists what the code keeps", () => {
   it("privacy: the room keeps the times of a player's phrases, not the phrases, for limits.ts's limit", () => {
     const rooms = bindingLine("ROOMS");
     expect(rooms).toContain("the times of their last few quick phrases, but not which phrases");
+    expect(rooms).toContain(
+      "with the end of any mute a moderator had put on their quick phrases when they joined",
+    );
     expect(rooms).toContain(
       `no one can say more than ${PHRASES_PER_WINDOW} in any ${PHRASE_WINDOW_MS / 1000} seconds`,
     );

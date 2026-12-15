@@ -17,7 +17,15 @@ import { lobbyStub } from "./lobby-object";
 import { logError, logging } from "./log";
 import { pushServices, sendNudge } from "./push";
 import { reaches, Room } from "./room";
-import type { Account, Outgoing, Reply, RoomContext, RoomRecord, SeatNudge } from "./room";
+import type {
+  Account,
+  Outgoing,
+  Reply,
+  Reported,
+  RoomContext,
+  RoomRecord,
+  SeatNudge,
+} from "./room";
 import { isWatching, randomBytes } from "./rooms";
 import {
   accept,
@@ -207,6 +215,12 @@ export class RoomObject extends DurableObject<Env> {
     await this.#save(room, before);
     this.#deliver(room, out, null);
     return out.length > 0;
+  }
+
+  /** What a report from this token's seat names, or "gone" for a room that no longer exists. */
+  async report(token: string): Promise<Reported | "no-seat" | "guest" | "not-over" | "gone"> {
+    const room = await this.#load(null);
+    return room ? room.report(token) : "gone";
   }
 
   async #close(ws: WebSocket): Promise<void> {

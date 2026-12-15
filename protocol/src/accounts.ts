@@ -1,6 +1,7 @@
 import * as z from "zod";
 import { parseWith, ROOM_ID, SEAT_TOKEN } from "./messages";
 import { CLAIM_SEATS, TOKEN } from "./sign-up";
+import type { Standing } from "./moderation-views";
 import type { NameProblem } from "./sign-up";
 
 /** What an account route answers, as `{ problem }`, when it refuses. */
@@ -18,7 +19,19 @@ export type AccountProblem =
   | "taken"
   | "unacceptable"
   | "terms"
-  | "last-passkey";
+  | "last-passkey"
+  | "closed"
+  | "not-moderator"
+  | "verify"
+  | "self"
+  | "guest"
+  | "no-seat"
+  | "gone"
+  | "reported"
+  | "reports-today"
+  | "not-due"
+  | "not-found"
+  | "state";
 
 export interface PasskeyView {
   id: string;
@@ -37,6 +50,8 @@ export interface AccountView {
   codesLeft: number;
   /** Whether the session proved itself recently enough to remove a passkey, renew codes, or delete. */
   fresh: boolean;
+  /** What the moderators have done to the account, and whether it is a moderator's. */
+  standing: Standing;
 }
 
 const name = z.string().max(64);
@@ -74,7 +89,7 @@ const appToken = z.strictObject({
   verifier: z.string().regex(/^[\w.~-]{43,128}$/),
 });
 
-/** The body of `POST /api/accounts/name`. */
+/** The body of `POST /api/accounts/name`, and of `POST /api/account/name` after a name reset. */
 export function parseNameCheck(text: string): z.infer<typeof nameCheck> | null {
   return parseWith(nameCheck, text);
 }

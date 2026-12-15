@@ -361,6 +361,8 @@ export function createPanel(
       hidden: "",
     }),
     html(doc, "p", { class: "result-said", role: "status" }),
+    // Filled by createReport after an online game against a signed-in opponent.
+    html(doc, "p", { class: "result-report", hidden: "" }),
     html(doc, "p", { class: "result-actions" }, ...actions),
     summary.element,
   );

@@ -5,7 +5,7 @@
 // connections, 20 a minute per address in LOBBY_LIMIT: a pairing closes two of them, so the rooms
 // the lobby makes for one address stay within CREATE_LIMIT's 10. And so are watching sockets, 30
 // a minute per address in WATCH_LIMIT, and account requests, 30 a minute per address in
-// AUTH_LIMIT.
+// AUTH_LIMIT. The numbers for reports and moderation follow the accounts'.
 
 /** A command is under 200 bytes and a join under 1 KiB; anything larger closes the socket (1009). */
 export const MESSAGE_BYTES = 4 * 1024;
@@ -114,3 +114,24 @@ export const APP_CODE_MS = 60 * 1000;
 
 /** A registration response is under 2 KiB; an account request's body over this is refused (413). */
 export const ACCOUNT_BYTES = 8 * 1024;
+
+/**
+ * How long a passkey proof with user verification opens the moderator routes: NIST SP 800-63B-4's
+ * AAL2 inactivity timeout; asking every hour also meets its 24-hour overall timeout.
+ */
+export const MOD_VERIFIED_MS = 60 * MINUTE;
+
+/** A day: the window REPORTS_PER_DAY counts over, and the unit of a mute. */
+export const DAY_MS = 24 * 60 * MINUTE;
+
+/** The reports one account may send in a day (a guess: room for several bad opponents). */
+export const REPORTS_PER_DAY = 10;
+
+/** A resolved report and its game, past the six months an appeal has (a guess). */
+export const REPORT_KEEP_MS = 365 * DAY_MS;
+
+/**
+ * How long the moderation log keeps a row: BGB §195's three years, inside which an action could be
+ * disputed. migrations/0002_moderation.sql's mod_log_kept trigger holds the same number.
+ */
+export const MOD_LOG_MS = 3 * 365 * DAY_MS;

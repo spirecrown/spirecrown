@@ -175,6 +175,17 @@ describe("result dialog: an online game", () => {
     expect(button("Good game")).toBeUndefined();
     expect(panel.dialog.querySelector(".result-said")?.getAttribute("role")).toBe("status");
   });
+
+  // Moderation plan: createReport fills the slot after an online game against a named opponent.
+  it("play.html: the result dialog has a report slot before its actions", () => {
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    match.surrender();
+    const { panel } = dialogFor(match, null);
+    const slot = panel.dialog.querySelector(".result-report");
+    expect(slot?.hasAttribute("hidden")).toBe(true);
+    expect(slot?.previousElementSibling?.matches(".result-said")).toBe(true);
+    expect(slot?.nextElementSibling?.matches(".result-actions")).toBe(true);
+  });
 });
 
 // The reviews of the build, and the accessibility check (WCAG 2.2 AA).

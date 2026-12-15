@@ -562,3 +562,23 @@ describe("play.html: performance budgets", () => {
     );
   });
 });
+
+describe("moderation", () => {
+  it("pages: mod.html has the header nav ending with the account link, noindex, and the footer", () => {
+    const mod = builtPage("mod.html");
+    expect(mod.title).toBe("Moderation: Spirecrown");
+    expect(mod.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex");
+    const last = mod.querySelector("header nav")?.lastElementChild;
+    expect(last?.classList.contains("account-link")).toBe(true);
+    expect(last?.getAttribute("href")).toBe("/account");
+    expect(mod.querySelector("footer [data-year]")).not.toBeNull();
+    expect(mod.querySelector("main.mod-main h1")?.textContent).toBe("Moderation");
+    // Each table scrolls in a box a keyboard can reach, named by the table's caption.
+    for (const box of mod.querySelectorAll(".table-scroll")) {
+      expect(box.getAttribute("tabindex")).toBe("0");
+      const caption = mod.getElementById(box.getAttribute("aria-labelledby") ?? "");
+      expect(box.querySelector("caption")).toBe(caption);
+    }
+    expect(read("vite.config.ts")).toMatch(/mod: page\("mod\.html"\)/);
+  });
+});

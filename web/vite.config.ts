@@ -8,6 +8,20 @@ import { sourceMapsAside } from "./scripts/source-maps.ts";
 const page = (name: string) => fileURLToPath(new URL(name, import.meta.url));
 const build = buildId();
 
+/**
+ * Chunks of modules that load together. Left to the bundler, shared modules split by which pages
+ * and lazy-loaded modules import each, and every split costs a page a request and its headers.
+ */
+const GROUPS = [
+  // What every page loads: its style sheet, header, footer, storage, and error reports.
+  {
+    name: "site",
+    test: /web[\\/]src[\\/]style\.css$|(web[\\/]src[\\/](account-link|address|dom|post|reports|site|storage|year)|protocol[\\/]src[\\/](downloads|report|version))\.ts$|modulepreload-polyfill/,
+  },
+  // What the account, moderators', and play pages call the server's routes with.
+  { name: "api", test: /(web[\\/]src[\\/](api|seats)|protocol[\\/]src[\\/]sign-up)\.ts$/ },
+];
+
 export default defineConfig(({ command, isPreview }) => ({
   // The commit, which every error report names.
   define: { __BUILD__: JSON.stringify(build) },
@@ -55,6 +69,7 @@ export default defineConfig(({ command, isPreview }) => ({
             account: page("account.html"),
             index: page("index.html"),
             learn: page("learn.html"),
+            mod: page("mod.html"),
             play: page("play.html"),
             privacy: page("privacy.html"),
             rules: page("rules.html"),
@@ -62,6 +77,7 @@ export default defineConfig(({ command, isPreview }) => ({
             terms: page("terms.html"),
             units: page("units.html"),
           },
+          output: { codeSplitting: { groups: GROUPS } },
         },
       },
     },

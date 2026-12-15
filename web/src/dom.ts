@@ -51,6 +51,23 @@ export function setText(element: Element, words: string): void {
   if (element.textContent !== words) element.textContent = words;
 }
 
+/**
+ * Shows the words on the line beside a control, or clears them, and marks the control invalid
+ * while they show. With words, focus moves to `focus`: the control, unless the caller names
+ * another or none.
+ */
+export function beside(
+  control: HTMLElement,
+  line: Element,
+  words: string,
+  focus: HTMLElement | null = control,
+): void {
+  setText(line, words);
+  if (words) control.setAttribute("aria-invalid", "true");
+  else control.removeAttribute("aria-invalid");
+  if (words) focus?.focus();
+}
+
 /** Runs `run` on the next frame, once what this task showed has been drawn. */
 export function nextFrame(doc: Document, run: () => void): void {
   const view = doc.defaultView;

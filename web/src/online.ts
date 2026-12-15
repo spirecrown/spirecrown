@@ -80,6 +80,7 @@ const REFUSALS: Record<Exclude<Refusal, Shown>, string> = {
   malformed: UNREADABLE,
   team: "Your team breaks a rule, so the server refused it. Choose another.",
   "phrase-rate": "Too many phrases at once. Wait a few seconds and try again.",
+  muted: "A moderator has muted your phrases. Your account page says why and until when.",
   watching: "Spectators can only watch.",
 };
 
@@ -289,6 +290,11 @@ export class OnlineGame {
 
   get room(): string {
     return this.#room;
+  }
+
+  /** The seat token this page drew for the room, which proves it played there; null for none. */
+  get seatToken(): string | null {
+    return this.#token;
   }
 
   /** The room's options, once the room is heard. */
@@ -627,7 +633,7 @@ export class OnlineGame {
     if (reason === "no-room") return this.#stop("expired");
     if (reason === "full" || reason === "crowded") return this.#stop(reason);
     const words = refusalText(reason, rules);
-    if (reason === "phrase-rate") return this.#phraseFailed(words);
+    if (reason === "phrase-rate" || reason === "muted") return this.#phraseFailed(words);
     const { match } = this;
     if (reason === "stale") {
       // A command still waiting was overtaken; a rematch overtaken by the new game needs nothing.
