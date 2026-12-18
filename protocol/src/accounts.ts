@@ -1,5 +1,6 @@
 import * as z from "zod";
-import { parseWith, ROOM_ID, SEAT_TOKEN } from "./messages";
+import { ROOM_ID, SEAT_TOKEN } from "./ids";
+import { parseWith } from "./messages";
 import { CLAIM_SEATS, TOKEN } from "./sign-up";
 import type { Standing } from "./moderation-views";
 import type { NameProblem } from "./sign-up";

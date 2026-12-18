@@ -9,6 +9,8 @@ interface Interaction {
   target: string;
   start: number;
   duration: number;
+  /** Milliseconds before the handlers ran, in them, and from them to the next frame shown. */
+  parts: { waiting: number; handlers: number; drawing: number };
 }
 
 declare global {
@@ -21,10 +23,27 @@ declare global {
   }
 }
 
-/** Slows the page's CPU `rate` times, relative to this machine's. */
-export async function slowCpu(page: Page, rate: number): Promise<void> {
+/**
+ * How many times slower a phone's CPU is than this machine's: Lighthouse's own default, which it
+ * calibrates to bring a high-end desktop to a mid-range phone
+ * (github.com/GoogleChrome/lighthouse/blob/main/docs/throttling.md).
+ */
+const PHONE_SLOWDOWN = 4;
+
+/**
+ * Chrome with its GPU off, for `test.use`, so that it rasterizes on the CPU, as it does on a device
+ * with no GPU it can use. CI's runners have no GPU, and there Chrome otherwise draws through
+ * SwiftShader, a GPU emulated on the CPU, which took 180 ms to redraw the board after a tap where
+ * rasterizing on the CPU took 15. A phone draws on its own GPU, which neither measures, and the CPU
+ * slowdown reaches only the page's main thread, not rasterizing: so the test bounds the page's own
+ * work on a phone's CPU, and its drawing only loosely.
+ */
+export const DRAWN_ON_THE_CPU = { launchOptions: { args: ["--disable-gpu"] } };
+
+/** Slows the page's CPU to a phone's, `PHONE_SLOWDOWN` times slower than this machine's. */
+export async function slowCpu(page: Page): Promise<void> {
   const session = await page.context().newCDPSession(page);
-  await session.send("Emulation.setCPUThrottlingRate", { rate });
+  await session.send("Emulation.setCPUThrottlingRate", { rate: PHONE_SLOWDOWN });
 }
 
 /** Records every interaction of 16 ms or more from the page's first script on; call before `goto`. */
@@ -42,7 +61,16 @@ export async function recordInteractions(page: Page): Promise<void> {
       for (const entry of list.getEntries() as PerformanceEventTiming[]) {
         const id = entry.interactionId;
         if (id > 0 && entry.duration > (kept.get(id)?.duration ?? -1)) {
-          kept.set(id, { target: named(entry), start: entry.startTime, duration: entry.duration });
+          kept.set(id, {
+            target: named(entry),
+            start: entry.startTime,
+            duration: entry.duration,
+            parts: {
+              waiting: Math.round(entry.processingStart - entry.startTime),
+              handlers: Math.round(entry.processingEnd - entry.processingStart),
+              drawing: Math.round(entry.startTime + entry.duration - entry.processingEnd),
+            },
+          });
         }
       }
     }).observe({ type: "event", durationThreshold: 16, buffered: true });
@@ -65,9 +93,15 @@ export async function interactions(page: Page, since = 0): Promise<Interaction[]
   );
 }
 
-/** The interactions over INP's good line, each as "click on e7: 232 ms". */
+/**
+ * The interactions over INP's good line, each as "click on e7: 232 ms (waiting 4, handlers 20,
+ * drawing 208)".
+ */
 export function slowInteractions(recorded: Interaction[]): string[] {
   return recorded
     .filter(({ duration }) => duration > GOOD_INTERACTION_MS)
-    .map(({ target, duration }) => `click on ${target}: ${duration} ms`);
+    .map(
+      ({ target, duration, parts }) =>
+        `click on ${target}: ${duration} ms (waiting ${parts.waiting}, handlers ${parts.handlers}, drawing ${parts.drawing})`,
+    );
 }

@@ -3,9 +3,8 @@
 // the unit guide draw theirs with it.
 import { boardTiles, createGame, formationTiles, UNITS } from "@spirecrown/engine";
 import type { Direction, GameState, Side, Tile, UnitState, UnitType } from "@spirecrown/engine";
-import { unitFigure } from "./board-view";
 import { svg } from "./dom";
-import { drawTiles, highlight, viewBoxFor } from "./grid";
+import { drawTiles, highlight, unitFigure, viewBoxFor } from "./grid";
 import type { Pattern } from "./grid";
 import { parseTile, tileName } from "./notation";
 

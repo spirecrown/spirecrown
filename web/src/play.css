@@ -33,12 +33,25 @@ body.play {
 }
 
 /* Settings, outlined so that it reads as a button. */
-.settings-open {
+.settings-open,
+[data-page] > .play-header::after {
   border: 1px solid var(--line);
   border-radius: 0.5rem;
   background: none;
   font-family: inherit;
   cursor: pointer;
+}
+
+/*
+ * Settings' room, kept from the first paint on the pages start.ts adds it to, so that nothing
+ * moves when it comes (CLS): on a phone it wraps the header to another line. Without JavaScript
+ * it never comes, so no room is kept.
+ */
+@media (scripting: enabled) {
+  [data-page] > .play-header:not(:has(> .settings-open))::after {
+    content: "Settings";
+    visibility: hidden;
+  }
 }
 
 .play-main {

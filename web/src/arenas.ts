@@ -9,7 +9,8 @@ import type {
   SeekView,
 } from "@spirecrown/protocol";
 import type { Connection, ConnectionOptions, Status } from "./connection";
-import { apiSocket, NOT_SENT, outdatedText, UNREADABLE } from "./online";
+import { apiSocket, NOT_SENT, UNREADABLE } from "./online";
+import { outdatedText } from "./rooms";
 import { onPhone } from "./site";
 
 export type LobbyConnection = Connection<LobbyClientMessage, LobbyServerMessage>;

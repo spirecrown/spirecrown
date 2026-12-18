@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import * as z from "zod";
 import type { Command } from "@spirecrown/engine";
@@ -249,10 +250,32 @@ describe("versions and close codes", () => {
   });
 });
 
+/** A file of the package, by its path from here. */
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+describe("the ids, apart from the schemas", () => {
+  // The web uses the ids in every game; the schemas, and zod with them, only the server needs.
+  it("ids: the package declares no side effects, and the ids import nothing, so a page that uses them loads no schema", () => {
+    expect(JSON.parse(read("../package.json"))).toHaveProperty("sideEffects", false);
+    expect(read("../src/ids.ts")).not.toMatch(/^import /m);
+  });
+});
+
 describe("messages and the site's CSP", () => {
   it("messages: zod parses without compiling code, which the site's CSP forbids", () => {
     // ../src/index has imported ../src/messages, which sets this before its schemas.
     expect(z.config().jitless).toBe(true);
+  });
+
+  // The package declares no side effects, so a module that parses without importing messages.ts
+  // could be bundled without it, and its schemas compiled.
+  it("messages: every other module that parses imports messages.ts, which sets this", () => {
+    const parsing = readdirSync(new URL("../src/", import.meta.url)).filter(
+      (name) => name !== "messages.ts" && read(`../src/${name}`).includes('from "zod"'),
+    );
+    expect(parsing.length).toBeGreaterThan(0);
+    for (const name of parsing)
+      expect(read(`../src/${name}`), name).toMatch(/^import \{[^}]*\} from "\.\/messages";/m);
   });
 });
 

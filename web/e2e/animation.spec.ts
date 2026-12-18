@@ -1,8 +1,16 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { noViolations } from "./axe";
-import { interactions, recordInteractions, slowCpu, slowInteractions } from "./interactions";
+import {
+  DRAWN_ON_THE_CPU,
+  interactions,
+  recordInteractions,
+  slowCpu,
+  slowInteractions,
+} from "./interactions";
 import { board, preset, tile } from "./setup";
+
+test.use(DRAWN_ON_THE_CPU);
 
 /** Stores Animation as `motion` for the page's next load, with North to move first. */
 async function animated(page: Page, motion: "normal" | "fast" | "off"): Promise<void> {
@@ -67,7 +75,7 @@ test("animation: input answers within 200 ms while the board animates, on a slow
   // Only this test's own input: the Escape that closed the new-game dialog can be reported late,
   // timed to the game's first drawing on the slowed CPU.
   const since = await page.evaluate(() => performance.now());
-  await slowCpu(page, 6);
+  await slowCpu(page);
   await fire(page);
   await page.waitForTimeout(100);
   await tile(page, "f3").click();

@@ -1,16 +1,7 @@
 import { boardTiles, effects, unitIn, UNITS } from "@spirecrown/engine";
 import type { GameState, Side, Tile, UnitState } from "@spirecrown/engine";
 import { svg } from "./dom";
-import {
-  createGrid,
-  goalMark,
-  highlight,
-  hpWidth,
-  tetherLine,
-  tokenTop,
-  unitToken,
-  viewBoxFor,
-} from "./grid";
+import { createGrid, goalMark, highlight, tetherLine, unitFigure, viewBoxFor } from "./grid";
 import type { Match, MatchView } from "./match";
 import { DIRECTION_NAMES, marking, SIDE_NAMES, statusMarks, unitName } from "./names";
 import { describeForecast } from "./log";
@@ -39,64 +30,6 @@ const HIGHLIGHTS = [
     tiles: (view: MatchView) => view.area,
   },
 ] as const;
-
-function badge(
-  doc: Document,
-  kind: string,
-  left: number,
-  top: number,
-  text: string,
-  title: string,
-) {
-  return svg(
-    doc,
-    "g",
-    { class: `badge ${kind}`, transform: `translate(${left} ${top})`, "data-mark": text },
-    svg(doc, "title", {}, title),
-    svg(doc, "circle", { r: 6.5 }),
-    // The space, which is never drawn, keeps a tile's texts apart where they are read as one, as
-    // "Lb 1 V" (WCAG 2.5.3).
-    svg(doc, "text", { y: 3 }, ` ${text}`),
-  );
-}
-
-/**
- * A unit as the board draws it: its token with its hit points, wait, and status marks, hidden while
- * the board's animation stands in for it.
- */
-export function unitFigure(
-  doc: Document,
-  state: GameState,
-  unit: UnitState,
-  seat: Side,
-  look: Look = "figures",
-  staged = false,
-): SVGGElement {
-  const group = unitToken(doc, unit.type, unit.side, unit.facing, seat, look);
-  group.setAttribute("data-unit", unit.id);
-  if (staged) group.classList.add("is-staged");
-
-  // The marks keep their spacing from the top of what is drawn, in either look.
-  const top = tokenTop(look);
-  const max = UNITS[unit.type].hp;
-  if (max > 0) {
-    const width = hpWidth(unit.hp, max);
-    const y = top - 9;
-    group.append(
-      svg(doc, "rect", { class: "hp-track", x: -14, y, width: 28, height: 4, rx: 1 }),
-      svg(doc, "rect", { class: "hp-fill", x: -14, y, width, height: 4, rx: 1 }),
-    );
-  }
-  if (unit.wait > 0) {
-    group.append(badge(doc, "wait", 15, top + 2, String(unit.wait), `waiting ${unit.wait}`));
-  }
-  const marks = statusMarks(effects(state, unit.id));
-  marks.forEach(({ words, mark }, index) => {
-    const left = (index - (marks.length - 1) / 2) * 14;
-    group.append(badge(doc, "status", left, top - 20, mark, words));
-  });
-  return group;
-}
 
 /**
  * A dashed line from each caster to every unit its focus holds, from middle to middle, hidden while

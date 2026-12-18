@@ -1,33 +1,24 @@
 import { DEFAULT_TEAM } from "@spirecrown/engine";
 import type { Command, GameState, Level, Placement, Side } from "@spirecrown/engine";
-import { isRoomId } from "@spirecrown/protocol";
+import { isRoomId, LESSON_IDS } from "@spirecrown/protocol";
 import type { RoomOptions } from "@spirecrown/protocol";
 import { opensNewGame, readVisit, setAddress } from "./address";
-import { Arenas } from "./arenas";
-import { CLOSED, createArenas } from "./arenas-view";
+import type { Arenas } from "./arenas";
 import { createAwake } from "./awake";
 import { boardSeat, createBoard } from "./board-view";
 import { pause, playTurn } from "./computer";
-import { Connection } from "./connection";
 import { countGames, lessonPlay, localGame } from "./counts";
 import type { Counted } from "./counts";
 import { announce, createVoice, find, flagTitle, html, nextTask } from "./dom";
 import { KEEPS_RUNNING, STAYS, wireHowToPlay } from "./how-to-play";
 import { markOffered } from "./learn-store";
-import { LessonRun, startRun } from "./lesson";
 import type { Lesson, Run } from "./lesson";
-import { LESSONS } from "./lessons";
 import { afterOffer } from "./lesson-offer";
-import { createLessonView } from "./lesson-view";
-import { createLobby } from "./lobby-view";
 import { Match } from "./match";
 import type { TurnTimer } from "./match";
-import { OnlineGame } from "./online";
-import type { Role, Screen } from "./online";
+import type { OnlineGame, Role, Screen } from "./online";
 import { createPanel, seatText, turnText, wireKeys } from "./panel";
 import { phone } from "./phone";
-import { createPhrases } from "./phrases-view";
-import { createReport } from "./report-view";
 import { deviceSettings, onSettings } from "./settings";
 import {
   createSetup,
@@ -67,6 +58,13 @@ const NO_LESSON =
 
 const NO_SHOW =
   "Your opponent didn't arrive. You're back in the arenas, and your arena is open again.";
+
+const ONLINE_FAILED = "Online play couldn't load. Check your connection, then try again.";
+const LESSON_FAILED = "The lesson couldn't load. Check your connection, then try again.";
+
+/** Online play and the lessons, which the page loads only when it shows them. */
+type Online = typeof import("./play-online");
+type Lessons = typeof import("./play-lesson");
 
 /** The side played by the computer, or in a lesson by its script, and how it chooses. */
 interface Opponent {
@@ -116,23 +114,25 @@ const watched = visit.watch;
 const watching = !joining && watched !== null && isRoomId(watched);
 const arenasLink = !joining && !watching && visit.arenas !== null;
 const lessonId = joining || watching || arenasLink ? null : visit.lesson;
-const addressed = LESSONS.find(({ id }) => id === lessonId);
+const addressed = LESSON_IDS.find((id) => id === lessonId);
 
 /** The game on the board: none while an online game has not begun. */
 let match: Match | null = null;
 let opponent: Opponent | null = null;
-/** The lesson on the page, if any. */
+/** The lesson on the page, if any, and its panel, made when the first lesson starts. */
 let run: Run | null = null;
+let lessonView: ReturnType<Lessons["createLessonView"]> | null = null;
 /** The prepared team the computer fields in the game on the board, if it fields one. */
 let fielded: SavedTeam | null = null;
 let shown = 0;
 let seen: GameState | null = null;
-/** The online game this page is in, and its screens. */
+/** The online game this page is in, its screens, and online play's code, which has loaded. */
 let online: {
+  code: Online;
   game: OnlineGame;
-  lobby: ReturnType<typeof createLobby>;
-  phrases: ReturnType<typeof createPhrases>;
-  report: ReturnType<typeof createReport>;
+  lobby: ReturnType<Online["createLobby"]>;
+  phrases: ReturnType<Online["createPhrases"]>;
+  report: ReturnType<Online["createReport"]>;
 } | null = null;
 /** Whether the player has started a game, not just the one behind the dialog the page opens on. */
 let begun = false;
@@ -140,7 +140,7 @@ let begun = false;
 const device = phone();
 const stayAwake = createAwake(device);
 /** The arenas, while they are on screen or the player waits in them beside a computer game. */
-let arenas: { lobby: Arenas; view: ReturnType<typeof createArenas> } | null = null;
+let arenas: { lobby: Arenas; view: ReturnType<Online["createArenas"]> } | null = null;
 
 const thinker = createThinker(
   () => new Worker(new URL("./opponent-worker.ts", import.meta.url), { type: "module" }),
@@ -213,7 +213,8 @@ function leaveOnline(): void {
  * Takes a seat in the room: at once as its host or as a paired player, or from the join screen as
  * a guest; or watches it, with no team.
  */
-function enterRoom(room: string, team: Placement[], role: Role): void {
+function enterRoom(code: Online, room: string, team: Placement[], role: Role): void {
+  const { OnlineGame, Connection, createLobby, createPhrases, createReport } = code;
   begun = true;
   opponent = null;
   fielded = null;
@@ -234,6 +235,7 @@ function enterRoom(room: string, team: Placement[], role: Role): void {
     storage,
   );
   online = {
+    code,
     game,
     lobby,
     phrases: createPhrases(document, game, panel.dialog),
@@ -256,23 +258,27 @@ function startLocal(setup: Setup): void {
 }
 
 function start(setup: Setup, room: string | null): void {
-  leaveOnline();
   if (room) {
-    enterRoom(room, findTeam(setup.teams[0], offered()), "host");
+    // The new-game dialog has loaded online play before making the room.
+    withOnline((code) => {
+      leaveOnline();
+      enterRoom(code, room, findTeam(setup.teams[0], offered()), "host");
+    });
     return;
   }
+  leaveOnline();
   // A game at this screen: the address no longer names a room or the arenas.
   setAddress({ room: null, watch: null, arenas: null });
   startLocal(setup);
 }
 
 /** The lobby paired the player: the game on the board, if any, gives way to the room. */
-function onPaired(room: string): void {
+function onPaired(code: Online, room: string): void {
   const team = findTeam(arenas?.view.team() ?? "default", offered());
   leaveArenas();
   setAddress({ room, watch: null, arenas: null });
   flagTitle(document, "Opponent found");
-  enterRoom(room, team, "paired");
+  enterRoom(code, room, team, "paired");
 }
 
 /** A computer game while the player's arena waits, with the arenas' team and the stored rest. */
@@ -293,7 +299,8 @@ function waitWithComputer(): void {
  * Shows the arenas in place of any game; with `seek`, presses Quick game with it at once. The
  * team and turn time chosen there are kept in the stored setup.
  */
-function showArenas(seek?: RoomOptions, notice?: string): void {
+function showArenas(code: Online, seek?: RoomOptions, notice?: string): void {
+  const { Arenas, Connection, createArenas } = code;
   leaveOnline();
   opponent = null;
   show(null);
@@ -301,7 +308,10 @@ function showArenas(seek?: RoomOptions, notice?: string): void {
   // the arenas and, closed later, give it back to the hidden board.
   if (panel.dialog.open) panel.dialog.close();
   setAddress({ room: null, watch: null, arenas: "" });
-  const lobby = new Arenas({ connect: (options) => new Connection(options), onPaired });
+  const lobby = new Arenas({
+    connect: (options) => new Connection(options),
+    onPaired: (room) => onPaired(code, room),
+  });
   const saved = loadSetup(storage);
   const view = createArenas(document, lobby, {
     teams: { offered: offered(), chosen: saved.teams[0] },
@@ -327,23 +337,65 @@ function showArenas(seek?: RoomOptions, notice?: string): void {
  * Sets the lesson up: a drill on the board at its first step, or a practice game at its team form,
  * with the last team chosen checked. Start over does it again.
  */
-function startLesson(lesson: Lesson): void {
+function startLesson(code: Lessons, lesson: Lesson): void {
   markOffered(storage);
-  const started = startRun(lesson, { now: clock() }, run);
+  const started = code.startRun(lesson, { now: clock() }, run);
   begun = true;
   run = started;
+  lessonView ??= code.createLessonView(document, mount("#lesson"), {
+    restart: () => {
+      if (run) startLesson(code, run.lesson);
+    },
+    begin: () => {
+      // The lesson is counted from its team form on, so only the board changes.
+      put(run?.match ?? null);
+      render();
+      board.focus();
+    },
+    openRules: (part) => void howToPlay.open(part),
+    announce: (words) => announce(announcer, words),
+    storage,
+  });
   lessonView.show(started);
   show(started.match, lessonPlay(started));
   opponent =
-    started instanceof LessonRun
+    started instanceof code.LessonRun
       ? { side: "north", choose: () => Promise.resolve(started.reply()) }
       : computerOpponent("north", started.lesson.game.level);
   render();
 }
 
+/**
+ * Code the page loads the first time it needs it. If it can't load, the error is reported and the
+ * promise rejects with an error saying `failed`, the words the page shows; the next call tries again.
+ */
+function later<M>(load: () => Promise<M>, failed: string): () => Promise<M> {
+  let loading: Promise<M> | null = null;
+  return () => {
+    loading ??= load().catch((error: unknown) => {
+      loading = null;
+      reportError(error);
+      throw new Error(failed);
+    });
+    return loading;
+  };
+}
+
+const loadOnline = later(() => import("./play-online"), ONLINE_FAILED);
+const loadLessons = later(() => import("./play-lesson"), LESSON_FAILED);
+
+/**
+ * Runs `then` with online play's code. It has loaded by every call, from an online screen or from
+ * Start after the new-game dialog loaded it; if it somehow hasn't and can't, the dialog says so.
+ */
+function withOnline(then: (code: Online) => void): void {
+  loadOnline().then(then, (error: Error) => setup.open(false, error.message));
+}
+
 const setup = createSetup(setupDialog, storage, start, {
   linked,
   last: () => fielded?.id ?? null,
+  online: loadOnline,
 });
 const board = createBoard(
   document,
@@ -361,28 +413,13 @@ const panel = createPanel(
   // While the player's arena waits, Play again starts the next computer game at once.
   () => (arenas && arenas.lobby.state.kind !== "idle" ? waitWithComputer() : setup.open(false)),
   () => online?.game.rematch(),
-  () => showArenas(online?.game.options ?? undefined),
-  () => showArenas(),
+  () => withOnline((code) => showArenas(code, online?.game.options ?? undefined)),
+  () => withOnline(showArenas),
   (part) => void howToPlay.open(part),
 );
 mount("#board .board-scroll").append(board.element);
 mount("#panel").append(panel.element);
 document.body.append(panel.dialog);
-
-const lessonView = createLessonView(document, mount("#lesson"), {
-  restart: () => {
-    if (run) startLesson(run.lesson);
-  },
-  begin: () => {
-    // The lesson is counted from its team form on, so only the board changes.
-    put(run?.match ?? null);
-    render();
-    board.focus();
-  },
-  openRules: (part) => void howToPlay.open(part),
-  announce: (words) => announce(announcer, words),
-  storage,
-});
 
 /** Shows the last command, then waits until it has played out before the next. */
 function pace(): Promise<void> {
@@ -417,9 +454,11 @@ function act(command: (current: Match) => void): void {
 function render(): void {
   const game = online?.game;
   const screen = game?.screen;
-  // A stranger who never arrived: back to the arenas, with the player's arena open again.
-  if (game?.role === "paired" && screen?.kind === "expired" && !game.match) {
-    return showArenas(game.options ?? { turnTime: loadSetup(storage).turnTimes.online }, NO_SHOW);
+  // A stranger who never arrived: back to the arenas, with the player's arena open again. At once,
+  // since the room draws the page again as it closes, and it would show the arenas twice.
+  if (online && game?.role === "paired" && screen?.kind === "expired" && !game.match) {
+    const options = game.options ?? { turnTime: loadSetup(storage).turnTimes.online };
+    return showArenas(online.code, options, NO_SHOW);
   }
   if (game && game.match !== match) show(game.match);
   if (match && (!screen || ON_THE_BOARD.includes(screen.kind))) draw(match);
@@ -443,7 +482,7 @@ function showWaiting({ lobby, view }: NonNullable<typeof arenas>): void {
   if (match && lobby.state.kind === "idle" && !lobby.problem) {
     leaveArenas();
     setAddress({ room: null, watch: null, arenas: null });
-    announce(announcer, CLOSED);
+    withOnline(({ CLOSED }) => announce(announcer, CLOSED));
     board.focus();
     return;
   }
@@ -470,7 +509,7 @@ function draw(game: Match): void {
   // even when it turns after the turn's own words, once the last command has played out.
   const seated = swung ? [seatText(seat)] : [];
   const said = [...(turned && !state.result ? [...fresh, `${turnText(game)}.`] : fresh), ...seated];
-  if (run) said.push(...lessonView.update(run));
+  if (run && lessonView) said.push(...lessonView.update(run));
   if (said.length > 0) say(said.join(" "));
   // A button disabled under the focus drops it to the page; the player's turn picks it up again.
   const lost = !document.activeElement || document.activeElement === document.body;
@@ -499,30 +538,12 @@ setInterval(() => {
   else render();
 }, 250);
 
-const chosen =
-  joining || watching || arenasLink || addressed
-    ? null
-    : linkedSetup(location.search, loadSetup(storage));
-setAddress({
-  room: joining ? room : null,
-  watch: watching ? watched : null,
-  arenas: arenasLink ? "" : null,
-  lesson: addressed?.id ?? null,
-  opponent: null,
-  level: null,
-  side: null,
-  start: null,
-});
-if (joining) {
-  enterRoom(room, findTeam(loadSetup(storage).teams[0], offered()), "guest");
-} else if (watching) {
-  enterRoom(watched, [], "watcher");
-} else if (arenasLink) {
-  showArenas();
-} else if (addressed) {
-  startLesson(addressed);
-} else {
-  if (chosen) saveSetup(storage, chosen.setup);
+/**
+ * Puts a game at this screen on the board behind the new-game dialog, and opens the dialog: after
+ * the lessons' offer, if the device is offered them, and the link's choice starts its game at once
+ * if it asked to; or saying `problem`, as why the page couldn't open what its address named.
+ */
+function newGameBehind(problem: string | null): void {
   const behind = newMatch(DEFAULT_TEAM, DEFAULT_TEAM, ["north", "south"], "off");
   show(behind);
   render();
@@ -536,10 +557,49 @@ if (joining) {
     if (match === behind) counts.start(localGame(behind, null, "easy"));
   };
   setupDialog.addEventListener("close", played);
-  if (opensNewGame(visit)) {
+  if (problem) setup.open(true, problem);
+  else {
     afterOffer(welcome, () => {
       if (chosen?.start) start(chosen.setup, null);
       else setup.open(true);
     });
-  } else setup.open(true, room !== null || watched !== null ? BAD_LINK : NO_LESSON);
+  }
+}
+
+const chosen =
+  joining || watching || arenasLink || addressed
+    ? null
+    : linkedSetup(location.search, loadSetup(storage));
+setAddress({
+  room: joining ? room : null,
+  watch: watching ? watched : null,
+  arenas: arenasLink ? "" : null,
+  lesson: addressed ?? null,
+  opponent: null,
+  level: null,
+  side: null,
+  start: null,
+});
+/** A game at this screen behind the new-game dialog, which says the address's code couldn't load. */
+function couldNotOpen(error: Error): null {
+  newGameBehind(error.message);
+  return null;
+}
+
+// The page's module finishes, and "Loading the game…" goes, once what the address names is shown.
+if (joining || watching || arenasLink) {
+  const code = await loadOnline().catch(couldNotOpen);
+  if (code && joining) {
+    enterRoom(code, room, findTeam(loadSetup(storage).teams[0], offered()), "guest");
+  } else if (code && watching) enterRoom(code, watched, [], "watcher");
+  else if (code) showArenas(code);
+} else if (addressed) {
+  const code = await loadLessons().catch(couldNotOpen);
+  const lesson = code?.LESSONS.find(({ id }) => id === addressed);
+  if (code && lesson) startLesson(code, lesson);
+} else {
+  if (chosen) saveSetup(storage, chosen.setup);
+  newGameBehind(
+    opensNewGame(visit) ? null : room !== null || watched !== null ? BAD_LINK : NO_LESSON,
+  );
 }

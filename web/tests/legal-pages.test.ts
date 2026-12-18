@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { TERM_NAMES } from "@spirecrown/protocol/moderation-views";
 import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { withPartials } from "../scripts/partials";
+import { withoutIndents, withPartials } from "../scripts/partials";
 import { writeYears } from "../src/year";
 import { builtHtml, builtPage, CONTACT, links, PAGES, words } from "./dom-helpers";
 
@@ -210,6 +210,33 @@ describe("partials", () => {
     const html = withPartials("<!-- head --><p><!-- contact --></p><!-- footer -->");
     expect(html.match(/href="mailto:/g)).toHaveLength(2);
     expect(html).not.toMatch(/<!-- (head|footer|contact|showcase) -->/);
+  });
+
+  it("partials: withoutIndents drops the spaces that start each line, and nothing else", () => {
+    expect(withoutIndents('<main>\n    <p class="a  b">One  two\n\t  three</p>\n  </main>\n')).toBe(
+      '<main>\n<p class="a  b">One  two\nthree</p>\n</main>\n',
+    );
+  });
+
+  // A browser collapses a line's indent with the line break before it, except where whitespace is
+  // kept, so dropping it changes nothing drawn while every element that keeps it reads the same.
+  it("partials: dropping the pages' indents leaves the text of every element that keeps whitespace", () => {
+    const styles = readdirSync(`${WEB}/src`).filter((file) => file.endsWith(".css"));
+    const kept = styles.flatMap((file) =>
+      [
+        ...read(`src/${file}`)
+          .replace(/\/\*[\s\S]*?\*\//g, "")
+          .matchAll(/([^{}]+)\{[^}]*white-space:\s*(pre|break-spaces)/g),
+      ].map(([, selector = ""]) => selector.trim()),
+    );
+    const keeping = ["pre", "textarea", "listing", "xmp", "plaintext", ...kept].join(", ");
+    const texts = (html: string) =>
+      [...new JSDOM(html).window.document.querySelectorAll(keeping)].map(
+        (each) => each.textContent,
+      );
+    for (const file of PAGES) {
+      expect(texts(withoutIndents(builtHtml(file))), file).toEqual(texts(builtHtml(file)));
+    }
   });
 });
 

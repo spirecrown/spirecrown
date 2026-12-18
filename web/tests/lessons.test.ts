@@ -17,6 +17,7 @@ import {
   validateTeam,
 } from "@spirecrown/engine";
 import type { GameEvent, GameState, Tile } from "@spirecrown/engine";
+import { LESSON_IDS } from "@spirecrown/protocol";
 import { describe, expect, it } from "vitest";
 import { position, tileOf, unitAt } from "../src/diagram";
 import { PARTS } from "../src/how-to-play";
@@ -98,6 +99,8 @@ describe("lessons", () => {
       "ending",
       "first-game",
     ]);
+    // The play page reads which lesson its address names from the protocol's list.
+    expect(ids).toEqual([...LESSON_IDS]);
     expect(new Set(ids).size).toBe(ids.length);
     for (const each of LESSONS) {
       expect(each.id).toMatch(/^[a-z-]+$/);

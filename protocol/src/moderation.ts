@@ -1,7 +1,8 @@
 // Players' reports and the moderators' actions: the bodies of their routes, checked like every
 // other. Their plain values and the types of what the server answers are in moderation-views.ts.
 import * as z from "zod";
-import { idPattern, parseWith, ROOM_ID, SEAT_TOKEN } from "./messages";
+import { idPattern, ROOM_ID, SEAT_TOKEN } from "./ids";
+import { parseWith } from "./messages";
 import {
   ACTIONS,
   MUTE_DAYS,

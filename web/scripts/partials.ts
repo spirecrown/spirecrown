@@ -24,3 +24,12 @@ export function withPartials(html: string): string {
   }
   return page;
 }
+
+/**
+ * The page without the spaces that indent its lines. A browser collapses them with the line break
+ * before them, so nothing drawn changes while no element that keeps whitespace holds a line break,
+ * as tests/legal-pages.test.ts checks.
+ */
+export function withoutIndents(html: string): string {
+  return html.replace(/\n[ \t]+/g, "\n");
+}

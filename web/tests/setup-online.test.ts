@@ -201,6 +201,24 @@ describe("setup: what the reviews found", () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  // Review: online play's code loaded only after the room was made, and its failure left the room.
+  it("setup: online play that can't load reopens the dialog saying so, and makes no room", async () => {
+    const fetcher = vi.fn<Fetch>(async () => Response.json({ room: ROOM }, { status: 201 }));
+    vi.stubGlobal("fetch", fetcher);
+    const storage = memory();
+    saveSetup(storage, { ...loadSetup(storage), opponent: "online" });
+    const dialog = document.querySelector<HTMLDialogElement>("dialog#setup");
+    const start = vi.fn();
+    if (!dialog) throw new Error("play.html has no setup dialog");
+    const online = () => Promise.reject(new Error("Online play couldn't load."));
+    createSetup(dialog, storage, start, { online }).open(true);
+    dialog.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+    await vi.waitFor(() => expect(shownText(dialog)).toContain("Online play couldn't load."));
+    expect(dialog.open).toBe(true);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+  });
+
   it("setup: Escape while the room is being created starts no game when it arrives", async () => {
     const { fetcher, dialog, start, press } = remembered(false);
     let answer: (response: Response) => void = () => undefined;

@@ -65,10 +65,11 @@ body {
   text-align: center;
 }
 
-/* The pages' header and footer links, and Settings, each at least 44 pixels tall. */
+/* The pages' header and footer links, and Settings and its room, each at least 44 pixels tall. */
 .play-header nav a,
 .site-header nav a,
 .settings-open,
+[data-page] > .play-header::after,
 footer a {
   display: inline-flex;
   align-items: center;
@@ -78,6 +79,7 @@ footer a {
 .play-header nav a,
 .site-header nav a,
 .settings-open,
+[data-page] > .play-header::after,
 footer nav a {
   padding: 0 0.5rem;
   color: var(--text);

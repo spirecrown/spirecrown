@@ -2,7 +2,8 @@ import { fileURLToPath } from "node:url";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vitest/config";
 import { buildId } from "./scripts/build-id.ts";
-import { withPartials } from "./scripts/partials.ts";
+import { withoutIndents, withPartials } from "./scripts/partials.ts";
+import { minifyPublicScripts } from "./scripts/public-scripts.ts";
 import { sourceMapsAside } from "./scripts/source-maps.ts";
 
 const page = (name: string) => fileURLToPath(new URL(name, import.meta.url));
@@ -16,9 +17,9 @@ const GROUPS = [
   // What every page loads: its style sheet, header, footer, storage, and error reports.
   {
     name: "site",
-    test: /web[\\/]src[\\/]style\.css$|(web[\\/]src[\\/](account-link|address|dom|post|reports|site|storage|year)|protocol[\\/]src[\\/](downloads|report|version))\.ts$|modulepreload-polyfill/,
+    test: /web[\\/]src[\\/]style\.css$|(web[\\/]src[\\/](account-link|address|dom|post|reports|site|storage|year)|protocol[\\/]src[\\/](downloads|report|version))\.ts$/,
   },
-  // What the account, moderators', and play pages call the server's routes with.
+  // What the account and moderators' pages, and online play, call the server's routes with.
   { name: "api", test: /(web[\\/]src[\\/](api|seats)|protocol[\\/]src[\\/]sign-up)\.ts$/ },
 ];
 
@@ -47,6 +48,13 @@ export default defineConfig(({ command, isPreview }) => ({
       name: "spirecrown-partials",
       transformIndexHtml: { order: "pre", handler: (html) => withPartials(html) },
     },
+    // Drops the pages' indents from the built site, once Vite has added its tags.
+    {
+      name: "spirecrown-indents",
+      apply: "build",
+      transformIndexHtml: { order: "post", handler: (html) => withoutIndents(html) },
+    },
+    minifyPublicScripts(),
     // Keeps the source maps out of the site, for reading error reports.
     sourceMapsAside(build),
   ],
@@ -64,6 +72,8 @@ export default defineConfig(({ command, isPreview }) => ({
         sourcemap: "hidden",
         // No asset becomes a `data:` URL, which the CSP refuses.
         assetsInlineLimit: 0,
+        // Every browser the site supports reads <link rel="modulepreload"> itself.
+        modulePreload: { polyfill: false },
         rolldownOptions: {
           input: {
             account: page("account.html"),

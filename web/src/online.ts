@@ -1,6 +1,6 @@
 import { otherSide, SIDES } from "@spirecrown/engine";
 import type { GameState, Placement, Side } from "@spirecrown/engine";
-import { checkDice, isRoomId, newSeatToken } from "@spirecrown/protocol";
+import { checkDice, newSeatToken } from "@spirecrown/protocol";
 import type {
   Phrase,
   Played,
@@ -13,14 +13,11 @@ import type {
   Setup,
   TurnTime,
 } from "@spirecrown/protocol";
-import { SITE } from "@spirecrown/protocol/downloads";
 import { apiAddress } from "./address";
 import type { Connection, ConnectionOptions, Status } from "./connection";
 import { Match } from "./match";
-import { jsonPost } from "./post";
 import { loadMuted, loadToken, saveMuted, saveToken } from "./seats";
-import { onPhone, shell, siteOrigin } from "./site";
-import type { Shell } from "./site";
+import { onPhone, siteOrigin } from "./site";
 
 /**
  * Who the player is in the room: the host who made it and sends its link, a guest who opened the
@@ -96,28 +93,6 @@ function refusalText(reason: Exclude<Refusal, Shown>, rules: string[]): string {
 
 export const NOT_SENT = "Not connected, so that wasn't sent. Try again once connected.";
 
-/**
- * How an app is brought up to date: the desktop app offers the update as it opens, and the phone
- * apps update only through their store.
- */
-export function updateAdvice(where: Exclude<Shell, "site">): string {
-  switch (where) {
-    case "desktop":
-      return "Quit Spirecrown and open it again to install the update.";
-    case "ios":
-      return "Update Spirecrown in the App Store, then open it again.";
-    case "android":
-      return "Update Spirecrown in Google Play, then open it again.";
-  }
-}
-
-/** What starting an online game says when the server no longer serves this page's version. */
-export function outdatedText(where: Shell = shell()): string {
-  return where === "site"
-    ? "Spirecrown has been updated. Reload the page to play online."
-    : `This copy of Spirecrown is too old to play online. ${updateAdvice(where)}`;
-}
-
 /** A WebSocket address of the game server's API: wss: on an https page, ws: on an http one. */
 export function apiSocket(path: string): string {
   const address = apiAddress(path);
@@ -141,29 +116,6 @@ function playPath(name: "room" | "watch", room: string): string {
  */
 export function inviteLink(room: string): string {
   return new URL(playPath("room", room), siteOrigin()).href;
-}
-
-/**
- * The room an invite link names, on the site's origin, the one this page plays online through, or
- * this page's own, or a bare room id; null for anything else.
- */
-export function roomFromLink(
-  text: string,
-  where: Pick<Location, "protocol" | "hostname" | "origin"> = location,
-): string | null {
-  const trimmed = text.trim();
-  if (isRoomId(trimmed)) return trimmed;
-  let link: URL;
-  try {
-    link = new URL(trimmed);
-  } catch {
-    return null;
-  }
-  const origins = [SITE, siteOrigin(where), where.origin];
-  const room = link.searchParams.get("room");
-  // Invites sent before the play page's clean address ended in .html.
-  const play = link.pathname.replace(/\.html$/, "") === "/play";
-  return origins.includes(link.origin) && play && room && isRoomId(room) ? room : null;
 }
 
 /**
@@ -659,29 +611,4 @@ export class OnlineGame {
     this.#halt(notice);
     this.#connection.close();
   }
-}
-
-/**
- * Creates a room on the site with these options and gives its id. It rejects with an Error whose
- * message is for the player when the server can't be reached or refuses.
- */
-export async function createRoom(
-  options: RoomOptions,
-  fetcher: typeof fetch = fetch,
-): Promise<string> {
-  let response: Response;
-  try {
-    response = await fetcher(apiAddress("/api/rooms"), jsonPost(options));
-  } catch {
-    throw new Error("The server couldn't be reached. Check your connection and try again.");
-  }
-  if (response.status === 410) throw new Error(outdatedText());
-  if (response.status === 429) {
-    throw new Error("Too many games were started from here in the last minute. Try again soon.");
-  }
-  const { room } = (response.status === 201 ? await response.json() : {}) as { room?: unknown };
-  if (typeof room !== "string" || !isRoomId(room)) {
-    throw new Error("The server couldn't start a game online. Try again in a moment.");
-  }
-  return room;
 }

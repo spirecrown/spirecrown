@@ -53,41 +53,41 @@
           "aggregationMethod": "pessimistic",
           "assertions": {
             "resource-summary:document:size": ["error", { "maxNumericValue": 76800 }],
-            "resource-summary:script:size": ["error", { "maxNumericValue": 20480 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 15360 }],
             "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 15360 }],
             "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
             "resource-summary:image:size": ["error", { "maxNumericValue": 15360 }],
             "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:other:size": ["error", { "maxNumericValue": 15360 }],
-            "resource-summary:total:size": ["error", { "maxNumericValue": 153600 }]
+            "resource-summary:total:size": ["error", { "maxNumericValue": 148480 }]
           }
         },
         {
           "matchingUrlPattern": "^https?://[^/]+/play$",
           "aggregationMethod": "pessimistic",
           "assertions": {
-            "resource-summary:document:size": ["error", { "maxNumericValue": 20480 }],
-            "resource-summary:script:size": ["error", { "maxNumericValue": 348160 }],
+            "resource-summary:document:size": ["error", { "maxNumericValue": 15360 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 199680 }],
             "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 35840 }],
             "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
             "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
-            "resource-summary:other:size": ["error", { "maxNumericValue": 256000 }],
-            "resource-summary:total:size": ["error", { "maxNumericValue": 680960 }]
+            "resource-summary:other:size": ["error", { "maxNumericValue": 240640 }],
+            "resource-summary:total:size": ["error", { "maxNumericValue": 491520 }]
           }
         },
         {
           "matchingUrlPattern": "^https?://[^/]+/play\\?",
           "aggregationMethod": "pessimistic",
           "assertions": {
-            "resource-summary:document:size": ["error", { "maxNumericValue": 20480 }],
-            "resource-summary:script:size": ["error", { "maxNumericValue": 363520 }],
+            "resource-summary:document:size": ["error", { "maxNumericValue": 15360 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 199680 }],
             "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 35840 }],
             "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
             "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
-            "resource-summary:other:size": ["error", { "maxNumericValue": 261120 }],
-            "resource-summary:total:size": ["error", { "maxNumericValue": 696320 }]
+            "resource-summary:other:size": ["error", { "maxNumericValue": 240640 }],
+            "resource-summary:total:size": ["error", { "maxNumericValue": 547840 }]
           }
         },
         {
@@ -95,13 +95,13 @@
           "aggregationMethod": "pessimistic",
           "assertions": {
             "resource-summary:document:size": ["error", { "maxNumericValue": 10240 }],
-            "resource-summary:script:size": ["error", { "maxNumericValue": 174080 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 138240 }],
             "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 40960 }],
             "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
             "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
-            "resource-summary:other:size": ["error", { "maxNumericValue": 256000 }],
-            "resource-summary:total:size": ["error", { "maxNumericValue": 496640 }]
+            "resource-summary:other:size": ["error", { "maxNumericValue": 240640 }],
+            "resource-summary:total:size": ["error", { "maxNumericValue": 476160 }]
           }
         },
         {
@@ -109,27 +109,27 @@
           "aggregationMethod": "pessimistic",
           "assertions": {
             "resource-summary:document:size": ["error", { "maxNumericValue": 5120 }],
-            "resource-summary:script:size": ["error", { "maxNumericValue": 40960 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 35840 }],
             "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 35840 }],
             "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
             "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:other:size": ["error", { "maxNumericValue": 15360 }],
-            "resource-summary:total:size": ["error", { "maxNumericValue": 112640 }]
+            "resource-summary:total:size": ["error", { "maxNumericValue": 107520 }]
           }
         },
         {
           "matchingUrlPattern": "^https?://[^/]+/rules$",
           "aggregationMethod": "pessimistic",
           "assertions": {
-            "resource-summary:document:size": ["error", { "maxNumericValue": 30720 }],
-            "resource-summary:script:size": ["error", { "maxNumericValue": 143360 }],
+            "resource-summary:document:size": ["error", { "maxNumericValue": 25600 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 92160 }],
             "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 35840 }],
             "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
             "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:other:size": ["error", { "maxNumericValue": 256000 }],
-            "resource-summary:total:size": ["error", { "maxNumericValue": 486400 }]
+            "resource-summary:total:size": ["error", { "maxNumericValue": 440320 }]
           }
         },
         {
@@ -137,13 +137,13 @@
           "aggregationMethod": "pessimistic",
           "assertions": {
             "resource-summary:document:size": ["error", { "maxNumericValue": 5120 }],
-            "resource-summary:script:size": ["error", { "maxNumericValue": 153600 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 112640 }],
             "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 35840 }],
             "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
             "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:other:size": ["error", { "maxNumericValue": 256000 }],
-            "resource-summary:total:size": ["error", { "maxNumericValue": 471040 }]
+            "resource-summary:total:size": ["error", { "maxNumericValue": 440320 }]
           }
         },
         {
@@ -164,14 +164,14 @@
           "matchingUrlPattern": "^https?://[^/]+/mod$",
           "aggregationMethod": "pessimistic",
           "assertions": {
-            "resource-summary:document:size": ["error", { "maxNumericValue": 15360 }],
+            "resource-summary:document:size": ["error", { "maxNumericValue": 10240 }],
             "resource-summary:script:size": ["error", { "maxNumericValue": 46080 }],
             "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 46080 }],
             "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
             "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:other:size": ["error", { "maxNumericValue": 15360 }],
-            "resource-summary:total:size": ["error", { "maxNumericValue": 138240 }]
+            "resource-summary:total:size": ["error", { "maxNumericValue": 133120 }]
           }
         },
         {
@@ -179,13 +179,13 @@
           "aggregationMethod": "pessimistic",
           "assertions": {
             "resource-summary:document:size": ["error", { "maxNumericValue": 25600 }],
-            "resource-summary:script:size": ["error", { "maxNumericValue": 20480 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 10240 }],
             "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 10240 }],
             "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
             "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:other:size": ["error", { "maxNumericValue": 15360 }],
-            "resource-summary:total:size": ["error", { "maxNumericValue": 81920 }]
+            "resource-summary:total:size": ["error", { "maxNumericValue": 76800 }]
           }
         }
       ]

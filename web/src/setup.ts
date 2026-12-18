@@ -7,7 +7,7 @@ import type { PreparedTeam } from "./computer-teams";
 import { html, setText } from "./dom";
 import type { TurnTimer } from "./match";
 import { teamWords } from "./names";
-import { createRoom, roomFromLink } from "./online";
+import { createRoom, roomFromLink } from "./rooms";
 import type { Store } from "./storage";
 import { decodeTeam, encodeTeam, readLink } from "./team-code";
 import { cleanName, findTeam, loadTeams, playable, shownName } from "./team-store";
@@ -286,6 +286,8 @@ export interface SetupOptions {
   random?: () => number;
   /** The id of the team the computer fielded the game before, if any. */
   last?: () => string | null;
+  /** Loads what a game online needs; it rejects with the words to say if that can't load. */
+  online?: () => Promise<unknown>;
 }
 
 /**
@@ -302,9 +304,10 @@ export interface SetupOptions {
  * never a game online, which only Start begins.
  *
  * Start on "A friend online" keeps the dialog open, saying the game is being created, while it
- * creates a room with the turn time chosen; then it puts the room in the page's address and hands
- * `start` the room's id too. If the room can't be created, the dialog opens again saying why, and
- * Escape then goes back to the game behind it; `open` takes such a `problem` too.
+ * loads what a game `online` needs, then creates a room with the turn time chosen; then it puts the
+ * room in the page's address and hands `start` the room's id too. If either can't be done, the
+ * dialog opens again saying why, and Escape then goes back to the game behind it; `open` takes such
+ * a `problem` too.
  *
  * "Join their game" `go`es to the room a pasted invite link names, on this page's origin, or says
  * under the field that the link isn't one.
@@ -318,6 +321,7 @@ export function createSetup(
     go = (address) => location.assign(address),
     random = Math.random,
     last = () => null,
+    online = () => Promise.resolve(),
   }: SetupOptions = {},
 ): { open(required: boolean, problem?: string): void } {
   const form = dialog.querySelector("form");
@@ -422,23 +426,25 @@ export function createSetup(
     creating += 1;
     const ticket = creating;
     setBusy(true);
-    createRoom({ turnTime: setup.turnTimes.online }).then(
-      (room) => {
-        if (ticket !== creating) return;
-        setBusy(false);
-        starts = false;
-        dialog.close();
-        setAddress({ room, watch: null, arenas: null });
-        start(setup, room);
-      },
-      (error: unknown) => {
-        if (ticket !== creating) return;
-        setBusy(false);
-        starts = false;
-        dialog.close();
-        open(false, error instanceof Error ? error.message : String(error));
-      },
-    );
+    online()
+      .then(() => createRoom({ turnTime: setup.turnTimes.online }))
+      .then(
+        (room) => {
+          if (ticket !== creating) return;
+          setBusy(false);
+          starts = false;
+          dialog.close();
+          setAddress({ room, watch: null, arenas: null });
+          start(setup, room);
+        },
+        (error: unknown) => {
+          if (ticket !== creating) return;
+          setBusy(false);
+          starts = false;
+          dialog.close();
+          open(false, error instanceof Error ? error.message : String(error));
+        },
+      );
   };
 
   wireJoinLink(form, go);

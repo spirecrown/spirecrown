@@ -20,13 +20,8 @@ export {
 } from "./counts";
 export type { Ending, GameCount, GameMode, LessonId } from "./counts";
 export { checkDice, commitTo, newSeed, rollAt } from "./dice";
+export { CLOSE, isRoomId, newId, newRoomId, newSeatToken, newToken } from "./ids";
 export {
-  CLOSE,
-  isRoomId,
-  newId,
-  newRoomId,
-  newSeatToken,
-  newToken,
   parseClientMessage,
   parseErrorReport,
   parseGameCount,

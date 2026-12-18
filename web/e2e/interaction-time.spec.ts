@@ -1,10 +1,17 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { interactions, recordInteractions, slowCpu, slowInteractions } from "./interactions";
+import {
+  DRAWN_ON_THE_CPU,
+  interactions,
+  recordInteractions,
+  slowCpu,
+  slowInteractions,
+} from "./interactions";
 
 // Never retried, as CI retries the other browser tests: a slow first run that passes on the retry
 // is only marked flaky, which passes CI, and a slow run is what this test is here to catch.
 test.describe.configure({ retries: 0 });
+test.use(DRAWN_ON_THE_CPU);
 
 const CELL = '[role="gridcell"]';
 const turn = (page: Page) => page.locator(".panel .turn");
@@ -40,11 +47,11 @@ async function openGame(page: Page): Promise<void> {
   await expect(turn(page)).toHaveText(/^(North|South) to move$/, { timeout: 30_000 });
 }
 
-test("interaction time: ten commands at one screen each answer within 200 ms on a CPU slowed 6 times", async ({
+test("interaction time: ten commands at one screen each answer within 200 ms on a phone's CPU", async ({
   page,
 }) => {
   await openGame(page);
-  await slowCpu(page, 6);
+  await slowCpu(page);
   const clicks = await playCommands(page, 10);
   expect(await page.locator("#log li").count()).toBeGreaterThanOrEqual(10);
 
@@ -52,10 +59,7 @@ test("interaction time: ten commands at one screen each answer within 200 ms on 
   // can arrive after the turn line has changed.
   await expect.poll(async () => (await interactions(page)).length, { timeout: 5_000 }).toBe(clicks);
   const recorded = await interactions(page);
-  expect(
-    slowInteractions(recorded),
-    "Interactions over 200 ms with the CPU slowed 6 times",
-  ).toEqual([]);
+  expect(slowInteractions(recorded), "Interactions over 200 ms on a phone's CPU").toEqual([]);
   const slowest = Math.max(0, ...recorded.map(({ duration }) => duration));
   test.info().annotations.push({
     type: "slowest interaction",

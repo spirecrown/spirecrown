@@ -84,6 +84,74 @@ test("start: the lessons' first game keeps the worker it started at its team for
   expect(page.workers()).toHaveLength(1);
 });
 
+// The play page loads online play and the lessons only when it shows them, so a connection lost
+// after the page loaded can stop them.
+for (const [path, chunk, problem] of [
+  [
+    "/play?arenas",
+    "play-online",
+    "Online play couldn't load. Check your connection, then try again.",
+  ],
+  [
+    "/play?lesson=moving",
+    "play-lesson",
+    "The lesson couldn't load. Check your connection, then try again.",
+  ],
+] as const) {
+  test(`start: when ${path} can't load its code, the new-game dialog says so, and Start plays here`, async ({
+    page,
+  }) => {
+    await page.route(new RegExp(`/assets/${chunk}-[^/]+\\.js$`), (route) => route.abort());
+    await page.goto(path);
+    const dialog = page.locator("dialog#setup");
+    await expect(dialog).toHaveAttribute("open");
+    await expect(dialog.locator("#setup-note")).toHaveText(problem);
+    await dialog.getByLabel("Another player here").check();
+    await dialog.getByRole("button", { name: "Start" }).click();
+    await expect(page.locator(".panel .turn")).toHaveText(/^(North|South) to move$/);
+  });
+}
+
+test("start: when Start on A friend online can't load online play, the dialog says so and makes no room", async ({
+  page,
+}) => {
+  const rooms: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/rooms")) rooms.push(request.url());
+  });
+  await page.route(/\/assets\/play-online-[^/]+\.js$/, (route) => route.abort());
+  await page.goto("/play");
+  const dialog = page.locator("dialog#setup");
+  await expect(dialog).toHaveAttribute("open");
+  await dialog.getByLabel("A friend online").check();
+  await dialog.getByRole("button", { name: "Start" }).click();
+  await expect(dialog.locator("#setup-note")).toHaveText(
+    "Online play couldn't load. Check your connection, then try again.",
+  );
+  await expect(dialog).toHaveAttribute("open");
+  expect(rooms).toEqual([]);
+  expect(new URL(page.url()).searchParams.has("room")).toBe(false);
+});
+
+// Review: "Loading the game…" went as the page's module ran, before the lesson it opens on had loaded.
+test("start: the page says it is loading until the lesson its address names is shown", async ({
+  page,
+}) => {
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/assets\/play-lesson-[^/]+\.js$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/play?lesson=moving");
+  await expect(page.getByRole("status").filter({ hasText: "Loading the game…" })).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("status").filter({ hasText: "Loading the game…" })).toBeVisible();
+  release();
+  await expect(page.locator("section#lesson")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Loading the game…" })).toHaveCount(0);
+});
+
 for (const viewport of [PHONE, { width: 1280, height: 720 }]) {
   test.describe(`with JavaScript off, on a ${viewport.width} by ${viewport.height} screen`, () => {
     test.use({ javaScriptEnabled: false, viewport });

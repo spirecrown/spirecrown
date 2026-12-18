@@ -1,5 +1,6 @@
 import * as z from "zod";
-import { idPattern, newId, parseWith, roomOptions } from "./messages";
+import { idPattern, newId } from "./ids";
+import { parseWith, roomOptions } from "./messages";
 import type { RoomOptions } from "./messages";
 
 const SEEK_LENGTH = 8;

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // OnlineGame, the controller between the connection and a Match, from the online plan's interface
-// (web/src/online.ts):
+// (web/src/online.ts, and createRoom in web/src/rooms.ts):
 //   new OnlineGame({ room, team, role, storage, connect, now? })
 //   screen, match, status: { connection, attempt, opponentConnected }
 //   join(), rematch(), onChange(listener)
@@ -25,16 +25,9 @@ import type { Played, SeatView, Setup } from "@spirecrown/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DUEL, TEAM } from "../../protocol/tests/helpers";
 import type { Game } from "../../server/src/room";
-import {
-  createRoom,
-  inviteLink,
-  OnlineGame,
-  outdatedText,
-  roomFromLink,
-  roomSocket,
-  watchLink,
-} from "../src/online";
+import { inviteLink, OnlineGame, roomSocket, watchLink } from "../src/online";
 import type { Screen } from "../src/online";
+import { createRoom, outdatedText, roomFromLink } from "../src/rooms";
 import { loadToken } from "../src/seats";
 import { requestOf } from "./dom-helpers";
 import { fakeStorage, ROOM, START, unitOf } from "./helpers";

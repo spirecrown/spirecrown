@@ -561,6 +561,25 @@ describe("play.html: performance budgets", () => {
       /@media \(scripting: enabled\)\s*\{\s*\.board-scroll:empty::before\s*\{[^}]*aspect-ratio/,
     );
   });
+
+  // start.ts adds Settings after the first paint; on a phone it wrapped the header to another
+  // line and moved the page down.
+  it("play.css: the header keeps Settings' room, styled as Settings, until start.ts adds it, only when scripts run", () => {
+    const room = "[data-page] > .play-header::after";
+    expect(read("src/play.css")).toMatch(
+      /@media \(scripting: enabled\)\s*\{\s*\[data-page\] > \.play-header:not\(:has\(> \.settings-open\)\)::after\s*\{\s*content: "Settings";\s*visibility: hidden;/,
+    );
+    // Every rule that sizes Settings sizes its room too.
+    for (const sheet of ["src/style.css", "src/play.css"]) {
+      const css = read(sheet).replace(/\/\*[^]*?\*\//g, "");
+      const selectors = [...css.matchAll(/([^{}]*)\{/g)].map(([, list = ""]) =>
+        list.split(",").map((each) => each.trim()),
+      );
+      const settings = selectors.filter((list) => list.includes(".settings-open"));
+      expect(settings.length, sheet).toBeGreaterThan(0);
+      for (const list of settings) expect(list, sheet).toContain(room);
+    }
+  });
 });
 
 describe("moderation", () => {

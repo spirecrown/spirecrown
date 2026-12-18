@@ -108,6 +108,12 @@ test("game counts: the new-game dialog alone counts nothing", async ({ page }) =
 
 test("game counts: an online game sends no count from the page", async ({ page }) => {
   const sent = countsOf(page);
+  // Review: online play's code arrived after the dialog closed, and the game behind it was counted.
+  // Held back, the code can't win that race by chance.
+  await page.route(/\/assets\/play-online-[^/]+\.js$/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await route.continue();
+  });
   await page.goto("/play");
   const dialog = page.locator("dialog#setup");
   await expect(dialog).toHaveAttribute("open");

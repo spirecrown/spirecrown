@@ -1,0 +1,154 @@
+// What each page's script loads before it is used, read from the source: the modules a page's
+// module reaches through its static imports, which the build puts in the chunks the page loads at
+// once. A dynamic import() starts a chunk loaded only when it is called, so it is not followed. An
+// import from @spirecrown/protocol is followed to the module that exports each name, since the
+// package declares no side effects and the bundler leaves out the rest.
+import { readFileSync } from "node:fs";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+
+const ROOT = `${import.meta.dirname}/../..`;
+const PROTOCOL = `${ROOT}/protocol`;
+
+/** A value import or re-export of a module: what it names, or null for the whole module. */
+interface Import {
+  from: string;
+  names: string[] | null;
+}
+
+const parsed = (file: string) =>
+  ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest);
+
+/** The module's static value imports and re-exports, leaving out every type-only one. */
+function importsOf(file: string): Import[] {
+  const found: Import[] = [];
+  for (const node of parsed(file).statements) {
+    if (ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly) {
+      const bindings = node.importClause?.namedBindings;
+      const names =
+        bindings && ts.isNamedImports(bindings)
+          ? bindings.elements.filter((each) => !each.isTypeOnly).map((each) => each.name.text)
+          : null;
+      if (names?.length !== 0 || node.importClause?.name) {
+        found.push({ from: (node.moduleSpecifier as ts.StringLiteral).text, names });
+      }
+    }
+    if (ts.isExportDeclaration(node) && !node.isTypeOnly && node.moduleSpecifier) {
+      found.push({ from: (node.moduleSpecifier as ts.StringLiteral).text, names: null });
+    }
+  }
+  return found;
+}
+
+/** The protocol's modules by the names its index exports from each. */
+function protocolExports(): Map<string, string> {
+  const byName = new Map<string, string>();
+  for (const node of parsed(`${PROTOCOL}/src/index.ts`).statements) {
+    if (ts.isExportDeclaration(node) && !node.isTypeOnly && node.exportClause) {
+      const from = (node.moduleSpecifier as ts.StringLiteral).text;
+      for (const each of (node.exportClause as ts.NamedExports).elements) {
+        if (!each.isTypeOnly) byName.set(each.name.text, `${PROTOCOL}/src/${from.slice(2)}.ts`);
+      }
+    }
+  }
+  return byName;
+}
+
+const EXPORTED = protocolExports();
+const SUBPATHS = (
+  JSON.parse(readFileSync(`${PROTOCOL}/package.json`, "utf8")) as {
+    exports: Record<string, string>;
+  }
+).exports;
+
+/** The files an import leads to: a module of the repo, or the package's name for any other. */
+function targets(file: string, { from, names }: Import): string[] {
+  if (from.startsWith("./")) return [`${file.replace(/[^/]+$/, "")}${from.slice(2)}`];
+  if (from === "@spirecrown/protocol") {
+    return (names ?? [...EXPORTED.keys()]).map((name) => EXPORTED.get(name) ?? `unknown ${name}`);
+  }
+  const subpath = SUBPATHS[from.replace("@spirecrown/protocol", ".")];
+  return subpath ? [`${PROTOCOL}/${subpath.slice(2)}`] : [from];
+}
+
+/** Every module `entry` reaches through static value imports, as paths from the repo's root. */
+function reached(entry: string): Set<string> {
+  const seen = new Set<string>();
+  const waiting = [`${ROOT}/${entry}`];
+  for (let file = waiting.pop(); file !== undefined; file = waiting.pop()) {
+    const name = file.replace(`${ROOT}/`, "").replace(/\.ts$/, "");
+    if (!seen.has(name)) {
+      seen.add(name);
+      if (file.startsWith(ROOT) && !file.endsWith(".svg?raw")) {
+        const path = file.endsWith(".ts") ? file : `${file}.ts`;
+        waiting.push(...importsOf(path).flatMap((each) => targets(path, each)));
+      }
+    }
+  }
+  return seen;
+}
+
+const ONLINE = [
+  "online",
+  "connection",
+  "lobby-view",
+  "phrases-view",
+  "report-view",
+  "arenas",
+  "arenas-view",
+];
+const LESSONS = ["lesson", "lesson-view", "lessons"];
+const BOARD = ["board-view", "stage", "scene", "panel", "log"];
+const web = (names: string[]) => names.map((name) => `web/src/${name}`);
+// Every module a page's HTML or a page's import() starts from.
+const ENTRIES = [
+  "main",
+  "start",
+  "play",
+  "team",
+  "units",
+  "learn",
+  "rules",
+  "rules-diagrams",
+  "account",
+  "account-standing",
+  "mod",
+  "footer",
+  "play-online",
+  "play-lesson",
+];
+
+describe("chunks: what a page loads before it needs it", () => {
+  it("chunks: the play page loads online play and the lessons only when it shows them", () => {
+    const play = reached("web/src/play.ts");
+    expect(play).toContain("web/src/match");
+    for (const name of [...web(ONLINE), "web/src/seats", ...web(LESSONS)]) {
+      expect(play, name).not.toContain(name);
+    }
+    for (const name of [...web(ONLINE), "web/src/seats"]) {
+      expect(reached("web/src/play-online.ts"), name).toContain(name);
+    }
+    for (const name of web(LESSONS)) {
+      expect(reached("web/src/play-lesson.ts"), name).toContain(name);
+    }
+  });
+
+  it("chunks: no page, nor what a page loads later, loads the protocol's message validation or zod, and only online play the dice check's hashes", () => {
+    for (const entry of ENTRIES) {
+      const modules = [...reached(`web/src/${entry}.ts`)];
+      expect(modules, entry).not.toContain("protocol/src/messages");
+      expect(modules, entry).not.toContain("zod");
+      const hashes = modules.filter((name) => name.startsWith("@noble/"));
+      if (entry === "play-online") expect(hashes, entry).not.toEqual([]);
+      else expect(hashes, entry).toEqual([]);
+    }
+  });
+
+  it("chunks: the team, units, and rules pages leave the board's animation, panel, and log to the play page", () => {
+    for (const entry of ["team", "units", "rules-diagrams"]) {
+      const modules = reached(`web/src/${entry}.ts`);
+      expect(modules, entry).toContain("web/src/diagram");
+      for (const name of web(BOARD)) expect(modules, `${entry} ${name}`).not.toContain(name);
+    }
+  });
+});

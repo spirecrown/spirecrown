@@ -1,5 +1,6 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
+import { minified } from "../scripts/public-scripts";
 import { createSettings } from "../src/settings";
 import { builtHtml, builtPage, read } from "./dom-helpers";
 
@@ -10,9 +11,13 @@ const LIGHT = 'meta[name="theme-color"][content="#f6f1e7"]';
 
 /**
  * The home page in a window whose reduced-motion query the test sets and changes, with `stored`
- * run on it first, as a page's storage would hold it before the script runs.
+ * run on it first, as a page's storage would hold it before the script runs, then `script`.
  */
-function page(reduce: boolean, stored: (window: JSDOM["window"]) => void = () => undefined) {
+function page(
+  reduce: boolean,
+  stored: (window: JSDOM["window"]) => void = () => undefined,
+  script = SCRIPT,
+) {
   const dom = new JSDOM(builtHtml("index.html"), {
     runScripts: "outside-only",
     url: "https://spirecrown.test/",
@@ -27,7 +32,7 @@ function page(reduce: boolean, stored: (window: JSDOM["window"]) => void = () =>
     addEventListener: (_type: string, listener: () => void) => query.listeners.push(listener),
   })) as unknown as typeof window.matchMedia;
   stored(window);
-  window.eval(SCRIPT);
+  window.eval(script);
   const root = window.document.documentElement;
   const media = (selector: string) =>
     window.document.querySelector(selector)?.getAttribute("media");
@@ -102,6 +107,25 @@ describe("appearance: the scheme and motion before the first paint", () => {
     window.dispatchEvent(new window.StorageEvent("storage", { key: "spirecrown.settings" }));
     expect(root.dataset["scheme"]).toBe("dark");
     expect(root.dataset["motion"]).toBe("normal");
+  });
+
+  // The build serves the script minified, by scripts/public-scripts.ts.
+  it("appearance: the script as the build serves it, minified, marks the page as the one in public/ does", async () => {
+    const served = await minified("appearance.js", SCRIPT);
+    expect(served.length).toBeLessThan(SCRIPT.length / 2);
+    const marks = (script: string, reduce: boolean, stored: string) => {
+      const { root, media, announce } = page(reduce, storing(stored), script);
+      const first = [root.dataset["scheme"], root.dataset["motion"], media(DARK), media(LIGHT)];
+      announce({ scheme: "dark", motion: "fast" });
+      return [...first, root.dataset["scheme"], root.dataset["motion"], media(DARK)];
+    };
+    for (const [reduce, stored] of [
+      [false, '{"scheme":"light"}'],
+      [true, "null"],
+      [true, '{"scheme":"device","motion":"normal"}'],
+    ] as const) {
+      expect(marks(served, reduce, stored), stored).toEqual(marks(SCRIPT, reduce, stored));
+    }
   });
 
   it("appearance: unreadable storage applies the defaults", () => {
