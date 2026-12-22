@@ -19,7 +19,7 @@ import {
 } from "./account-api";
 import type { AccountView, Problem } from "./account-api";
 import { beside, find, html, setText } from "./dom";
-import { day } from "./year";
+import { count, day } from "@spirecrown/protocol/words";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -50,7 +50,7 @@ function deed(doc: Document, notice: Notice): (Node | string)[] {
       return ["closed your account", ...rule];
     case "mute": {
       const days = Math.round(((notice.endsAt ?? notice.at) - notice.at) / DAY_MS);
-      return [`muted your phrases for ${days} ${days === 1 ? "day" : "days"}`, ...rule];
+      return [`muted your phrases for ${count(days, "day")}`, ...rule];
     }
     case "rename":
       return [`reset your name, ${notice.oldName},`, ...rule];

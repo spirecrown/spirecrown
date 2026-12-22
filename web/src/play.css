@@ -1372,7 +1372,8 @@ body.games {
 .dice,
 .rematch-line,
 .result-team,
-.result-kept {
+.result-kept,
+.result-archive {
   font-size: 0.95rem;
 }
 
@@ -1671,7 +1672,8 @@ body.games {
   }
 }
 
-.result-kept a {
+.result-kept a,
+.result-archive a {
   color: var(--text);
 }
 

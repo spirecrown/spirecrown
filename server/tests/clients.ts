@@ -3,6 +3,7 @@
 import { env, exports } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import { expect } from "vitest";
+import type { Placement, Side } from "@spirecrown/engine";
 import type {
   ClientMessage,
   LobbyClientMessage,
@@ -156,11 +157,12 @@ export async function openLobby(address = newAddress()) {
 
 /**
  * Two players in a started game, in this room or a new one: each joined and learned their seat.
- * Each socket opens with its own headers, if any.
+ * Each socket opens with its own headers, if any, and each player joins with `team`.
  */
 export async function startedGame(
   room?: string,
   headers: [Record<string, string>, Record<string, string>] = [{}, {}],
+  team: Placement[] = TEAM,
 ) {
   room ??= await createRoom();
   const clients = [await open(room, headers[0]), await open(room, headers[1])] as const;
@@ -169,7 +171,7 @@ export async function startedGame(
     const token = drawToken();
     client.send({ type: "hello", token: null });
     await client.nextOfType("room");
-    client.send({ type: "join", team: TEAM, token });
+    client.send({ type: "join", team, token });
     // The room as the joined player sees it, now with their seat.
     await client.nextOfType("room");
     tokens.push(token);
@@ -182,9 +184,15 @@ export async function startedGame(
   return { room, clients, players, syncs, tokens, first };
 }
 
-/** Ends a started game: the player to move surrenders, and both players hear the seed revealed. */
-export async function surrender({ players, first }: Awaited<ReturnType<typeof startedGame>>) {
-  players[first].send({ type: "command", command: { type: "surrender" }, at: 0 });
+/**
+ * Ends a started game: `side` surrenders, the player to move unless given, and both players hear
+ * the seed revealed.
+ */
+export async function surrender(
+  { players, first }: Awaited<ReturnType<typeof startedGame>>,
+  side: Side = first,
+) {
+  players[side].send({ type: "command", command: { type: "surrender" }, at: 0 });
   await Promise.all([players.north.nextOfType("reveal"), players.south.nextOfType("reveal")]);
 }
 
@@ -264,9 +272,11 @@ export async function signUp(
 ) {
   const response = await signUpResponse(name, { ...options, passkey });
   expect(response.status).toBe(201);
-  const body = await read<{ name: string; codes: string[]; claimed: number }>(response);
-  const { codes, claimed } = body;
-  return { response, body, cookie: cookieOf(response), codes, claimed, passkey };
+  const body = await read<{ name: string; codes: string[]; claimed: number; kept: number }>(
+    response,
+  );
+  const { codes, claimed, kept } = body;
+  return { response, body, cookie: cookieOf(response), codes, claimed, kept, passkey };
 }
 
 /** The answer to a sign-up's second request, after its options, with a software passkey. */
@@ -334,12 +344,30 @@ export function act(cookie: string, body: object): Promise<Response> {
   return request("/api/mod/actions", { cookie, body: { reason: REASON, ...body } });
 }
 
-/** A game ended by a surrender, its players signed in with these cookies, North's first, or guests. */
+/**
+ * A game North surrendered, so that South won, its players signed in with these cookies, North's
+ * first, or guests.
+ */
 export async function finishedGame([north, south]: (string | null)[] = []) {
   const cookie = (each = null as string | null) => (each ? { Cookie: each } : {});
   const game = await startedGame(undefined, [cookie(north), cookie(south)]);
-  await surrender(game);
+  await surrender(game, "north");
   return game;
+}
+
+/** The game's id, once both players hear that the game is in the archive. */
+export async function archivedAs(clients: readonly Client[]): Promise<string> {
+  const heard = await Promise.all(clients.map((client) => client.nextOfType("archived")));
+  const [first] = heard;
+  if (!first) throw new Error("no players");
+  expect(heard).toEqual(clients.map(() => first));
+  return first.game;
+}
+
+/** A finished game, as finishedGame plays one, that the archive holds under `id`. */
+export async function archivedGame(cookies: (string | null)[] = []) {
+  const game = await finishedGame(cookies);
+  return { ...game, id: await archivedAs(game.clients) };
 }
 
 /** Posts a report with this session, and gives the answer. */

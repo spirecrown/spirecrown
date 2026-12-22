@@ -1,5 +1,6 @@
 import { SIDES } from "@spirecrown/engine";
 import type { Side, Summary, Totals } from "@spirecrown/engine";
+import { count } from "@spirecrown/protocol/words";
 import { html, svg } from "./dom";
 import { figure, SIDE_NAMES, tenths } from "./names";
 
@@ -90,7 +91,7 @@ export function luckLines(summary: Summary): string[] {
     const { attacks, damageDealt, expectedDamage, blocks, expectedBlocks } = summary[side];
     const name = SIDE_NAMES[side];
     const dealt = `${name} dealt ${damageDealt} damage`;
-    const blocked = `${name} blocked ${blocks} ${blocks === 1 ? "attack" : "attacks"}`;
+    const blocked = `${name} blocked ${count(blocks, "attack")}`;
     return [
       attacks === 0
         ? `${name} made no attack.`

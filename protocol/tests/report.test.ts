@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { errorReport, REPORT_BYTES, REPORT_LIMITS, scrubbed, withoutQueries } from "../src/report";
+import {
+  errorReport,
+  REPORT_BYTES,
+  REPORT_LIMITS,
+  scrubbed,
+  withoutGameIds,
+  withoutQueries,
+} from "../src/report";
 
 describe("the error report", () => {
   // Errors-report plan: the example ends `#team=abc:3:9` and expected `play.html`, but the same
@@ -25,6 +32,28 @@ describe("the error report", () => {
     expect(withoutQueries("at https://x.test/y#t=a)b&n=Bob's&room=secret:3:9)")).toBe(
       "at https://x.test/y:3:9)",
     );
+  });
+
+  // A game's page is its link, so a report from it must not keep its id: not in the page, and
+  // not in a frame of the page's inline script, which names the page's own address.
+  it("report: withoutGameIds cuts the id from a game's page, as a path or in a URL", () => {
+    expect(withoutGameIds("/g/k7m2q9xr4t")).toBe("/g/");
+    expect(withoutGameIds("at https://spirecrown.com/g/k7m2q9xr4t:3:9\nat /g/x")).toBe(
+      "at https://spirecrown.com/g/:3:9\nat /g/",
+    );
+    expect(withoutGameIds("(https://x.test/g/abc) and https://x.test/assets/g/a.js")).toBe(
+      "(https://x.test/g/) and https://x.test/assets/g/a.js",
+    );
+    expect(withoutGameIds("/games and /play")).toBe("/games and /play");
+  });
+
+  it("report: errorReport from a game's page keeps the page without its id", () => {
+    const error = new Error("e");
+    error.stack = "Error: e\n    at https://spirecrown.com/g/k7m2q9xr4t?x=1:12:5";
+    expect(errorReport("error", error, "/g/k7m2q9xr4t", "b")).toMatchObject({
+      stack: "Error: e\n    at https://spirecrown.com/g/:12:5",
+      page: "/g/",
+    });
   });
 
   it("report: scrubbed drops control characters but newlines and tabs, then cuts queries", () => {

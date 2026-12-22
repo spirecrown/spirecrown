@@ -148,6 +148,18 @@ export function hpWidth(hp: number, max: number): number {
   return hp > 0 ? Math.max(1, Math.round((28 * hp) / max)) : 0;
 }
 
+/**
+ * The hit point bar over a token in this look, as the board and the picture's sprites draw it: the
+ * track, and the fill for the hit points left of `max`.
+ */
+export function hitPointBar(doc: Document, hp: number, max: number, look: Look): SVGRectElement[] {
+  const bar = (width: number) => ({ x: -14, y: tokenTop(look) - 9, width, height: 4, rx: 1 });
+  return [
+    svg(doc, "rect", { class: "hp-track", ...bar(28) }),
+    svg(doc, "rect", { class: "hp-fill", ...bar(hpWidth(hp, max)) }),
+  ];
+}
+
 function points(list: { left: number; top: number }[]): string {
   return list.map(({ left, top }) => `${left},${top}`).join(" ");
 }
@@ -281,14 +293,7 @@ export function unitFigure(
   // The marks keep their spacing from the top of what is drawn, in either look.
   const top = tokenTop(look);
   const max = UNITS[unit.type].hp;
-  if (max > 0) {
-    const width = hpWidth(unit.hp, max);
-    const y = top - 9;
-    group.append(
-      svg(doc, "rect", { class: "hp-track", x: -14, y, width: 28, height: 4, rx: 1 }),
-      svg(doc, "rect", { class: "hp-fill", x: -14, y, width, height: 4, rx: 1 }),
-    );
-  }
+  if (max > 0) group.append(...hitPointBar(doc, unit.hp, max, look));
   if (unit.wait > 0) {
     group.append(badge(doc, "wait", 15, top + 2, String(unit.wait), `waiting ${unit.wait}`));
   }

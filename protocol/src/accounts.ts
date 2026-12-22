@@ -36,7 +36,9 @@ export type AccountProblem =
   | "not-found"
   | "state"
   | "other-account"
-  | "teams-full";
+  | "teams-full"
+  /** No game in the archive has this id. */
+  | "no-game";
 
 export interface PasskeyView {
   id: string;
@@ -57,6 +59,17 @@ export interface AccountView {
   fresh: boolean;
   /** What the moderators have done to the account, and whether it is a moderator's. */
   standing: Standing;
+}
+
+/**
+ * What `POST /api/sign-up` answers: the account's name, its recovery codes to show once, the
+ * seats in play it claimed, and the finished games it kept.
+ */
+export interface SignedUp {
+  name: string;
+  codes: string[];
+  claimed: number;
+  kept: number;
 }
 
 const name = z.string().max(64);

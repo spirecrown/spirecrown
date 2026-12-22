@@ -1,8 +1,9 @@
 import type { Counts, LiveView, RoomOptions, SeekView, TurnTime } from "@spirecrown/protocol";
+import { count } from "@spirecrown/protocol/words";
 import { OPENS_LATER } from "./arenas";
 import type { Arenas, ArenasState } from "./arenas";
 import { announce, createNotice, find, html, setText } from "./dom";
-import { connectionText, counted, TURN_TIMES } from "./lobby-view";
+import { connectionText, TURN_TIMES } from "./lobby-view";
 import { reloadLatest } from "./offline";
 import { UNREADABLE, watchLink } from "./online";
 import { outdatedText } from "./rooms";
@@ -60,7 +61,7 @@ function drawRows<T>(
 
 /** "1 player online, 1 game in play", "12 players online, 3 games in play". */
 export function countsText({ players, games }: Counts): string {
-  return `${counted(players, "player")} online, ${counted(games, "game")} in play`;
+  return `${count(players, "player")} online, ${count(games, "game")} in play`;
 }
 
 /**
@@ -172,13 +173,13 @@ export function createArenas(
   let newsTimer: ReturnType<typeof setTimeout> | undefined;
   function tellNews(): void {
     const [first] = opened;
-    const count = opened.length;
+    const many = opened.length;
     newsTimer = undefined;
     opened = [];
     // The board's own announcer speaks beside it, and lobby news would interrupt the game.
     if (besideBoard || !first) return;
     const time = TURN_TIMES[first.options.turnTime];
-    announce(news, count === 1 ? `An arena opened: ${time}.` : `${count} arenas opened.`);
+    announce(news, many === 1 ? `An arena opened: ${time}.` : `${many} arenas opened.`);
   }
   arenas.onOpened((seek) => {
     opened.push(seek);

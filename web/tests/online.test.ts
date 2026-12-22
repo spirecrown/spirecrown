@@ -614,6 +614,30 @@ describe("online: the end of a game", () => {
     expect(matchOf(host).state).toEqual(table.game.state);
     expect(matchOf(guest).state).toEqual(table.game.state);
   });
+
+  // Game archive plan, test 58: the room says the game is in the archive, at /g/<game>, to the
+  // seats and the spectators, and to a page that connects after; the next game has no page yet.
+  it("archived sets the game's id, and a rematch clears it", () => {
+    const { table, host, guest } = finished();
+    const watcher = table.watcher();
+    const pages = [host, guest, watcher];
+    for (const page of pages) expect(page.game.archived).toBeNull();
+
+    const changed = vi.fn();
+    host.game.onChange(changed);
+    const { id } = table.game;
+    table.archive();
+    for (const page of pages) expect(page.game.archived).toBe(id);
+    expect(changed).toHaveBeenCalled();
+    expect(table.watcher().game.archived).toBe(id);
+    expect(host.game.screen).toMatchObject({ kind: "over" });
+
+    host.game.rematch();
+    guest.game.rematch();
+    table.settle();
+    expect(table.game.id).not.toBe(id);
+    for (const page of pages) expect(page.game.archived).toBeNull();
+  });
 });
 
 describe("online: createRoom", () => {

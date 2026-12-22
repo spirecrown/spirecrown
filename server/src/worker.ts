@@ -13,6 +13,7 @@ import { serveAppLinks } from "./app-links";
 import { browserOf } from "./browser";
 import { countIn, languageFor } from "./counts";
 import { serveDownload } from "./downloads";
+import { serveGame } from "./game-page";
 import { BODY_BYTES } from "./limits";
 import { lobbyStub } from "./lobby-object";
 import { logError, logReport } from "./log";
@@ -25,9 +26,12 @@ import { refuseUpgrade } from "./sockets";
 import { status } from "./status";
 
 export { LobbyObject } from "./lobby-object";
+export { PictureObject } from "./picture-object";
 export { RoomObject } from "./room-object";
 
 const ROOM_PATH = /^\/api\/rooms\/([^/]+)$/;
+/** A game's page, /g/<id>, and its picture, /g/<id>.png. */
+const GAME_PATH = /^\/g\/([^/.]+)(\.png)?$/;
 
 /** The headers every answer of the Worker carries; `_headers` gives the site's files theirs. */
 const WORKER_HEADERS = {
@@ -220,22 +224,27 @@ function outdated(request: Request, env: Env): Response | null {
 /**
  * The answer with the Worker's headers set, on a copy, since a room's answer has immutable headers,
  * and with `Cache-Control: no-store` unless it says how long it may be kept, as a download and the
- * app links do. A WebSocket's `101` passes as it is: a copy would lose its socket.
+ * app links do. A WebSocket's `101` passes as it is: a copy would lose its socket. A game's page,
+ * a page of the site served through ASSETS, keeps the headers `_headers` gives it.
  */
 function secured(response: Response): Response {
   if (response.webSocket) return response;
   const answer = new Response(response.body, response);
-  for (const [name, value] of Object.entries(WORKER_HEADERS)) answer.headers.set(name, value);
+  if (!answer.headers.has("Content-Security-Policy")) {
+    for (const [name, value] of Object.entries(WORKER_HEADERS)) answer.headers.set(name, value);
+  }
   if (!answer.headers.has("Cache-Control")) answer.headers.set("Cache-Control", "no-store");
   return answer;
 }
 
 /** The Worker's answer to a request, by its method and path. */
-function route(request: Request, env: Env): Promise<Response> | Response {
+function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> | Response {
   const url = new URL(request.url);
   const { pathname } = url;
   if (pathname.startsWith("/download/")) return serveDownload(request, env);
   if (pathname.startsWith("/.well-known/")) return serveAppLinks(request, env);
+  const game = GAME_PATH.exec(pathname);
+  if (game?.[1] !== undefined) return serveGame(request, env, ctx, game[1], game[2] !== undefined);
   // Every API route serves one version of the protocol; a preflight is answered whatever its
   // version, so that the page can read the refusal.
   const api = pathname.startsWith("/api/");
@@ -256,9 +265,9 @@ function route(request: Request, env: Env): Promise<Response> | Response {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     try {
-      return secured(await route(request, env));
+      return secured(await route(request, env, ctx));
     } catch (error) {
       logError("worker", error);
       return secured(status(500));
@@ -266,8 +275,8 @@ export default {
   },
 
   /**
-   * The daily Cron Trigger: expired sessions, challenges, and app codes are deleted, and old
-   * resolved reports, deleted teams, and log rows.
+   * The daily Cron Trigger: expired sessions, challenges, app codes, and guests' games are
+   * deleted, and old resolved reports, deleted teams, and log rows.
    */
   async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
     await sweep(env.DB, Date.now());

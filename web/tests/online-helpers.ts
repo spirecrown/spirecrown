@@ -285,6 +285,10 @@ export function openTable({
     wake(): void {
       route(room.wake().out, null);
     },
+    /** The archive has each finished game the room queued, as its Durable Object writes them. */
+    archive(): void {
+      for (const { id } of [...(room.record.unarchived ?? [])]) route(room.archived(id), null);
+    },
     /** A sign-up claims the seat this token holds, as the Worker asks the room to. */
     claim(token: string, account: Account): void {
       route(room.claim(token, account), null);

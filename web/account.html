@@ -114,6 +114,21 @@
           them.
         </p>
 
+        <section class="games open-only" aria-labelledby="games-heading">
+          <h3 id="games-heading" tabindex="-1">Your games</h3>
+          <p>
+            Online games you finish while signed in are kept here, newest first. Anyone with a
+            game's link can open it.
+          </p>
+          <ol class="game-list"></ol>
+          <p class="games-empty" hidden>
+            No games yet. Online games you finish while signed in appear here.
+          </p>
+          <p class="games-status" role="status"></p>
+          <button type="button" class="older-games" hidden>Show older games</button>
+          <button type="button" class="games-again" hidden>Try again</button>
+        </section>
+
         <div class="open-only">
           <p>Account made on <time class="made"></time></p>
 
@@ -140,8 +155,8 @@
           <h3 id="data-heading">Your data</h3>
           <p>
             Download your account's data as a JSON file you can read or take elsewhere: your name,
-            passkeys, sign-ins, teams, settings, the moderators' notices, and the reports you've
-            sent.
+            passkeys, sign-ins, teams, settings, your games, the moderators' notices, and the
+            reports you've sent.
           </p>
           <button type="button" class="download-data">Download my data</button>
           <p class="data-status" role="status"></p>
@@ -163,8 +178,9 @@
         <h3>Delete your account</h3>
         <p>
           Deleting your account erases it at once, with your passkeys, your recovery codes, and the
-          teams and settings kept with it. The teams and settings on this browser stay here, and so
-          do games saved on this device.
+          teams and settings kept with it. Your games leave the archive, except games against
+          another account, which stay for that player with you shown as Deleted player. The teams
+          and settings on this browser stay here, and so do games saved on this device.
         </p>
         <button type="button" class="delete-account danger">Delete account…</button>
       </section>

@@ -1,6 +1,11 @@
 import { otherSide } from "@spirecrown/engine";
 import { env, exports } from "cloudflare:workers";
-import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import {
+  createExecutionContext,
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+} from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isRoomId, lessonEnded, lessonStarted, startedCount } from "@spirecrown/protocol";
 import type { ErrorReport } from "@spirecrown/protocol";
@@ -59,6 +64,7 @@ function limitedCreate() {
     worker.fetch(
       pagePost(BASE, ROOM_BODY, { "cf-connecting-ip": address, Origin: origin }),
       limited,
+      createExecutionContext(),
     );
 }
 
@@ -133,6 +139,7 @@ describe("the Worker", () => {
     const response = await worker.fetch(
       new Request(roomAddress(room), { headers: { Upgrade: "websocket" } }),
       loose,
+      createExecutionContext(),
     );
     expect(response.status).toBe(403);
   });
@@ -498,6 +505,7 @@ describe("error reports", () => {
       worker.fetch(
         reportRequest(JSON.stringify(REPORT), { "cf-connecting-ip": "203.0.113.9" }),
         limited,
+        createExecutionContext(),
       );
     for (let sent = 1; sent <= 10; sent++) expect((await send()).status).toBe(204);
     const refused = await send();
@@ -538,7 +546,9 @@ describe("error reports", () => {
         },
       },
     });
-    expect((await worker.fetch(pagePost(BASE, ROOM_BODY), broken)).status).toBe(500);
+    expect(
+      (await worker.fetch(pagePost(BASE, ROOM_BODY), broken, createExecutionContext())).status,
+    ).toBe(500);
     expect(logged).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ event: "server-error", where: "worker", message: "Error: trial" }),
     );
@@ -562,7 +572,11 @@ describe("game counts", () => {
     env: WorkerEnv,
     address = COUNTS,
   ) =>
-    worker.fetch(pagePost(address, body, { "Accept-Language": "pt-BR,pt;q=0.9", ...headers }), env);
+    worker.fetch(
+      pagePost(address, body, { "Accept-Language": "pt-BR,pt;q=0.9", ...headers }),
+      env,
+      createExecutionContext(),
+    );
 
   it("POST /api/counts writes the count with the browser's first language and answers 204", async () => {
     const { games, env } = countingEnv();
@@ -599,7 +613,7 @@ describe("game counts", () => {
     expect((await postCount(body, { Origin: "https://evil.test" }, env)).status).toBe(403);
     const none = pagePost(COUNTS, body);
     none.headers.delete("Origin");
-    expect((await worker.fetch(none, env)).status).toBe(403);
+    expect((await worker.fetch(none, env, createExecutionContext())).status).toBe(403);
     expect(games.points).toEqual([]);
   });
 
@@ -859,7 +873,11 @@ describe("the phone apps", () => {
   const PATHS = ["/.well-known/apple-app-site-association", "/.well-known/assetlinks.json"];
 
   function appLinks(path: string, vars: Partial<Env>, method = "GET") {
-    return worker.fetch(new Request(`${ORIGIN}${path}`, { method }), envWith(vars));
+    return worker.fetch(
+      new Request(`${ORIGIN}${path}`, { method }),
+      envWith(vars),
+      createExecutionContext(),
+    );
   }
 
   it("app links are served once configured", async () => {

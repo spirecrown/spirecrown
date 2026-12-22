@@ -1,9 +1,18 @@
-import { apply, createGame, otherSide, RuleError, SIDES, validateTeam } from "@spirecrown/engine";
-import type { Command, GameState, Placement, Side } from "@spirecrown/engine";
+import {
+  apply,
+  createGame,
+  otherSide,
+  RULES_VERSION,
+  RuleError,
+  SIDES,
+  validateTeam,
+} from "@spirecrown/engine";
+import type { Command, GameState, Placement, Result, Side } from "@spirecrown/engine";
 import {
   applyPlayed,
   commitTo,
   endedCount,
+  newGameId,
   newSeed,
   rollAt,
   startedCount,
@@ -24,6 +33,7 @@ import type {
   SeatView,
   ServerMessage,
   Setup,
+  TurnTime,
 } from "@spirecrown/protocol";
 import type { CountRow } from "./counts";
 import { PHRASE_WINDOW_MS, PHRASES_PER_WINDOW } from "./limits";
@@ -96,6 +106,8 @@ export interface Behind {
 }
 
 export interface Game {
+  /** The game's id in the archive; absent in records stored before. */
+  id?: string;
   setup: Setup;
   seed: string;
   commitment: string;
@@ -107,6 +119,28 @@ export interface Game {
   nudged?: { turn: number; sent: Nudge["kind"][] } | null;
   /** Set in a delayed game: what its spectators have been shown. */
   behind?: Behind;
+  /** Set once the archive holds the finished game. */
+  archived?: true;
+}
+
+/**
+ * A finished game as the archive is sent it: a guest seat carries its token, for a later sign-up
+ * on the same browser to claim, and an account seat its account and no token.
+ */
+export interface ArchivedRow {
+  id: string;
+  room: string;
+  endedAt: number;
+  rules: number;
+  turnTime: TurnTime;
+  turns: number;
+  result: Result;
+  seats: Record<Side, { account: string | null; token: string | null }>;
+  setup: Setup;
+  seed: string;
+  commitment: string;
+  record: Played[];
+  final: GameState;
 }
 
 /**
@@ -126,6 +160,8 @@ export interface RoomRecord {
    * game, as in records stored before.
    */
   delayed?: true;
+  /** The outbox: finished games the archive has yet to hold. */
+  unarchived?: ArchivedRow[];
 }
 
 export interface RoomContext {
@@ -235,10 +271,7 @@ export class Room {
     // Everyone hears that this seat is back, or that the caller left the one it held.
     if (seat || from) out.push(...this.#everyone(seat, seat));
     const { game } = this.#record;
-    if (seat && game) {
-      out.push({ to: "caller", message: this.#sync(game) });
-      if (game.state.result) out.push({ to: "caller", message: this.#reveal(game) });
-    }
+    if (seat && game) out.push(...this.#whole(game, this.#sync(game)));
     return { seat, out };
   }
 
@@ -278,14 +311,22 @@ export class Room {
   }
 
   /**
-   * Puts the account on the seat this token holds, if it has none, and tells everyone the room.
-   * Nothing for a token with no seat.
+   * Puts the account on the seat this token holds, if it has none, and on that seat of each
+   * finished game the room has yet to write, and tells everyone the room. Nothing for a token with
+   * no seat.
    */
   claim(token: string, account: Account): Outgoing[] {
     const side = this.seatOf(token);
     const seat = side && this.#seat(side);
     if (!seat || seat.account) return [];
     seat.account = account;
+    // A rematch swaps the sides, so each game's seat is found by its token. A game written before
+    // is claimed in the archive itself.
+    for (const { seats } of this.#record.unarchived ?? []) {
+      for (const each of SIDES) {
+        if (seats[each].token === token) seats[each] = { account: account.id, token: null };
+      }
+    }
     return this.#everyone(null, null);
   }
 
@@ -328,16 +369,32 @@ export class Room {
       ...this.#everyone(null, null, true),
     ];
     const { game } = this.#record;
-    if (game) {
-      out.push({ to: "caller", message: this.#watched(game) });
-      if (game.state.result) out.push({ to: "caller", message: this.#reveal(game) });
-    }
+    if (game) out.push(...this.#whole(game, this.#watched(game)));
     return { seat: null, out };
   }
 
   /** A watching socket closed: everyone hears the new count. */
   unwatch(): Outgoing[] {
     return this.#everyone(null, null);
+  }
+
+  /**
+   * The archive has written the game with this id: it leaves the outbox, and if it is still the
+   * room's game, both seats and the spectators hear where it is. A game the archive declined to
+   * keep (`held` false), and one a rematch has replaced, only leave the outbox.
+   */
+  archived(id: string, held = true): Outgoing[] {
+    const queued = this.#record.unarchived ?? [];
+    if (!queued.some((row) => row.id === id)) return [];
+    this.#record.unarchived = queued.filter((row) => row.id !== id);
+    const { game } = this.#record;
+    if (!held || game?.id !== id) return [];
+    game.archived = true;
+    const message = this.#archived(id);
+    return [
+      { to: "both", message },
+      { to: "watchers", message },
+    ];
   }
 
   /**
@@ -506,6 +563,7 @@ export class Room {
     const setup = { north: this.#seat("north").team, south: this.#seat("south").team, first };
     const state = createGame(setup);
     const game: Game = {
+      id: newGameId(random),
       setup,
       seed,
       commitment: commitTo(seed),
@@ -543,6 +601,9 @@ export class Room {
     if (state.result) {
       game.endedAt = this.#context.now();
       this.#countSeats(endedCount("online", "", state, by === "clock", null));
+      if (game.id) {
+        this.#record.unarchived = [...(this.#record.unarchived ?? []), this.#row(game, game.id)];
+      }
     } else if (turns > 0) game.deadline = this.#deadline(state);
 
     const out: Outgoing[] = [
@@ -634,6 +695,47 @@ export class Room {
 
   #reveal(game: Game): ServerMessage {
     return { type: "reveal", seed: game.seed };
+  }
+
+  #archived(id: string): ServerMessage {
+    return { type: "archived", game: id };
+  }
+
+  /**
+   * What a socket that has just come hears of the game: the game as it is to see it, and once it
+   * is over, the seed, and once the archive holds it, where.
+   */
+  #whole(game: Game, sync: ServerMessage): Outgoing[] {
+    const messages = [sync];
+    if (game.state.result) messages.push(this.#reveal(game));
+    if (game.state.result && game.archived && game.id) messages.push(this.#archived(game.id));
+    return messages.map((message) => ({ to: "caller", message }));
+  }
+
+  /** The finished game as the archive is sent it. */
+  #row(game: Game, id: string): ArchivedRow {
+    const { options } = this.#record;
+    const { result } = game.state;
+    if (!result || game.endedAt === null) throw new Error("The game has not ended.");
+    const seat = (side: Side) => {
+      const { account, token } = this.#seat(side);
+      return account ? { account: account.id, token: null } : { account: null, token };
+    };
+    return {
+      id,
+      room: this.#record.id,
+      endedAt: game.endedAt,
+      rules: RULES_VERSION,
+      turnTime: options.turnTime,
+      turns: game.state.turn,
+      result,
+      seats: { north: seat("north"), south: seat("south") },
+      setup: game.setup,
+      seed: game.seed,
+      commitment: game.commitment,
+      record: [...game.record],
+      final: game.state,
+    };
   }
 
   /**

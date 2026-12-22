@@ -15,8 +15,9 @@ import {
   parseSignUp,
   parseSignUpStart,
 } from "@spirecrown/protocol";
-import type { AccountView, Ceremony, NameProblem, SignUp } from "@spirecrown/protocol";
-import { APP_CODE_MS, MOD_LOG_MS, REPORT_KEEP_MS, TOMBSTONE_MS } from "./limits";
+import type { AccountView, Ceremony, NameProblem, SignedUp, SignUp } from "@spirecrown/protocol";
+import { claimGames, deleteGamesOf } from "./archive";
+import { APP_CODE_MS, MOD_LOG_MS, REPORT_KEEP_MS, SEAT_HASH_MS, TOMBSTONE_MS } from "./limits";
 import { standingOf } from "./moderation";
 import { unacceptable } from "./names";
 import {
@@ -252,6 +253,16 @@ async function claim(env: Env, seats: SignUp["seats"], account: Account): Promis
   return claims.filter((each) => each.status === "fulfilled" && each.value).length;
 }
 
+/** Keeps the seats' finished guest games with the account; a failure is logged and skipped. */
+async function keep(db: D1Database, seats: SignUp["seats"], accountId: string): Promise<number> {
+  try {
+    return await claimGames(db, seats, accountId);
+  } catch (error) {
+    console.error(error);
+    return 0;
+  }
+}
+
 async function checkName(context: Context): Promise<Response> {
   const body = parseNameCheck(context.body);
   if (!body) return malformed();
@@ -300,8 +311,12 @@ async function signUp(context: Context): Promise<Response> {
     throw error;
   }
   const cookie = await signIn(context, account.id);
+  // The archive's claim waits for the rooms': a room's claim writes its queued games, so a game
+  // whose write was already on its way when the claim came is in the archive by then.
   const claimed = await claim(env, body.seats, account);
-  return answer({ name: account.name, codes: codes.shown, claimed }, 201, cookie);
+  const kept = await keep(db, body.seats, account.id);
+  const signedUp: SignedUp = { name: account.name, codes: codes.shown, claimed, kept };
+  return answer(signedUp, 201, cookie);
 }
 
 async function signInOptions({ db, now, rp }: Context): Promise<Response> {
@@ -444,10 +459,17 @@ async function renewCodes({ db, signed }: Context): Promise<Response> {
   return answer({ codes: codes.shown });
 }
 
-/** Erases the account and all it owns, by cascade, and retires its name's keys. */
+/**
+ * Erases the account and all it owns, by cascade, and retires its name's keys. Its games against
+ * no other account go with it; the rest keep its seat, read as a deleted player.
+ */
 async function deleteAccount({ db, url, signed }: Context): Promise<Response> {
   const { id } = signed.account;
-  await db.batch([retireName(db, id), db.prepare("DELETE FROM accounts WHERE id = ?").bind(id)]);
+  await db.batch([
+    retireName(db, id),
+    deleteGamesOf(db, id),
+    db.prepare("DELETE FROM accounts WHERE id = ?").bind(id),
+  ]);
   return done(clearedCookie(url));
 }
 
@@ -499,39 +521,39 @@ async function appToken({ db, body, now }: Context): Promise<Response> {
 }
 
 export const ACCOUNT_ROUTES: Record<string, Route> = {
-  "POST /api/accounts/name": { limited: true, handle: checkName },
-  "POST /api/sign-up/options": { limited: true, ceremony: true, handle: signUpOptions },
-  "POST /api/sign-up": { limited: true, ceremony: true, handle: signUp },
-  "POST /api/sign-in/options": { limited: true, ceremony: true, handle: signInOptions },
-  "POST /api/sign-in": { limited: true, ceremony: true, handle: signInWithPasskey },
-  "POST /api/sign-in/recovery": { limited: true, handle: signInWithCode },
+  "POST /api/accounts/name": { limited: "AUTH_LIMIT", handle: checkName },
+  "POST /api/sign-up/options": { limited: "AUTH_LIMIT", ceremony: true, handle: signUpOptions },
+  "POST /api/sign-up": { limited: "AUTH_LIMIT", ceremony: true, handle: signUp },
+  "POST /api/sign-in/options": { limited: "AUTH_LIMIT", ceremony: true, handle: signInOptions },
+  "POST /api/sign-in": { limited: "AUTH_LIMIT", ceremony: true, handle: signInWithPasskey },
+  "POST /api/sign-in/recovery": { limited: "AUTH_LIMIT", handle: signInWithCode },
   "POST /api/sign-out": { handle: signOut },
   "POST /api/sign-out/others": { needs: "session", forClosed: true, handle: signOutOthers },
   "GET /api/account": { needs: "session", forClosed: true, handle: showAccount },
   "DELETE /api/account": { needs: "fresh", forClosed: true, handle: deleteAccount },
   "POST /api/account/confirm/options": {
-    limited: true,
+    limited: "AUTH_LIMIT",
     ceremony: true,
     needs: "session",
     forClosed: true,
     handle: (context) => confirmOptions(context),
   },
   "POST /api/account/confirm": {
-    limited: true,
+    limited: "AUTH_LIMIT",
     ceremony: true,
     needs: "session",
     forClosed: true,
     handle: confirm,
   },
-  "POST /api/account/name": { limited: true, needs: "session", handle: rename },
+  "POST /api/account/name": { limited: "AUTH_LIMIT", needs: "session", handle: rename },
   "POST /api/account/passkeys/options": {
-    limited: true,
+    limited: "AUTH_LIMIT",
     ceremony: true,
     needs: "session",
     handle: addOptions,
   },
   "POST /api/account/passkeys": {
-    limited: true,
+    limited: "AUTH_LIMIT",
     ceremony: true,
     needs: "session",
     handle: addPasskey,
@@ -539,20 +561,27 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
   "DELETE /api/account/passkeys/:id": { needs: "fresh", handle: removePasskey },
   "POST /api/account/codes": { needs: "fresh", handle: renewCodes },
   "POST /api/app/code": { needs: "fresh", handle: appCode },
-  "POST /api/app/token": { limited: true, handle: appToken },
+  "POST /api/app/token": { limited: "AUTH_LIMIT", handle: appToken },
 };
 
 /**
- * Deletes the expired sessions, challenges, and app codes, the reports resolved over
- * REPORT_KEEP_MS ago, the deleted teams past TOMBSTONE_MS, and the log rows past MOD_LOG_MS; the
- * Cron Trigger runs it daily. The log's cut is taken on the database's own clock, as its
- * mod_log_kept trigger takes it, so that the sweep never asks for a row the trigger keeps.
+ * Deletes the expired sessions, challenges, app codes, and guests' games, the guest seats' token
+ * hashes and their games' rooms past SEAT_HASH_MS, the reports resolved over REPORT_KEEP_MS ago, the deleted teams past
+ * TOMBSTONE_MS, and the log rows past MOD_LOG_MS; the Cron Trigger runs it daily. The log's cut
+ * is taken on the database's own clock, as its mod_log_kept trigger takes it, so that the sweep
+ * never asks for a row the trigger keeps.
  */
 export async function sweep(db: D1Database, now: number): Promise<void> {
   await db.batch([
-    ...["sessions", "challenges", "app_codes"].map((table) =>
+    ...["sessions", "challenges", "app_codes", "games"].map((table) =>
       db.prepare(`DELETE FROM ${table} WHERE expires_at <= ?`).bind(now),
     ),
+    db
+      .prepare(
+        `UPDATE games SET room = NULL, north_token = NULL, south_token = NULL
+         WHERE room IS NOT NULL AND ended_at <= ?`,
+      )
+      .bind(now - SEAT_HASH_MS),
     db.prepare("DELETE FROM reports WHERE resolved_at <= ?").bind(now - REPORT_KEEP_MS),
     db.prepare("DELETE FROM synced WHERE value IS NULL AND at <= ?").bind(now - TOMBSTONE_MS),
     db.prepare("DELETE FROM mod_log WHERE at <= unixepoch() * 1000 - ?").bind(MOD_LOG_MS),

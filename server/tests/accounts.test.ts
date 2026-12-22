@@ -1,7 +1,11 @@
 // The account routes in workerd, with the migrations applied and a software passkey that signs
 // with real ES256 keys, so the server's WebAuthn checks run as they would for a phone's.
 import { env, exports } from "cloudflare:workers";
-import { createScheduledController, runInDurableObject } from "cloudflare:test";
+import {
+  createExecutionContext,
+  createScheduledController,
+  runInDurableObject,
+} from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { versioned } from "@spirecrown/protocol/version";
 import { TEAM } from "../../protocol/tests/helpers";
@@ -550,6 +554,7 @@ describe("guarding the routes", () => {
         body: "{}",
       }),
       shell,
+      createExecutionContext(),
     );
     expect(await problemOf(response)).toEqual([403, "origin"]);
     // The same request from an origin ORIGINS doesn't name is refused before any ceremony.

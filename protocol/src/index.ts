@@ -8,7 +8,24 @@ export {
   parseSignUpStart,
   parseSync,
 } from "./accounts";
-export type { AccountProblem, AccountView, Ceremony, PasskeyView, SignUp } from "./accounts";
+export type {
+  AccountProblem,
+  AccountView,
+  Ceremony,
+  PasskeyView,
+  SignedUp,
+  SignUp,
+} from "./accounts";
+export {
+  describeResult,
+  gameFacts,
+  gameTitle,
+  GUEST_GAME_DAYS,
+  HISTORY_PAGE,
+  PICTURE,
+  pictureAlt,
+} from "./archive";
+export type { ArchivedGame, GameHistory, GameListing } from "./archive";
 export {
   consistent,
   endedCount,
@@ -25,7 +42,10 @@ export {
   base64url,
   CLOSE,
   fromBase64url,
+  GAME_ID,
+  isGameId,
   isRoomId,
+  newGameId,
   newId,
   newRoomId,
   newSeatToken,
@@ -88,7 +108,15 @@ export type {
   Standing,
   Term,
 } from "./moderation-views";
-export { CLAIM_SEATS, NAME_MAX, NAME_MIN, nameKeys, nameProblem, RECOVERY_CODES } from "./sign-up";
+export {
+  CLAIM_SEATS,
+  NAME_MAX,
+  NAME_MIN,
+  nameKeys,
+  nameProblem,
+  RECOVERY_CODES,
+  SEAT_KEEP_DAYS,
+} from "./sign-up";
 export type { NameProblem } from "./sign-up";
 export { PHRASES } from "./phrases";
 export {
@@ -115,3 +143,5 @@ export { turnLimit } from "./turns";
 export { REPORT_BYTES, withoutQueries } from "./report";
 export type { ErrorReport } from "./report";
 export { PROTOCOL_VERSION } from "./version";
+export { count, day, gameDay, playerName, SIDE_NAMES } from "./words";
+export type { Player } from "./words";

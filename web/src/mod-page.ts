@@ -3,6 +3,7 @@
 // reported game's log, takes an action on the account, and pages through the moderation log. The
 // page holds nothing secret: every route it reads checks the role.
 import { RULED, TERM_NAMES } from "@spirecrown/protocol/moderation-views";
+import { count, day } from "@spirecrown/protocol/words";
 import type {
   Action,
   CaseView,
@@ -21,7 +22,7 @@ import type { Problem, Result } from "./api";
 import { announce, beside, find, html, setText } from "./dom";
 import { listOf } from "./lists";
 import type { SiteStore } from "./storage";
-import { day, writeYears } from "./year";
+import { writeYears } from "./year";
 
 /** The log answers this many rows a page; fewer means there are none older. */
 const LOG_PAGE = 50;
@@ -42,11 +43,6 @@ const OUTCOMES: Record<NonNullable<ReportView["outcome"]> | "open", string> = {
 /** What the find field says when no account has the name. */
 const NO_PLAYER = "No player has that name.";
 
-/** "3 reports", or "1 report". */
-function reports(count: number): string {
-  return `${count} ${count === 1 ? "report" : "reports"}`;
-}
-
 /** What an action did, as the history and the log name it. */
 function deed(entry: LogEntry): string {
   switch (entry.action) {
@@ -61,7 +57,7 @@ function deed(entry: LogEntry): string {
     case "reopen":
       return "Reopened the account";
     case "dismiss":
-      return `Dismissed ${reports(entry.reports)}`;
+      return `Dismissed ${count(entry.reports, "report")}`;
     case "grant":
       return "Made a moderator";
     case "revoke":
@@ -90,7 +86,7 @@ function actionWords(action: Action, name: string, days: number, open: number): 
     case "rename":
       return `Reset ${name}'s name`;
     case "mute":
-      return `Mute ${name} for ${days} ${days === 1 ? "day" : "days"}`;
+      return `Mute ${name} for ${count(days, "day")}`;
     case "unmute":
       return `Lift ${name}'s mute`;
     case "close":
@@ -98,14 +94,16 @@ function actionWords(action: Action, name: string, days: number, open: number): 
     case "reopen":
       return `Reopen ${name}'s account`;
     case "dismiss":
-      return `Dismiss ${reports(open)}`;
+      return `Dismiss ${count(open, "report")}`;
   }
 }
 
 /** What the status line says once an action on `name` is done, and `resolved` reports with it. */
 function doneWords(action: Action, name: string, after: CaseView, resolved: number): string {
   const and =
-    resolved > 0 ? `, and ${reports(resolved)} ${resolved === 1 ? "is" : "are"} resolved` : "";
+    resolved > 0
+      ? `, and ${count(resolved, "report")} ${resolved === 1 ? "is" : "are"} resolved`
+      : "";
   switch (action) {
     case "rename":
       return `${name}'s name is reset to ${after.account.name}${and}. They choose a new one on their account page.`;
@@ -118,7 +116,7 @@ function doneWords(action: Action, name: string, after: CaseView, resolved: numb
     case "reopen":
       return `${name}'s account is open again${and}.`;
     case "dismiss":
-      return `${reports(resolved)} about ${name} ${resolved === 1 ? "is" : "are"} dismissed.`;
+      return `${count(resolved, "report")} about ${name} ${resolved === 1 ? "is" : "are"} dismissed.`;
   }
 }
 

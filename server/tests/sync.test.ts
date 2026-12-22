@@ -4,6 +4,7 @@
 import { isoBase64URL } from "@simplewebauthn/server/helpers";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
+import { RULES_VERSION } from "@spirecrown/engine";
 import {
   dataFileName,
   DELETIONS_MAX,
@@ -21,7 +22,7 @@ import { softPasskey } from "./authenticator";
 import type { SoftPasskey } from "./authenticator";
 import {
   act,
-  finishedGame,
+  archivedGame,
   idOf,
   moderator,
   newAddress,
@@ -118,7 +119,8 @@ function padded(bytes: number): object {
 
 /**
  * keltz with everything an account can hold: two passkeys, two sign-ins, a team, a deleted team,
- * a setting, a report sent about ann, a report ann sent about keltz, and a mute.
+ * a setting, a game lost to ann as North, a report sent about ann, a report ann sent about keltz,
+ * and a mute.
  */
 async function fullAccount() {
   const keltz = await signUp("keltz");
@@ -143,7 +145,7 @@ async function fullAccount() {
   await synced(elsewhere, [team("t2", null, 2000)]);
 
   const ann = await signUp("ann");
-  const game = await finishedGame([keltz.cookie, ann.cookie]);
+  const game = await archivedGame([keltz.cookie, ann.cookie]);
   const [keltzToken = "", annToken = ""] = game.tokens;
   const sent = await report(keltz.cookie, {
     room: game.room,
@@ -505,6 +507,21 @@ describe("the data download", () => {
       recoveryCodesLeft: 10,
       teams: [{ id: "t1", name: "Rush", code: CODE, changedAt: date }],
       settings: { scheme: "dark" },
+      // Game archive plan: the account's games, each with its links and without its opponent's name.
+      games: [
+        {
+          id: game.id,
+          page: `https://spirecrown.com/g/${game.id}`,
+          record: `https://spirecrown.com/api/games/${game.id}`,
+          endedAt: date,
+          side: "north",
+          opponent: "account",
+          outcome: "lost",
+          turns: game.syncs[0]?.state.turn,
+          turnTime: "standard",
+          rules: RULES_VERSION,
+        },
+      ],
       notices: [
         {
           at: date,
@@ -583,9 +600,11 @@ describe("the data download", () => {
     const held = JSON.parse(text) as AccountData;
     expect(held.reportsSent).toHaveLength(1);
     expect(text).not.toContain(ABOUT_KELTZ);
-    // Both reports hold the game, and nothing of a snapshot is in the download.
+    // Both reports hold the game, and nothing of a snapshot is in the download. The game archive
+    // plan lists each game with `record`, the address of its record, and never the record.
     expect(await rows("SELECT id FROM reports WHERE game LIKE '%\"record\"%'")).toHaveLength(2);
-    expect(text).not.toMatch(/setup|record/);
+    expect(held.games.map((game) => game.record)).toEqual([expect.stringMatching(/^https:/)]);
+    expect(text).not.toMatch(/setup|rolls|surrender/);
 
     // The moderator's own download says nothing of the player she acted on.
     const own = await (await download(mod.cookie)).text();
@@ -610,6 +629,8 @@ describe("the data download", () => {
       "reports",
       // As notices.
       "mod_log",
+      // Game archive plan, test 40: as a list of the account's games, with their links.
+      "games",
     ];
     const leftOut: Record<string, string> = {
       challenges: "lasts five minutes, holds no data about the player",

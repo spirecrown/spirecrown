@@ -116,6 +116,8 @@ const ENTRIES = [
   "footer",
   "play-online",
   "play-lesson",
+  "game",
+  "game-view",
   "games",
   "keep-game",
   "record-file",
@@ -138,13 +140,13 @@ describe("chunks: what a page loads before it needs it", () => {
     }
   });
 
-  it("chunks: no page, nor what a page loads later, loads the protocol's message validation or zod, and only online play the dice check's hashes", () => {
+  it("chunks: no page, nor what a page loads later, loads the protocol's message validation or zod, and only online play and a game's page, once its game arrives, the dice check's hashes", () => {
     for (const entry of ENTRIES) {
       const modules = [...reached(`web/src/${entry}.ts`)];
       expect(modules, entry).not.toContain("protocol/src/messages");
       expect(modules, entry).not.toContain("zod");
       const hashes = modules.filter((name) => name.startsWith("@noble/"));
-      if (entry === "play-online") expect(hashes, entry).not.toEqual([]);
+      if (entry === "play-online" || entry === "game-view") expect(hashes, entry).not.toEqual([]);
       else expect(hashes, entry).toEqual([]);
     }
   });
@@ -192,5 +194,15 @@ describe("chunks: what a page loads before it needs it", () => {
       expect(play, name).not.toContain(name);
     }
     expect(reached("web/src/keep-game.ts")).toContain("web/src/game-store");
+  });
+
+  // Fitting a game's page to the budgets: Game not found, and the wait for the archive, need none
+  // of the rules, so the page loads them only once a game has arrived.
+  it("chunks: a game's page loads the engine only once its game arrives", () => {
+    const game = reached("web/src/game.ts");
+    for (const name of ["@spirecrown/engine", "web/src/game-view", "web/src/replay-view"]) {
+      expect(game, name).not.toContain(name);
+    }
+    expect(reached("web/src/game-view.ts")).toContain("web/src/replay-view");
   });
 });

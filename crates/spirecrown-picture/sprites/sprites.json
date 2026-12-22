@@ -1,0 +1,1434 @@
+{
+  "source": "6095704984db6dab71afc81a09eb3ab0f9879341b33c596e03d2e74b29ed666e",
+  "scale": 1.75,
+  "origin": [
+    600,
+    77
+  ],
+  "hp": {
+    "north": {
+      "track": "#1c0d3aff",
+      "fill": "#ffffffff"
+    },
+    "south": {
+      "track": "#1c0d3aff",
+      "fill": "#ffffffff"
+    },
+    "bar": [
+      -14,
+      -51,
+      28,
+      4
+    ]
+  },
+  "sprites": {
+    "knight-north-N": {
+      "x": 0,
+      "y": 0,
+      "w": 84,
+      "h": 112,
+      "ax": 42,
+      "ay": 84
+    },
+    "knight-north-E": {
+      "x": 84,
+      "y": 0,
+      "w": 84,
+      "h": 112,
+      "ax": 126,
+      "ay": 84
+    },
+    "knight-north-S": {
+      "x": 168,
+      "y": 0,
+      "w": 84,
+      "h": 112,
+      "ax": 210,
+      "ay": 84
+    },
+    "knight-north-W": {
+      "x": 252,
+      "y": 0,
+      "w": 84,
+      "h": 112,
+      "ax": 294,
+      "ay": 84
+    },
+    "knight-north-none": {
+      "x": 336,
+      "y": 0,
+      "w": 84,
+      "h": 112,
+      "ax": 378,
+      "ay": 84
+    },
+    "knight-south-N": {
+      "x": 420,
+      "y": 0,
+      "w": 84,
+      "h": 112,
+      "ax": 462,
+      "ay": 84
+    },
+    "knight-south-E": {
+      "x": 504,
+      "y": 0,
+      "w": 84,
+      "h": 112,
+      "ax": 546,
+      "ay": 84
+    },
+    "knight-south-S": {
+      "x": 588,
+      "y": 0,
+      "w": 84,
+      "h": 112,
+      "ax": 630,
+      "ay": 84
+    },
+    "knight-south-W": {
+      "x": 672,
+      "y": 0,
+      "w": 84,
+      "h": 112,
+      "ax": 714,
+      "ay": 84
+    },
+    "knight-south-none": {
+      "x": 756,
+      "y": 0,
+      "w": 84,
+      "h": 112,
+      "ax": 798,
+      "ay": 84
+    },
+    "scout-north-N": {
+      "x": 0,
+      "y": 112,
+      "w": 84,
+      "h": 112,
+      "ax": 42,
+      "ay": 196
+    },
+    "scout-north-E": {
+      "x": 84,
+      "y": 112,
+      "w": 84,
+      "h": 112,
+      "ax": 126,
+      "ay": 196
+    },
+    "scout-north-S": {
+      "x": 168,
+      "y": 112,
+      "w": 84,
+      "h": 112,
+      "ax": 210,
+      "ay": 196
+    },
+    "scout-north-W": {
+      "x": 252,
+      "y": 112,
+      "w": 84,
+      "h": 112,
+      "ax": 294,
+      "ay": 196
+    },
+    "scout-north-none": {
+      "x": 336,
+      "y": 112,
+      "w": 84,
+      "h": 112,
+      "ax": 378,
+      "ay": 196
+    },
+    "scout-south-N": {
+      "x": 420,
+      "y": 112,
+      "w": 84,
+      "h": 112,
+      "ax": 462,
+      "ay": 196
+    },
+    "scout-south-E": {
+      "x": 504,
+      "y": 112,
+      "w": 84,
+      "h": 112,
+      "ax": 546,
+      "ay": 196
+    },
+    "scout-south-S": {
+      "x": 588,
+      "y": 112,
+      "w": 84,
+      "h": 112,
+      "ax": 630,
+      "ay": 196
+    },
+    "scout-south-W": {
+      "x": 672,
+      "y": 112,
+      "w": 84,
+      "h": 112,
+      "ax": 714,
+      "ay": 196
+    },
+    "scout-south-none": {
+      "x": 756,
+      "y": 112,
+      "w": 84,
+      "h": 112,
+      "ax": 798,
+      "ay": 196
+    },
+    "assassin-north-N": {
+      "x": 0,
+      "y": 224,
+      "w": 84,
+      "h": 112,
+      "ax": 42,
+      "ay": 308
+    },
+    "assassin-north-E": {
+      "x": 84,
+      "y": 224,
+      "w": 84,
+      "h": 112,
+      "ax": 126,
+      "ay": 308
+    },
+    "assassin-north-S": {
+      "x": 168,
+      "y": 224,
+      "w": 84,
+      "h": 112,
+      "ax": 210,
+      "ay": 308
+    },
+    "assassin-north-W": {
+      "x": 252,
+      "y": 224,
+      "w": 84,
+      "h": 112,
+      "ax": 294,
+      "ay": 308
+    },
+    "assassin-north-none": {
+      "x": 336,
+      "y": 224,
+      "w": 84,
+      "h": 112,
+      "ax": 378,
+      "ay": 308
+    },
+    "assassin-south-N": {
+      "x": 420,
+      "y": 224,
+      "w": 84,
+      "h": 112,
+      "ax": 462,
+      "ay": 308
+    },
+    "assassin-south-E": {
+      "x": 504,
+      "y": 224,
+      "w": 84,
+      "h": 112,
+      "ax": 546,
+      "ay": 308
+    },
+    "assassin-south-S": {
+      "x": 588,
+      "y": 224,
+      "w": 84,
+      "h": 112,
+      "ax": 630,
+      "ay": 308
+    },
+    "assassin-south-W": {
+      "x": 672,
+      "y": 224,
+      "w": 84,
+      "h": 112,
+      "ax": 714,
+      "ay": 308
+    },
+    "assassin-south-none": {
+      "x": 756,
+      "y": 224,
+      "w": 84,
+      "h": 112,
+      "ax": 798,
+      "ay": 308
+    },
+    "cleric-north-N": {
+      "x": 0,
+      "y": 336,
+      "w": 84,
+      "h": 112,
+      "ax": 42,
+      "ay": 420
+    },
+    "cleric-north-E": {
+      "x": 84,
+      "y": 336,
+      "w": 84,
+      "h": 112,
+      "ax": 126,
+      "ay": 420
+    },
+    "cleric-north-S": {
+      "x": 168,
+      "y": 336,
+      "w": 84,
+      "h": 112,
+      "ax": 210,
+      "ay": 420
+    },
+    "cleric-north-W": {
+      "x": 252,
+      "y": 336,
+      "w": 84,
+      "h": 112,
+      "ax": 294,
+      "ay": 420
+    },
+    "cleric-north-none": {
+      "x": 336,
+      "y": 336,
+      "w": 84,
+      "h": 112,
+      "ax": 378,
+      "ay": 420
+    },
+    "cleric-south-N": {
+      "x": 420,
+      "y": 336,
+      "w": 84,
+      "h": 112,
+      "ax": 462,
+      "ay": 420
+    },
+    "cleric-south-E": {
+      "x": 504,
+      "y": 336,
+      "w": 84,
+      "h": 112,
+      "ax": 546,
+      "ay": 420
+    },
+    "cleric-south-S": {
+      "x": 588,
+      "y": 336,
+      "w": 84,
+      "h": 112,
+      "ax": 630,
+      "ay": 420
+    },
+    "cleric-south-W": {
+      "x": 672,
+      "y": 336,
+      "w": 84,
+      "h": 112,
+      "ax": 714,
+      "ay": 420
+    },
+    "cleric-south-none": {
+      "x": 756,
+      "y": 336,
+      "w": 84,
+      "h": 112,
+      "ax": 798,
+      "ay": 420
+    },
+    "pyromancer-north-N": {
+      "x": 0,
+      "y": 448,
+      "w": 84,
+      "h": 112,
+      "ax": 42,
+      "ay": 532
+    },
+    "pyromancer-north-E": {
+      "x": 84,
+      "y": 448,
+      "w": 84,
+      "h": 112,
+      "ax": 126,
+      "ay": 532
+    },
+    "pyromancer-north-S": {
+      "x": 168,
+      "y": 448,
+      "w": 84,
+      "h": 112,
+      "ax": 210,
+      "ay": 532
+    },
+    "pyromancer-north-W": {
+      "x": 252,
+      "y": 448,
+      "w": 84,
+      "h": 112,
+      "ax": 294,
+      "ay": 532
+    },
+    "pyromancer-north-none": {
+      "x": 336,
+      "y": 448,
+      "w": 84,
+      "h": 112,
+      "ax": 378,
+      "ay": 532
+    },
+    "pyromancer-south-N": {
+      "x": 420,
+      "y": 448,
+      "w": 84,
+      "h": 112,
+      "ax": 462,
+      "ay": 532
+    },
+    "pyromancer-south-E": {
+      "x": 504,
+      "y": 448,
+      "w": 84,
+      "h": 112,
+      "ax": 546,
+      "ay": 532
+    },
+    "pyromancer-south-S": {
+      "x": 588,
+      "y": 448,
+      "w": 84,
+      "h": 112,
+      "ax": 630,
+      "ay": 532
+    },
+    "pyromancer-south-W": {
+      "x": 672,
+      "y": 448,
+      "w": 84,
+      "h": 112,
+      "ax": 714,
+      "ay": 532
+    },
+    "pyromancer-south-none": {
+      "x": 756,
+      "y": 448,
+      "w": 84,
+      "h": 112,
+      "ax": 798,
+      "ay": 532
+    },
+    "enchantress-north-N": {
+      "x": 0,
+      "y": 560,
+      "w": 84,
+      "h": 112,
+      "ax": 42,
+      "ay": 644
+    },
+    "enchantress-north-E": {
+      "x": 84,
+      "y": 560,
+      "w": 84,
+      "h": 112,
+      "ax": 126,
+      "ay": 644
+    },
+    "enchantress-north-S": {
+      "x": 168,
+      "y": 560,
+      "w": 84,
+      "h": 112,
+      "ax": 210,
+      "ay": 644
+    },
+    "enchantress-north-W": {
+      "x": 252,
+      "y": 560,
+      "w": 84,
+      "h": 112,
+      "ax": 294,
+      "ay": 644
+    },
+    "enchantress-north-none": {
+      "x": 336,
+      "y": 560,
+      "w": 84,
+      "h": 112,
+      "ax": 378,
+      "ay": 644
+    },
+    "enchantress-south-N": {
+      "x": 420,
+      "y": 560,
+      "w": 84,
+      "h": 112,
+      "ax": 462,
+      "ay": 644
+    },
+    "enchantress-south-E": {
+      "x": 504,
+      "y": 560,
+      "w": 84,
+      "h": 112,
+      "ax": 546,
+      "ay": 644
+    },
+    "enchantress-south-S": {
+      "x": 588,
+      "y": 560,
+      "w": 84,
+      "h": 112,
+      "ax": 630,
+      "ay": 644
+    },
+    "enchantress-south-W": {
+      "x": 672,
+      "y": 560,
+      "w": 84,
+      "h": 112,
+      "ax": 714,
+      "ay": 644
+    },
+    "enchantress-south-none": {
+      "x": 756,
+      "y": 560,
+      "w": 84,
+      "h": 112,
+      "ax": 798,
+      "ay": 644
+    },
+    "dragonspeaker-mage-north-N": {
+      "x": 0,
+      "y": 672,
+      "w": 84,
+      "h": 112,
+      "ax": 42,
+      "ay": 756
+    },
+    "dragonspeaker-mage-north-E": {
+      "x": 84,
+      "y": 672,
+      "w": 84,
+      "h": 112,
+      "ax": 126,
+      "ay": 756
+    },
+    "dragonspeaker-mage-north-S": {
+      "x": 168,
+      "y": 672,
+      "w": 84,
+      "h": 112,
+      "ax": 210,
+      "ay": 756
+    },
+    "dragonspeaker-mage-north-W": {
+      "x": 252,
+      "y": 672,
+      "w": 84,
+      "h": 112,
+      "ax": 294,
+      "ay": 756
+    },
+    "dragonspeaker-mage-north-none": {
+      "x": 336,
+      "y": 672,
+      "w": 84,
+      "h": 112,
+      "ax": 378,
+      "ay": 756
+    },
+    "dragonspeaker-mage-south-N": {
+      "x": 420,
+      "y": 672,
+      "w": 84,
+      "h": 112,
+      "ax": 462,
+      "ay": 756
+    },
+    "dragonspeaker-mage-south-E": {
+      "x": 504,
+      "y": 672,
+      "w": 84,
+      "h": 112,
+      "ax": 546,
+      "ay": 756
+    },
+    "dragonspeaker-mage-south-S": {
+      "x": 588,
+      "y": 672,
+      "w": 84,
+      "h": 112,
+      "ax": 630,
+      "ay": 756
+    },
+    "dragonspeaker-mage-south-W": {
+      "x": 672,
+      "y": 672,
+      "w": 84,
+      "h": 112,
+      "ax": 714,
+      "ay": 756
+    },
+    "dragonspeaker-mage-south-none": {
+      "x": 756,
+      "y": 672,
+      "w": 84,
+      "h": 112,
+      "ax": 798,
+      "ay": 756
+    },
+    "dark-magic-witch-north-N": {
+      "x": 0,
+      "y": 784,
+      "w": 84,
+      "h": 112,
+      "ax": 42,
+      "ay": 868
+    },
+    "dark-magic-witch-north-E": {
+      "x": 84,
+      "y": 784,
+      "w": 84,
+      "h": 112,
+      "ax": 126,
+      "ay": 868
+    },
+    "dark-magic-witch-north-S": {
+      "x": 168,
+      "y": 784,
+      "w": 84,
+      "h": 112,
+      "ax": 210,
+      "ay": 868
+    },
+    "dark-magic-witch-north-W": {
+      "x": 252,
+      "y": 784,
+      "w": 84,
+      "h": 112,
+      "ax": 294,
+      "ay": 868
+    },
+    "dark-magic-witch-north-none": {
+      "x": 336,
+      "y": 784,
+      "w": 84,
+      "h": 112,
+      "ax": 378,
+      "ay": 868
+    },
+    "dark-magic-witch-south-N": {
+      "x": 420,
+      "y": 784,
+      "w": 84,
+      "h": 112,
+      "ax": 462,
+      "ay": 868
+    },
+    "dark-magic-witch-south-E": {
+      "x": 504,
+      "y": 784,
+      "w": 84,
+      "h": 112,
+      "ax": 546,
+      "ay": 868
+    },
+    "dark-magic-witch-south-S": {
+      "x": 588,
+      "y": 784,
+      "w": 84,
+      "h": 112,
+      "ax": 630,
+      "ay": 868
+    },
+    "dark-magic-witch-south-W": {
+      "x": 672,
+      "y": 784,
+      "w": 84,
+      "h": 112,
+      "ax": 714,
+      "ay": 868
+    },
+    "dark-magic-witch-south-none": {
+      "x": 756,
+      "y": 784,
+      "w": 84,
+      "h": 112,
+      "ax": 798,
+      "ay": 868
+    },
+    "lightning-ward-north-none": {
+      "x": 0,
+      "y": 896,
+      "w": 84,
+      "h": 112,
+      "ax": 42,
+      "ay": 980
+    },
+    "lightning-ward-south-none": {
+      "x": 84,
+      "y": 896,
+      "w": 84,
+      "h": 112,
+      "ax": 126,
+      "ay": 980
+    },
+    "barrier-ward-north-none": {
+      "x": 168,
+      "y": 896,
+      "w": 84,
+      "h": 112,
+      "ax": 210,
+      "ay": 980
+    },
+    "barrier-ward-south-none": {
+      "x": 252,
+      "y": 896,
+      "w": 84,
+      "h": 112,
+      "ax": 294,
+      "ay": 980
+    },
+    "mud-golem-north-N": {
+      "x": 336,
+      "y": 896,
+      "w": 84,
+      "h": 112,
+      "ax": 378,
+      "ay": 980
+    },
+    "mud-golem-north-E": {
+      "x": 420,
+      "y": 896,
+      "w": 84,
+      "h": 112,
+      "ax": 462,
+      "ay": 980
+    },
+    "mud-golem-north-S": {
+      "x": 504,
+      "y": 896,
+      "w": 84,
+      "h": 112,
+      "ax": 546,
+      "ay": 980
+    },
+    "mud-golem-north-W": {
+      "x": 588,
+      "y": 896,
+      "w": 84,
+      "h": 112,
+      "ax": 630,
+      "ay": 980
+    },
+    "mud-golem-north-none": {
+      "x": 672,
+      "y": 896,
+      "w": 84,
+      "h": 112,
+      "ax": 714,
+      "ay": 980
+    },
+    "mud-golem-south-N": {
+      "x": 756,
+      "y": 896,
+      "w": 84,
+      "h": 112,
+      "ax": 798,
+      "ay": 980
+    },
+    "mud-golem-south-E": {
+      "x": 0,
+      "y": 1008,
+      "w": 84,
+      "h": 112,
+      "ax": 42,
+      "ay": 1092
+    },
+    "mud-golem-south-S": {
+      "x": 84,
+      "y": 1008,
+      "w": 84,
+      "h": 112,
+      "ax": 126,
+      "ay": 1092
+    },
+    "mud-golem-south-W": {
+      "x": 168,
+      "y": 1008,
+      "w": 84,
+      "h": 112,
+      "ax": 210,
+      "ay": 1092
+    },
+    "mud-golem-south-none": {
+      "x": 252,
+      "y": 1008,
+      "w": 84,
+      "h": 112,
+      "ax": 294,
+      "ay": 1092
+    },
+    "golem-ambusher-north-N": {
+      "x": 336,
+      "y": 1008,
+      "w": 84,
+      "h": 112,
+      "ax": 378,
+      "ay": 1092
+    },
+    "golem-ambusher-north-E": {
+      "x": 420,
+      "y": 1008,
+      "w": 84,
+      "h": 112,
+      "ax": 462,
+      "ay": 1092
+    },
+    "golem-ambusher-north-S": {
+      "x": 504,
+      "y": 1008,
+      "w": 84,
+      "h": 112,
+      "ax": 546,
+      "ay": 1092
+    },
+    "golem-ambusher-north-W": {
+      "x": 588,
+      "y": 1008,
+      "w": 84,
+      "h": 112,
+      "ax": 630,
+      "ay": 1092
+    },
+    "golem-ambusher-north-none": {
+      "x": 672,
+      "y": 1008,
+      "w": 84,
+      "h": 112,
+      "ax": 714,
+      "ay": 1092
+    },
+    "golem-ambusher-south-N": {
+      "x": 756,
+      "y": 1008,
+      "w": 84,
+      "h": 112,
+      "ax": 798,
+      "ay": 1092
+    },
+    "golem-ambusher-south-E": {
+      "x": 0,
+      "y": 1120,
+      "w": 84,
+      "h": 112,
+      "ax": 42,
+      "ay": 1204
+    },
+    "golem-ambusher-south-S": {
+      "x": 84,
+      "y": 1120,
+      "w": 84,
+      "h": 112,
+      "ax": 126,
+      "ay": 1204
+    },
+    "golem-ambusher-south-W": {
+      "x": 168,
+      "y": 1120,
+      "w": 84,
+      "h": 112,
+      "ax": 210,
+      "ay": 1204
+    },
+    "golem-ambusher-south-none": {
+      "x": 252,
+      "y": 1120,
+      "w": 84,
+      "h": 112,
+      "ax": 294,
+      "ay": 1204
+    },
+    "frost-golem-north-N": {
+      "x": 336,
+      "y": 1120,
+      "w": 84,
+      "h": 112,
+      "ax": 378,
+      "ay": 1204
+    },
+    "frost-golem-north-E": {
+      "x": 420,
+      "y": 1120,
+      "w": 84,
+      "h": 112,
+      "ax": 462,
+      "ay": 1204
+    },
+    "frost-golem-north-S": {
+      "x": 504,
+      "y": 1120,
+      "w": 84,
+      "h": 112,
+      "ax": 546,
+      "ay": 1204
+    },
+    "frost-golem-north-W": {
+      "x": 588,
+      "y": 1120,
+      "w": 84,
+      "h": 112,
+      "ax": 630,
+      "ay": 1204
+    },
+    "frost-golem-north-none": {
+      "x": 672,
+      "y": 1120,
+      "w": 84,
+      "h": 112,
+      "ax": 714,
+      "ay": 1204
+    },
+    "frost-golem-south-N": {
+      "x": 756,
+      "y": 1120,
+      "w": 84,
+      "h": 112,
+      "ax": 798,
+      "ay": 1204
+    },
+    "frost-golem-south-E": {
+      "x": 0,
+      "y": 1232,
+      "w": 84,
+      "h": 112,
+      "ax": 42,
+      "ay": 1316
+    },
+    "frost-golem-south-S": {
+      "x": 84,
+      "y": 1232,
+      "w": 84,
+      "h": 112,
+      "ax": 126,
+      "ay": 1316
+    },
+    "frost-golem-south-W": {
+      "x": 168,
+      "y": 1232,
+      "w": 84,
+      "h": 112,
+      "ax": 210,
+      "ay": 1316
+    },
+    "frost-golem-south-none": {
+      "x": 252,
+      "y": 1232,
+      "w": 84,
+      "h": 112,
+      "ax": 294,
+      "ay": 1316
+    },
+    "stone-golem-north-N": {
+      "x": 336,
+      "y": 1232,
+      "w": 84,
+      "h": 112,
+      "ax": 378,
+      "ay": 1316
+    },
+    "stone-golem-north-E": {
+      "x": 420,
+      "y": 1232,
+      "w": 84,
+      "h": 112,
+      "ax": 462,
+      "ay": 1316
+    },
+    "stone-golem-north-S": {
+      "x": 504,
+      "y": 1232,
+      "w": 84,
+      "h": 112,
+      "ax": 546,
+      "ay": 1316
+    },
+    "stone-golem-north-W": {
+      "x": 588,
+      "y": 1232,
+      "w": 84,
+      "h": 112,
+      "ax": 630,
+      "ay": 1316
+    },
+    "stone-golem-north-none": {
+      "x": 672,
+      "y": 1232,
+      "w": 84,
+      "h": 112,
+      "ax": 714,
+      "ay": 1316
+    },
+    "stone-golem-south-N": {
+      "x": 756,
+      "y": 1232,
+      "w": 84,
+      "h": 112,
+      "ax": 798,
+      "ay": 1316
+    },
+    "stone-golem-south-E": {
+      "x": 0,
+      "y": 1344,
+      "w": 84,
+      "h": 112,
+      "ax": 42,
+      "ay": 1428
+    },
+    "stone-golem-south-S": {
+      "x": 84,
+      "y": 1344,
+      "w": 84,
+      "h": 112,
+      "ax": 126,
+      "ay": 1428
+    },
+    "stone-golem-south-W": {
+      "x": 168,
+      "y": 1344,
+      "w": 84,
+      "h": 112,
+      "ax": 210,
+      "ay": 1428
+    },
+    "stone-golem-south-none": {
+      "x": 252,
+      "y": 1344,
+      "w": 84,
+      "h": 112,
+      "ax": 294,
+      "ay": 1428
+    },
+    "dragon-tyrant-north-N": {
+      "x": 336,
+      "y": 1344,
+      "w": 84,
+      "h": 112,
+      "ax": 378,
+      "ay": 1428
+    },
+    "dragon-tyrant-north-E": {
+      "x": 420,
+      "y": 1344,
+      "w": 84,
+      "h": 112,
+      "ax": 462,
+      "ay": 1428
+    },
+    "dragon-tyrant-north-S": {
+      "x": 504,
+      "y": 1344,
+      "w": 84,
+      "h": 112,
+      "ax": 546,
+      "ay": 1428
+    },
+    "dragon-tyrant-north-W": {
+      "x": 588,
+      "y": 1344,
+      "w": 84,
+      "h": 112,
+      "ax": 630,
+      "ay": 1428
+    },
+    "dragon-tyrant-north-none": {
+      "x": 672,
+      "y": 1344,
+      "w": 84,
+      "h": 112,
+      "ax": 714,
+      "ay": 1428
+    },
+    "dragon-tyrant-south-N": {
+      "x": 756,
+      "y": 1344,
+      "w": 84,
+      "h": 112,
+      "ax": 798,
+      "ay": 1428
+    },
+    "dragon-tyrant-south-E": {
+      "x": 0,
+      "y": 1456,
+      "w": 84,
+      "h": 112,
+      "ax": 42,
+      "ay": 1540
+    },
+    "dragon-tyrant-south-S": {
+      "x": 84,
+      "y": 1456,
+      "w": 84,
+      "h": 112,
+      "ax": 126,
+      "ay": 1540
+    },
+    "dragon-tyrant-south-W": {
+      "x": 168,
+      "y": 1456,
+      "w": 84,
+      "h": 112,
+      "ax": 210,
+      "ay": 1540
+    },
+    "dragon-tyrant-south-none": {
+      "x": 252,
+      "y": 1456,
+      "w": 84,
+      "h": 112,
+      "ax": 294,
+      "ay": 1540
+    },
+    "berserker-north-N": {
+      "x": 336,
+      "y": 1456,
+      "w": 84,
+      "h": 112,
+      "ax": 378,
+      "ay": 1540
+    },
+    "berserker-north-E": {
+      "x": 420,
+      "y": 1456,
+      "w": 84,
+      "h": 112,
+      "ax": 462,
+      "ay": 1540
+    },
+    "berserker-north-S": {
+      "x": 504,
+      "y": 1456,
+      "w": 84,
+      "h": 112,
+      "ax": 546,
+      "ay": 1540
+    },
+    "berserker-north-W": {
+      "x": 588,
+      "y": 1456,
+      "w": 84,
+      "h": 112,
+      "ax": 630,
+      "ay": 1540
+    },
+    "berserker-north-none": {
+      "x": 672,
+      "y": 1456,
+      "w": 84,
+      "h": 112,
+      "ax": 714,
+      "ay": 1540
+    },
+    "berserker-south-N": {
+      "x": 756,
+      "y": 1456,
+      "w": 84,
+      "h": 112,
+      "ax": 798,
+      "ay": 1540
+    },
+    "berserker-south-E": {
+      "x": 0,
+      "y": 1568,
+      "w": 84,
+      "h": 112,
+      "ax": 42,
+      "ay": 1652
+    },
+    "berserker-south-S": {
+      "x": 84,
+      "y": 1568,
+      "w": 84,
+      "h": 112,
+      "ax": 126,
+      "ay": 1652
+    },
+    "berserker-south-W": {
+      "x": 168,
+      "y": 1568,
+      "w": 84,
+      "h": 112,
+      "ax": 210,
+      "ay": 1652
+    },
+    "berserker-south-none": {
+      "x": 252,
+      "y": 1568,
+      "w": 84,
+      "h": 112,
+      "ax": 294,
+      "ay": 1652
+    },
+    "beast-rider-north-N": {
+      "x": 336,
+      "y": 1568,
+      "w": 84,
+      "h": 112,
+      "ax": 378,
+      "ay": 1652
+    },
+    "beast-rider-north-E": {
+      "x": 420,
+      "y": 1568,
+      "w": 84,
+      "h": 112,
+      "ax": 462,
+      "ay": 1652
+    },
+    "beast-rider-north-S": {
+      "x": 504,
+      "y": 1568,
+      "w": 84,
+      "h": 112,
+      "ax": 546,
+      "ay": 1652
+    },
+    "beast-rider-north-W": {
+      "x": 588,
+      "y": 1568,
+      "w": 84,
+      "h": 112,
+      "ax": 630,
+      "ay": 1652
+    },
+    "beast-rider-north-none": {
+      "x": 672,
+      "y": 1568,
+      "w": 84,
+      "h": 112,
+      "ax": 714,
+      "ay": 1652
+    },
+    "beast-rider-south-N": {
+      "x": 756,
+      "y": 1568,
+      "w": 84,
+      "h": 112,
+      "ax": 798,
+      "ay": 1652
+    },
+    "beast-rider-south-E": {
+      "x": 0,
+      "y": 1680,
+      "w": 84,
+      "h": 112,
+      "ax": 42,
+      "ay": 1764
+    },
+    "beast-rider-south-S": {
+      "x": 84,
+      "y": 1680,
+      "w": 84,
+      "h": 112,
+      "ax": 126,
+      "ay": 1764
+    },
+    "beast-rider-south-W": {
+      "x": 168,
+      "y": 1680,
+      "w": 84,
+      "h": 112,
+      "ax": 210,
+      "ay": 1764
+    },
+    "beast-rider-south-none": {
+      "x": 252,
+      "y": 1680,
+      "w": 84,
+      "h": 112,
+      "ax": 294,
+      "ay": 1764
+    },
+    "poison-wisp-north-N": {
+      "x": 336,
+      "y": 1680,
+      "w": 84,
+      "h": 112,
+      "ax": 378,
+      "ay": 1764
+    },
+    "poison-wisp-north-E": {
+      "x": 420,
+      "y": 1680,
+      "w": 84,
+      "h": 112,
+      "ax": 462,
+      "ay": 1764
+    },
+    "poison-wisp-north-S": {
+      "x": 504,
+      "y": 1680,
+      "w": 84,
+      "h": 112,
+      "ax": 546,
+      "ay": 1764
+    },
+    "poison-wisp-north-W": {
+      "x": 588,
+      "y": 1680,
+      "w": 84,
+      "h": 112,
+      "ax": 630,
+      "ay": 1764
+    },
+    "poison-wisp-north-none": {
+      "x": 672,
+      "y": 1680,
+      "w": 84,
+      "h": 112,
+      "ax": 714,
+      "ay": 1764
+    },
+    "poison-wisp-south-N": {
+      "x": 756,
+      "y": 1680,
+      "w": 84,
+      "h": 112,
+      "ax": 798,
+      "ay": 1764
+    },
+    "poison-wisp-south-E": {
+      "x": 0,
+      "y": 1792,
+      "w": 84,
+      "h": 112,
+      "ax": 42,
+      "ay": 1876
+    },
+    "poison-wisp-south-S": {
+      "x": 84,
+      "y": 1792,
+      "w": 84,
+      "h": 112,
+      "ax": 126,
+      "ay": 1876
+    },
+    "poison-wisp-south-W": {
+      "x": 168,
+      "y": 1792,
+      "w": 84,
+      "h": 112,
+      "ax": 210,
+      "ay": 1876
+    },
+    "poison-wisp-south-none": {
+      "x": 252,
+      "y": 1792,
+      "w": 84,
+      "h": 112,
+      "ax": 294,
+      "ay": 1876
+    },
+    "furgon-north-N": {
+      "x": 336,
+      "y": 1792,
+      "w": 84,
+      "h": 112,
+      "ax": 378,
+      "ay": 1876
+    },
+    "furgon-north-E": {
+      "x": 420,
+      "y": 1792,
+      "w": 84,
+      "h": 112,
+      "ax": 462,
+      "ay": 1876
+    },
+    "furgon-north-S": {
+      "x": 504,
+      "y": 1792,
+      "w": 84,
+      "h": 112,
+      "ax": 546,
+      "ay": 1876
+    },
+    "furgon-north-W": {
+      "x": 588,
+      "y": 1792,
+      "w": 84,
+      "h": 112,
+      "ax": 630,
+      "ay": 1876
+    },
+    "furgon-north-none": {
+      "x": 672,
+      "y": 1792,
+      "w": 84,
+      "h": 112,
+      "ax": 714,
+      "ay": 1876
+    },
+    "furgon-south-N": {
+      "x": 756,
+      "y": 1792,
+      "w": 84,
+      "h": 112,
+      "ax": 798,
+      "ay": 1876
+    },
+    "furgon-south-E": {
+      "x": 0,
+      "y": 1904,
+      "w": 84,
+      "h": 112,
+      "ax": 42,
+      "ay": 1988
+    },
+    "furgon-south-S": {
+      "x": 84,
+      "y": 1904,
+      "w": 84,
+      "h": 112,
+      "ax": 126,
+      "ay": 1988
+    },
+    "furgon-south-W": {
+      "x": 168,
+      "y": 1904,
+      "w": 84,
+      "h": 112,
+      "ax": 210,
+      "ay": 1988
+    },
+    "furgon-south-none": {
+      "x": 252,
+      "y": 1904,
+      "w": 84,
+      "h": 112,
+      "ax": 294,
+      "ay": 1988
+    },
+    "shrub-north-none": {
+      "x": 336,
+      "y": 1904,
+      "w": 84,
+      "h": 112,
+      "ax": 378,
+      "ay": 1988
+    },
+    "shrub-south-none": {
+      "x": 420,
+      "y": 1904,
+      "w": 84,
+      "h": 112,
+      "ax": 462,
+      "ay": 1988
+    }
+  }
+}

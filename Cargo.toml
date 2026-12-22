@@ -19,6 +19,8 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 wasm-bindgen = "=0.2.130"
 js-sys = "0.3"
 serde-wasm-bindgen = "0.6"
+# The picture of a finished game; it only encodes and decodes, so nothing optional is needed.
+png = { version = "0.18", default-features = false }
 # TypeScript types from the Rust ones; `js` carries values through serde-wasm-bindgen, not JSON.
 tsify = { version = "0.5.8", default-features = false, features = ["js"] }
 

@@ -3,7 +3,7 @@
 // Links. They name the app and the owner's team and certificates, which are public, so they come
 // from vars, and no file is served until its var is set.
 import { APP_ID } from "@spirecrown/protocol/downloads";
-import { methodNotAllowed, status } from "./status";
+import { headed, methodNotAllowed, status } from "./status";
 
 const TEAM_ID = /^[A-Z0-9]{10}$/;
 const FINGERPRINT = /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/;
@@ -67,5 +67,5 @@ export function serveAppLinks(request: Request, env: Env): Response {
   const response = Response.json(file, {
     headers: { "Cache-Control": "public, max-age=3600" },
   });
-  return request.method === "HEAD" ? new Response(null, response) : response;
+  return headed(request, response);
 }

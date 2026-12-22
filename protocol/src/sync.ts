@@ -2,6 +2,7 @@
 // two changes to one is the later, the body of a sync and its answer, and the data download. It
 // imports only types, so every page can load it (`@spirecrown/protocol/sync`) without zod; the
 // body's schema is in accounts.ts.
+import type { GameListing } from "./archive";
 import type { Notice, ReportReason } from "./moderation-views";
 
 export const SYNC_KINDS = ["team", "setting"] as const;
@@ -193,6 +194,14 @@ export interface AccountData {
   recoveryCodesLeft: number;
   teams: { id: string; name: string; code: string; changedAt: string }[];
   settings: Record<string, string>;
+  /** Every game the account played, with its page and its record's address, not the record. */
+  games: (Pick<GameListing, "id" | "side" | "outcome" | "turns" | "turnTime"> & {
+    page: string;
+    record: string;
+    endedAt: string;
+    opponent: GameListing["opponent"]["kind"];
+    rules: number;
+  })[];
   notices: (Omit<Notice, "at" | "endsAt"> & { at: string; endsAt: string | null })[];
   reportsSent: {
     at: string;

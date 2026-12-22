@@ -55,7 +55,7 @@ Since `src/index.ts` imports `#wasm`, nothing that imports the package runs befo
 
 ## Building
 
-`pnpm wasm` at the root runs `scripts/build-wasm.ts`, which says each step as it runs: it checks that the wasm-bindgen CLI is the version `Cargo.lock` names, compiles `crates/spirecrown-wasm` with Cargo's `wasm` profile, binds it with `wasm-bindgen --target web`, and shrinks it with `wasm-opt -Oz` from the npm package `binaryen`. The output goes to `wasm/`, which is not committed. `pnpm dev`, `pnpm test`, `pnpm typecheck`, and `pnpm build` run it first; after changing the Rust while `pnpm dev` runs, run `pnpm wasm` again.
+`pnpm wasm` at the root runs the root's `scripts/build-wasm.ts` for this package's crate and for the server's picture, which says each step as it runs: given a crate and a folder (`node ../scripts/build-wasm.ts spirecrown-wasm engine/wasm`), it checks that the wasm-bindgen CLI is the version `Cargo.lock` names, compiles the crate with Cargo's `wasm` profile, binds it with `wasm-bindgen --target web`, and shrinks it with `wasm-opt -Oz` from the npm package `binaryen`. This package's output goes to `wasm/`, which is not committed. `pnpm dev`, `pnpm test`, `pnpm typecheck`, and `pnpm build` run it first; after changing the Rust while `pnpm dev` runs, run `pnpm wasm` again.
 
 ## Tests
 

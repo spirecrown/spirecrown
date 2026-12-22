@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import {
   abortAllDurableObjects,
+  applyD1Migrations,
   evictDurableObject,
   reset,
   runDurableObjectAlarm,
@@ -44,6 +45,9 @@ afterEach(async () => {
   await reset();
   // And what the objects keep in memory, such as when the lobby last sent the counts.
   await abortAllDurableObjects();
+  // A finished room writes its game to D1 before it may expire, so the tables reset wiped are
+  // made again.
+  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
 });
 
 function lobbyAt(headers: Record<string, string>): Promise<Response> {

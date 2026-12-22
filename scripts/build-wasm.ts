@@ -1,17 +1,26 @@
-// Builds the rules' WebAssembly into engine/wasm/: crates/spirecrown-wasm compiled by cargo, bound
-// by wasm-bindgen, then shrunk by wasm-opt. `pnpm wasm` runs it, and so does every dev, test,
-// typecheck, and build run, so the package never loads WebAssembly older than the Rust.
+// Builds a crate's WebAssembly into a package's folder: compiled by cargo, bound by wasm-bindgen,
+// then shrunk by wasm-opt. `node scripts/build-wasm.ts spirecrown-wasm engine/wasm` builds the
+// rules for @spirecrown/engine, and `pnpm wasm` runs it for every module, as every dev, test,
+// typecheck, and build run does, so no package loads WebAssembly older than the Rust.
 import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { steps } from "../../scripts/steps.ts";
+import { steps } from "./steps.ts";
 
-const root = fileURLToPath(new URL("../../", import.meta.url));
-const out = fileURLToPath(new URL("../wasm/", import.meta.url));
-const compiled = `${root}target/wasm32-unknown-unknown/wasm/spirecrown_wasm.wasm`;
-const bound = `${out}spirecrown_wasm_bg.wasm`;
+const [crate, folder] = process.argv.slice(2);
+if (!crate || !folder) {
+  console.error(
+    "build-wasm: give the crate and the output folder, as in spirecrown-wasm engine/wasm",
+  );
+  process.exit(1);
+}
+const root = fileURLToPath(new URL("../", import.meta.url));
+const out = `${root}${folder}/`;
+const name = crate.replaceAll("-", "_");
+const compiled = `${root}target/wasm32-unknown-unknown/wasm/${name}.wasm`;
+const bound = `${out}${name}_bg.wasm`;
 /** wasm-opt from the npm package binaryen, which pnpm-lock.yaml pins. */
 const wasmOpt = createRequire(import.meta.url).resolve("binaryen/bin/wasm-opt");
 
@@ -64,27 +73,18 @@ if (installed !== locked) {
   process.exit(1);
 }
 
-say("compiling crates/spirecrown-wasm with cargo");
+say(`compiling crates/${crate} with cargo`);
 run(
   "cargo",
-  [
-    "build",
-    "-p",
-    "spirecrown-wasm",
-    "--profile",
-    "wasm",
-    "--target",
-    "wasm32-unknown-unknown",
-    "--locked",
-  ],
+  ["build", "-p", crate, "--profile", "wasm", "--target", "wasm32-unknown-unknown", "--locked"],
   { cwd: root, env: neutralPaths() },
 );
 
 if (modified(bound) > modified(compiled)) {
-  say("engine/wasm/ is newer than the compiled module, so it is kept");
+  say(`${folder}/ is newer than the compiled module, so it is kept`);
 } else {
   try {
-    say("binding it with wasm-bindgen into engine/wasm/");
+    say(`binding it with wasm-bindgen into ${folder}/`);
     run("wasm-bindgen", ["--target", "web", "--out-dir", out, compiled]);
     say("shrinking it with wasm-opt -Oz");
     run(process.execPath, [

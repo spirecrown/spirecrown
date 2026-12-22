@@ -1,5 +1,5 @@
-// The ids and tokens of rooms and seats, base64url, which writes the tokens, and the codes a room
-// closes a socket with. It imports nothing, so that the pages that only check an id never load the messages' schemas.
+// The ids and tokens of rooms, games, and seats, base64url, which writes the tokens, and the codes
+// a room closes a socket with. It imports nothing, so that the pages that only check an id never load the messages' schemas.
 
 /** The codes the room closes a socket with, from RFC 6455's range for applications, 4000 to 4999. */
 export const CLOSE = {
@@ -11,8 +11,9 @@ export const CLOSE = {
 
 /** Lowercase Crockford base32: no i, l, o, or u, so that an id reads aloud without confusion. */
 const ID_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
-const ROOM_LENGTH = 10;
-export const ROOM_ID = idPattern(ROOM_LENGTH);
+/** The length of a room's id and a game's. */
+export const ID_LENGTH = 10;
+export const ROOM_ID = idPattern(ID_LENGTH);
 
 /** Matches ids of this many characters of the id alphabet, and nothing else. */
 export function idPattern(length: number): RegExp {
@@ -31,7 +32,19 @@ export function isRoomId(text: string): boolean {
 
 /** A new room id, drawn by newId. */
 export function newRoomId(random: (bytes: number) => Uint8Array): string {
-  return newId(random, ROOM_LENGTH);
+  return newId(random, ID_LENGTH);
+}
+
+/** A game's id: 10 characters of lowercase Crockford base32, drawn as a room's id is. */
+export const GAME_ID = idPattern(ID_LENGTH);
+
+export function isGameId(text: string): boolean {
+  return GAME_ID.test(text);
+}
+
+/** A new game id, drawn by newId when the game begins. */
+export function newGameId(random: (bytes: number) => Uint8Array): string {
+  return newId(random, ID_LENGTH);
 }
 
 const SEAT_TOKEN_BYTES = 16;

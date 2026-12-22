@@ -1,13 +1,20 @@
 // The API's routes that go through routes.ts's pipeline: the accounts', the reports', the
-// moderators', and the sync's.
+// moderators', the sync's, and the archive's.
 import { ACCOUNT_ROUTES } from "./accounts";
+import { ARCHIVE_ROUTES } from "./archive";
 import { MOD_ROUTES } from "./moderation";
 import { REPORT_ROUTES } from "./reports";
 import { methodsOf, postsOf, routeAnswer } from "./routes";
 import { SYNC_ROUTES } from "./sync";
 
 /** Every route, by its method and path pattern. */
-export const ROUTES = { ...ACCOUNT_ROUTES, ...REPORT_ROUTES, ...MOD_ROUTES, ...SYNC_ROUTES };
+export const ROUTES = {
+  ...ACCOUNT_ROUTES,
+  ...REPORT_ROUTES,
+  ...MOD_ROUTES,
+  ...SYNC_ROUTES,
+  ...ARCHIVE_ROUTES,
+};
 
 /** The routes that POST, by path, for the Worker's POSTS, which checks their Origin. */
 export const API_POSTS = postsOf(ROUTES);

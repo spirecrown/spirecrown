@@ -21,7 +21,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import type { Side } from "@spirecrown/engine";
 import { PROTOCOL_VERSION, startedCount } from "@spirecrown/protocol";
-import type { RoomOptions } from "@spirecrown/protocol";
+import type { ArchivedGame, RoomOptions } from "@spirecrown/protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DUEL } from "../../protocol/tests/helpers";
 import { fromLog, summarize } from "../../server/scripts/summary";
@@ -396,6 +396,48 @@ describe("pnpm dev: the site and the Worker together", () => {
     };
     await until(() => counted("game-ended", "surrender") === 2, "the counts of the game's end");
     expect(counted("game-started")).toBe(2);
+  }, 90_000);
+
+  // Game archive plan, test 65: the room writes the finished game to the dev database, the Worker
+  // serves the built page for /g/<id> with the game's tags in its head, and draws the picture. A
+  // link preview's crawler and the page's own script both ask without an Origin.
+  it("dev: a game played to the end through the dev server has its page and its picture", async () => {
+    const { pageOrigin, connect } = await openPage();
+    const room = await createRoom({ turnTime: "standard" }, asPage(pageOrigin));
+    const seat = (role: "host" | "guest") => ({
+      game: new OnlineGame({ room, team: DUEL, role, storage: fakeStorage(), connect }),
+    });
+    const north = seat("host");
+    await until(() => north.game.screen.kind === "waiting", "the host's seat");
+    const south = seat("guest");
+    await until(() => south.game.screen.kind === "join", "the guest's join screen");
+    south.game.join();
+    const both = [north, south];
+    await until(() => both.every(({ game }) => game.screen.kind === "playing"), "the game");
+    matchOf(south).surrender();
+    await until(() => both.every(({ game }) => game.archived !== null), "the game in the archive");
+    const id = north.game.archived ?? "";
+    expect(south.game.archived).toBe(id);
+
+    const answered = await fetch(`${dev.origin}/api/games/${id}`);
+    expect(answered.status).toBe(200);
+    const archived = (await answered.json()) as ArchivedGame;
+    expect(archived.id).toBe(id);
+    expect(archived.final).toEqual(matchOf(north).state);
+
+    const page = await fetch(`${dev.origin}/g/${id}`);
+    expect(page.status).toBe(200);
+    expect(page.headers.get("content-type")).toMatch(/^text\/html/);
+    const html = await page.text();
+    const tag = /<meta\b[^>]*\bproperty="og:image"[^>]*>/.exec(html)?.[0] ?? "";
+    expect(/\bcontent="([^"]*)"/.exec(tag)?.[1]).toMatch(new RegExp(`/g/${id}\\.png$`));
+    expect(html).toContain('data-page="game"');
+
+    const picture = await fetch(`${dev.origin}/g/${id}.png`);
+    expect(picture.status).toBe(200);
+    expect(picture.headers.get("content-type")).toBe("image/png");
+    const bytes = new Uint8Array(await picture.arrayBuffer());
+    expect([...bytes.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   }, 90_000);
 
   // Quick-phrases plan: "two pages through the real Worker".

@@ -34,3 +34,4 @@ crates/spirecrown-app/icons/*
 !crates/spirecrown-app/icons/128x128@2x.png
 !crates/spirecrown-app/icons/icon.icns
 !crates/spirecrown-app/icons/icon.ico
+server/wasm/

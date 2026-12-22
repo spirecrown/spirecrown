@@ -3,11 +3,12 @@ import {
   abilities,
   movableTiles,
   otherSide,
+  RULES_VERSION,
   SIDES,
   turnTimeLimit,
   validateTeam,
 } from "@spirecrown/engine";
-import { commitTo, endedCount, replay, rollAt, startedCount } from "@spirecrown/protocol";
+import { commitTo, endedCount, GAME_ID, replay, rollAt, startedCount } from "@spirecrown/protocol";
 import type { ClientMessage, Phrase, PlayerCommand, ServerMessage } from "@spirecrown/protocol";
 import { DUEL, duelRound, lcg, opening, TEAM } from "../../protocol/tests/helpers";
 import { logging } from "../src/log";
@@ -17,11 +18,11 @@ import type { Table } from "./helpers";
 import {
   command,
   constant,
-  ID,
   drawToken,
   drive,
   gameOf,
   HOUR,
+  ID,
   join,
   heard,
   heardBy,
@@ -1264,5 +1265,192 @@ describe("moderation", () => {
       side: "north",
       phrase: "good-game",
     });
+  });
+});
+
+// The game archive plan's tests 16 to 21, each named by its number: the room queues each finished
+// game for the archive, and says so once the Durable Object has written it.
+describe("the archive's outbox", () => {
+  const KELTZ = { id: "a", name: "keltz" };
+  const HELLO: ClientMessage = { type: "hello", token: null };
+
+  /** Ends the game in play by the surrender of the side to move, and gives the reply. */
+  function end(room: Room): Reply {
+    return command(room, gameOf(room).state.toMove, { type: "surrender" });
+  }
+
+  /** Both seats ask for a rematch, which begins the room's next game. */
+  function rematch(room: Room): void {
+    room.receive("north", { type: "rematch" });
+    room.receive("south", { type: "rematch" });
+  }
+
+  /** The id the game in the room was given. */
+  function idOf(room: Room): string {
+    const { id } = gameOf(room);
+    if (!id) throw new Error("the game has no id");
+    return id;
+  }
+
+  // Plan, test 16.
+  it("each game gets an id when it begins, and a rematch draws a new one", () => {
+    const waiting = openRoom();
+    join(waiting.room);
+    expect(waiting.room.record.game).toBeNull();
+
+    const { room } = start();
+    const first = idOf(room);
+    expect(first).toMatch(GAME_ID);
+
+    end(room);
+    expect(idOf(room)).toBe(first);
+    rematch(room);
+    const second = idOf(room);
+    expect(second).toMatch(GAME_ID);
+    expect(second).not.toBe(first);
+    expect(second).not.toBe(room.record.id);
+  });
+
+  // Plan, test 17.
+  it("a finished game enters the outbox with its seats, record, and final state", () => {
+    const { room, clock, players } = start({ teams: [DUEL, DUEL] });
+    const { setup } = gameOf(room);
+    for (const step of duelRound(setup.first)) command(room, setup.first, step);
+    clock.now = START + 5 * SECOND;
+    end(room);
+
+    const game = gameOf(room);
+    expect(game.id).toMatch(GAME_ID);
+    expect(game.record.length).toBeGreaterThan(1);
+    expect(game.state.result).not.toBeNull();
+    expect(room.record.unarchived).toEqual([
+      {
+        id: game.id,
+        room: ID,
+        endedAt: clock.now,
+        rules: RULES_VERSION,
+        turnTime: "standard",
+        turns: game.state.turn,
+        result: game.state.result,
+        seats: {
+          north: { account: null, token: players.north.token },
+          south: { account: null, token: players.south.token },
+        },
+        setup: game.setup,
+        seed: game.seed,
+        commitment: game.commitment,
+        record: game.record,
+        final: game.state,
+      },
+    ]);
+    expect(game.endedAt).toBe(clock.now);
+  });
+
+  // Plan, test 18. A seat claimed during the game is an account seat by the time the game ends.
+  it("a guest seat is queued with its token, a signed-in seat with its account and no token", () => {
+    const { room } = openRoom();
+    room.receive(null, { type: "join", team: TEAM, token: drawToken() }, KELTZ);
+    const guest = join(room, OTHER_TEAM);
+    end(room);
+    expect(room.record.unarchived?.map((row) => row.seats)).toEqual([
+      {
+        north: { account: KELTZ.id, token: null },
+        south: { account: null, token: guest.player.token },
+      },
+    ]);
+
+    const claimed = start();
+    claimed.room.claim(claimed.players.south.token, KELTZ);
+    end(claimed.room);
+    expect(claimed.room.record.unarchived?.map((row) => row.seats)).toEqual([
+      {
+        north: { account: null, token: claimed.players.north.token },
+        south: { account: KELTZ.id, token: null },
+      },
+    ]);
+  });
+
+  // A sign-up while the room's write is failing: the queued games go to the archive with the
+  // account, as one already written is claimed there.
+  it("a claim after the end puts the account on the seat of each game still in the outbox", () => {
+    const { room, players } = start();
+    end(room);
+    rematch(room);
+    end(room);
+    const [first, second] = room.record.unarchived ?? [];
+    expect(first?.seats.north).toEqual({ account: null, token: players.north.token });
+    expect(second?.seats.south).toEqual({ account: null, token: players.north.token });
+
+    expect(room.claim(players.north.token, KELTZ)).not.toEqual([]);
+    expect(room.record.unarchived?.map((row) => row.seats)).toEqual([
+      {
+        north: { account: KELTZ.id, token: null },
+        south: { account: null, token: players.south.token },
+      },
+      {
+        north: { account: null, token: players.south.token },
+        south: { account: KELTZ.id, token: null },
+      },
+    ]);
+  });
+
+  // Plan, test 19.
+  it("a game in play, or one that never began, is not queued", () => {
+    const { room } = start();
+    const first = gameOf(room).state.toMove;
+    command(room, first, opening(first));
+    expect(room.record.unarchived ?? []).toEqual([]);
+
+    const waiting = openRoom();
+    join(waiting.room);
+    waiting.clock.now = START + 25 * HOUR;
+    expect(waiting.room.wake().expired).toBe(true);
+    expect(waiting.room.record.unarchived ?? []).toEqual([]);
+  });
+
+  // Plan, test 20.
+  it("archived tells both seats and the spectators once, for the game in the room", () => {
+    const { room } = start();
+    end(room);
+    const id = idOf(room);
+
+    const out = room.archived(id);
+    const message = { type: "archived", game: id };
+    for (const side of SIDES) expect(heardBy(out, side)).toEqual([message]);
+    expect(heardByWatchers(out)).toEqual([message]);
+    expect(out.map((each) => each.to).sort()).toEqual(["both", "watchers"]);
+    expect(room.record.unarchived ?? []).toEqual([]);
+    expect(gameOf(room).archived).toBe(true);
+    expect(room.archived(id)).toEqual([]);
+
+    const replaced = start();
+    end(replaced.room);
+    const old = idOf(replaced.room);
+    rematch(replaced.room);
+    expect(replaced.room.record.unarchived?.map((row) => row.id)).toEqual([old]);
+    expect(replaced.room.archived(old)).toEqual([]);
+    expect(replaced.room.record.unarchived ?? []).toEqual([]);
+    expect(gameOf(replaced.room)).not.toHaveProperty("archived");
+  });
+
+  // Plan, test 21. The mark is in the stored record, so a room read back from storage says it too.
+  it("a hello to a finished, archived game hears archived after reveal", () => {
+    const { room, players, context } = start();
+    end(room);
+    const heardOn = (reply: Reply) => toCaller(reply).map((message) => message.type);
+    expect(heardOn(room.connect(players.north.token))).toEqual(["room", "sync", "reveal"]);
+    expect(heardOn(room.watch(HELLO, true))).toEqual(["room", "sync", "reveal"]);
+
+    const id = idOf(room);
+    room.archived(id);
+    const stored = new Room(JSON.parse(JSON.stringify(room.record)), context);
+    for (const reply of [
+      room.connect(players.north.token),
+      room.watch(HELLO, true),
+      stored.connect(players.south.token),
+    ]) {
+      expect(heardOn(reply)).toEqual(["room", "sync", "reveal", "archived"]);
+      expect(one(toCaller(reply), "archived")).toEqual({ type: "archived", game: id });
+    }
   });
 });

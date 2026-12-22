@@ -327,13 +327,13 @@ async function act(context: Context): Promise<Response> {
 
 export const MOD_ROUTES: Record<string, Route> = {
   "POST /api/mod/confirm/options": {
-    limited: true,
+    limited: "AUTH_LIMIT",
     ceremony: true,
     needs: "session",
     handle: moderatorOnly((context) => confirmOptions(context, "required")),
   },
   "POST /api/mod/confirm": {
-    limited: true,
+    limited: "AUTH_LIMIT",
     ceremony: true,
     needs: "session",
     handle: moderatorOnly(confirmModerator),

@@ -45,3 +45,6 @@ export const RECOVERY_CODES = 10;
 
 /** The guest's seats in online games a sign-up may claim, newest first. */
 export const CLAIM_SEATS = 20;
+
+/** The days a browser keeps a seat token after saving it, longer than any room lasts. */
+export const SEAT_KEEP_DAYS = 2;

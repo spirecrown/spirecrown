@@ -2,13 +2,16 @@
 // makes an account; after sign-up it shows the recovery codes once; signed in, it lists the
 // passkeys, makes new codes, signs out, and deletes the account, and account-standing.ts, loaded
 // then, shows what the moderators have done to it and the player's reports. Signed in, it also
-// loads sync.ts, which says whether the teams and settings on this browser are in the account,
-// and it downloads the account's data and signs out keeping the teams and settings or
-// removing them. Opened by an app shell with `?app=&port=`, it hands the app a one-time code once
-// the player is signed in. It loads no part of the rules engine.
+// lists the player's finished online games, each a link to its page, and loads sync.ts, which
+// says whether the teams and settings on this browser are in the account, and it downloads the
+// account's data and signs out keeping the teams and settings or removing them. Opened by an app
+// shell with `?app=&port=`, it hands the app a one-time code once the player is signed in. It
+// loads no part of the rules engine.
 import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
+import type { GameListing } from "@spirecrown/protocol/archive";
 import { nameProblem, RECOVERY_CODES, TOKEN } from "@spirecrown/protocol/sign-up";
 import { dataFileName } from "@spirecrown/protocol/sync";
+import { count, day, gameDay, playerName, SIDE_NAMES } from "@spirecrown/protocol/words";
 import {
   account,
   accountData,
@@ -16,6 +19,7 @@ import {
   appCode,
   checkName,
   deleteAccount,
+  gamesOf,
   NAME_PROBLEMS,
   newCodes,
   PROBLEMS,
@@ -35,7 +39,7 @@ import { oneAtATime } from "./api";
 import { announce, beside, download, find, html, setText } from "./dom";
 import { heldSeats } from "./seats";
 import type { SiteStore } from "./storage";
-import { day, writeYears } from "./year";
+import { writeYears } from "./year";
 
 type State = "signed-out" | "codes" | "signed-in" | "app-hand-off";
 
@@ -109,6 +113,13 @@ export async function showAccount(
   const lastNote = find<HTMLElement>(signedIn, ".last-note");
   const made = find<HTMLTimeElement>(signedIn, ".made");
   const unloaded = find<HTMLElement>(signedIn, ".standing-unloaded");
+  const gamesSection = find<HTMLElement>(signedIn, ".games");
+  const gameList = find(gamesSection, ".game-list");
+  const noGames = find<HTMLElement>(gamesSection, ".games-empty");
+  const gamesStatus = find(gamesSection, ".games-status");
+  const olderGames = find<HTMLButtonElement>(gamesSection, ".older-games");
+  const gamesAgain = find<HTMLButtonElement>(gamesSection, ".games-again");
+  const gamesHeading = find<HTMLElement>(gamesSection, "#games-heading");
   const syncStatus = find(signedIn, ".sync-status");
   const dataStatus = find(signedIn, ".data-status");
   const forget = find<HTMLInputElement>(signedIn, "#forget");
@@ -124,6 +135,9 @@ export async function showAccount(
   /** The account as the server last showed it, and the codes on show. */
   let current: AccountView | null = null;
   let codes: string[] = [];
+  /** The cursor of the history's next page, and of the page last asked for: none for the first. */
+  let nextGames: string | null = null;
+  let askedGames: string | undefined;
   /** A request on its way: buttons pressed meanwhile do nothing. */
   const act = oneAtATime();
 
@@ -245,7 +259,9 @@ export async function showAccount(
     show("signed-in");
     if (!arriving) return;
     if (told) moderated?.focus();
-    if (!shown.standing.closed) await moderated?.showReports();
+    if (shown.standing.closed) return;
+    await moderated?.showReports();
+    await showGames();
   }
 
   /**
@@ -270,6 +286,46 @@ export async function showAccount(
     sync.onStatus((synced) => setText(syncStatus, syncWords(synced)));
     return sync;
   });
+
+  /** "10 December 2026: won against Guest as North", a link to the game, then ", 42 turns". */
+  function gameItem({ id, endedAt, side, opponent, outcome, turns }: GameListing): HTMLLIElement {
+    const words = `${gameDay(endedAt)}: ${outcome} against ${playerName(opponent)} as ${SIDE_NAMES[side]}`;
+    return html(
+      doc,
+      "li",
+      {},
+      html(doc, "a", { href: `/g/${id}` }, words),
+      `, ${count(turns, "turn", "turns")}`,
+    );
+  }
+
+  /**
+   * Lists a page of the player's games: the first in place of the list, or with `before`, the
+   * next after those shown, with focus on its first. A page that can't be read shows why, with
+   * Try again. A button pressed for it that is hidden after passes the focus on: to Try again,
+   * or to the first game shown, or with none to the heading.
+   */
+  async function showGames(before?: string): Promise<void> {
+    const pressed = doc.activeElement;
+    askedGames = before;
+    const read = await gamesOf(before);
+    gamesAgain.hidden = read.ok;
+    olderGames.hidden = !read.ok || read.data.next === null;
+    if (!read.ok) {
+      noGames.hidden = true;
+      if (pressed === olderGames) gamesAgain.focus();
+      return announce(gamesStatus, PROBLEMS[read.problem]);
+    }
+    setText(gamesStatus, "");
+    const items = read.data.games.map(gameItem);
+    if (before === undefined) gameList.replaceChildren(...items);
+    else gameList.append(...items);
+    nextGames = read.data.next;
+    noGames.hidden = gameList.children.length > 0;
+    if (before !== undefined || pressed === gamesAgain) {
+      (items[0]?.querySelector("a") ?? gamesHeading).focus();
+    }
+  }
 
   /**
    * Reads the account again after a sign-in, tells the password manager about it, shows it, and
@@ -378,14 +434,21 @@ export async function showAccount(
     const signed = await signUp(name, heldSeats(storage));
     if (!signed.ok) return failed(signed.problem, signed.id);
     remember(signed.data.name);
-    const count = signed.data.claimed;
+    const { claimed: playing, kept } = signed.data;
     const claim =
-      count === 0
+      playing === 0
         ? ""
-        : count === 1
+        : playing === 1
           ? "The online game you're playing here now shows your name."
-          : `The ${count} online games you're playing here now show your name.`;
-    showCodes(signed.data.codes, "Your account is made, and you're signed in.", claim);
+          : `The ${playing} online games you're playing here now show your name.`;
+    const keep =
+      kept === 0
+        ? ""
+        : kept === 1
+          ? "Your finished online game from this browser is now kept with your account."
+          : `Your ${kept} finished online games from this browser are now kept with your account.`;
+    const both = [claim, keep].filter(Boolean).join(" ");
+    showCodes(signed.data.codes, "Your account is made, and you're signed in.", both);
   });
 
   // The codes, shown once.
@@ -467,11 +530,14 @@ export async function showAccount(
     say("You're signed out everywhere else.");
   });
 
+  on(".older-games", () => showGames(nextGames ?? undefined));
+  on(".games-again", () => showGames(askedGames));
+
   on(".delete-account", async () => {
     const name = current?.name ?? "";
     setText(
       deleteText,
-      `This erases your account, your passkeys, your recovery codes, and the teams and settings kept with your account at once. It can't be undone. No one can take the name ${name} after you. The teams and settings on this browser stay here. An online game you're playing keeps your name until it ends.`,
+      `This erases your account, your passkeys, your recovery codes, and the teams and settings kept with your account at once. Your games leave the archive, except games against another account, which stay for that player with you shown as Deleted player. It can't be undone. No one can take the name ${name} after you. The teams and settings on this browser stay here. An online game you're playing keeps your name until it ends.`,
     );
     setText(deleteStatus, "");
     dialog.showModal();

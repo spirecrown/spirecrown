@@ -1,4 +1,4 @@
-import { otherSide, unitIn, UNITS } from "@spirecrown/engine";
+import { unitIn, UNITS } from "@spirecrown/engine";
 import type {
   Approach,
   Forecast,
@@ -8,11 +8,11 @@ import type {
   Guard,
   Harm,
   NoBlock,
-  Result,
   Side,
   UnitState,
   UnitType,
 } from "@spirecrown/engine";
+import { describeResult } from "@spirecrown/protocol";
 import type { Part } from "./how-to-play";
 import { figure, SIDE_NAMES, signed, SPECIAL_NAMES, UNIT_NAMES, unitName } from "./names";
 import { tileName } from "./notation";
@@ -23,23 +23,6 @@ const EFFECTS: Record<FocusKind, { on: string; off: string }> = {
   barrier: { on: "is under a barrier", off: "loses its barrier" },
   armor: { on: "gains armor", off: "loses its added armor" },
 };
-
-type Draw = Extract<Result, { kind: "draw" }>["by"];
-
-const DRAWS: Record<Draw, string> = {
-  units: "The game is a draw: neither side has a unit left that can move and fight (rule 8.3).",
-  passes: "The game is a draw: both players passed three turns in a row (rule 8.4).",
-  "no-contact": "The game is a draw: 30 turns passed with no contact (rule 8.5).",
-};
-
-function describeResult(result: Result): string {
-  if (result.kind === "draw") return DRAWS[result.by];
-  const winner = SIDE_NAMES[result.winner];
-  const loser = SIDE_NAMES[otherSide(result.winner)];
-  return result.by === "surrender"
-    ? `${winner} wins: ${loser} surrendered.`
-    : `${winner} wins: every ${loser} unit that could move is destroyed or paralyzed.`;
-}
 
 /** Said when a turn's time runs out (rule 3.17). */
 export function describeTimeout(side: Side): string {

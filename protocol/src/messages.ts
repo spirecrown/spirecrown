@@ -86,7 +86,8 @@ const errorReport: z.ZodType<ErrorReport> = z.strictObject({
   page: z
     .string()
     .regex(/^\/[^?#\s\p{Cc}]*$/u)
-    .max(REPORT_LIMITS.page),
+    .max(REPORT_LIMITS.page)
+    .transform(scrubbed),
 });
 
 const gameCount: z.ZodType<GameCount> = z
@@ -204,4 +205,6 @@ export type ServerMessage =
   /** `rules`: the engine's rule for `rule`, or validateTeam's list for `team`. */
   | { type: "refused"; reason: Refusal; rules?: string[] }
   | { type: "reveal"; seed: string }
-  | { type: "phrase"; side: Side; phrase: Phrase };
+  | { type: "phrase"; side: Side; phrase: Phrase }
+  /** The game is in the archive, at /g/<game>. */
+  | { type: "archived"; game: string };

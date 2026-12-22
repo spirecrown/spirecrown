@@ -171,6 +171,8 @@ export class OnlineGame {
   #synced = false;
   #dice: boolean | null = null;
   #revealed: { seed: string; commitment: string } | null = null;
+  /** The game's id once the archive holds it, at /g/<id>. */
+  #archived: string | null = null;
   #notice: Notice | null = null;
   /** The team the player asked to join with, until the room seats them or refuses. */
   #joinWith: Placement[] | null = null;
@@ -305,6 +307,11 @@ export class OnlineGame {
   get asking(): Side[] {
     const seats = this.#seen?.seats;
     return seats ? SIDES.filter((side) => seats[side].rematch) : [];
+  }
+
+  /** The finished game's id once the archive holds it, for its page at /g/<id>; null before. */
+  get archived(): string | null {
+    return this.#archived;
   }
 
   /** The side the server drew to move first in this game (rule 3.1), once it has begun. */
@@ -480,6 +487,9 @@ export class OnlineGame {
           this.#revealed = { seed: message.seed, commitment };
         }
         break;
+      case "archived":
+        this.#archived = message.game;
+        break;
       case "refused":
         this.#refused(message.reason, message.rules);
         break;
@@ -519,11 +529,12 @@ export class OnlineGame {
     const side = this.side;
     if (!side && !this.#watching) return;
     const { setup, commitment, record, timeLeftMs } = sync;
-    // A new game, the first or a rematch, starts with nothing said, and no phrase that didn't go:
-    // the sides may have swapped.
+    // A new game, the first or a rematch, starts with nothing said, no phrase that didn't go, and
+    // no page yet: the sides may have swapped.
     if (commitment !== this.#held?.commitment) {
       this.#said = { north: null, south: null };
       this.#phraseProblem = null;
+      this.#archived = null;
     }
     // A watcher's match plays neither side, and sends nothing.
     const options = {

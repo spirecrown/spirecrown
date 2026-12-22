@@ -6,7 +6,13 @@ import type {
   PublicKeyCredentialCreationOptionsJSON,
   PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
-import type { AccountData, AccountView, SentReport } from "@spirecrown/protocol";
+import type {
+  AccountData,
+  AccountView,
+  GameHistory,
+  SentReport,
+  SignedUp,
+} from "@spirecrown/protocol";
 import { nameProblem } from "@spirecrown/protocol/sign-up";
 import { api, PROBLEMS } from "./api";
 import type { Problem, Result } from "./api";
@@ -129,10 +135,10 @@ async function makePasskey(path: string, body: object = {}) {
 export async function signUp(
   name: string,
   seats: { room: string; token: string }[],
-): Promise<Result<{ name: string; codes: string[]; claimed: number }>> {
+): Promise<Result<SignedUp>> {
   const made = await makePasskey("/api/sign-up/options", { name, terms: true });
   if (!made.ok) return made;
-  const answer = await api<{ name: string; codes: string[]; claimed: number }>("/api/sign-up", {
+  const answer = await api<SignedUp>("/api/sign-up", {
     body: { ...made.data, seats },
   });
   if (answer.ok || answer.problem !== "taken") return answer;
@@ -226,6 +232,12 @@ export function accountData(): Promise<Result<AccountData>> {
 /** The player's last 20 reports, newest first, each with whether a moderator acted on it. */
 export function sentReports(): Promise<Result<SentReport[]>> {
   return api("/api/reports", { method: "GET" });
+}
+
+/** A page of the account's games, newest first; `before` is the cursor the last page gave. */
+export function gamesOf(before?: string): Promise<Result<GameHistory>> {
+  const after = before === undefined ? "" : `?before=${encodeURIComponent(before)}`;
+  return api(`/api/account/games${after}`, { method: "GET" });
 }
 
 /**
