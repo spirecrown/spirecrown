@@ -538,6 +538,51 @@ describe("online: the end of a game", () => {
     },
   );
 
+  // Replays plan, test 12: "through the existing fake connection, before `reveal` null; after it
+  // `{ seed, commitment }` as sent; after a rematch's `sync`, null."
+  it("online: revealed is null until the seed comes, then gives the seed and the commitment, until the next game", () => {
+    const { table, host, guest } = started();
+    opening(table, host, guest);
+    expect(host.game.revealed).toBeNull();
+    matchOf(guest).surrender();
+    table.settle();
+    const ended = table.game;
+    for (const player of [host, guest]) {
+      expect(player.game.revealed).toEqual({ seed: ended.seed, commitment: ended.commitment });
+    }
+
+    // A page opened after the end is sent the game first and the seed after it.
+    const link = loneLink();
+    const { game: late } = playerOn(link, { role: "guest" });
+    const { setup, commitment, record, state, seed } = ended;
+    link.wire.open();
+    link.wire.deliver({
+      type: "room",
+      phase: "over",
+      options: { turnTime: "standard" },
+      you: "south",
+      seats: { north: TAKEN, south: TAKEN },
+      push: [],
+      watchers: 0,
+      delayed: false,
+    });
+    link.wire.deliver({ type: "sync", setup, commitment, record, state, timeLeftMs: 0 });
+    expect(late.screen).toEqual({ kind: "over", diceChecked: null });
+    expect(late.revealed).toBeNull();
+    link.wire.deliver({ type: "reveal", seed });
+    expect(late.revealed).toEqual({ seed, commitment });
+
+    host.game.rematch();
+    table.settle();
+    guest.game.rematch();
+    table.settle();
+    expect(table.game.commitment).not.toBe(ended.commitment);
+    for (const player of [host, guest]) {
+      expect(player.game.screen).toEqual({ kind: "playing" });
+      expect(player.game.revealed).toBeNull();
+    }
+  });
+
   // Decision, Rematch: "when both players ask, a new game starts with the same teams, sides
   // swapped, a new seed, and a new first player."
   it("online: when both ask for a rematch, a new game starts with the sides swapped", () => {

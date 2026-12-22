@@ -17,8 +17,8 @@ use serde::de::value::{Error as ValueError, StrDeserializer};
 use serde::de::{DeserializeOwned, IntoDeserializer};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use spirecrown_engine::{
-    self as engine, Command, DEFAULT_TEAM, Direction, GameState, Level, Placement, Refused,
-    RuleError, Side, Summary, TEAM_PLACES, Tile, UnitId, UnitType,
+    self as engine, Command, DEFAULT_TEAM, Direction, GameState, Level, Placement, RULES_VERSION,
+    Refused, RuleError, Side, Summary, TEAM_PLACES, Tile, UnitId, UnitType,
 };
 use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::*;
@@ -160,6 +160,11 @@ pub fn computer_teams() -> Result<JsValue, JsError> {
 #[wasm_bindgen(js_name = teamPlaces)]
 pub fn team_places() -> usize {
     TEAM_PLACES
+}
+
+#[wasm_bindgen(js_name = rulesVersion)]
+pub fn rules_version() -> u32 {
+    RULES_VERSION
 }
 
 #[derive(Deserialize)]

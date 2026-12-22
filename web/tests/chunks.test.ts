@@ -116,6 +116,10 @@ const ENTRIES = [
   "footer",
   "play-online",
   "play-lesson",
+  "games",
+  "keep-game",
+  "record-file",
+  "replay-view",
 ];
 
 describe("chunks: what a page loads before it needs it", () => {
@@ -162,5 +166,21 @@ describe("chunks: what a page loads before it needs it", () => {
       expect(modules, entry).toContain("web/src/unit-links");
       expect(modules, entry).not.toContain("web/src/unit-guide");
     }
+  });
+
+  // Fitting My games to the budgets: the list needs none of the rules, whose engine is the largest
+  // file the site sends, and Play now has no room for the store.
+  it("chunks: My games loads the engine only when a replay opens, and the play page the store only when a game ends", () => {
+    const games = reached("web/src/games.ts");
+    expect(games).toContain("web/src/game-store");
+    for (const name of ["@spirecrown/engine", "web/src/record-file", "web/src/replay-view"]) {
+      expect(games, name).not.toContain(name);
+    }
+    expect(reached("web/src/replay-view.ts")).toContain("web/src/match");
+    const play = reached("web/src/play.ts");
+    for (const name of ["web/src/keep-game", "web/src/game-store", "web/src/record-file"]) {
+      expect(play, name).not.toContain(name);
+    }
+    expect(reached("web/src/keep-game.ts")).toContain("web/src/game-store");
   });
 });

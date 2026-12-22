@@ -26,6 +26,7 @@ let state = createGame({ north, south, first: "north" });
 - `effects(state, unit)` gives a unit's status effects, worked out from every focus on the board.
 - `turnTimeLimit(state)` gives the turn's limit in seconds.
 - `isTile(x, y)`, `boardTiles()`, `distance(a, b)`, `UNITS`, the stats table, and `TRAITS`, rules 3.12 and 4.4 as flags (`opensWaiting`, `holdsGround`), describe the board and the units.
+- `RULES_VERSION` is the version of the rules a recorded game was played under. A recorded game carries it, and a game under another version isn't replayed; the crate raises it in any change after which a record could replay differently.
 - `RuleError` is what a refused command throws; its `rule` is the number of the rule broken.
 
 Two things changed when the rules moved to Rust. `chooseCommand` takes a seed where it took a `random` function, since a number crosses into WebAssembly, to a Worker, and over the network, and a function crosses none of them; and `abilities` is new, so that the board asks once rather than trying a command on every tile. `mulberry32` and `worth` left the package, since only the old engine's own tests used them; the crate keeps both.

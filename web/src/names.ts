@@ -1,7 +1,9 @@
 import type {
   Direction,
   Effects,
+  Level,
   Placement,
+  Result,
   Side,
   UnitState,
   UnitStats,
@@ -85,6 +87,22 @@ export function teamWords(formation: Placement[]): string {
 }
 
 export const SIDE_NAMES: Record<Side, string> = { north: "North", south: "South" };
+
+/** The computer's levels, as the new-game dialog names them. */
+export const LEVEL_NAMES: Record<Level, string> = {
+  beginner: "Beginner",
+  easy: "Easy",
+  normal: "Normal",
+  hard: "Hard",
+};
+
+/**
+ * The result dialog's heading, "North wins" or "A draw", which also rises over the board, is the
+ * turn line once a game is over, and heads a kept game's replay.
+ */
+export function resultHeading(result: Result): string {
+  return result.kind === "win" ? `${SIDE_NAMES[result.winner]} wins` : "A draw";
+}
 
 export const SPECIAL_NAMES: Partial<Record<UnitType, string>> = {
   assassin: "Last Rite",

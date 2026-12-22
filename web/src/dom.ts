@@ -43,6 +43,11 @@ export function term(doc: Document, name: string, value: string): HTMLElement[] 
   return [html(doc, "dt", {}, name), html(doc, "dd", {}, value)];
 }
 
+/** `find` under `root`, for a page that finds its elements there. */
+export function finder(root: ParentNode): <E extends Element>(selector: string) => E {
+  return <E extends Element>(selector: string) => find<E>(root, selector);
+}
+
 /**
  * Sets an element's text only when the words change, so that a live region rendered again with
  * the same words isn't read again.
@@ -223,4 +228,19 @@ export function flagTitle(doc: Document, words: string): void {
     },
     { once: true },
   );
+}
+
+/**
+ * Copies the field's value and gives "<What> copied."; when the browser won't, it focuses and
+ * selects the field and gives words that say to copy it by hand. `what` is written capitalized.
+ */
+export async function copyField(input: HTMLInputElement, what: string): Promise<string> {
+  try {
+    await navigator.clipboard.writeText(input.value);
+    return `${what} copied.`;
+  } catch {
+    input.focus();
+    input.select();
+    return `Couldn't copy the ${what.toLowerCase()}. It is selected, so copy it by hand.`;
+  }
 }

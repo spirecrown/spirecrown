@@ -67,6 +67,43 @@ export function tile(page: Page, name: string): Locator {
   return page.locator(`[role="gridcell"][data-tile="${name}"]`);
 }
 
+/** The result dialog. */
+export const result = (page: Page): Locator => page.locator("dialog.result");
+
+/**
+ * A game for two players at one screen, played to its result with nothing animated, South to move
+ * first, and every block draw 90. South's Vanguard walks from f9 to f6 and South ends its turn.
+ * North's walks from f3 to f5 and attacks f6: its chance to hit is 20%, and a draw of 90 is no
+ * block, so it hits for 17. Then North holds "Hold to surrender". Given `behind`, it is the game
+ * behind the first new-game dialog, which Escape goes back to with "A friend online" chosen.
+ */
+export async function played(page: Page, behind = false): Promise<void> {
+  await preset(page, { motion: "off" }, 0.9);
+  await open(page);
+  const setup = page.locator("dialog#setup");
+  if (behind) {
+    await setup.getByLabel("A friend online").check();
+    await page.keyboard.press("Escape");
+  } else {
+    await setup.getByLabel("Another player here").check();
+    await setup.getByRole("button", { name: "Start" }).click();
+  }
+  await expect(setup).not.toHaveAttribute("open");
+  await tile(page, "f9").click();
+  await tile(page, "f6").click();
+  await page.getByRole("button", { name: "End turn" }).click();
+  await tile(page, "f3").click();
+  await tile(page, "f5").click();
+  await page.keyboard.press("a");
+  await tile(page, "f6").click();
+  await tile(page, "f6").click();
+  await page.getByRole("button", { name: "Hold to surrender" }).hover();
+  await page.mouse.down();
+  await page.waitForTimeout(1200);
+  await page.mouse.up();
+  await expect(result(page)).toHaveAttribute("open");
+}
+
 export const quickGame = (page: Page) => page.getByRole("button", { name: "Quick game" });
 
 /** The arenas, once the page has heard the lobby. */

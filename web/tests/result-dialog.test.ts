@@ -10,10 +10,11 @@ import { setAddress } from "../src/address";
 import { PREPARED_TEAMS } from "../src/computer-teams";
 import type { Match } from "../src/match";
 import type { OnlineGame } from "../src/online";
+import { keepGame } from "../src/keep-game";
 import { createPanel } from "../src/panel";
 import { decodeTeam, readLink, teamLink } from "../src/team-code";
 import { button, isShown, polyfillDialogs, shownText } from "./dom-helpers";
-import { arena, HITS, KNIGHT, matchAt, newMatch, sorted } from "./helpers";
+import { arena, HITS, KNIGHT, matchAt, memoryShelf, newMatch, sorted } from "./helpers";
 import {
   home,
   loneLink,
@@ -447,7 +448,8 @@ describe("result dialog: the summary", () => {
   // Game-summary plan, test 33: "a local `matchAt` game played to a surrender after one Knight
   // attack: the dialog's children end with `.result-actions` and then `section.game-summary`,
   // whose table's "Damage dealt" row reads "17" and "0"; the focus after `showModal` is unchanged
-  // (on "Play again" in a browser; in jsdom, nothing in the summary is focusable)."
+  // (on "Play again" in a browser; in jsdom, nothing in the summary is focusable)." Replays plan:
+  // the line about the kept game comes between the two, and is checked with the kept game below.
   it("result: after a game the summary follows the buttons", () => {
     const { match } = matchAt(arena([["knight", 5, 4]], [["knight", 5, 5]]), HITS);
     match.activate({ x: 5, y: 4 });
@@ -459,7 +461,7 @@ describe("result dialog: the summary", () => {
 
     const { panel } = dialogFor(match, null);
     expect(panel.dialog.open).toBe(true);
-    const [actions, summary] = [...panel.dialog.children].slice(-2);
+    const [actions, , summary] = [...panel.dialog.children].slice(-3);
     expect(actions?.matches("p.result-actions")).toBe(true);
     expect(actions?.contains(button("Play again") ?? null)).toBe(true);
     expect(summary?.matches("section.game-summary")).toBe(true);
@@ -502,5 +504,102 @@ describe("result dialog: the summary", () => {
     expect(panel.dialog.open).toBe(true);
     expect(shownText(panel.dialog)).toContain(NO_ATTACK);
     expect(panel.dialog.querySelector("section.game-summary table")).toBeNull();
+  });
+});
+
+describe("result dialog: the kept game", () => {
+  const SAVED = "Saved in My games.";
+  const WATCH = "Watch the replay (opens in a new tab)";
+  const NOT_SAVED = "This game couldn't be saved in this browser, so it has no replay.";
+
+  /** A game at one screen that North has surrendered, and its result dialog. */
+  function over() {
+    const { match } = newMatch(KNIGHT, KNIGHT);
+    match.surrender();
+    return { match, ...dialogFor(match, null) };
+  }
+
+  /** The dialog's line about the kept game. */
+  function keptLine(dialog: Element): Element {
+    const line = dialog.querySelector("p.result-kept");
+    if (!line) throw new Error("the dialog has no p.result-kept");
+    return line;
+  }
+
+  // Replays plan, test 48: "`panel.kept("abc")`: "Saved in My games." and the link "Watch the
+  // replay (opens in a new tab)" to `/games.html#g=abc` with `target="_blank"`, in a
+  // `role="status"` paragraph after the actions and before the summary." The address is the clean
+  // /games.
+  it("result: once the game is kept, the dialog says so and links to its replay in a new tab", () => {
+    const { panel } = over();
+    expect(panel.dialog.open).toBe(true);
+    const line = keptLine(panel.dialog);
+    expect(line.getAttribute("role")).toBe("status");
+    expect(line.previousElementSibling?.matches("p.result-actions")).toBe(true);
+    expect(line.nextElementSibling?.matches("section.game-summary")).toBe(true);
+    // Until the game is kept, the line says nothing.
+    expect(shownText(line)).toBe("");
+
+    panel.kept("abc");
+    expect(shownText(line)).toBe(`${SAVED} ${WATCH}`);
+    const links = [...line.querySelectorAll("a")];
+    expect(links.map((link) => shownText(link))).toEqual([WATCH]);
+    expect(links[0]?.getAttribute("href")).toBe("/games#g=abc");
+    expect(links[0]?.getAttribute("target")).toBe("_blank");
+    // The dialog's buttons stay as they were: the link takes nobody out of the room.
+    expect(button("Play again")).toBeDefined();
+  });
+
+  // Review: the apps deny every new window, so a link to a new tab did nothing there.
+  it("result: in the apps, the replay link opens in place and says nothing of a new tab", () => {
+    const { panel } = over();
+    panel.kept("abc", true);
+    const line = keptLine(panel.dialog);
+    expect(shownText(line)).toBe(`${SAVED} Watch the replay`);
+    const link = line.querySelector("a");
+    expect(link?.getAttribute("href")).toBe("/games#g=abc");
+    expect(link?.hasAttribute("target")).toBe(false);
+  });
+
+  // Replays plan, test 49: "`panel.kept(null)`: the exact words."
+  it("result: a game that couldn't be kept says so", () => {
+    const { panel } = over();
+    panel.kept(null);
+    const line = keptLine(panel.dialog);
+    expect(shownText(line)).toBe(NOT_SAVED);
+    expect(line.querySelector("a")).toBeNull();
+  });
+
+  // Replays plan, test 50. The panel: "`update` empties it when a new game's dialog opens."
+  it("result: the next game's dialog starts with no kept line", () => {
+    const { panel } = over();
+    panel.kept("abc");
+    expect(shownText(panel.dialog)).toContain(SAVED);
+
+    const { match: next } = newMatch(KNIGHT, KNIGHT);
+    panel.update(next, null);
+    expect(panel.dialog.open).toBe(false);
+    next.surrender();
+    panel.update(next, null);
+    expect(panel.dialog.open).toBe(true);
+    expect(shownText(keptLine(panel.dialog))).toBe("");
+    expect(keptLine(panel.dialog).querySelector("a")).toBeNull();
+
+    // Drawing the same game's dialog again leaves what it was told alone.
+    panel.kept("def");
+    panel.update(next, null);
+    expect(shownText(keptLine(panel.dialog))).toBe(`${SAVED} ${WATCH}`);
+  });
+
+  // Replays plan, `play.ts`'s `keep`: "keeps `keptGame(…, Date.now())` through `keepOnce`, and
+  // calls `panel.kept(id)`, or `panel.kept(null)` if anything throws." keep-game does the keeping.
+  it("result: a finished game is kept once and gives its id, and a shelf that fails gives null", async () => {
+    const { match } = over();
+    const how = { mode: "table", level: null, side: null, seed: null, commitment: null } as const;
+    const shelf = memoryShelf();
+    const id = await keepGame(match, how, Promise.resolve(shelf));
+    expect(id).toEqual(expect.any(String));
+    expect((await shelf.all()).map((game) => [game.id, game.mode])).toEqual([[id, "table"]]);
+    expect(await keepGame(match, how, Promise.reject(new Error("no storage")))).toBeNull();
   });
 });

@@ -326,11 +326,7 @@ export async function showModeration(doc: Document, storage: SiteStore): Promise
     );
     let lines: string[] | null = null;
     try {
-      const match = Match.replay(setup, record, {
-        humans: [],
-        send: () => undefined,
-        timeLeftMs: 0,
-      });
+      const match = Match.watched(setup, record);
       // Each entry carries its own draws, so changed rules can replay to an end the game didn't have.
       if (JSON.stringify(match.state.result) === JSON.stringify(result)) lines = match.log;
     } catch {

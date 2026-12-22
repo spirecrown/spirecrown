@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { createGame } from "@spirecrown/engine";
-import { newSeed, recordedRoll, replay } from "../src/index";
-import { DUEL, playLocal, setupOf } from "./helpers";
+import { createGame, DEFAULT_TEAM } from "@spirecrown/engine";
+import { newSeed, playedBy, recordedRoll, replay } from "../src/index";
+import { DUEL, opening, playLocal, setupOf } from "./helpers";
 
 const SEED = newSeed((bytes) => new Uint8Array(bytes).fill(7));
 
@@ -40,5 +40,16 @@ describe("the record", () => {
     const roll = recordedRoll([12, 34]);
     expect([roll(), roll()]).toEqual([12, 34]);
     expect(() => roll()).toThrowError();
+  });
+
+  // Replays plan, test 4: "on a fresh default game with North to move: `timeout` → `"clock"`;
+  // `{ type: "surrender", side: "south" }` → `"south"`; a move and `pass` → `"north"`."
+  it("record: playedBy names the clock for a timeout, the surrendering side for a surrender, and the side to move otherwise", () => {
+    const state = createGame(setupOf(DEFAULT_TEAM, DEFAULT_TEAM));
+    expect(state.toMove).toBe("north");
+    expect(playedBy(state, { type: "timeout" })).toBe("clock");
+    expect(playedBy(state, { type: "surrender", side: "south" })).toBe("south");
+    expect(playedBy(state, opening("north"))).toBe("north");
+    expect(playedBy(state, { type: "pass" })).toBe("north");
   });
 });

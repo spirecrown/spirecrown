@@ -146,8 +146,9 @@ test.describe("with JavaScript off", () => {
   test("legal pages: with JavaScript off, both pages read in full", async ({ page }) => {
     await page.goto("/privacy");
     await expect(page.getByRole("heading", { level: 2 })).toHaveCount(11);
-    // Ten rows since the offline copy of the game's files and its service worker joined the table.
-    await expect(page.locator("main table tbody tr")).toHaveCount(10);
+    // Ten rows since the offline copy of the game's files and its service worker joined the table,
+    // and eleven since My games.
+    await expect(page.locator("main table tbody tr")).toHaveCount(11);
     await expect(page.locator("footer")).toContainText("© 2026 Spirecrown");
     await page.goto("/terms");
     await expect(page.getByRole("heading", { level: 2 })).toHaveCount(10);
@@ -176,12 +177,13 @@ test.describe("on a 360 by 640 screen", () => {
 
     await page.goto("/privacy");
     const listed = await page.locator("main table tbody tr code").allTextContents();
-    const held = await page.evaluate(() => ({
+    const held = await page.evaluate(async () => ({
       keys: [...Object.keys(localStorage), ...Object.keys(sessionStorage)],
+      databases: (await indexedDB.databases()).map((database) => database.name ?? ""),
       cookie: document.cookie,
     }));
     expect(held.keys.length).toBeGreaterThan(0);
-    for (const key of held.keys) {
+    for (const key of [...held.keys, ...held.databases]) {
       expect(key).toMatch(/^spirecrown\./);
       expect(listed).toContain(key);
     }

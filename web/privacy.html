@@ -28,7 +28,7 @@
           no one else's scripts.
         </li>
         <li>An account is optional, and you can delete it at once from your account page.</li>
-        <li>Your choices and your teams stay in your browser.</li>
+        <li>Your choices, your teams, and the games you finish stay in your browser.</li>
         <li>
           An online game is kept on the server until an hour after it ends, then deleted. A game a
           player reports is copied and kept until a moderator decides on the report, and for a year
@@ -119,6 +119,19 @@
             <td>Until you clear it</td>
           </tr>
           <tr>
+            <th scope="row"><code>spirecrown.games</code></th>
+            <td>Indexed database</td>
+            <td>
+              My games: each game you finish in this browser, with the two teams, who moved first,
+              every command and the draws it used, how and when it ended, and how it was played (at
+              one screen, against the computer and at which level, online, or opened from a file or
+              a link) and the side you played. An online game also keeps the seed its dice were
+              drawn from and the server's commitment to it. A game opened from a link is kept only
+              when you choose Keep in My games.
+            </td>
+            <td>Until you delete the game or clear it</td>
+          </tr>
+          <tr>
             <th scope="row"><code>__Host-session</code></th>
             <td>Cookie</td>
             <td>
@@ -162,8 +175,9 @@
         with each request to Spirecrown, and when you make an account, the seat tokens of online
         games you're playing are sent once, so that those games carry your name. A link to a team
         carries the team after the <code>#</code> in the address, a part that browsers never send to
-        a server. Each of these does only what you asked for, so none needs a consent banner. To
-        remove them all, clear this site's data in your browser's settings.
+        a server, and a link to a game's replay carries the whole game the same way. Each of these
+        does only what you asked for, so none needs a consent banner. To remove them all, clear this
+        site's data in your browser's settings.
       </p>
 
       <h2>What the server keeps</h2>

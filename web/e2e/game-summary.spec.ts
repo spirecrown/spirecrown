@@ -1,38 +1,9 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { noViolations } from "./axe";
-import { open, preset, tile } from "./setup";
+import { played, result } from "./setup";
 
-const result = (page: Page) => page.locator("dialog.result");
 const summary = (page: Page) => result(page).locator("section.game-summary");
-
-/**
- * A game for two players at one screen, played to its result with nothing animated, South to move
- * first, and every block draw 90. South's Vanguard walks from f9 to f6 and South ends its turn.
- * North's walks from f3 to f5 and attacks f6: its chance to hit is 20%, and a draw of 90 is no
- * block, so it hits for 17. Then North holds "Hold to surrender".
- */
-async function played(page: Page): Promise<void> {
-  await preset(page, { motion: "off" }, 0.9);
-  await open(page);
-  const setup = page.locator("dialog#setup");
-  await setup.locator('input[name="opponent"][value="human"]').check();
-  await setup.getByRole("button", { name: "Start" }).click();
-  await expect(setup).not.toHaveAttribute("open");
-  await tile(page, "f9").click();
-  await tile(page, "f6").click();
-  await page.getByRole("button", { name: "End turn" }).click();
-  await tile(page, "f3").click();
-  await tile(page, "f5").click();
-  await page.keyboard.press("a");
-  await tile(page, "f6").click();
-  await tile(page, "f6").click();
-  await page.getByRole("button", { name: "Hold to surrender" }).hover();
-  await page.mouse.down();
-  await page.waitForTimeout(1200);
-  await page.mouse.up();
-  await expect(result(page)).toHaveAttribute("open");
-}
 
 // Game-summary plan, test 36: "the dialog reads "South wins"; the summary's rows read Attacks made
 // 1 and 0, Damage dealt 17 and 0, Expected damage 3.4 and 0.0, Damage taken 0 and 17, Units lost 0

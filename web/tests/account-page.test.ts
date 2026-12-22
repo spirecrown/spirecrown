@@ -19,7 +19,7 @@ import { showAccount } from "../src/account-page";
 // it is done by the time a test settles.
 import "../src/account-standing";
 import { saveToken } from "../src/seats";
-import { button, CONTACT, isShown, polyfillDialogs, showPage } from "./dom-helpers";
+import { button, CONTACT, isShown, loadSheets, polyfillDialogs, showPage } from "./dom-helpers";
 import { answer, ok, refused, sent, settle, standInServer } from "./fetch-helpers";
 import type { Reply } from "./fetch-helpers";
 import { memory, ROOM, START } from "./helpers";
@@ -655,6 +655,24 @@ describe("account page", () => {
       allAcceptedCredentialIds: [],
     });
     expect(status()).toBe("Your account is deleted.");
+  });
+
+  // Review: the row of actions that the form dialogs share reached this page's delete dialog,
+  // which spaces its own buttons.
+  it("account page: no form dialog's rule for its row of actions reaches the delete dialog", () => {
+    showPage("account");
+    loadSheets();
+    const row = [
+      ...document.querySelectorAll(".delete-dialog .dialog-actions, .delete-dialog button"),
+    ];
+    const reaching = [...document.styleSheets]
+      .flatMap((sheet) => [...sheet.cssRules])
+      .filter(
+        (rule) => rule instanceof CSSStyleRule && rule.selectorText.includes("dialog-actions"),
+      )
+      .map((rule) => (rule as CSSStyleRule).selectorText);
+    expect(reaching.length).toBeGreaterThan(0);
+    expect(reaching.filter((selector) => row.some((each) => each.matches(selector)))).toEqual([]);
   });
 
   it("account page: a delete that isn't confirmed says why in the dialog, and one signed out elsewhere signs out", async () => {

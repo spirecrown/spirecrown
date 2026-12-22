@@ -3,8 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { polyfillDialogs, showPage } from "./dom-helpers";
 import type { Page } from "./dom-helpers";
 
-// start.ts is the script play.html, team.html, and units.html load. It runs as it is imported,
-// against the page it is in, so each test puts a page in the document and then imports it.
+// start.ts is the script play.html, team.html, units.html, and games.html load. It runs as it is
+// imported, against the page it is in, so each test puts a page in the document and then imports
+// it.
+
+const PAGES = ["play", "team", "units", "games"] as const satisfies readonly Page[];
 
 const LOADING = "Loading the game…";
 const FAILED =
@@ -13,6 +16,10 @@ const FAILED =
 const UNITS_LOADING = "Loading the units…";
 const UNITS_FAILED =
   "The units couldn't load. Reload to try again; if it keeps happening, check your connection.";
+
+const GAMES_LOADING = "Loading your games…";
+const GAMES_FAILED =
+  "Your games couldn't load. Reload to try again; if it keeps happening, check your connection.";
 
 /**
  * Opens the page and runs start.ts on it. Every page module is stood in for: `load` is how the
@@ -27,9 +34,7 @@ async function open(page: Page, load: () => Promise<void>): Promise<{ asked: Pag
     await load();
     return {};
   };
-  vi.doMock("../src/play", standIn("play"));
-  vi.doMock("../src/team", standIn("team"));
-  vi.doMock("../src/units", standIn("units"));
+  for (const name of PAGES) vi.doMock(`../src/${name}`, standIn(name));
   // However start.ts ends when the load fails, the page is what the tests look at; but if it
   // stops before it asks for a module, that is the failure to report.
   let stopped: unknown;
@@ -44,41 +49,53 @@ function line(): Element | null {
   return document.querySelector('[role="status"]');
 }
 
+/** The alerts that say something. A page may keep an empty one of its own, as games.html may. */
+function alerts(): Element[] {
+  return [...document.querySelectorAll('[role="alert"]')].filter(
+    (alert) => alert.textContent?.trim() !== "",
+  );
+}
+
 afterEach(() => {
   localStorage.clear();
-  vi.doUnmock("../src/play");
-  vi.doUnmock("../src/team");
-  vi.doUnmock("../src/units");
+  for (const name of PAGES) vi.doUnmock(`../src/${name}`);
   vi.resetModules();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
 describe("start: loading the page", () => {
-  // The unit guide: the units page has its own loading line and failure alert.
-  it("start: the units page says Loading the units…, and if it can't load, the units' alert with Reload", async () => {
-    let fail: (error: Error) => void = () => undefined;
-    const loading = new Promise<void>((_resolve, reject) => (fail = reject));
-    const reported = vi.fn();
-    vi.stubGlobal("reportError", reported);
-    const { asked } = await open("units", () => loading);
-    expect(asked).toEqual(["units"]);
-    expect(line()?.textContent).toBe(UNITS_LOADING);
+  // The unit guide: the units page has its own loading line and failure alert. The replays row
+  // gives My games its own as well.
+  it.each([
+    ["units", UNITS_LOADING, UNITS_FAILED, "Units"],
+    ["games", GAMES_LOADING, GAMES_FAILED, "My games"],
+  ] as const)(
+    "start: %s.html says its own loading words, and if it can't load, its own alert with Reload",
+    async (page, loadingWords, failedWords, heading) => {
+      let fail: (error: Error) => void = () => undefined;
+      const loading = new Promise<void>((_resolve, reject) => (fail = reject));
+      const reported = vi.fn();
+      vi.stubGlobal("reportError", reported);
+      const { asked } = await open(page, () => loading);
+      expect(asked).toEqual([page]);
+      expect(line()?.textContent).toBe(loadingWords);
 
-    fail(new TypeError("Failed to fetch dynamically imported module"));
-    const alert = await vi.waitFor(() => {
-      const found = document.querySelector('[role="alert"]');
-      if (!found) throw new Error("no alert yet");
-      return found;
-    });
-    expect(alert.querySelector("p")?.textContent).toBe(UNITS_FAILED);
-    expect([...alert.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
-      "Reload",
-    ]);
-    expect(document.body.textContent).not.toContain(UNITS_LOADING);
-    expect(document.querySelector("h1")?.textContent).toBe("Units");
-    expect(reported).toHaveBeenCalledOnce();
-  });
+      fail(new TypeError("Failed to fetch dynamically imported module"));
+      const alert = await vi.waitFor(() => {
+        const [found] = alerts();
+        if (!found) throw new Error("no alert yet");
+        return found;
+      });
+      expect(alert.querySelector("p")?.textContent).toBe(failedWords);
+      expect([...alert.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
+        "Reload",
+      ]);
+      expect(document.body.textContent).not.toContain(loadingWords);
+      expect(document.querySelector("h1")?.textContent).toBe(heading);
+      expect(reported).toHaveBeenCalledOnce();
+    },
+  );
 
   // Plan: start reads data-page and imports ./play or ./team.
   it.each(["play", "team"] as const)(
@@ -88,6 +105,13 @@ describe("start: loading the page", () => {
       expect(asked).toEqual([page]);
     },
   );
+
+  // Replays plan, test 54: "as the play and team cases do." "`PAGES` gains `games: () =>
+  // import("./games")`." Its loading line and failure alert are checked above, and Settings below.
+  it("start: the games page loads its module", async () => {
+    const { asked } = await open("games", async () => undefined);
+    expect(asked).toEqual(["games"]);
+  });
 
   // Plan: the loading line shows until the page module resolves and is then removed.
   it.each(["play", "team"] as const)(
@@ -100,12 +124,12 @@ describe("start: loading the page", () => {
       const shown = line();
       expect(shown?.textContent?.trim()).toBe(LOADING);
       expect(shown?.closest("[hidden]")).toBeNull();
-      expect(document.querySelector('[role="alert"]')).toBeNull();
+      expect(alerts()).toEqual([]);
 
       finish();
       await vi.waitFor(() => expect(shown?.isConnected).toBe(false));
       expect(document.body.textContent).not.toContain(LOADING);
-      expect(document.querySelector('[role="alert"]')).toBeNull();
+      expect(alerts()).toEqual([]);
     },
   );
 
@@ -166,7 +190,7 @@ describe("start: loading the page", () => {
       await open(page, () => Promise.reject(error));
 
       const alert = await vi.waitFor(() => {
-        const found = document.querySelector('[role="alert"]');
+        const [found] = alerts();
         if (!found) throw new Error("no alert yet");
         return found;
       });
@@ -191,7 +215,7 @@ describe("start: loading the page", () => {
 describe("start: settings", () => {
   // Settings plan: the Settings button and dialog are built by start.ts, before the page's rules
   // load, so they work on a slow connection and even when the page fails to start.
-  it.each(["play", "team", "units"] as const)(
+  it.each(PAGES)(
     "start: %s.html has Settings at the end of its header while its module still loads",
     async (page) => {
       await open(page, () => new Promise<void>(() => undefined));

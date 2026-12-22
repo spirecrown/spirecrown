@@ -1,0 +1,104 @@
+/* My games: the games kept in this browser, the field that opens a game's file, and a game's
+   page, with its file and its link under the replay. */
+
+.games-main h1,
+.replay > h2 {
+  margin: 0.5rem 0;
+  font-family: var(--display);
+  font-weight: 600;
+  color: var(--wordmark);
+}
+
+.games-main h1 {
+  font-size: 2rem;
+}
+
+.replay > h2 {
+  font-size: 1.6rem;
+  letter-spacing: 0.06em;
+}
+
+.games-main p {
+  margin: 0.5rem 0;
+}
+
+.games-main a {
+  color: var(--text);
+}
+
+.games-alert {
+  font-weight: 700;
+}
+
+/* The list */
+
+.games {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0;
+  padding-inline-start: 1.5rem;
+}
+
+.games li > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.games li > p {
+  margin: 0;
+}
+
+/* Opening a file, and sharing a game: a label over its field and button, wrapping on a phone.
+   The share row hides for a game with no file, so its display yields to the hidden attribute. */
+
+.open-file,
+.share-link:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.open-file label,
+.share-link label {
+  flex-basis: 100%;
+  font-weight: 700;
+}
+
+.open-file input {
+  max-width: 100%;
+  min-height: 2.75rem;
+  font: inherit;
+}
+
+.share-link input {
+  flex: 1 1 16rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--bg-deep);
+  color: var(--text);
+  font: inherit;
+}
+
+.share {
+  margin-top: 1.5rem;
+}
+
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+#download,
+.back a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}

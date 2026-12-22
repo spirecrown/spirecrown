@@ -9,7 +9,8 @@ import { boardSeat, createBoard } from "./board-view";
 import { pause, playTurn } from "./computer";
 import { countGames, lessonPlay, localGame } from "./counts";
 import type { Counted } from "./counts";
-import { announce, createVoice, find, flagTitle, html, nextTask } from "./dom";
+import { announce, createVoice, finder, flagTitle, html, nextTask } from "./dom";
+import type { How } from "./game-store";
 import { KEEPS_RUNNING, STAYS, wireHowToPlay } from "./how-to-play";
 import { markOffered } from "./learn-store";
 import type { Lesson, Run } from "./lesson";
@@ -92,9 +93,7 @@ function newMatch(
   });
 }
 
-function mount<E extends Element>(selector: string): E {
-  return find<E>(document, selector);
-}
+const mount = finder(document);
 
 const main = mount<HTMLElement>(".play-main");
 const log = mount("#log");
@@ -167,6 +166,12 @@ function computerOpponent(side: Side, level: Level): Opponent {
 const storage = siteStorage();
 const settings = deviceSettings();
 const counts = countGames(window);
+/** How each game at this screen is played, for My games. A lesson's game isn't kept. */
+const ways = new WeakMap<Match, Pick<How, "mode" | "level">>();
+/** How a game between two players at this screen is played. */
+const AT_TABLE = { mode: "table", level: null } as const;
+/** The games already kept, so that each is kept once. */
+const kept = new WeakSet<Match>();
 // "Play with this team" on the team page hands the team over in the link, not through storage.
 const linked = linkedTeam(location.hash, loadTeams(storage));
 const offered = () => offeredTeams(loadTeams(storage), linked);
@@ -257,6 +262,7 @@ function startLocal(setup: Setup): void {
   const { computer, level } = game;
   fielded = game.computerTeam;
   const next = newMatch(game.north, game.south, game.humans, game.turnTime);
+  ways.set(next, computer ? { mode: "computer", level } : AT_TABLE);
   show(next, localGame(next, computer, level));
   opponent = computer && computerOpponent(computer, level);
   render();
@@ -524,6 +530,33 @@ function draw(game: Match): void {
   if (turned && lost && !game.locked && !state.result) board.focus();
   seen = state;
   void computerTurn();
+  void keep(game);
+}
+
+/**
+ * Keeps a finished game in My games, once: online, once the server has revealed the seed, which
+ * comes with the last command. The result dialog then links to its replay. A watched game isn't
+ * the player's, so it isn't kept. The code that keeps games loads when the first one ends.
+ */
+async function keep(game: Match): Promise<void> {
+  const local = ways.get(game);
+  const revealed = online && !game.watching ? online.game.revealed : null;
+  if (!game.state.result || kept.has(game) || !(local || revealed)) return;
+  kept.add(game);
+  const how: How = {
+    mode: local?.mode ?? "online",
+    level: local?.level ?? null,
+    side: local?.mode === "table" ? null : game.seat,
+    seed: revealed?.seed ?? null,
+    commitment: revealed?.commitment ?? null,
+  };
+  // Code that couldn't load keeps nothing, which the dialog says as it does a store that fails.
+  const id = await import("./keep-game").then(
+    (code) => code.keepGame(game, how),
+    () => null,
+  );
+  // The dialog of a game since replaced by another isn't shown, so it is told nothing.
+  if (game === match) panel.kept(id);
 }
 
 wireUnitGuide(document, { note, fallback });
@@ -554,6 +587,7 @@ setInterval(() => {
  */
 function newGameBehind(problem: string | null): void {
   const behind = newMatch(DEFAULT_TEAM, DEFAULT_TEAM, ["north", "south"], "off");
+  ways.set(behind, AT_TABLE);
   show(behind);
   render();
   // The game behind the dialog is counted only if the dialog closes for good without starting

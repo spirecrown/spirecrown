@@ -4,9 +4,9 @@ import { createGame } from "@spirecrown/engine";
 import { describe, expect, it, vi } from "vitest";
 import { explainForecast } from "../src/log";
 import { Match } from "../src/match";
-import { STATS, unitName } from "../src/names";
+import { resultHeading, STATS, unitName } from "../src/names";
 import { tileName } from "../src/notation";
-import { choose, createPanel, resultHeading, seatText, turnText, wireKeys } from "../src/panel";
+import { choose, createPanel, seatText, turnText, wireKeys } from "../src/panel";
 import { aimedVolley, confirming, DEFAULT_TEAM, KNIGHT, newMatch, unitOf } from "./helpers";
 import { matchOf, started } from "./online-helpers";
 

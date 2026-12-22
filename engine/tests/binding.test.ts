@@ -16,6 +16,7 @@ import {
   movableTiles,
   RuleError,
   SIDES,
+  RULES_VERSION,
   TEAM_PLACES,
   TRAITS,
   UNITS,
@@ -242,6 +243,13 @@ describe("binding: values cross as plain data", () => {
     expect(levels("wildwood")).toEqual([]);
   });
 
+  // Replays plan, test 3: "`RULES_VERSION is the Rust constant`: it equals 1." It is the game
+  // archive plan's test 9 under the same name: the crate's constant, read through the
+  // WebAssembly's rulesVersion.
+  it("RULES_VERSION is the Rust constant", () => {
+    expect(RULES_VERSION).toBe(1);
+  });
+
   // Aim-explainer plan, test 16: "the side case of the first example gives `guard` [...], `harm`
   // [...], and `barrier: false`; a Flamecaster's forecast has `guard: null`; a Blight Moth's has
   // `guard: null` and `harm: null`."
@@ -293,7 +301,8 @@ describe("binding: values cross as plain data", () => {
 
   // Plan, the package's interface: the exports of engine/src/index.ts. `mulberry32` and `worth`
   // leave the TypeScript API, and every other export keeps its name.
-  // Game-summary plan, the engine: `tally` joins them.
+  // Game-summary plan, the engine: `tally` joins them. The replays plan adds RULES_VERSION,
+  // "beside `TEAM_PLACES`".
   it("binding: the package exports the plan's names and no others", () => {
     expect(Object.keys(engine).sort()).toEqual(
       [
@@ -303,6 +312,7 @@ describe("binding: values cross as plain data", () => {
         "DEFAULT_TEAM",
         "COMPUTER_TEAMS",
         "TEAM_PLACES",
+        "RULES_VERSION",
         "createGame",
         "apply",
         "chooseCommand",

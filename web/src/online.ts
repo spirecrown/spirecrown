@@ -1,6 +1,6 @@
 import { otherSide, SIDES } from "@spirecrown/engine";
 import type { GameState, Placement, Side } from "@spirecrown/engine";
-import { checkDice, newSeatToken } from "@spirecrown/protocol";
+import { checkDice, newSeatToken, sameState } from "@spirecrown/protocol";
 import type {
   Phrase,
   Played,
@@ -170,6 +170,7 @@ export class OnlineGame {
   /** Whether this socket has had the whole game yet: what is played before that is in it. */
   #synced = false;
   #dice: boolean | null = null;
+  #revealed: { seed: string; commitment: string } | null = null;
   #notice: Notice | null = null;
   /** The team the player asked to join with, until the room seats them or refuses. */
   #joinWith: Placement[] | null = null;
@@ -261,6 +262,11 @@ export class OnlineGame {
   get status(): { connection: Status; attempt: number; opponentConnected: boolean } {
     const opponent = this.#opponent();
     return { ...this.#status, opponentConnected: opponent?.connected ?? false };
+  }
+
+  /** The ended game's seed, once the server reveals it, and the commitment it was checked against. */
+  get revealed(): { seed: string; commitment: string } | null {
+    return this.#revealed;
   }
 
   /** The player's side, once seated. */
@@ -471,6 +477,7 @@ export class OnlineGame {
         if (this.#synced && this.#held) {
           const { commitment, record } = this.#held;
           this.#dice = checkDice(message.seed, commitment, record);
+          this.#revealed = { seed: message.seed, commitment };
         }
         break;
       case "refused":
@@ -543,6 +550,7 @@ export class OnlineGame {
     this.#synced = true;
     this.#rematchAsked = false;
     this.#dice = null;
+    this.#revealed = null;
     this.#agree(match, sync.state, () => match.state);
   }
 
@@ -561,7 +569,7 @@ export class OnlineGame {
    */
   #agree(match: Match, theirs: GameState, step: () => GameState): void {
     try {
-      if (JSON.stringify(step()) === JSON.stringify(theirs)) return;
+      if (sameState(step(), theirs)) return;
     } catch {
       // Refused by this page's engine: as out of step as a different state.
     }

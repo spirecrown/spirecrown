@@ -42,7 +42,7 @@ describe("learn.html", () => {
     );
   });
 
-  it("learn.html: the header links home, to Play, Teams, Arenas, How to play, Units, and the account, in that order", () => {
+  it("learn.html: the header links home, to Play, Teams, My games, Arenas, How to play, Units, and the account, in that order", () => {
     expect(doc.querySelector('header a[href="/"]')).not.toBeNull();
     const links = [...doc.querySelectorAll("header nav a")].map((link) => [
       words(link),
@@ -51,6 +51,7 @@ describe("learn.html", () => {
     expect(links).toEqual([
       ["Play", "/play"],
       ["Teams", "/team"],
+      ["My games", "/games"],
       ["Arenas", "/play?arenas"],
       ["How to play", "/rules"],
       ["Units", "/units"],

@@ -8,9 +8,8 @@ import type {
   UnitType,
 } from "@spirecrown/engine";
 import { STEP } from "./grid";
-import { SIDE_NAMES } from "./names";
+import { resultHeading, SIDE_NAMES } from "./names";
 import { sameTile } from "./notation";
-import { resultHeading } from "./panel";
 
 export type Missile = "arrow" | "boulder" | "fireball" | "fire";
 export type Beam = "dark" | "lightning";

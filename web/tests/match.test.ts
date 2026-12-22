@@ -11,6 +11,7 @@ import {
   turnTimeLimit,
 } from "@spirecrown/engine";
 import type { Command, Placement } from "@spirecrown/engine";
+import { replay } from "@spirecrown/protocol";
 import type { Played } from "@spirecrown/protocol";
 import { describe, expect, it } from "vitest";
 import { describeEvents } from "../src/log";
@@ -26,9 +27,11 @@ import {
   KNIGHT,
   matchAt,
   newMatch,
+  setupOf,
   sorted,
   unitOf,
 } from "./helpers";
+import { easyGame } from "./record-helpers";
 
 const NORTH_KNIGHT = { x: 5, y: 4 };
 const SOUTH_KNIGHT = { x: 5, y: 6 };
@@ -852,5 +855,106 @@ describe("match: the game summary", () => {
   // Game-summary plan, test 16: "`newMatch(...)`'s `summary` is null."
   it("match: there is no summary before the first command", () => {
     expect(newMatch(KNIGHT, KNIGHT).match.summary).toBeNull();
+  });
+});
+
+describe("match: the record", () => {
+  const STEP: Played = {
+    by: "north",
+    command: { type: "move", unit: "n1", to: BETWEEN },
+    rolls: [],
+  };
+
+  // Replays plan, test 8: "Vanguard against Vanguard with a roll that returns 40 then 99: a move
+  // (`by: "north"`, no draws), an attack that draws once (`rolls: [40]`), a pass, then the clock's
+  // timeout through `tick` (`by: "clock"`), then a surrender at the screen (`by` the seat);
+  // `record` lists exactly these five entries." In that order the timeout would end the game, since
+  // a side that runs out of time with no command surrenders (rule 3.17), so here the clock ends
+  // North's turn and the pass is South's: the same five entries, with the timeout third. North's
+  // Vanguard sits out the turn after its attack, so North's next turn ends as it starts, and the
+  // seat that surrenders is South's.
+  it("match: each applied command is recorded with who gave it and the draws it used", () => {
+    const draws = [40, 99];
+    const { match, wind } = newMatch(KNIGHT, KNIGHT, "north", () => draws.shift() ?? 0);
+    expect(match.setup).toEqual({ north: KNIGHT, south: KNIGHT, first: "north" });
+    expect(match.record).toEqual([]);
+
+    match.activate(NORTH_KNIGHT);
+    match.activate(BETWEEN);
+    match.setMode("attack");
+    match.activate(SOUTH_KNIGHT);
+    match.activate(SOUTH_KNIGHT);
+    wind(300);
+    match.tick();
+    expect(match.state.toMove).toBe("south");
+    match.endTurn();
+    expect(match.seat).toBe("south");
+    match.surrender();
+    expect(match.state.result).toEqual({ kind: "win", winner: "north", by: "surrender" });
+
+    expect(match.record).toEqual<Played[]>([
+      STEP,
+      { by: "north", command: { type: "attack", unit: "n1", target: SOUTH_KNIGHT }, rolls: [40] },
+      { by: "clock", command: { type: "timeout" }, rolls: [] },
+      { by: "south", command: { type: "pass" }, rolls: [] },
+      { by: "south", command: { type: "surrender", side: "south" }, rolls: [] },
+    ]);
+    // The attack drew once, so the roll's second draw is still to come.
+    expect(draws).toEqual([99]);
+
+    // "`get record(): Played[]` (a copy)": changing what it gave changes nothing in the match.
+    match.record.pop();
+    expect(match.record).toHaveLength(5);
+  });
+
+  // Replays plan, test 9: "a move to a tile the rules refuse leaves `record` as it was and the
+  // message set." The screen offers no tile the rules refuse, so the refused move is the
+  // computer's, through `play`, and the refusal with a message is a Vanguard's special attack.
+  it("match: a refused command adds nothing to the record", () => {
+    const { match } = stepped();
+    expect(match.record).toEqual([STEP]);
+
+    expect(match.play({ type: "move", unit: "n1", to: { x: 5, y: 9 } })).toBe(false);
+    expect(match.record).toEqual([STEP]);
+
+    match.special();
+    expect(match.view().message).toMatch(/rule \d+\.\d+/);
+    expect(match.record).toEqual([STEP]);
+  });
+
+  // Replays plan, test 10: "`Match.replay(setup, entries, …)` then one `receive`: `record` equals
+  // the entries in order, rolls included." The server's draws are not whole numbers.
+  it("match: a remote match records the entries the server sent", () => {
+    const setup = { north: KNIGHT, south: KNIGHT, first: "north" } as const;
+    const entries: Played[] = [
+      STEP,
+      {
+        by: "north",
+        command: { type: "attack", unit: "n1", target: SOUTH_KNIGHT },
+        rolls: [40.625],
+      },
+    ];
+    const match = Match.replay(setup, entries, {
+      humans: ["south"],
+      send: () => undefined,
+      timeLeftMs: 60_000,
+    });
+    expect(match.setup).toEqual(setup);
+    expect(match.record).toEqual(entries);
+
+    const pass: Played = { by: "north", command: { type: "pass" }, rolls: [] };
+    match.receive(pass, 60_000);
+    expect(match.record).toEqual([...entries, pass]);
+  });
+
+  // Replays plan, test 11: "a game played to its end with `chooseCommand` at `easy` for both sides
+  // and a seeded roll (the tests' existing draw generator): `replay(match.setup, match.record)`
+  // equals `match.state`."
+  it("match: a match's record replays to its state", () => {
+    const match = easyGame(1);
+    expect(match.state.result).not.toBeNull();
+    expect(match.record.length).toBeGreaterThan(50);
+    expect(match.record.some((entry) => entry.rolls.length > 0)).toBe(true);
+    expect(replay(setupOf(match), match.record)).toEqual(match.state);
   });
 });

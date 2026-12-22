@@ -443,7 +443,8 @@ footer p {
 .page-dialog button,
 .team-main button,
 .account-main button,
-.delete-dialog button {
+.delete-dialog button,
+.games-main button {
   min-height: 2.5rem;
   padding: 0.35rem 0.9rem;
   border: 1px solid var(--accent);
@@ -467,7 +468,8 @@ footer p {
 .team-main button[aria-pressed="true"],
 .team-main button[aria-current="true"],
 .account-main button.primary,
-.delete-dialog button.primary {
+.delete-dialog button.primary,
+.games-main .primary {
   background: var(--accent);
   color: var(--bg-deep);
 }
@@ -477,7 +479,8 @@ footer p {
 .panel button[aria-disabled="true"],
 .result button[aria-disabled="true"],
 .arenas button[aria-disabled="true"],
-.team-main button[aria-disabled="true"] {
+.team-main button[aria-disabled="true"],
+.games-main button[aria-disabled="true"] {
   border-color: var(--line);
   opacity: 0.5;
   cursor: not-allowed;

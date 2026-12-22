@@ -20,7 +20,15 @@ import { offeredTeams } from "../src/setup";
 import { encodeTeam } from "../src/team-code";
 import type { SavedTeam } from "../src/team-store";
 import { TEAM } from "../../protocol/tests/helpers";
-import { button, frame, isShown, polyfillDialogs, showPage, shownText } from "./dom-helpers";
+import {
+  browserHas,
+  button,
+  frame,
+  isShown,
+  polyfillDialogs,
+  showPage,
+  shownText,
+} from "./dom-helpers";
 import { fakeStorage, ROOM, sorted, unitOf } from "./helpers";
 import { hosted, loneLink, matchOf, MIDDLE, openTable, playerOn, started } from "./online-helpers";
 
@@ -83,12 +91,6 @@ function tabbableCell(): Element {
   const [cell] = cells;
   if (!cell || cells.length > 1) throw new Error("the board has not one tabbable cell");
   return cell;
-}
-
-/** Sets or removes a method of the browser's that jsdom lacks. */
-function browserHas(name: "clipboard" | "share", value: unknown): void {
-  if (value === undefined) Reflect.deleteProperty(navigator, name);
-  else Object.defineProperty(navigator, name, { configurable: true, value });
 }
 
 beforeEach(() => {

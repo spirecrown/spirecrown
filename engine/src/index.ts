@@ -77,6 +77,8 @@ export const DEFAULT_TEAM: Placement[] = wasm.defaultTeam();
 export const COMPUTER_TEAMS: ComputerTeam[] = wasm.computerTeams();
 /** Rule 2.1: the places a team has. */
 export const TEAM_PLACES: number = wasm.teamPlaces();
+/** The rules a recorded game was played under; raised whenever a record could replay differently. */
+export const RULES_VERSION: number = wasm.rulesVersion();
 
 /** A new game, with the first turn passed by itself if rule 3.11 says so. */
 export function createGame(setup: {

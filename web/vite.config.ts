@@ -81,6 +81,7 @@ export default defineConfig(({ command, isPreview }) => ({
         rolldownOptions: {
           input: {
             account: page("account.html"),
+            games: page("games.html"),
             index: page("index.html"),
             learn: page("learn.html"),
             mod: page("mod.html"),

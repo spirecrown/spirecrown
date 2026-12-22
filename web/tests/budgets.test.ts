@@ -184,9 +184,9 @@ describe("budgets: the room kept for what a script draws", () => {
     );
   });
 
-  it("budgets: the account page keeps a screen's room for the state its script shows", () => {
-    expect(read("src/account.css")).toMatch(
-      /@media \(scripting: enabled\)\s*\{\s*\.account-main\s*\{[^}]*min-height:\s*100svh/,
+  it("budgets: the account page and My games keep a screen's room for what their scripts show", () => {
+    expect(read("src/play.css")).toMatch(
+      /@media \(scripting: enabled\)\s*\{\s*:is\(\.account-main, \.games-main\)\s*\{[^}]*min-height:\s*100svh/,
     );
   });
 });

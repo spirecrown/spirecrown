@@ -1,7 +1,7 @@
-// The script play.html, team.html, and units.html load. The page's own module waits for the
-// rules' WebAssembly before any of it runs, so the line saying the page is loading lives here,
-// outside that module, and so does the alert that replaces it if the page can't start: when the
-// rules can't load, or the page's own module throws as it runs. The footer's year and the
+// The script play.html, team.html, units.html, and games.html load. The page's own module waits
+// for the rules' WebAssembly before any of it runs, so the line saying the page is loading lives
+// here, outside that module, and so does the alert that replaces it if the page can't start: when
+// the rules can't load, or the page's own module throws as it runs. The footer's year and the
 // header's account link are written first, so they are right even when the page can't start.
 // Errors are reported to the server from here on, and a page that can't start is reported too.
 // The service worker that keeps the game offline is registered here, and the alert's Reload
@@ -47,6 +47,12 @@ const GAME = {
 const PAGES: Record<string, Page> = {
   play: { load: () => import("./play"), ...GAME },
   team: { load: () => import("./team"), ...GAME },
+  games: {
+    load: () => import("./games"),
+    loading: "Loading your games…",
+    failed:
+      "Your games couldn't load. Reload to try again; if it keeps happening, check your connection.",
+  },
   units: {
     load: () => import("./units"),
     loading: "Loading the units…",

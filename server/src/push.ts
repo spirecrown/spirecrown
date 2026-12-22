@@ -1,6 +1,7 @@
 // Notifications to the phone apps: Apple's push service (APNs) for iPhone and iPad, Firebase Cloud
 // Messaging (FCM) for Android. The room decides when a seat is owed one; this module says what it
 // says and sends it. The Worker signs its own tokens with WebCrypto, so no SDK is needed.
+import { base64url } from "@spirecrown/protocol";
 import type { PushSender, PushTarget } from "@spirecrown/protocol";
 import { APP_ID } from "@spirecrown/protocol/downloads";
 
@@ -142,11 +143,6 @@ export function fcmRequest(
   });
 }
 
-function base64url(bytes: ArrayBuffer | Uint8Array): string {
-  const text = btoa(String.fromCharCode(...new Uint8Array(bytes)));
-  return text.replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
-}
-
 /** The DER bytes of a PEM private key, such as an APNs .p8 file or a service account's key. */
 function pemBytes(pem: string): Uint8Array<ArrayBuffer> {
   const body = pem.replace(/-----[^-]+-----/g, "").replace(/\s/g, "");
@@ -166,7 +162,7 @@ async function signedJwt(
   const sign =
     algorithm.name === "ECDSA" ? { name: "ECDSA", hash: "SHA-256" } : { name: algorithm.name };
   const signature = await crypto.subtle.sign(sign, key, new TextEncoder().encode(input));
-  return `${input}.${base64url(signature)}`;
+  return `${input}.${base64url(new Uint8Array(signature))}`;
 }
 
 /** The isolate's Apple token, kept for APPLE_TOKEN_LIFE. */

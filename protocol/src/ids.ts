@@ -1,5 +1,5 @@
-// The ids and tokens of rooms and seats, and the codes a room closes a socket with. It imports
-// nothing, so that the pages that only check an id never load the messages' schemas.
+// The ids and tokens of rooms and seats, base64url, which writes the tokens, and the codes a room
+// closes a socket with. It imports nothing, so that the pages that only check an id never load the messages' schemas.
 
 /** The codes the room closes a socket with, from RFC 6455's range for applications, 4000 to 4999. */
 export const CLOSE = {
@@ -37,10 +37,23 @@ export function newRoomId(random: (bytes: number) => Uint8Array): string {
 const SEAT_TOKEN_BYTES = 16;
 export const SEAT_TOKEN = /^[\w-]{22}$/;
 
+/** The bytes in base64url (RFC 4648 section 5): `-` and `_` for `+` and `/`, and no padding. */
+export function base64url(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
+/** The bytes a base64url text holds, or null for any other character or an impossible length. */
+export function fromBase64url(text: string): Uint8Array<ArrayBuffer> | null {
+  if (!/^[\w-]*$/.test(text) || text.length % 4 === 1) return null;
+  const binary = atob(text.replaceAll("-", "+").replaceAll("_", "/"));
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
 /** `bytes` random bytes in base64url. */
 export function newToken(random: (bytes: number) => Uint8Array, bytes: number): string {
-  const text = btoa(String.fromCharCode(...random(bytes)));
-  return text.replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+  return base64url(random(bytes));
 }
 
 /**

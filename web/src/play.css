@@ -6,7 +6,8 @@
   --chart: #a855f7;
 }
 
-body.play {
+body.play,
+body.games {
   display: block;
   text-align: left;
 }
@@ -54,6 +55,16 @@ body.play {
   }
 }
 
+/*
+ * The account page and My games: a screen tall, so that the footer starts below the fold and what
+ * the script shows, a moment after the page, moves nothing in view as it arrives (CLS).
+ */
+@media (scripting: enabled) {
+  :is(.account-main, .games-main) {
+    min-height: 100svh;
+  }
+}
+
 .play-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 20rem;
@@ -64,9 +75,10 @@ body.play {
   gap: 1rem 1.5rem;
 }
 
-/* The pages' main columns, shared with team.css. */
+/* The pages' main columns, shared with team.css and games.css. */
 .play-main,
-.team-main {
+.team-main,
+.games-main {
   max-width: 84rem;
   margin: 0 auto;
   padding: 1rem 1.25rem 2rem;
@@ -75,7 +87,8 @@ body.play {
 /* On a phone the board and field take the width the padding gave up, for bigger tiles. */
 @media (max-width: 30rem) {
   .play-main,
-  .team-main {
+  .team-main,
+  .games-main {
     padding-inline: 0.75rem;
   }
 }
@@ -400,7 +413,8 @@ body.play {
 
 .panel h2,
 .panel h3,
-.log-wrap h2 {
+.log-wrap h2,
+.log-wrap h3 {
   margin: 0.75rem 0 0.25rem;
   font-family: var(--display);
   font-weight: 600;
@@ -485,6 +499,9 @@ body.play {
 .units-main a:focus-visible,
 .about-unit a:focus-visible,
 .diagram:focus-visible,
+.games-main button:focus-visible,
+.games-main a:focus-visible,
+.games-main input:focus-visible,
 .log:focus-visible,
 .home:focus-visible {
   outline: 3px solid var(--ring);
@@ -735,7 +752,7 @@ body.play {
   }
 }
 
-/* The new-game and Settings dialogs */
+/* The new-game and Settings dialogs, and the dialogs that ask first */
 
 .form-dialog {
   text-align: left;
@@ -762,6 +779,17 @@ body.play {
   height: 1.1rem;
   margin: 0;
   accent-color: var(--accent);
+}
+
+.form-dialog .dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.form-dialog .dialog-actions .primary {
+  margin: 0;
 }
 
 .form-dialog fieldset:disabled {
@@ -1343,7 +1371,8 @@ body.play {
 
 .dice,
 .rematch-line,
-.result-team {
+.result-team,
+.result-kept {
   font-size: 0.95rem;
 }
 
@@ -1642,6 +1671,10 @@ body.play {
   }
 }
 
+.result-kept a {
+  color: var(--text);
+}
+
 /* Motion runs only when Settings or the device allows it; appearance.js always sets data-motion.
    The spinner and the surrender hold keep their pace: the hold's fill shows the real hold time
    (rule 8.7). The board's animation is run by stage.ts, which reads data-motion and --pace. */
@@ -1683,13 +1716,6 @@ body.play {
 .report a:focus-visible {
   outline: 3px solid var(--ring);
   outline-offset: 2px;
-}
-
-.report .dialog-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.5rem;
 }
 
 .report .field-error {

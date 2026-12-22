@@ -1,6 +1,6 @@
 import { DEFAULT_TEAM, placesUsed, TEAM_PLACES, validateTeam } from "@spirecrown/engine";
 import type { Placement } from "@spirecrown/engine";
-import { announce, anyDialogOpen, find, html } from "./dom";
+import { announce, anyDialogOpen, copyField, finder, html } from "./dom";
 import { createFormationView } from "./formation-view";
 import { wireHowToPlay } from "./how-to-play";
 import { holdUpdates } from "./offline";
@@ -52,7 +52,7 @@ export function createTeamPage(
   go: (url: string) => void = (url) => win.location.assign(url),
 ): void {
   const doc = win.document;
-  const mount = <E extends Element>(selector: string): E => find<E>(doc, selector);
+  const mount = finder(doc);
 
   const savedList = mount<HTMLUListElement>("#saved-list");
   const newTeamButton = mount<HTMLButtonElement>("#new-team");
@@ -411,22 +411,15 @@ export function createTeamPage(
     render();
   });
 
-  async function copy(input: HTMLInputElement, what: string): Promise<void> {
-    try {
-      await win.navigator.clipboard.writeText(input.value);
-      say(`${what} copied.`);
-    } catch {
-      input.focus();
-      input.select();
-      say(`Couldn't copy the ${what.toLowerCase()}. It is selected, so copy it by hand.`);
-    }
-  }
-
   wireHowToPlay(doc);
   wireUnitGuide(doc);
 
-  mount("#copy-code").addEventListener("click", () => void copy(codeField, "Code"));
-  mount("#copy-link").addEventListener("click", () => void copy(linkField, "Link"));
+  mount("#copy-code").addEventListener("click", async () =>
+    say(await copyField(codeField, "Code")),
+  );
+  mount("#copy-link").addEventListener("click", async () =>
+    say(await copyField(linkField, "Link")),
+  );
 
   doc.addEventListener("keydown", (event) => {
     if (anyDialogOpen(doc) || event.altKey) return;

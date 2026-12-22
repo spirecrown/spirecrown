@@ -10,8 +10,10 @@ import type {
   UnitType,
 } from "@spirecrown/engine";
 import { expect } from "vitest";
+import type { KeptGame, Shelf } from "../src/game-store";
 import { Match } from "../src/match";
 import type { Store } from "../src/storage";
+import type { Setup } from "@spirecrown/protocol";
 import { UNIT_NAMES } from "../src/names";
 
 export { DEFAULT_TEAM } from "@spirecrown/engine";
@@ -116,6 +118,26 @@ export function fakeStorage(): Storage {
     setItem: (key: string, value: string) => void items.set(key, String(value)),
     removeItem: (key: string) => void items.delete(key),
     clear: () => items.clear(),
+  };
+}
+
+/** The match's teams and who moved first, for a match the tests know was set up from them. */
+export function setupOf(match: Match): Setup {
+  if (!match.setup) throw new Error("the match started from a given state");
+  return match.setup;
+}
+
+/**
+ * A shelf of kept games that lasts as long as a test: the store's own interface, with a map in
+ * place of IndexedDB. A game is copied on its way in and on its way out, as a database copies it.
+ */
+export function memoryShelf(games: KeptGame[] = []): Shelf {
+  const kept = new Map(games.map((game) => [game.id, structuredClone(game)]));
+  return {
+    put: async (game) => void kept.set(game.id, structuredClone(game)),
+    all: async () => structuredClone([...kept.values()].sort((a, b) => b.endedAt - a.endedAt)),
+    get: async (id) => structuredClone(kept.get(id) ?? null),
+    remove: async (id) => void kept.delete(id),
   };
 }
 

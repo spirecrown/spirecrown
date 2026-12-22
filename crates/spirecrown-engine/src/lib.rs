@@ -45,6 +45,7 @@
 //! - [`is_tile`], [`board_tiles`], [`distance`], [`UnitType::stats`], the stats table, and
 //!   [`UnitType::traits`], rules 3.12 and 4.4 as flags, describe the board and the units.
 //! - [`RuleError`] is a refused command; it holds the number of the rule broken.
+//! - [`RULES_VERSION`] is the version of the rules a recorded game was played under.
 //!
 //! # State and draws
 //!
@@ -102,3 +103,7 @@ pub use types::{
     TurnNotes, UnitId, UnitState, UnitStats, UnitTraits, UnitType, WinBy, at, js_round,
 };
 pub use units::{Aim, Area, Attack};
+
+/// The version of the rules a recorded game was played under. Raise it in any change after which a
+/// recorded game could replay differently; a record under another version isn't replayed.
+pub const RULES_VERSION: u32 = 1;

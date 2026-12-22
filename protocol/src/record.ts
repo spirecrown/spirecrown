@@ -1,6 +1,23 @@
 import { apply, createGame } from "@spirecrown/engine";
-import type { Applied, GameState, Roll } from "@spirecrown/engine";
+import type { Applied, Command, GameState, Roll } from "@spirecrown/engine";
 import type { Played, Setup } from "./messages";
+
+/**
+ * A game as it can be replayed: the teams, every command with its draws, the state it ended in,
+ * and the rules it was played under.
+ */
+export interface GameRecord {
+  rules: number;
+  setup: Setup;
+  record: Played[];
+  final: GameState;
+}
+
+/** Who gave the command: the clock a timeout, a side its own surrender, and the side to move the rest. */
+export function playedBy(state: GameState, command: Command): Played["by"] {
+  if (command.type === "timeout") return "clock";
+  return command.type === "surrender" ? command.side : state.toMove;
+}
 
 /**
  * A roll that returns these draws in order, and throws if the command asks for more; `left`
@@ -26,6 +43,11 @@ export function applyPlayed(state: GameState, entry: Played): Applied {
   const applied = apply(state, entry.command, roll);
   if (roll.left() > 0) throw new Error("A command in the record has draws it did not use.");
   return applied;
+}
+
+/** Whether two states are the same in every field, as two engines that agree reach. */
+export function sameState(a: GameState, b: GameState): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 /** Plays the record from the setup; `step` sees each command's before-state and result. */

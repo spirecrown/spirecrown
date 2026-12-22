@@ -14,6 +14,7 @@
 //! hard_s_record`, and paste the numbers they print.
 
 use std::collections::HashSet;
+use std::convert::identity;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -141,6 +142,8 @@ pub struct Replay {
     pub odds: Odds,
     /// Each side's `Block` events.
     pub blocked: PerSide<i32>,
+    /// The block draws the game made.
+    pub draws: usize,
 }
 
 /// Rule 5.21 over a whole game, from `forecast` alone: what each side's ordinary blockable attacks
@@ -201,8 +204,15 @@ fn games() -> Vec<Game> {
 }
 
 /// Plays a game out as the web game does, for at most `limit` commands: each choice gets a fresh
-/// seed, drawn from `seed`, and the block draws come from seed + 1000.
-pub fn play_out(setup: &GameSetup, levels: &Levels, seed: u32, limit: usize) -> Replay {
+/// seed, drawn from `seed`, and the block draws come from seed + 1000, each passed through `cut` on
+/// its way to the rules.
+pub fn play_out(
+    setup: &GameSetup,
+    levels: &Levels,
+    seed: u32,
+    limit: usize,
+    cut: fn(f64) -> f64,
+) -> Replay {
     let mut seeds = Mulberry32::new(seed);
     let mut rolls = Mulberry32::new(seed + 1000);
     let mut state = create_game(&setup.north, &setup.south, setup.first)
@@ -211,6 +221,7 @@ pub fn play_out(setup: &GameSetup, levels: &Levels, seed: u32, limit: usize) -> 
     let mut summary = Summary::default();
     let mut odds = Odds::default();
     let mut blocked = PerSide::default();
+    let mut draws = 0;
     let mut commands = 0;
     while commands < limit && state.result.is_none() {
         if commands % SAMPLE_EVERY == 0 {
@@ -224,8 +235,11 @@ pub fn play_out(setup: &GameSetup, levels: &Levels, seed: u32, limit: usize) -> 
         let mut random = Mulberry32::new((seeds.draw() * 4294967296.0).floor() as u32);
         let command = choose_command(&state, level, &mut || random.draw(), &mut || false)
             .unwrap_or_else(|error| panic!("choose_command refused: {error:?}"));
-        let applied = apply(&state, &command, &mut || Some(rolls.draw() * 100.0))
-            .unwrap_or_else(|refused| panic!("{command:?} was refused: {refused:?}"));
+        let applied = apply(&state, &command, &mut || {
+            draws += 1;
+            Some(cut(rolls.draw() * 100.0))
+        })
+        .unwrap_or_else(|refused| panic!("{command:?} was refused: {refused:?}"));
         tally(&mut summary, &state, &applied);
         odds.add(&state, &command, &applied.events);
         for event in &applied.events {
@@ -243,6 +257,7 @@ pub fn play_out(setup: &GameSetup, levels: &Levels, seed: u32, limit: usize) -> 
         summary,
         odds,
         blocked,
+        draws,
     }
 }
 
@@ -275,7 +290,10 @@ pub fn score_pairs(
                 north: north_level,
                 south: south_level,
             };
-            match play_out(&setup, &levels, pair + 1, limit).last.result {
+            match play_out(&setup, &levels, pair + 1, limit, identity)
+                .last
+                .result
+            {
                 Some(GameResult::Win { winner, .. }) if winner == side => (1, 0, 0),
                 Some(GameResult::Win { .. }) => (0, 0, 1),
                 _ => (0, 1, 0),
@@ -307,11 +325,13 @@ pub fn score_pairs(
     )
 }
 
-/// Plays each game, a game to a thread.
-fn play_all<'a>(plans: impl Iterator<Item = &'a Plan>) -> Vec<Replay> {
+/// Plays each game, a game to a thread, with every draw passed through `cut`.
+fn play_all<'a>(plans: impl Iterator<Item = &'a Plan>, cut: fn(f64) -> f64) -> Vec<Replay> {
     thread::scope(|scope| {
         let handles: Vec<_> = plans
-            .map(|plan| scope.spawn(|| play_out(&plan.setup, &plan.levels, plan.seed, GAME_LIMIT)))
+            .map(|plan| {
+                scope.spawn(move || play_out(&plan.setup, &plan.levels, plan.seed, GAME_LIMIT, cut))
+            })
             .collect();
         handles
             .into_iter()
@@ -325,7 +345,7 @@ pub fn replays() -> &'static [(String, Replay)] {
     static REPLAYS: OnceLock<Vec<(String, Replay)>> = OnceLock::new();
     REPLAYS.get_or_init(|| {
         let games = games();
-        let played = play_all(games.iter().map(|game| &game.plan));
+        let played = play_all(games.iter().map(|game| &game.plan), identity);
         games
             .into_iter()
             .map(|game| game.plan.name)
@@ -417,13 +437,39 @@ fn opponent_games_the_recorded_games_put_every_level_on_each_side() {
     assert_eq!(names.len(), GAMES, "a name is repeated");
 }
 
+/// Replays plan, test 2: "for each of the 24 recorded games, replaying with every draw passed
+/// through `f64::floor` reaches the same last state as with the draws whole, and makes the same
+/// number of draws."
+// Rule 5.15 compares a draw with the chance to block, a whole number by rule 5.14, so a game's
+// record may keep only the whole part of each draw. The games' own draws have fractions, so
+// cutting them changes every one.
+#[test]
+fn r5_15_each_recorded_game_ends_the_same_with_its_draws_cut_to_whole_numbers() {
+    let recorded = games();
+    assert_eq!(recorded.len(), GAMES);
+    let uncut = replays();
+    let cut = play_all(recorded.iter().map(|game| &game.plan), f64::floor);
+    assert_eq!(cut.len(), uncut.len());
+    let mut failures = Vec::new();
+    for (cut, (name, uncut)) in cut.iter().zip(uncut) {
+        if cut.draws != uncut.draws {
+            failures.push(format!("{name}: {} draws, not {}", cut.draws, uncut.draws));
+        } else if cut.commands != uncut.commands || cut.last != uncut.last {
+            failures.push(format!("{name}: another final state"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    // A game that drew nothing would pass whatever the rules did with a draw.
+    assert!(uncut.iter().all(|(_, game)| game.draws > 0));
+}
+
 /// Plays the 24 games again and writes them to `tests/data/opponent-games.json`, as the TypeScript
 /// recorder made them, for after a deliberate change to the opponent.
 #[test]
 #[ignore = "it rewrites tests/data/opponent-games.json"]
 fn record_the_opponent_games_again() {
     let plans: Vec<Plan> = (0..GAMES).map(plan_of).collect();
-    let played = play_all(plans.iter());
+    let played = play_all(plans.iter(), identity);
     let games: Vec<Game> = plans
         .into_iter()
         .zip(played)

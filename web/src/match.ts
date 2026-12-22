@@ -26,7 +26,7 @@ import type {
   Tile,
   UnitState,
 } from "@spirecrown/engine";
-import { applyPlayed, turnLimit } from "@spirecrown/protocol";
+import { applyPlayed, playedBy, turnLimit } from "@spirecrown/protocol";
 import type { Played, PlayerCommand, Setup, TurnTime } from "@spirecrown/protocol";
 import { describeEvents, describeTimeout } from "./log";
 import { sameTile } from "./notation";
@@ -133,6 +133,9 @@ function asSent(command: Command): PlayerCommand {
 /** Sends a command to the server with the length of the record the player saw. */
 type Send = (command: PlayerCommand, at: number) => void;
 
+/** What a spectator's match is given: it plays neither side and sends nothing. */
+export const WATCHING: { humans: Side[]; send: Send } = { humans: [], send: () => undefined };
+
 /** A remote match's link to the server: where commands go and how much of the record arrived. */
 interface Remote {
   send: Send;
@@ -154,8 +157,11 @@ interface Remote {
  * through `receive`, with its draws, and is applied the way local play applies a command.
  */
 export class Match {
+  /** The teams and who moves first; null for a game that starts from a given state. */
+  readonly setup: Setup | null;
   private current: GameState;
   private readonly lines: string[] = [];
+  private readonly entries: Played[] = [];
   private selected: string | null = null;
   private mode: Mode | null = null;
   private aimed: Tile | null = null;
@@ -195,10 +201,12 @@ export class Match {
     },
   ) {
     if ("state" in options) {
+      this.setup = null;
       this.current = options.state;
     } else {
       const { north, south, first } = options;
-      this.current = createGame({ north, south, first });
+      this.setup = { north, south, first };
+      this.current = createGame(this.setup);
     }
     this.roll = options.roll ?? (() => Math.random() * 100);
     this.now = options.now ?? Date.now;
@@ -222,12 +230,22 @@ export class Match {
     return match;
   }
 
+  /** A recorded game, replayed to be watched: it plays neither side and sends nothing. */
+  static watched(setup: Setup, record: Played[]): Match {
+    return Match.replay(setup, record, { ...WATCHING, timeLeftMs: 0 });
+  }
+
   get state(): GameState {
     return this.current;
   }
 
   get log(): string[] {
     return [...this.lines];
+  }
+
+  /** Every command the match applied, in order, with who gave it and the draws it used. */
+  get record(): Played[] {
+    return [...this.entries];
   }
 
   /**
@@ -610,23 +628,20 @@ export class Match {
       this.remote.send(sent, this.remote.played);
       return null;
     }
-    this.take(before, { command, rolls }, outcome, reason);
+    this.take(before, { by: playedBy(before, command), command, rolls }, outcome, reason);
     if (command.type === "timeout" && outcome.state.result) this.clockEnded = true;
     if (outcome.state.turn !== before.turn) this.deadline = this.turnDeadline();
     return null;
   }
 
   /**
-   * Takes an applied command into the game, its log, and its summary, with a reason given before
-   * what it does. `played` is the command with the draws it was applied with.
+   * Takes an applied command into the game, its record, its log, and its summary, with a reason
+   * given before what it does. `played` is the command with who gave it and the draws it was
+   * applied with.
    */
-  private take(
-    before: GameState,
-    played: Pick<Played, "command" | "rolls">,
-    applied: Applied,
-    reason?: string,
-  ): void {
+  private take(before: GameState, played: Played, applied: Applied, reason?: string): void {
     const { state: after, events } = applied;
+    this.entries.push(played);
     this.happened = { number: (this.happened?.number ?? 0) + 1, before, events, after };
     const lines = describeEvents(events, before, after);
     if (reason) lines.unshift(reason);

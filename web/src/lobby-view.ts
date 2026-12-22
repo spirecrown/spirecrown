@@ -2,7 +2,7 @@ import { otherSide, SIDES } from "@spirecrown/engine";
 import type { Side } from "@spirecrown/engine";
 import type { TurnTime } from "@spirecrown/protocol";
 import type { Status } from "./connection";
-import { announce, createNotice, find, setText } from "./dom";
+import { announce, copyField, createNotice, find, setText } from "./dom";
 import type { Match } from "./match";
 import { SIDE_NAMES } from "./names";
 import { reloadLatest } from "./offline";
@@ -199,19 +199,9 @@ export function createLobby(
 
   const wiring = new AbortController();
   const { signal } = wiring;
-  copy.addEventListener(
-    "click",
-    () => {
-      const shown = () => announce(copied, "Link copied");
-      const failed = () => {
-        invite.select();
-        announce(copied, "Copying didn't work here. The link is selected for you to copy.");
-      };
-      if (navigator.clipboard) navigator.clipboard.writeText(invite.value).then(shown, failed);
-      else failed();
-    },
-    { signal },
-  );
+  copy.addEventListener("click", async () => announce(copied, await copyField(invite, "Link")), {
+    signal,
+  });
   share.addEventListener(
     "click",
     () => {

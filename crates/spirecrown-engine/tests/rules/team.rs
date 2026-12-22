@@ -1,11 +1,12 @@
 //! Section 2, building a team: the Rust form of `engine/tests/team.test.ts`.
 
 use std::collections::HashSet;
+use std::fs;
 
 use serde_json::json;
 use spirecrown_engine::{
-    Placement, TEAM_PLACES, add_blocker, create_game, formation_tiles, is_tile, places_for,
-    places_used, unit_limit, validate_team,
+    Placement, RULES_VERSION, TEAM_PLACES, add_blocker, create_game, formation_tiles, is_tile,
+    places_for, places_used, unit_limit, validate_team,
 };
 
 use crate::helpers::*;
@@ -210,6 +211,37 @@ fn r2_1_2_2_2_5_team_places_is_10_a_dragon_tyrant_takes_2_places_and_unit_limit_
     for kind in UNLIMITED {
         assert_eq!(unit_limit(kind), None, "{}", type_name(kind));
     }
+}
+
+/// Replays plan, test 1 (the game archive plan's test 8, under the same name): RULES_VERSION is 1,
+/// and its comment says to raise it with the rules
+#[test]
+fn rules_version_starts_at_one() {
+    assert_eq!(RULES_VERSION, 1);
+
+    let source = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/lib.rs"))
+        .expect("the crate's lib.rs is read");
+    let lines: Vec<&str> = source.lines().collect();
+    let constant = lines
+        .iter()
+        .position(|line| line.starts_with("pub const RULES_VERSION"))
+        .expect("lib.rs declares RULES_VERSION");
+    let comment = lines[..constant]
+        .iter()
+        .rev()
+        .map_while(|line| line.strip_prefix("///"))
+        .map(str::trim)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        comment.contains(
+            "Raise it in any change after which a recorded game could replay differently"
+        ),
+        "{comment}"
+    );
 }
 
 /// 2.2: placesUsed counts a Dragon Tyrant as 2

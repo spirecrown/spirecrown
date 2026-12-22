@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <!-- head -->
+    <title>My Spirecrown games</title>
+    <meta
+      name="description"
+      content="The Spirecrown games kept in this browser, to replay, download, or share."
+    />
+    <meta name="robots" content="noindex" />
+    <link rel="stylesheet" href="/src/play.css" />
+    <link rel="stylesheet" href="/src/replay.css" />
+    <link rel="stylesheet" href="/src/games.css" />
+    <script type="module" src="/src/start.ts"></script>
+  </head>
+  <body class="games" data-page="games">
+    <header class="play-header">
+      <a class="home" href="/">Spirecrown</a>
+      <nav aria-label="Pages">
+        <a href="/play">Play</a>
+        <a href="/learn">Learn</a>
+        <a href="/team">Teams</a>
+        <a href="/play?arenas">Arenas</a>
+        <a href="/rules">How to play</a>
+        <a href="/units">Units</a>
+        <a class="account-link" href="/account">Sign in</a>
+      </nav>
+    </header>
+    <main class="games-main">
+      <h1 tabindex="-1">My games</h1>
+      <noscript><p class="noscript">Spirecrown needs JavaScript to show your games.</p></noscript>
+      <p class="loading" role="status"></p>
+      <section id="games-list" class="games-list">
+        <p id="kept-here"></p>
+        <p class="open-file">
+          <label for="game-file">Open a game file</label>
+          <input id="game-file" type="file" accept=".txt,text/plain" />
+        </p>
+        <p id="list-alert" class="games-alert" role="alert"></p>
+        <p id="list-status" role="status"></p>
+        <ol id="games" class="games"></ol>
+        <p id="no-games" hidden>
+          No games yet. Every game you finish on this device will be kept here.
+        </p>
+      </section>
+      <section id="replay" class="replay" aria-labelledby="replay-heading" hidden>
+        <p class="back"><a href="#">Back to My games</a></p>
+        <h2 id="replay-heading" tabindex="-1"></h2>
+        <p id="replay-about"></p>
+        <div id="replay-view"></div>
+        <div class="share">
+          <p id="share-file">
+            <a id="download">Download the game file</a>
+          </p>
+          <p id="share-link" class="share-link">
+            <label for="replay-link">Link to this replay</label>
+            <input id="replay-link" type="text" readonly />
+            <button type="button" id="copy-link">Copy link</button>
+          </p>
+          <p class="share-actions">
+            <button type="button" id="keep" class="primary">Keep in My games</button>
+            <button type="button" id="delete">Delete this game</button>
+          </p>
+          <p id="share-status" role="status"></p>
+        </div>
+      </section>
+      <dialog
+        id="delete-dialog"
+        class="form-dialog"
+        aria-labelledby="delete-heading"
+        aria-describedby="delete-text"
+      >
+        <form method="dialog">
+          <h2 id="delete-heading">Delete this game?</h2>
+          <p id="delete-text">It can't be brought back unless you have downloaded its file.</p>
+          <p class="dialog-actions">
+            <button type="submit" value="delete">Delete</button>
+            <button type="submit" value="keep" class="primary" autofocus>Keep it</button>
+          </p>
+        </form>
+      </dialog>
+    </main>
+    <!-- footer -->
+  </body>
+</html>

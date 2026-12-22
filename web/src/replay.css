@@ -1,0 +1,77 @@
+/* The replay of a game: the board and its controls beside the log on a wide screen, and above it
+   on a narrow one. */
+
+.replay-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  grid-template-areas:
+    "board log"
+    "controls log";
+  grid-template-rows: auto 1fr;
+  gap: 1rem 1.5rem;
+  margin-top: 1rem;
+}
+
+.replay-view .board {
+  grid-area: board;
+}
+
+.replay-controls,
+.replay-notice {
+  grid-area: controls;
+}
+
+/* A replay takes no input, so its board's tiles have no pointer. The board, a spectator's, never
+   takes the play page's waiting frame. */
+.replay-view .board .cell {
+  cursor: default;
+}
+
+.replay-side {
+  grid-area: log;
+  min-height: 0;
+}
+
+.replay-view .log {
+  max-height: 32rem;
+}
+
+@media (max-width: 56.25rem) {
+  .replay-view {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "board" "controls" "log";
+  }
+
+  .replay-view .log {
+    max-height: 18rem;
+  }
+}
+
+/* The slider takes the row's width; the buttons wrap under it at any zoom. */
+
+.replay-slider {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  font-weight: 700;
+}
+
+.replay-slider input {
+  flex: 1 1 12rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  accent-color: var(--accent);
+}
+
+.replay-controls [role="group"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.replay-position {
+  margin: 0.25rem 0;
+  font-variant-numeric: tabular-nums;
+}

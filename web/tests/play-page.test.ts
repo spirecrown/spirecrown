@@ -1,13 +1,18 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 import { createBoard } from "../src/board-view";
-import { builtPage, keptRoom, read, words } from "./dom-helpers";
+import { builtPage, keptRoom, links, read, words } from "./dom-helpers";
 
 const html = read("play.html");
 const doc = builtPage("play.html");
 
 function attr(selector: string, name: string): string | null | undefined {
   return doc.querySelector(selector)?.getAttribute(name);
+}
+
+/** The links of the header's "Pages" nav, in order: each one's words and where it goes. */
+function pagesNav(page: Document): [string, string | null][] {
+  return links(page.querySelectorAll('header.play-header nav[aria-label="Pages"] a'));
 }
 
 describe("play.html", () => {
@@ -143,8 +148,9 @@ describe("play.html", () => {
 
   // How-to-play plan: the header nav gains How to play after Teams. The unit guide: then Units.
   // Arenas plan: Arenas after Teams. The tutorial: Learn after Play's place, first here, since the
-  // page leaves out itself. Accounts plan: the account link last.
-  it("play.html: the header links to Learn, Teams, Arenas, How to play, Units, and the account, in that order", () => {
+  // page leaves out itself. Accounts plan: the account link last. Replays plan: My games after
+  // Teams.
+  it("play.html: the header links to Learn, Teams, My games, Arenas, How to play, Units, and the account, in that order", () => {
     const links = [...doc.querySelectorAll("header nav a")].map((link) => [
       link.textContent?.trim(),
       link.getAttribute("href"),
@@ -152,6 +158,7 @@ describe("play.html", () => {
     expect(links).toEqual([
       ["Learn", "/learn"],
       ["Teams", "/team"],
+      ["My games", "/games"],
       ["Arenas", "/play?arenas"],
       ["How to play", "/rules"],
       ["Units", "/units"],
@@ -421,6 +428,97 @@ describe("play.html", () => {
 
   it("play.html: the page never mentions Tactics Arena", () => {
     expect(html.toLowerCase()).not.toContain("tactics arena");
+  });
+});
+
+describe("games.html", () => {
+  const games = builtPage("games.html");
+  const content = (name: string) =>
+    games.querySelector(`meta[name="${name}"]`)?.getAttribute("content");
+
+  // Replays plan, test 52. "`web/games.html` (new): the same head as `team.html` (title "My
+  // Spirecrown games", description "The Spirecrown games kept in this browser, to replay,
+  // download, or share.", `noindex`, `appearance.js`, `style.css`, `replay.css`, `games.css`,
+  // `start.ts`), `body class="games" data-page="games"`, the header with Home and a "Pages" nav
+  // of Play and Teams". The head is the shared partial, and the nav, as every page's since, links
+  // every other page.
+  it("games.html: the header links every other page, and the page loads start.ts", () => {
+    expect(games.querySelector('header.play-header a[href="/"]')).not.toBeNull();
+    expect(pagesNav(games)).toEqual([
+      ["Play", "/play"],
+      ["Learn", "/learn"],
+      ["Teams", "/team"],
+      ["Arenas", "/play?arenas"],
+      ["How to play", "/rules"],
+      ["Units", "/units"],
+      ["Sign in", "/account"],
+    ]);
+
+    const scripts = [...games.querySelectorAll('script[type="module"]')];
+    expect(scripts.map((script) => script.getAttribute("src"))).toEqual(["/src/start.ts"]);
+    expect(games.querySelector('head script[src="/appearance.js"]:not([type])')).not.toBeNull();
+    expect(games.querySelectorAll("[data-page]")).toHaveLength(1);
+    expect(games.body.getAttribute("data-page")).toBe("games");
+    expect(games.body.classList.contains("games")).toBe(true);
+    const styles = [...games.querySelectorAll('link[rel="stylesheet"]')].map((style) =>
+      style.getAttribute("href"),
+    );
+    for (const sheet of ["/src/style.css", "/src/replay.css", "/src/games.css"]) {
+      expect(styles, sheet).toContain(sheet);
+    }
+
+    expect(games.documentElement.getAttribute("lang")).toBe("en");
+    expect(games.title).toBe("My Spirecrown games");
+    expect(content("description")).toBe(
+      "The Spirecrown games kept in this browser, to replay, download, or share.",
+    );
+    expect(content("robots")).toBe("noindex");
+    expect(content("viewport")).toBeTruthy();
+    expect(content("color-scheme")).toBe("dark light");
+  });
+
+  // The other pages link My games after Teams, as Play and Teams do. The account page keeps its
+  // own link, and the moderators' page, which no nav links, lists every page.
+  it("account.html and mod.html: the header links every page, My games after Teams", () => {
+    for (const page of ["account.html", "mod.html"]) {
+      expect(pagesNav(builtPage(page)), page).toEqual([
+        ["Play", "/play"],
+        ["Learn", "/learn"],
+        ["Teams", "/team"],
+        ["My games", "/games"],
+        ["Arenas", "/play?arenas"],
+        ["How to play", "/rules"],
+        ["Units", "/units"],
+        ["Sign in", "/account"],
+      ]);
+    }
+  });
+
+  // "`<noscript>` says "Spirecrown needs JavaScript to show your games."" start.ts fills and then
+  // removes the page's first status line, so that line is the loading line, beside the noscript
+  // line as on the other pages, and it comes before the page's own status lines.
+  it("games.html: a noscript line says what JavaScript is for, with the loading line beside it", () => {
+    const noscript = games.querySelector("noscript");
+    expect(noscript?.textContent?.replace(/\s+/g, " ").trim()).toContain(
+      "Spirecrown needs JavaScript to show your games.",
+    );
+    const line = games.querySelector('[role="status"]');
+    expect(line?.parentElement).toBe(noscript?.parentElement);
+    expect(line?.textContent?.trim()).toBe("");
+  });
+
+  // "`main` with the list section, the replay section, and the dialog": the page's heading is there
+  // before any script runs, and the delete dialog is closed.
+  it("games.html: the page has its heading, and its dialog is closed", () => {
+    expect(games.querySelectorAll("h1")).toHaveLength(1);
+    expect(games.querySelector("main h1")?.textContent?.trim()).toBe("My games");
+    const dialog = games.querySelector("main dialog");
+    expect(dialog).not.toBeNull();
+    expect(dialog?.hasAttribute("open")).toBe(false);
+  });
+
+  it("games.html: the page never mentions Tactics Arena", () => {
+    expect(read("games.html").toLowerCase()).not.toContain("tactics arena");
   });
 });
 

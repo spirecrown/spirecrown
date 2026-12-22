@@ -154,6 +154,7 @@ describe("appearance: the scheme and motion before the first paint", () => {
       "index.html",
       "play.html",
       "team.html",
+      "games.html",
       "rules.html",
       "privacy.html",
       "terms.html",

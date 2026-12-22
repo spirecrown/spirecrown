@@ -43,6 +43,7 @@ const APIS = [
 const KINDS: Record<string, string> = {
   localStorage: "Local storage",
   sessionStorage: "Session storage",
+  indexedDB: "Indexed database",
   caches: "Cache storage",
   "navigator.serviceWorker": "Service worker",
 };
@@ -167,6 +168,13 @@ describe("privacy: the policy lists what the code keeps", () => {
     ).toEqual([]);
     expect(new Set(apis.map((api) => KINDS[api]))).toEqual(
       new Set(browserRows().map((row) => cell(row, 1))),
+    );
+  });
+
+  it("privacy: the summary says the games you finish stay in your browser, as their row does", () => {
+    expect(storageRows().map((row) => cell(row, 0))).toContain("spirecrown.games");
+    expect(words(section("In short")[0])).toContain(
+      "Your choices, your teams, and the games you finish stay in your browser.",
     );
   });
 

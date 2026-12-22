@@ -1,10 +1,11 @@
 import { effects, unitIn, UNITS } from "@spirecrown/engine";
-import type { Direction, Forecast, GameState, Result, Side, UnitState } from "@spirecrown/engine";
+import type { Direction, Forecast, GameState, Side, UnitState } from "@spirecrown/engine";
 import { tokenBody, turned, unitSwatch } from "./grid";
 import { anyDialogOpen, html, setText, svg, term } from "./dom";
 import type { Match, MatchView, Mode } from "./match";
 import {
   DIRECTION_NAMES,
+  resultHeading,
   SIDE_NAMES,
   SPECIAL_NAMES,
   STATS,
@@ -18,6 +19,7 @@ import { teamLink } from "./team-code";
 import type { SavedTeam } from "./team-store";
 import type { OnlineGame } from "./online";
 import type { Look } from "./settings";
+import { inApp } from "./site";
 import { unitHref } from "./unit-links";
 import { pointAt, READ_MORE, rulesLink } from "./how-to-play";
 import { createSummary } from "./summary-view";
@@ -47,14 +49,6 @@ export function turnText(match: Match): string {
   const side = SIDE_NAMES[toMove];
   if (match.plays(toMove) || match.watching) return `${side} to move`;
   return match.online ? `${side} to move (your opponent)` : `${side} (computer) is thinking`;
-}
-
-/**
- * The result dialog's heading, "North wins" or "A draw", which also rises over the board and is
- * the turn line once a game is over.
- */
-export function resultHeading(result: Result): string {
-  return result.kind === "win" ? `${SIDE_NAMES[result.winner]} wins` : "A draw";
 }
 
 /** What the live region adds when the board turns at one screen. */
@@ -342,6 +336,10 @@ export function createPanel(
   );
   othersButton.addEventListener("click", watchOthers);
   const actions = [rematchButton, opponentButton, othersButton, again];
+  // Filled by `kept` once the game is kept in My games, or couldn't be.
+  const kept = html(doc, "p", { class: "result-kept", role: "status" });
+  /** The game whose dialog this is, so that the next game's starts with no kept line. */
+  let shown: Match | null = null;
   const summary = createSummary(doc);
   // The ending says how the game ended, which the dialog's name alone doesn't (WCAG 4.1.3).
   const dialog = html(
@@ -364,6 +362,7 @@ export function createPanel(
     // Filled by createReport after an online game against a signed-in opponent.
     html(doc, "p", { class: "result-report", hidden: "" }),
     html(doc, "p", { class: "result-actions" }, ...actions),
+    kept,
     summary.element,
   );
   // The game is over, so Escape leaves the result up rather than an unplayable board.
@@ -491,6 +490,10 @@ export function createPanel(
     const view = match.view();
     const { state } = match;
     const over = state.result !== null;
+    if (match !== shown) {
+      shown = match;
+      kept.replaceChildren();
+    }
     // A lesson's game ends with no dialog over the panel, so the turn line says how it ended.
     if (state.result) turn.replaceChildren(resultHeading(state.result));
     else turn.replaceChildren(swatch(doc, state.toMove), turnText(match));
@@ -553,5 +556,23 @@ export function createPanel(
     }
   }
 
-  return { element, dialog, update, clock: showClock };
+  /**
+   * Says the game was kept, with a link to its replay; or, given null, that it couldn't be. On the
+   * site the link opens a new tab, so that an online game's room stays open. The apps have one
+   * window, so there it opens in place.
+   */
+  function showKept(id: string | null, app = inApp()): void {
+    if (id === null) {
+      kept.replaceChildren("This game couldn't be saved in this browser, so it has no replay.");
+      return;
+    }
+    const link = html(doc, "a", { href: `/games#g=${id}` }, "Watch the replay");
+    if (!app) {
+      link.target = "_blank";
+      link.append(" (opens in a new tab)");
+    }
+    kept.replaceChildren("Saved in My games. ", link);
+  }
+
+  return { element, dialog, update, clock: showClock, kept: showKept };
 }

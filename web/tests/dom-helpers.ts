@@ -5,11 +5,13 @@ import { JSDOM } from "jsdom";
 import { withPartials } from "../scripts/partials";
 import { vi } from "vitest";
 
-export type Page = "index" | "play" | "team" | "rules" | "units" | "learn" | "account" | "mod";
+export type Page =
+  "index" | "play" | "team" | "games" | "rules" | "units" | "learn" | "account" | "mod";
 
 /** Every page of web/, each an input of the build. */
 export const PAGES = [
   "account.html",
+  "games.html",
   "index.html",
   "learn.html",
   "mod.html",
@@ -51,15 +53,27 @@ export function showPage(page: Page): void {
   document.replaceChild(document.adoptNode(parsed.documentElement), document.documentElement);
 }
 
-/** jsdom has no modal dialogs, so these open and close one as a browser would, close event included. */
+/** Puts the page's stylesheets in it as style elements, since jsdom loads no linked sheet. */
+export function loadSheets(): void {
+  for (const link of document.querySelectorAll('link[rel="stylesheet"]')) {
+    const css = readFileSync(`${import.meta.dirname}/..${link.getAttribute("href")}`, "utf8");
+    link.replaceWith(Object.assign(document.createElement("style"), { textContent: css }));
+  }
+}
+
+/**
+ * jsdom has no modal dialogs, so these open and close one as a browser would, return value and
+ * close event included.
+ */
 export function polyfillDialogs(): void {
   const dialog = HTMLDialogElement.prototype;
   dialog.showModal = function () {
     this.setAttribute("open", "");
   };
   dialog.show = dialog.showModal;
-  dialog.close = function () {
+  dialog.close = function (value?: string) {
     if (!this.hasAttribute("open")) return;
+    if (value !== undefined) this.returnValue = value;
     this.removeAttribute("open");
     this.dispatchEvent(new Event("close"));
   };
@@ -77,6 +91,50 @@ export function stubScroll(): Element[] {
 /** Each link's words and its address. */
 export const links = (elements: Iterable<Element>): [string, string | null][] =>
   [...elements].map((a) => [words(a), a.getAttribute("href")]);
+
+/**
+ * jsdom's blobs and files can't be read as streams, which a browser's can. This gives them
+ * `stream`, so that a page may compress a record here as it does in a browser.
+ */
+export function polyfillBlobStreams(): void {
+  if ("stream" in Blob.prototype) return;
+  Object.defineProperty(Blob.prototype, "stream", {
+    configurable: true,
+    writable: true,
+    value(this: Blob): ReadableStream<Uint8Array> {
+      const read = this.arrayBuffer();
+      return new ReadableStream({
+        async start(controller) {
+          controller.enqueue(new Uint8Array(await read));
+          controller.close();
+        },
+      });
+    },
+  });
+}
+
+/**
+ * Presses a button. jsdom submits no form to its dialog, so the submit button of a
+ * `method="dialog"` form closes the dialog here, with the button's value, as a browser does unless
+ * the page cancelled the submit.
+ */
+export function press(control: HTMLButtonElement | undefined): void {
+  if (!control) throw new Error("no such button to press");
+  let cancelled = false;
+  const heard = (event: Event) => (cancelled = event.defaultPrevented);
+  window.addEventListener("submit", heard);
+  control.click();
+  window.removeEventListener("submit", heard);
+  const dialog = control.closest("dialog");
+  const submits = control.type === "submit" && control.form?.getAttribute("method") === "dialog";
+  if (dialog?.hasAttribute("open") && submits && !cancelled) dialog.close(control.value);
+}
+
+/** Sets or removes a part of `navigator` that jsdom lacks. */
+export function browserHas(name: "clipboard" | "share", value: unknown): void {
+  if (value === undefined) Reflect.deleteProperty(navigator, name);
+  else Object.defineProperty(navigator, name, { configurable: true, value });
+}
 
 const UNSHOWN = "[hidden], dialog:not([open]), noscript, template, script, style";
 

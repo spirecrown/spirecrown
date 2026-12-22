@@ -20,7 +20,16 @@ export {
 } from "./counts";
 export type { Ending, GameCount, GameMode, LessonId } from "./counts";
 export { checkDice, commitTo, newSeed, rollAt } from "./dice";
-export { CLOSE, isRoomId, newId, newRoomId, newSeatToken, newToken } from "./ids";
+export {
+  base64url,
+  CLOSE,
+  fromBase64url,
+  isRoomId,
+  newId,
+  newRoomId,
+  newSeatToken,
+  newToken,
+} from "./ids";
 export {
   parseClientMessage,
   parseErrorReport,
@@ -82,7 +91,8 @@ export { CLAIM_SEATS, NAME_MAX, NAME_MIN, nameKeys, nameProblem, RECOVERY_CODES 
 export type { NameProblem } from "./sign-up";
 export { PHRASES } from "./phrases";
 export type { Phrase } from "./phrases";
-export { applyPlayed, recordedRoll, replay } from "./record";
+export { applyPlayed, playedBy, recordedRoll, replay, sameState } from "./record";
+export type { GameRecord } from "./record";
 export { turnLimit } from "./turns";
 export { REPORT_BYTES, withoutQueries } from "./report";
 export type { ErrorReport } from "./report";
