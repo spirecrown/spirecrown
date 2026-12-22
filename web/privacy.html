@@ -28,7 +28,11 @@
           no one else's scripts.
         </li>
         <li>An account is optional, and you can delete it at once from your account page.</li>
-        <li>Your choices, your teams, and the games you finish stay in your browser.</li>
+        <li>
+          Your choices, your teams, and the games you finish stay in your browser. While you're
+          signed in, your teams and your Settings are also kept with your account, so that they
+          follow you to every browser you sign in on.
+        </li>
         <li>
           An online game is kept on the server until an hour after it ends, then deleted. A game a
           player reports is copied and kept until a moderator decides on the report, and for a year
@@ -147,6 +151,20 @@
             <td>Until you sign out</td>
           </tr>
           <tr>
+            <th scope="row"><code>spirecrown.sync</code></th>
+            <td>Local storage</td>
+            <td>
+              Kept from when you sign in: your account's id, how far this device's clock is from the
+              server's, and your teams and your Settings as your account last had them, each with
+              when it last changed, so that only your changes are sent. Signing out leaves it here
+              unless you also remove your teams and settings.
+            </td>
+            <td>
+              Until you sign out and remove your teams and settings, clear it, or delete your
+              account
+            </td>
+          </tr>
+          <tr>
             <th scope="row"><code>spirecrown.files</code></th>
             <td>Cache storage</td>
             <td>
@@ -172,12 +190,13 @@
         Only an online game and your account send any of this to the server. Starting a game sends
         its turn time, and taking a seat sends your team and your seat token; the room keeps them,
         with every move, as the next section says. While you're signed in, the session cookie goes
-        with each request to Spirecrown, and when you make an account, the seat tokens of online
-        games you're playing are sent once, so that those games carry your name. A link to a team
-        carries the team after the <code>#</code> in the address, a part that browsers never send to
-        a server, and a link to a game's replay carries the whole game the same way. Each of these
-        does only what you asked for, so none needs a consent banner. To remove them all, clear this
-        site's data in your browser's settings.
+        with each request to Spirecrown, your teams and your Settings are sent to your account and
+        back, and when you make an account, the seat tokens of online games you're playing are sent
+        once, so that those games carry your name. A link to a team carries the team after the
+        <code>#</code> in the address, a part that browsers never send to a server, and a link to a
+        game's replay carries the whole game the same way. Each of these does only what you asked
+        for, so none needs a consent banner. To remove them all, clear this site's data in your
+        browser's settings.
       </p>
 
       <h2>What the server keeps</h2>
@@ -208,14 +227,18 @@
         account, sign in, add a passkey, or confirm it's you, it keeps the request for five minutes,
         with the name you chose if you're making an account; signing in to the app from the account
         page makes a code that lasts a minute. Your passkey's private key never leaves your device
-        or password manager. Other players and spectators see your name in your online games. We
-        keep all this to give you the account you asked for. Expired sign-ins, requests, and codes
-        are deleted every day. When you delete your account, everything about it is erased at once,
-        except two keys made from your name, lowercased and with lookalike letters such as 1 and l
-        made one, kept so that no one else can take your name, or one that looks like it, and pass
-        as you, which is our legitimate interest, and the reports you sent and the moderators'
-        records, as below. An online game you're playing keeps your name until its room is deleted,
-        an hour after the game ends.
+        or password manager. While you're signed in, it keeps your saved teams, each with its name
+        and formation, and your choices in Settings, each with when it last changed, so that they
+        follow you to every browser you sign in on; they're kept until you delete them or your
+        account. A team you delete is kept for a year as its id and when you deleted it, at most the
+        100 most recent, so that an older copy on another device doesn't bring it back. Other
+        players and spectators see your name in your online games. We keep all this to give you the
+        account you asked for. Expired sign-ins, requests, and codes are deleted every day. When you
+        delete your account, everything about it is erased at once, except two keys made from your
+        name, lowercased and with lookalike letters such as 1 and l made one, kept so that no one
+        else can take your name, or one that looks like it, and pass as you, which is our legitimate
+        interest, and the reports you sent and the moderators' records, as below. An online game
+        you're playing keeps your name until its room is deleted, an hour after the game ends.
       </p>
       <p data-binding="DB">
         If you report a player, the server keeps your report: your account, theirs, their name as it
@@ -314,10 +337,15 @@
         Cloudflare keeps that count for the minute it covers, and the game's server keeps none.
       </p>
       <p data-binding="AUTH_LIMIT">
-        When you make an account, sign in, add a passkey, confirm it's you, choose a new name, or
-        send a report, Cloudflare counts these requests from your IP address in the last minute, and
-        the server refuses more than 30, so that no one can flood it. Cloudflare keeps that count
-        for the minute it covers, and the game's server keeps none.
+        When you make an account, sign in, add a passkey, confirm it's you, choose a new name, send
+        a report, or download your data, Cloudflare counts these requests from your IP address in
+        the last minute, and the server refuses more than 30, so that no one can flood it.
+        Cloudflare keeps that count for the minute it covers, and the game's server keeps none.
+      </p>
+      <p data-binding="SYNC_LIMIT">
+        While you're signed in, Cloudflare counts your account's sync requests in the last minute,
+        and the server refuses more than 30, so that no one account can flood the server. Cloudflare
+        keeps that count for the minute it covers, and the game's server keeps none.
       </p>
       <p data-binding="LOBBY_LIMIT">
         When you connect to the lobby, Cloudflare counts the lobby connections from your IP address
@@ -360,13 +388,17 @@
 
       <h2>Your rights</h2>
       <p>
-        If you have an account, your account page shows what it holds, and deletes it at once. Your
-        account page also shows any moderator's decision about your account, and the reports you've
-        sent. Wherever you live, you may ask to see the data we hold about you, to correct it, or to
-        delete it, and you may object to how we use it. Without an account, Spirecrown keeps nothing
-        that says who you are, so we can find your data only if you tell us something that
-        identifies it, such as the link to an online game while its room is kept. Clearing this
-        site's data in your browser removes everything kept on your device.
+        If you have an account, your account page shows what it holds, and deletes it at once. It
+        also downloads your account's data as a file you can read or take to another service: your
+        name, passkeys, sign-ins, teams, settings, the moderators' notices, and the reports you've
+        sent. Reports other players made about you, and the moderators' records beyond their notices
+        to you, aren't in it; you may ask for them, as below. Your account page also shows any
+        moderator's decision about your account, and the reports you've sent. Wherever you live, you
+        may ask to see the data we hold about you, to correct it, or to delete it, and you may
+        object to how we use it. Without an account, Spirecrown keeps nothing that says who you are,
+        so we can find your data only if you tell us something that identifies it, such as the link
+        to an online game while its room is kept. Clearing this site's data in your browser removes
+        everything kept on your device.
       </p>
       <p>
         If you are in the European Union or the United Kingdom, you may also complain to your data

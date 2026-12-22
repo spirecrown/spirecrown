@@ -34,6 +34,20 @@ describe("settings: the choices kept on the device", () => {
     expect(createSettings(storage, window).get()).toEqual(DEFAULTS);
   });
 
+  // Review: a change rewrote the store from this version's settings, so the sync sent a later
+  // version's setting as deleted, and its new option as the default, to every device.
+  it("settings: a change keeps the settings and options of a later version as stored", () => {
+    const storage = memory();
+    storage.setItem("spirecrown.settings", '{"sound":"off","motion":"slow","moves":"confirm"}');
+    createSettings(storage, window).set("scheme", "dark");
+    expect(JSON.parse(storage.getItem("spirecrown.settings") ?? "")).toEqual({
+      sound: "off",
+      motion: "slow",
+      moves: "confirm",
+      scheme: "dark",
+    });
+  });
+
   it("settings: a change is announced with the whole settings", () => {
     const settings = createSettings(memory(), window);
     const heard: Settings[] = [];

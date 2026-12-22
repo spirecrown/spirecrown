@@ -1,5 +1,8 @@
 import { DEFAULT_TEAM, placesUsed, TEAM_PLACES, validateTeam } from "@spirecrown/engine";
 import type { Placement } from "@spirecrown/engine";
+import { newToken } from "@spirecrown/protocol";
+import { TEAMS_MAX } from "@spirecrown/protocol/sync";
+import { signedInName } from "./account-link";
 import { announce, anyDialogOpen, copyField, finder, html } from "./dom";
 import { createFormationView } from "./formation-view";
 import { wireHowToPlay } from "./how-to-play";
@@ -11,7 +14,7 @@ import { siteOrigin } from "./site";
 import { lasts } from "./storage";
 import type { Store } from "./storage";
 import { decodeTeam, encodeTeam, readLink, teamLink } from "./team-code";
-import { cleanName, loadTeams, shownName, TEAMS_KEY, updateTeams } from "./team-store";
+import { cleanName, loadTeams, shownName, TEAMS_EVENT, TEAMS_KEY, updateTeams } from "./team-store";
 import type { SavedTeam } from "./team-store";
 import { wireUnitGuide } from "./unit-links";
 
@@ -74,6 +77,8 @@ export function createTeamPage(
   let current: Current = { id: null, name: "", waits: false, opened: "" };
   /** The last write was refused, or storage forgets on reload: what is kept here won't last. */
   let refused = !lasts(storage);
+  /** The last team to be added wasn't: the device keeps TEAMS_MAX already. */
+  let full = false;
 
   const builder = new Builder(DEFAULT_TEAM);
   let look = createSettings(storage, win).get().look;
@@ -97,22 +102,27 @@ export function createTeamPage(
     return `Team ${number}`;
   }
 
+  /** 12 random bytes: two devices can't make the same id, as they could from the time. */
   function freshId(): string {
-    return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    return newToken((bytes) => crypto.getRandomValues(new Uint8Array(bytes)), 12);
   }
 
-  /** Changes the stored teams; false if nothing was written. */
+  /** Changes the stored teams, and tells the sync; false if nothing was written. */
   function write(change: (stored: SavedTeam[]) => SavedTeam[]): boolean {
     const stored = updateTeams(storage, change);
     if (stored) teams = stored;
     refused = !stored || !lasts(storage);
+    if (stored) win.dispatchEvent(new (win as typeof window).Event(TEAMS_EVENT));
     return stored !== null;
   }
 
-  /** Adds the team being edited to the saved teams; false if the browser refused. */
+  /** Adds the team being edited to the saved teams; false if the browser refused or it is full. */
   function add(code: string): boolean {
     const id = freshId();
-    if (!write((stored) => [...stored, { id, name: cleanName(current.name), code }])) return false;
+    full = teams.length >= TEAMS_MAX;
+    if (full || !write((stored) => [...stored, { id, name: cleanName(current.name), code }])) {
+      return false;
+    }
     current = { ...current, id, waits: false, opened: code };
     return true;
   }
@@ -147,6 +157,9 @@ export function createTeamPage(
   function statusText(): string {
     const view = builder.view();
     if (view.broken.length > 0) return `Not saved: ${brokenText(view)}.`;
+    if (full) {
+      return `You have ${TEAMS_MAX} teams, the most you can keep. Delete one to save this team.`;
+    }
     if (refused) return "Couldn't save on this device. Copy the link to keep this team.";
     const ready = `${view.placesUsed} of ${TEAM_PLACES} places. Ready to play.`;
     return current.waits ? `${ready} Not saved: Save to my teams keeps it.` : ready;
@@ -227,6 +240,7 @@ export function createTeamPage(
 
   function open(next: Current, formation: Placement[]): void {
     current = next;
+    full = false;
     builder.load(formation);
     nameInput.value = next.name;
     openError.textContent = "";
@@ -237,9 +251,14 @@ export function createTeamPage(
     win.history.replaceState(null, "", win.location.pathname);
   }
 
-  function openSaved(team: SavedTeam): void {
+  /** Puts the saved team in the editor. */
+  function load(team: SavedTeam): void {
     const formation = decodeTeam(team.code) ?? [];
     open({ id: team.id, name: team.name, waits: false, opened: team.code }, formation);
+  }
+
+  function openSaved(team: SavedTeam): void {
+    load(team);
     forget();
     say(`${shownName(team.name)} opened. ${statusText()}`);
   }
@@ -337,7 +356,10 @@ export function createTeamPage(
     const { id } = current;
     const question = {
       heading: `Delete ${name}?`,
-      text: `${name} will be gone from this device. This can't be undone.`,
+      // Signed in, the sync deletes it from the account, and so from every browser signed in.
+      text: signedInName(storage)
+        ? `${name} will be gone from your account and every browser you're signed in on. This can't be undone.`
+        : `${name} will be gone from this device. This can't be undone.`,
       keep: "Keep it",
       go: "Delete",
     };
@@ -394,15 +416,29 @@ export function createTeamPage(
     }
   });
 
-  // Another tab changed the saved teams: the list shows them, and a team deleted there stays open
-  // here, kept only if Save is pressed.
+  // Another tab or the sync changed the saved teams: the list shows them, and says so if they
+  // differ. A team deleted there stays open here, kept only if Save is pressed. The open team
+  // changed there is opened as it is now, so that the next edit here doesn't put it back.
   win.addEventListener("storage", (event) => {
     if (event.key !== TEAMS_KEY && event.key !== null) return;
+    const before = JSON.stringify(teams);
+    const was = teams.find((team) => team.id === current.id);
     teams = loadTeams(storage);
-    const gone = current.id !== null && !teams.some((team) => team.id === current.id);
+    const now = teams.find((team) => team.id === current.id);
+    const gone = current.id !== null && !now;
+    const moved = was && now && (was.name !== now.name || was.code !== now.code);
     if (gone) current = { ...current, id: null, waits: true };
+    if (moved) load(now);
     render();
-    if (gone) say(`${shownName(current.name)} was deleted in another tab. ${statusText()}`);
+    if (gone) {
+      say(
+        `${shownName(current.name)} was deleted in another tab or on another device. ${statusText()}`,
+      );
+    } else if (moved) {
+      say(`${shownName(now.name)} changed in another tab or on another device. ${statusText()}`);
+    } else if (JSON.stringify(teams) !== before) {
+      say("Your saved teams changed in another tab or on another device.");
+    }
   });
 
   // A change in Settings shows at once.

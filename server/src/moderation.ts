@@ -89,6 +89,25 @@ export function moderated(
   };
 }
 
+/** The account's notices, newest first: the last `limit`, or every one. */
+export async function noticesOf(
+  db: D1Database,
+  accountId: string,
+  limit?: number,
+): Promise<Notice[]> {
+  // SQLite reads a negative LIMIT as none.
+  const { results } = await db
+    .prepare(
+      `SELECT at, action, term, reason, ends_at AS endsAt, account_name AS oldName,
+       new_name AS newName FROM mod_log
+       WHERE account_id = ? AND action IN (${NOTICED.map(() => "?").join(", ")})
+       ORDER BY id DESC LIMIT ?`,
+    )
+    .bind(accountId, ...NOTICED, limit ?? -1)
+    .all<Notice>();
+  return results;
+}
+
 /** The account's standing as its own page shows it. */
 export async function standingOf(
   db: D1Database,
@@ -101,17 +120,9 @@ export async function standingOf(
       .bind(accountId)
       .first<ModeratedRow>(),
     isModerator(db, accountId),
-    db
-      .prepare(
-        `SELECT at, action, term, reason, ends_at AS endsAt, account_name AS oldName,
-         new_name AS newName FROM mod_log
-         WHERE account_id = ? AND action IN (${NOTICED.map(() => "?").join(", ")})
-         ORDER BY id DESC LIMIT ?`,
-      )
-      .bind(accountId, ...NOTICED, NOTICES)
-      .all<Notice>(),
+    noticesOf(db, accountId, NOTICES),
   ]);
-  return { ...moderated(account, now), moderator, notices: notices.results };
+  return { ...moderated(account, now), moderator, notices };
 }
 
 /** The account as a moderator sees it, with its reports, open first, and its log rows. */

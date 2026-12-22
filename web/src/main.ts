@@ -1,4 +1,4 @@
-import { showAccountLink } from "./account-link";
+import { showAccountLink, startSync } from "./account-link";
 import { loadDownloads, platformOf, showDownload } from "./download";
 import { startOffline } from "./offline";
 import { reportErrors } from "./reports";
@@ -22,6 +22,7 @@ startOffline(window);
 function start(): void {
   writeYears(document);
   showAccountLink(document);
+  startSync();
 }
 
 enterApp(location, (url) => location.replace(url));

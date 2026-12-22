@@ -74,10 +74,36 @@ export type Look = Settings["look"];
 /** The event on `window` that carries the whole settings after each change. */
 export const SETTINGS_EVENT = "spirecrown:settings";
 
-const KEY = "spirecrown.settings";
+/** Where the settings are kept: a flat JSON object of each setting's value by its name. */
+export const SETTINGS_KEY = "spirecrown.settings";
 
 /** The settings by name, in the table's order. */
 export const SETTING_NAMES = Object.keys(SETTINGS) as (keyof Settings)[];
+
+/**
+ * The settings as stored, with every field a version wrote, or null when what is stored is in a
+ * form this version doesn't know.
+ */
+export function storedSettings(storage: Store): Record<string, unknown> | null {
+  try {
+    const stored: unknown = JSON.parse(storage.getItem(SETTINGS_KEY) ?? "{}");
+    return typeof stored === "object" && stored !== null && !Array.isArray(stored)
+      ? (stored as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Stores the settings as they are, and gives whether the store took them. */
+export function storeSettings(storage: Store, settings: Record<string, unknown>): boolean {
+  try {
+    storage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** The stored value if it is one of the setting's options, and otherwise its default. */
 function valueOf<Name extends keyof Settings>(name: Name, stored: unknown): Settings[Name] {
@@ -96,15 +122,10 @@ export function createSettings(storage: Store, win: typeof window) {
   /** The visit's choices since the store last refused one, or undefined while it keeps them. */
   let unkept: Settings | undefined;
   const read = (): Settings => {
-    let stored: unknown;
-    try {
-      stored = JSON.parse(storage.getItem(KEY) ?? "null");
-    } catch {
-      // A value that cannot be read is no choice.
-    }
-    const record = typeof stored === "object" && stored !== null ? stored : {};
+    // A value that cannot be read is no choice.
+    const stored = storedSettings(storage) ?? {};
     return Object.fromEntries(
-      SETTING_NAMES.map((name) => [name, valueOf(name, (record as Record<string, unknown>)[name])]),
+      SETTING_NAMES.map((name) => [name, valueOf(name, stored[name])]),
     ) as Settings;
   };
   const get = (): Settings => unkept ?? read();
@@ -115,19 +136,15 @@ export function createSettings(storage: Store, win: typeof window) {
     if (event.persisted) announce();
   });
   win.addEventListener("storage", (event) => {
-    if (event.key === KEY) announce();
+    if (event.key === SETTINGS_KEY) announce();
   });
   return {
     get,
     set<Name extends keyof Settings>(name: Name, value: Settings[Name]): void {
-      const chosen = { ...get(), [name]: value };
-      try {
-        storage.setItem(KEY, JSON.stringify(chosen));
-        unkept = undefined;
-      } catch {
-        // Storage full or blocked: the choice lasts as long as the page.
-        unkept = chosen;
-      }
+      // What is stored keeps a later version's settings and options, which this page doesn't know.
+      const stored = { ...storedSettings(storage), ...unkept, [name]: value };
+      // Storage full or blocked: the choice lasts as long as the page.
+      unkept = storeSettings(storage, stored) ? undefined : { ...get(), [name]: value };
       announce();
     },
     /** Whether a choice outlasts the visit: not when the store forgets or refused the last one. */

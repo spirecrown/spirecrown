@@ -230,6 +230,11 @@ export async function read<T = Record<string, unknown>>(response: Response): Pro
   return (await response.json()) as T;
 }
 
+/** A response's status and the problem it names. */
+export async function problemOf(response: Response): Promise<[number, unknown]> {
+  return [response.status, (await read(response)).problem];
+}
+
 /** The cookie a browser sends back for this response's Set-Cookie. */
 export function cookieOf(response: Response): string {
   const set = response.headers.get("Set-Cookie");
@@ -321,6 +326,14 @@ export async function moderator(name: string) {
   return { cookie, passkey, id, response };
 }
 
+/** The reason a moderator gives for an action, unless a test gives another. */
+export const REASON = "You played moves chosen by a program in several games.";
+
+/** A moderator's action with this session, and the answer. */
+export function act(cookie: string, body: object): Promise<Response> {
+  return request("/api/mod/actions", { cookie, body: { reason: REASON, ...body } });
+}
+
 /** A game ended by a surrender, its players signed in with these cookies, North's first, or guests. */
 export async function finishedGame([north, south]: (string | null)[] = []) {
   const cookie = (each = null as string | null) => (each ? { Cookie: each } : {});
@@ -343,6 +356,12 @@ export async function rows<T = Record<string, unknown>>(sql: string, ...values: 
     .bind(...values)
     .all<T>();
   return results;
+}
+
+/** The id of the account with this name. */
+export async function idOf(name: string): Promise<string> {
+  const [row] = await rows<{ id: string }>("SELECT id FROM accounts WHERE name = ?", name);
+  return row?.id ?? "";
 }
 
 export function run(sql: string, ...values: unknown[]) {

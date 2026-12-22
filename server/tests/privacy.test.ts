@@ -36,6 +36,7 @@ const LIMITED: Record<string, string> = {
   "POST /api/mod/confirm": "confirm it's you",
   "POST /api/account/name": "choose a new name",
   "POST /api/reports": "send a report",
+  "GET /api/account/data": "download your data",
 };
 
 describe("privacy", () => {

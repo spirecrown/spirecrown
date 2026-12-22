@@ -2,11 +2,21 @@
 //
 // The header's account link, on play.html: "Sign in", or the signed-in name, kept on the device
 // under spirecrown.account.
-import { beforeEach, describe, expect, it } from "vitest";
-import { ACCOUNT_KEY, rememberName, showAccountLink, signedInName } from "../src/account-link";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ACCOUNT_KEY,
+  rememberName,
+  showAccountLink,
+  signedInName,
+  startSync,
+} from "../src/account-link";
 import { siteStorage } from "../src/storage";
 import { showPage } from "./dom-helpers";
 import { memory } from "./helpers";
+
+// The sync's start, which the page's sync would make.
+const start = vi.hoisted(() => vi.fn());
+vi.mock("../src/sync", () => ({ pageSync: () => ({ start }) }));
 
 function link(): HTMLAnchorElement {
   const found = document.querySelector<HTMLAnchorElement>(".account-link");
@@ -79,5 +89,46 @@ describe("account link", () => {
     rememberName(full, "keltz");
     showAccountLink(document, full);
     expect(link().textContent).toBe("Sign in");
+  });
+
+  // Play now and the team page have no room in their budgets for the sync, and a signed-out page
+  // has no use for it.
+  it("account link: startSync loads and starts the sync only on a page opened signed in", async () => {
+    const storage = memory();
+    startSync(storage, new EventTarget() as Window);
+    await vi.dynamicImportSettled();
+    expect(start).not.toHaveBeenCalled();
+    rememberName(storage, "keltz");
+    startSync(storage, new EventTarget() as Window);
+    await vi.dynamicImportSettled();
+    expect(start).toHaveBeenCalledOnce();
+  });
+
+  // Review: a page open while signed out never synced after a sign-in in another tab, or one
+  // made before Back brought the page from the back/forward cache.
+  it("account link: startSync starts the sync once a sign-in elsewhere shows here", async () => {
+    start.mockClear();
+    const storage = memory();
+    const win = new EventTarget() as Window;
+    startSync(storage, win);
+    rememberName(storage, "keltz");
+    win.dispatchEvent(new StorageEvent("storage", { key: "spirecrown.seats" }));
+    win.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false }));
+    await vi.dynamicImportSettled();
+    expect(start).not.toHaveBeenCalled();
+    win.dispatchEvent(new StorageEvent("storage", { key: ACCOUNT_KEY }));
+    win.dispatchEvent(new StorageEvent("storage", { key: ACCOUNT_KEY }));
+    await vi.dynamicImportSettled();
+    expect(start).toHaveBeenCalledOnce();
+
+    // Back brings a page that was away while another page signed in.
+    start.mockClear();
+    const away = memory();
+    const back = new EventTarget() as Window;
+    startSync(away, back);
+    rememberName(away, "keltz");
+    back.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    await vi.dynamicImportSettled();
+    expect(start).toHaveBeenCalledOnce();
   });
 });

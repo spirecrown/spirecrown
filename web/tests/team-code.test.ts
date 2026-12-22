@@ -1,5 +1,6 @@
 import { formationTiles, UNITS } from "@spirecrown/engine";
 import type { Placement, UnitType } from "@spirecrown/engine";
+import { fits, teamValue } from "@spirecrown/protocol/sync";
 import { describe, expect, it } from "vitest";
 import { CODE_TYPES, decodeTeam, encodeTeam, readLink, teamLink } from "../src/team-code";
 import { DEFAULT_TEAM, sorted } from "./helpers";
@@ -139,5 +140,15 @@ describe("team-code: review fixes", () => {
     expect(decodeTeam(code)).toHaveLength(49);
     expect(decodeTeam(`${code}00`)).toBeNull();
     expect(decodeTeam(`1${"00".repeat(500_000)}`)).toBeNull();
+  });
+
+  // Review: protocol's sync holds a share code to a pattern of its own, so every code made here
+  // must fit it, or the team would never sync.
+  it("team-code: the longest codes, with every character of the alphabet, fit a synced team", () => {
+    for (const type of [CODE_TYPES[0], CODE_TYPES.at(-1)] as UnitType[]) {
+      const code = encodeTeam(TILES.map(({ x, y }) => ({ type, x, y })));
+      const value = teamValue("Team", code);
+      expect(fits({ kind: "team", key: "t1", value, at: 0 }), code).toBe(true);
+    }
   });
 });

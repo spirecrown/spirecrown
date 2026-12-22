@@ -127,7 +127,34 @@
           <button type="button" class="new-codes">Make new codes</button>
         </div>
 
+        <section class="sync" aria-labelledby="sync-heading">
+          <h3 id="sync-heading">Teams and settings</h3>
+          <p>
+            Your saved teams and your settings follow your account to every browser you sign in on.
+            When one changes in two places, the later change is kept.
+          </p>
+          <p class="sync-status" role="status"></p>
+        </section>
+
+        <section class="data" aria-labelledby="data-heading">
+          <h3 id="data-heading">Your data</h3>
+          <p>
+            Download your account's data as a JSON file you can read or take elsewhere: your name,
+            passkeys, sign-ins, teams, settings, the moderators' notices, and the reports you've
+            sent.
+          </p>
+          <button type="button" class="download-data">Download my data</button>
+          <p class="data-status" role="status"></p>
+        </section>
+
         <h3>Signing out</h3>
+        <p class="agree">
+          <label>
+            <input id="forget" type="checkbox" aria-describedby="forget-hint" />
+            Also remove your teams and settings from this browser
+          </label>
+        </p>
+        <p id="forget-hint" class="hint">For a computer you share. They stay in your account.</p>
         <p class="sign-out-actions">
           <button type="button" class="sign-out">Sign out</button>
           <button type="button" class="sign-out-others">Sign out on every other device</button>
@@ -135,8 +162,9 @@
 
         <h3>Delete your account</h3>
         <p>
-          Deleting your account erases it at once, with your passkeys and recovery codes. Teams and
-          games saved on this device stay here.
+          Deleting your account erases it at once, with your passkeys, your recovery codes, and the
+          teams and settings kept with it. The teams and settings on this browser stay here, and so
+          do games saved on this device.
         </p>
         <button type="button" class="delete-account danger">Delete account…</button>
       </section>

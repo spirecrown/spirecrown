@@ -4,8 +4,9 @@
 // address, in wrangler.jsonc's CREATE_LIMIT, REPORT_LIMIT, and COUNT_LIMIT bindings. So are lobby
 // connections, 20 a minute per address in LOBBY_LIMIT: a pairing closes two of them, so the rooms
 // the lobby makes for one address stay within CREATE_LIMIT's 10. And so are watching sockets, 30
-// a minute per address in WATCH_LIMIT, and account requests, 30 a minute per address in
-// AUTH_LIMIT. The numbers for reports and moderation follow the accounts'.
+// a minute per address in WATCH_LIMIT, account requests, 30 a minute per address in AUTH_LIMIT,
+// and syncs, 30 a minute per account in SYNC_LIMIT. The numbers for reports and moderation follow
+// the accounts'.
 
 /** A command is under 200 bytes and a join under 1 KiB; anything larger closes the socket (1009). */
 export const MESSAGE_BYTES = 4 * 1024;
@@ -135,3 +136,15 @@ export const REPORT_KEEP_MS = 365 * DAY_MS;
  * disputed. migrations/0002_moderation.sql's mod_log_kept trigger holds the same number.
  */
 export const MOD_LOG_MS = 3 * 365 * DAY_MS;
+
+/**
+ * A sync's body: the Fetch standard's 64 KiB for keepalive requests, so a sync can outlive its
+ * page.
+ */
+export const SYNC_BYTES = 64 * 1024;
+
+/**
+ * How long a deleted team is remembered, against an older copy on a device unused that long (a
+ * guess).
+ */
+export const TOMBSTONE_MS = 365 * DAY_MS;

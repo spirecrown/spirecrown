@@ -10,12 +10,16 @@ import { placeholderName } from "../src/moderation";
 import worker from "../src/worker";
 import { softPasskey } from "./authenticator";
 import {
+  act,
   confirmModerator,
   createRoom,
   finishedGame,
+  idOf,
   moderator,
   open,
+  problemOf,
   read,
+  REASON,
   report,
   request,
   rows,
@@ -28,7 +32,6 @@ import { TEAM } from "../../protocol/tests/helpers";
 
 const MINUTE = 60 * 1000;
 const YEAR = 365 * DAY_MS;
-const REASON = "You played moves chosen by a program in several games.";
 
 // D1 keeps its rows from one test to the next in a file: each test starts with no accounts, and so
 // with no reports or moderators. The log keeps its rows, as it must; each test reads its own
@@ -45,10 +48,6 @@ function random(bytes: number): Uint8Array {
   return crypto.getRandomValues(new Uint8Array(bytes));
 }
 
-async function problemOf(response: Response): Promise<[number, unknown]> {
-  return [response.status, (await read(response)).problem];
-}
-
 /** An account made by SQL, for a reporter who sends no request; its id. */
 async function account(name: string): Promise<string> {
   const id = newId(random, 26);
@@ -60,11 +59,6 @@ async function account(name: string): Promise<string> {
     Date.now(),
   );
   return id;
-}
-
-async function idOf(name: string): Promise<string> {
-  const [row] = await rows<{ id: string }>("SELECT id FROM accounts WHERE name = ?", name);
-  return row?.id ?? "";
 }
 
 /** A report stored by SQL, as the report route stores one. */
@@ -89,10 +83,6 @@ async function reported(reporters = 3) {
     await fileReport(id, await account(`reporter${each}`), each === 0 ? "cheating" : "conduct");
   }
   return { ...keltz, id };
-}
-
-function act(cookie: string, body: object): Promise<Response> {
-  return request("/api/mod/actions", { cookie, body: { reason: REASON, ...body } });
 }
 
 function get(path: string, cookie: string | null): Promise<Response> {

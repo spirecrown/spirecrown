@@ -33,7 +33,8 @@ import {
 } from "./setup";
 import type { Setup } from "./setup";
 import { siteStorage } from "./storage";
-import { findTeam, loadTeams } from "./team-store";
+import { findTeam } from "./team-code";
+import { loadTeams } from "./team-store";
 import type { SavedTeam } from "./team-store";
 import { createThinker } from "./thinker";
 import { wireUnitGuide } from "./unit-links";

@@ -4,7 +4,9 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   finishedGame,
+  idOf,
   moderator,
+  problemOf,
   read,
   report,
   request,
@@ -26,15 +28,6 @@ beforeEach(async () => {
     ),
   );
 });
-
-async function problemOf(response: Response): Promise<[number, unknown]> {
-  return [response.status, (await read(response)).problem];
-}
-
-async function idOf(name: string): Promise<string> {
-  const [row] = await rows<{ id: string }>("SELECT id FROM accounts WHERE name = ?", name);
-  return row?.id ?? "";
-}
 
 /** keltz, North, and ann, South, signed in, in a game keltz surrendered. */
 async function keltzAndAnn() {

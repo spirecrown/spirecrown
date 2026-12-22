@@ -15,15 +15,20 @@ export type Problem =
   /** This device already holds a passkey for the account. */
   | "exists"
   /** Another account took the name between its check and the passkey. */
-  | "taken-late";
+  | "taken-late"
+  /** The server serves a newer version of the protocol than this page's. */
+  | "outdated";
 
 /** What only the page finds wrong, or adds to a problem's words. */
 type Noticed = "remove-it" | "remove-new" | "unsaved" | "unsupported" | "copy-failed";
 
 export type Result<T> =
   | { ok: true; data: T }
-  /** `id`: the passkey, when the server doesn't know it. */
-  | { ok: false; problem: Problem; id?: string };
+  /**
+   * `id`: the passkey, when the server doesn't know it. `over`: how many teams are past the
+   * account's ceiling.
+   */
+  | { ok: false; problem: Problem; id?: string; over?: number };
 
 /** The words for each problem, as the page shows them, beside a field or in the status line. */
 export const PROBLEMS: Record<Problem | Noticed, string> = {
@@ -50,6 +55,7 @@ export const PROBLEMS: Record<Problem | Noticed, string> = {
   unsupported: "This browser can't use passkeys. Use a recent Safari, Chrome, Edge, or Firefox.",
   rate: "Too many tries from your network. Wait a minute and try again.",
   network: "Spirecrown couldn't be reached. Check your connection and try again.",
+  outdated: "This version of Spirecrown is out of date. Reload the page to update it.",
   "signed-out": "You were signed out. Sign in again.",
   "last-passkey": "This is your only passkey. Add another before removing it.",
   confirm: "Confirm it's you with your passkey.",
@@ -67,9 +73,11 @@ export const PROBLEMS: Record<Problem | Noticed, string> = {
   "not-due": "Your name can't be changed. Reload the page.",
   "not-found": "That player or report no longer exists.",
   state: "The account changed since you opened it. Here it is now.",
+  "teams-full": "Your account can keep 100 teams.",
   // The page never sends these: the server's answer to a request it didn't expect.
   malformed: "Something went wrong. Reload the page and try again.",
   origin: "Something went wrong. Reload the page and try again.",
+  "other-account": "Something went wrong. Reload the page and try again.",
 };
 
 /**
@@ -85,20 +93,39 @@ export function oneAtATime(): (run: () => Promise<void>) => () => void {
   };
 }
 
-/** A request to an API route, at the protocol's version, its body as JSON for a `POST`. */
+/**
+ * A request to an API route, at the protocol's version, its body as JSON for a `POST`; with
+ * `keepalive`, it outlives the page that sends it.
+ */
 export async function api<T>(
   path: string,
-  { method = "POST", body = {} }: { method?: string; body?: object } = {},
+  {
+    method = "POST",
+    body = {},
+    keepalive = false,
+  }: { method?: string; body?: object; keepalive?: boolean } = {},
 ): Promise<Result<T>> {
   let response: Response;
   try {
-    response = await fetch(apiAddress(path), method === "POST" ? jsonPost(body) : { method });
+    const init = method === "POST" ? jsonPost(body) : { method };
+    response = await fetch(apiAddress(path), keepalive ? { ...init, keepalive } : init);
   } catch {
     return { ok: false, problem: "network" };
   }
-  const data = (await response.json().catch(() => ({}))) as T & { problem?: Problem; id?: string };
+  const data = (await response.json().catch(() => ({}))) as T & {
+    problem?: Problem;
+    id?: string;
+    over?: number;
+  };
   if (response.ok) return { ok: true, data };
-  // A 429 with no words of its own is the rate limit's.
-  const problem = data.problem ?? (response.status === 429 ? "rate" : "malformed");
-  return { ok: false, problem, ...(data.id && { id: data.id }) };
+  // A 429 with no words of its own is the rate limit's, and a 410 the server's version's.
+  const problem =
+    data.problem ??
+    (response.status === 429 ? "rate" : response.status === 410 ? "outdated" : "malformed");
+  return {
+    ok: false,
+    problem,
+    ...(data.id && { id: data.id }),
+    ...(data.over !== undefined && { over: data.over }),
+  };
 }

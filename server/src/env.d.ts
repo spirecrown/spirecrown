@@ -11,6 +11,7 @@ declare namespace Cloudflare {
     WATCH_LIMIT: RateLimit;
     GAMES: AnalyticsEngineDataset;
     AUTH_LIMIT: RateLimit;
+    SYNC_LIMIT: RateLimit;
     DB: D1Database;
     ORIGINS: string;
     TIME_SCALE: string;

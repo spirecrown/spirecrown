@@ -16,6 +16,7 @@ import {
   openWatcher,
   ORIGIN,
   optionsFrom,
+  problemOf,
   read,
   request,
   rows,
@@ -57,10 +58,6 @@ async function view(cookie: string) {
     codesLeft: number;
     fresh: boolean;
   }>(response);
-}
-
-async function problemOf(response: Response): Promise<[number, unknown]> {
-  return [response.status, (await read(response)).problem];
 }
 
 function nameCheck(name: string, headers: Record<string, string> = {}) {

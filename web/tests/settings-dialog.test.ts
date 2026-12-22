@@ -126,7 +126,7 @@ describe("settings dialog", () => {
   it("settings dialog: the storage line says when settings won't last", () => {
     const { dialog } = wired();
     expect(words(dialog.querySelector(".settings-storage"))).toBe(
-      "Changes apply at once and are kept on this device.",
+      "Changes apply at once and are kept on this device, and in your account when you're signed in.",
     );
     showPage("play");
     const blocked = siteStorage(() => {

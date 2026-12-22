@@ -9,8 +9,9 @@ import {
   startAuthentication,
   startRegistration,
 } from "@simplewebauthn/browser";
+import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Notice, Standing } from "@spirecrown/protocol";
+import type { AccountData, Notice, Standing } from "@spirecrown/protocol";
 import type { AccountView } from "../src/account-api";
 import { PROBLEMS } from "../src/account-api";
 import { ACCOUNT_KEY } from "../src/account-link";
@@ -19,10 +20,16 @@ import { showAccount } from "../src/account-page";
 // it is done by the time a test settles.
 import "../src/account-standing";
 import { saveToken } from "../src/seats";
+import { SETTINGS_KEY } from "../src/settings";
+import type { SiteStore } from "../src/storage";
+import { LEDGER_KEY } from "../src/sync";
+import { loadTeams, saveTeams } from "../src/team-store";
+import type { SavedTeam } from "../src/team-store";
 import { button, CONTACT, isShown, loadSheets, polyfillDialogs, showPage } from "./dom-helpers";
-import { answer, ok, refused, sent, settle, standInServer } from "./fetch-helpers";
+import { answer, ok, refused, sent, settle, standInServer, waiting } from "./fetch-helpers";
 import type { Reply } from "./fetch-helpers";
 import { memory, ROOM, START } from "./helpers";
+import { account, item, itemsOf, NEST, requests, RUSH, SYNC, WALL } from "./sync-helpers";
 
 vi.mock("@simplewebauthn/browser", () => ({
   browserSupportsWebAuthn: vi.fn(() => true),
@@ -51,13 +58,6 @@ function view(passkeys = 1, change: Partial<AccountView> = {}): AccountView {
     standing: { closed: false, mutedUntil: null, renameDue: false, moderator: false, notices: [] },
     ...change,
   };
-}
-
-/** A promise the test settles by hand. */
-function waiting<T>() {
-  let resolve: (value: T) => void = () => undefined;
-  const promise = new Promise<T>((done) => (resolve = done));
-  return { promise, resolve: (value: T) => resolve(value) };
 }
 
 async function press(words: string): Promise<void> {
@@ -116,14 +116,36 @@ function heading(selector: string): Element | null {
 async function open({
   signedIn = null as AccountView | null,
   search = "",
-  storage = memory(),
+  storage = memory() as SiteStore,
   loadStanding = undefined as Parameters<typeof showAccount>[3],
+  loadSync = undefined as Parameters<typeof showAccount>[4],
 } = {}) {
   showPage("account");
   polyfillDialogs();
   answer("GET /api/account", signedIn ? ok(signedIn) : refused(401, "signed-out"));
-  await showAccount(document, storage, { hostname: "localhost", search }, loadStanding);
+  await showAccount(document, storage, { hostname: "localhost", search }, loadStanding, loadSync);
   return storage;
+}
+
+/**
+ * Stands in for the browser's saving of a file: the link pressed, and the blob it pointed at.
+ * `restore` gives the links their own click back.
+ */
+function downloads() {
+  let blob: Blob | undefined;
+  vi.stubGlobal(
+    "URL",
+    Object.assign(URL, {
+      createObjectURL: (made: Blob) => ((blob = made), "blob:saved"),
+      revokeObjectURL: vi.fn(),
+    }),
+  );
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockReturnValue(undefined);
+  return {
+    link: () => click.mock.contexts.at(-1) as HTMLAnchorElement | undefined,
+    text: async () => (await blob?.text()) ?? "",
+    restore: () => click.mockRestore(),
+  };
 }
 
 /** Signs up as keltz with the terms ticked, the server claiming `claimed` seats. */
@@ -143,7 +165,10 @@ async function makeAccount(): Promise<void> {
 
 standInServer();
 
+// The page's sync reads this window's own storage, so a test that syncs keeps its teams there,
+// and every test starts with it empty.
 beforeEach(() => {
+  localStorage.clear();
   vi.mocked(browserSupportsWebAuthn).mockReturnValue(true);
   // jsdom lays nothing out, so it has no scrollIntoView; the tests see what was scrolled to.
   Element.prototype.scrollIntoView = vi.fn();
@@ -625,9 +650,6 @@ describe("account page", () => {
     await press("Delete account…");
     expect(dialog?.open).toBe(true);
     expect(text("#delete-heading")).toBe("Delete your account?");
-    expect(text("#delete-text")).toBe(
-      "This erases your account, your passkeys, and your recovery codes at once. It can't be undone. No one can take the name keltz after you. Teams and games saved on this device stay here. An online game you're playing keeps your name until it ends.",
-    );
     // A browser focuses the autofocus button as the dialog opens, and Escape or Keep closes it.
     const keep = button("Keep my account");
     expect(keep?.hasAttribute("autofocus")).toBe(true);
@@ -801,22 +823,13 @@ describe("account page", () => {
     await press("Copy codes");
     expect(text(".copied")).toBe(PROBLEMS["copy-failed"]);
 
-    let saved: Blob | undefined;
-    vi.stubGlobal(
-      "URL",
-      Object.assign(URL, {
-        createObjectURL: (blob: Blob) => ((saved = blob), "blob:codes"),
-        revokeObjectURL: vi.fn(),
-      }),
-    );
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockReturnValue(undefined);
+    const saved = downloads();
     vi.useFakeTimers();
     button("Download codes")?.click();
     await vi.advanceTimersByTimeAsync(0);
-    const clicked = click.mock.contexts[0] as HTMLAnchorElement | undefined;
-    expect(clicked?.download).toBe("spirecrown-recovery-codes.txt");
-    expect(clicked?.getAttribute("href")).toBe("blob:codes");
-    const lines = (await saved?.text())?.split("\n") ?? [];
+    expect(saved.link()?.download).toBe("spirecrown-recovery-codes.txt");
+    expect(saved.link()?.getAttribute("href")).toBe("blob:saved");
+    const lines = (await saved.text()).split("\n");
     expect(lines[0]).toBe("Spirecrown recovery codes for keltz");
     expect(lines[1]).toMatch(/^\d{1,2} [A-Z][a-z]+ \d{4}$/);
     expect(lines.slice(3, 13)).toEqual(CODES);
@@ -824,8 +837,8 @@ describe("account page", () => {
     // The URL outlives the click, so the download has it while it starts.
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(40_000);
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:codes");
-    click.mockRestore();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:saved");
+    saved.restore();
   });
 
   it("account page: new codes replace the old, and sign out elsewhere and here say so", async () => {
@@ -978,6 +991,25 @@ describe("account page: moderation", () => {
     expect(reportError).toHaveBeenCalledWith(failure);
   });
 
+  // The sync's code loads once someone is signed in, so a signed-out visit never loads it, and if
+  // it can't load the account still shows, and signing out still works, removing nothing.
+  it("account page: the sync loads only once signed in, and the account works without it", async () => {
+    vi.stubGlobal("reportError", vi.fn());
+    const failure = new Error("Failed to fetch dynamically imported module");
+    const loadSync = vi.fn(() => Promise.reject(failure));
+    await open({ loadSync });
+    expect(loadSync).not.toHaveBeenCalled();
+    await open({ signedIn: view(), loadSync });
+    await settle();
+    expect(shown(".signed-in")).toBe(true);
+    expect(reportError).toHaveBeenCalledWith(failure);
+    answer("POST /api/sign-out", ok());
+    document.querySelector<HTMLInputElement>("#forget")?.click();
+    button("Sign out")?.click();
+    await settle();
+    expect(text(".account-status")).toBe("You're signed out.");
+  });
+
   it("account page: a mute shows its end date and reason", async () => {
     const muted = notice({ action: "mute", term: "conduct", endsAt: DAY_17 });
     await open({ signedIn: view(1, standing({ mutedUntil: DAY_17, notices: [muted] })) });
@@ -1103,5 +1135,278 @@ describe("account page: moderation", () => {
     expect(link?.getAttribute("href")).toBe("/mod");
     await open({ signedIn: view() });
     expect(shown(".mod-link")).toBe(false);
+  });
+});
+
+// The account page's part in account sync: the page's own sync, on this window's storage, with
+// the stand-in account answering it. Each test names the test of the account-sync plan it is.
+describe("account page: sync", () => {
+  const NETWORK_2 =
+    "2 changes on this browser haven't reached your account yet. They'll sync when Spirecrown can be reached.";
+
+  /** Signs in with a passkey on a browser that keeps these teams, and lets its first sync end. */
+  async function signInWith(...teams: SavedTeam[]): Promise<void> {
+    if (teams.length > 0) saveTeams(localStorage, teams);
+    await open({ storage: localStorage });
+    answer("POST /api/sign-in/options", OPTIONS);
+    answer("POST /api/sign-in", ok({ name: "keltz" }));
+    answer("GET /api/account", ok(view()));
+    vi.mocked(startAuthentication).mockResolvedValue({ id: "p1" } as never);
+    await press("Sign in with a passkey");
+    await settle();
+  }
+
+  // Plan, test 48: signing in adds the device's teams to the account, and the page then says how
+  // many teams were added, after the sign-in words.
+  it("account page: signing in says how many teams this browser added", async () => {
+    answer(SYNC, account());
+    await signInWith(RUSH, WALL, NEST);
+    expect(requests()).toHaveLength(1);
+    expect(requests()[0]).not.toHaveProperty("user");
+    expect(itemsOf(requests()[0])).toEqual([item(RUSH, 0), item(WALL, 0), item(NEST, 0)]);
+    expect(status()).toBe(
+      "You're signed in. 3 teams from this browser were added to your account.",
+    );
+
+    localStorage.clear();
+    answer(SYNC, account());
+    await signInWith(RUSH);
+    expect(status()).toBe("You're signed in. 1 team from this browser was added to your account.");
+
+    // The account has the browser's team already, and a browser with none adds none.
+    for (const teams of [[RUSH], []]) {
+      localStorage.clear();
+      answer(SYNC, account([item(RUSH, 100)]));
+      await signInWith(...teams);
+      expect(status()).toBe("You're signed in.");
+      expect(loadTeams(localStorage)).toEqual([RUSH]);
+    }
+  });
+
+  // Plan, test 49: Download my data fetches the account's data and saves it as a file named by
+  // dataFileName, and the line under the button says so.
+  it("account page: Download my data saves the server's data under its name", async () => {
+    const data: AccountData = {
+      format: "spirecrown-account-data",
+      version: 1,
+      exportedAt: "2026-12-10T12:00:00.000Z",
+      about: "https://spirecrown.com/privacy.html",
+      account: {
+        name: "keltz",
+        createdAt: "2026-12-09T12:00:00.000Z",
+        moderator: false,
+        closed: false,
+        mutedUntil: null,
+        renameDue: false,
+      },
+      passkeys: [],
+      signIns: [],
+      recoveryCodesLeft: 10,
+      teams: [{ id: "t1", name: "Rush", code: "1AB", changedAt: "2026-12-10T11:00:00.000Z" }],
+      settings: { scheme: "dark" },
+      notices: [],
+      reportsSent: [],
+    };
+    await open({ signedIn: view() });
+    expect(text(".data-status")).toBe("");
+    answer("GET /api/account/data", ok(data));
+    const saved = downloads();
+    vi.useFakeTimers();
+    vi.setSystemTime(DAY_10);
+    button("Download my data")?.click();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(saved.link()?.download).toBe("spirecrown-keltz-2026-12-10.json");
+    expect(saved.link()?.getAttribute("href")).toBe("blob:saved");
+    expect(JSON.parse(await saved.text())).toEqual(data);
+    // Indented, for a person to read.
+    expect(await saved.text()).toBe(JSON.stringify(data, null, 2));
+    expect(text(".data-status")).toBe(
+      "Your data is downloaded as spirecrown-keltz-2026-12-10.json.",
+    );
+    expect(document.querySelector(".data-status")?.getAttribute("role")).toBe("status");
+    saved.restore();
+  });
+
+  // Plan, test 50: a download that is refused reads the problem's words in the data line.
+  it("account page: a failed download says why", async () => {
+    await open({ signedIn: view() });
+    const saved = downloads();
+    answer("GET /api/account/data", { status: 429 });
+    await press("Download my data");
+    expect(text(".data-status")).toBe(
+      "Too many tries from your network. Wait a minute and try again.",
+    );
+    answer("GET /api/account/data", "offline");
+    await press("Download my data");
+    expect(text(".data-status")).toBe(
+      "Spirecrown couldn't be reached. Check your connection and try again.",
+    );
+    expect(saved.link()).toBeUndefined();
+    expect(shown(".signed-in")).toBe(true);
+    saved.restore();
+  });
+
+  // A download answered signed-out takes the page to the signed-out view, as every other action
+  // does.
+  it("account page: a download answered signed-out shows the signed-out view", async () => {
+    await open({ signedIn: view() });
+    answer("GET /api/account/data", refused(401, "signed-out"));
+    await press("Download my data");
+    expect(shown(".signed-out")).toBe(true);
+    expect(status()).toBe(PROBLEMS["signed-out"]);
+  });
+
+  // Plan, test 51: signing out with the box ticked removes the items the account has, after one
+  // last sync; unticked, the browser keeps them, as before.
+  it("account page: sign-out with the box ticked removes the account's teams and settings", async () => {
+    const settings = () => JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") as unknown;
+    answer(SYNC, account());
+    answer("POST /api/sign-out", { status: 204 });
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ scheme: "dark" }));
+    await signInWith(RUSH, WALL);
+    await press("Sign out");
+    await settle();
+    expect(status()).toBe("You're signed out.");
+    expect(loadTeams(localStorage)).toEqual([RUSH, WALL]);
+    expect(settings()).toEqual({ scheme: "dark" });
+
+    await signInWith();
+    field("#forget").checked = true;
+    await press("Sign out");
+    await settle();
+    expect(loadTeams(localStorage)).toEqual([]);
+    expect(settings()).toEqual({});
+    expect(status()).toBe(
+      "You're signed out, and your teams and settings are removed from this browser.",
+    );
+    expect(field("#forget").checked).toBe(false);
+    expect(localStorage.getItem(ACCOUNT_KEY)).toBeNull();
+    expect(shown(".signed-out")).toBe(true);
+  });
+
+  // Arriving signed in syncs too; signing out with the box ticked keeps what didn't reach the
+  // account, and says so.
+  it("account page: arriving signed in syncs, and sign-out keeps the changes that didn't reach the account", async () => {
+    localStorage.setItem(ACCOUNT_KEY, "keltz");
+    saveTeams(localStorage, [RUSH, WALL]);
+    answer(SYNC, "offline");
+    await open({ signedIn: view(), storage: localStorage });
+    await settle();
+    expect(requests()).toHaveLength(1);
+    expect(text(".sync-status")).toBe(NETWORK_2);
+
+    answer("POST /api/sign-out", { status: 204 });
+    field("#forget").checked = true;
+    await press("Sign out");
+    await settle();
+    expect(status()).toBe(
+      "You're signed out. 2 changes hadn't reached your account, so they stay on this browser.",
+    );
+    expect(loadTeams(localStorage)).toEqual([RUSH, WALL]);
+  });
+
+  // The teams and settings come off the browser only once the sign-out has ended: one that fails
+  // leaves the player signed in with everything still here.
+  it("account page: a sign-out that fails takes nothing off the browser", async () => {
+    answer(SYNC, account());
+    await signInWith(RUSH, WALL);
+    answer("POST /api/sign-out", "offline");
+    field("#forget").checked = true;
+    await press("Sign out");
+    await settle();
+    expect(status()).toBe(PROBLEMS.network);
+    expect(shown(".signed-in")).toBe(true);
+    expect(loadTeams(localStorage)).toEqual([RUSH, WALL]);
+    expect(localStorage.getItem(LEDGER_KEY)).not.toBeNull();
+  });
+
+  // The session cookie can outlast the name this browser remembers, as when site data is cleared
+  // but cookies kept: arriving signed in still syncs.
+  it("account page: arriving signed in syncs when the browser had forgotten the name", async () => {
+    saveTeams(localStorage, [RUSH]);
+    answer(SYNC, account());
+    await open({ signedIn: view(), storage: localStorage });
+    await settle();
+    expect(requests()).toHaveLength(1);
+    expect(text(".sync-status")).toBe("Everything on this browser is in your account.");
+  });
+
+  // The account the ledger synced with is gone, so the ledger goes; the browser keeps its teams.
+  it("account page: deleting the account drops the ledger and keeps the teams", async () => {
+    answer(SYNC, account());
+    await signInWith(RUSH);
+    expect(localStorage.getItem(LEDGER_KEY)).not.toBeNull();
+    answer("DELETE /api/account", { status: 204 });
+    await press("Delete account…");
+    await press("Delete my account");
+    expect(localStorage.getItem(LEDGER_KEY)).toBeNull();
+    expect(loadTeams(localStorage)).toEqual([RUSH]);
+  });
+
+  // Plan, test 52: `.sync-status` follows the page's sync through syncWords.
+  it("account page: the Teams and settings line follows the sync", async () => {
+    answer(SYNC, "offline");
+    await signInWith(RUSH, WALL);
+    expect(text(".sync-status")).toBe(NETWORK_2);
+    expect(document.querySelector(".sync-status")?.getAttribute("role")).toBe("status");
+    expect(status()).toBe("You're signed in.");
+
+    localStorage.clear();
+    answer(SYNC, account());
+    await signInWith(RUSH, WALL);
+    expect(text(".sync-status")).toBe("Everything on this browser is in your account.");
+  });
+
+  // Plan, test 53: the dialog's text, and the paragraph above its button.
+  it("account page: the deletion dialog says what is erased and what stays", async () => {
+    await open({ signedIn: view() });
+    expect(text(".signed-in")).toContain(
+      "Deleting your account erases it at once, with your passkeys, your recovery codes, and the teams and settings kept with it. The teams and settings on this browser stay here, and so do games saved on this device.",
+    );
+    await press("Delete account…");
+    expect(text("#delete-text")).toBe(
+      "This erases your account, your passkeys, your recovery codes, and the teams and settings kept with your account at once. It can't be undone. No one can take the name keltz after you. The teams and settings on this browser stay here. An online game you're playing keeps your name until it ends.",
+    );
+    expect(document.querySelector(".delete-dialog")?.getAttribute("aria-describedby")).toBe(
+      "delete-text",
+    );
+  });
+
+  // Plan, test 54: signed in, the page has no axe violations, the checkbox has its label and
+  // hint, and each new section is named by its heading.
+  it("account page: the new sections pass axe-core", async () => {
+    await open({ signedIn: view(2) });
+    // jsdom lays nothing out and reads no stylesheet, so colors are checked where the styles are.
+    const { violations } = await axe.run(document, {
+      rules: { "color-contrast": { enabled: false } },
+    });
+    expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([]);
+
+    const forget = field("#forget");
+    expect(forget.type).toBe("checkbox");
+    expect(forget.checked).toBe(false);
+    expect(forget.closest("label")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "Also remove your teams and settings from this browser",
+    );
+    expect(text(`#${forget.getAttribute("aria-describedby")}`)).toBe(
+      "For a computer you share. They stay in your account.",
+    );
+    expect(isShown(forget)).toBe(true);
+
+    const named = (selector: string) => {
+      const section = document.querySelector(`section${selector}`);
+      const id = section?.getAttribute("aria-labelledby");
+      return isShown(section) && id ? text(`h3#${id}`) : "";
+    };
+    expect(named(".sync")).toBe("Teams and settings");
+    expect(named(".data")).toBe("Your data");
+    expect(text(".sync")).toContain(
+      "Your saved teams and your settings follow your account to every browser you sign in on. When one changes in two places, the later change is kept.",
+    );
+    expect(text(".data")).toContain(
+      "Download your account's data as a JSON file you can read or take elsewhere: your name, passkeys, sign-ins, teams, settings, the moderators' notices, and the reports you've sent.",
+    );
+    expect(button("Download my data")?.type).toBe("button");
   });
 });

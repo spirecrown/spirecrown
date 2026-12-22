@@ -1,75 +1,22 @@
-import { readFileSync } from "node:fs";
 import type { Placement, UnitType } from "@spirecrown/engine";
-import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
-import { find } from "../src/dom";
+import { rememberName } from "../src/account-link";
 import { UNIT_NAMES } from "../src/names";
 import { holdUpdates } from "../src/offline";
 import { siteStorage } from "../src/storage";
-import type { Store } from "../src/storage";
 import { encodeTeam, teamLink } from "../src/team-code";
-import { createTeamPage } from "../src/team-page";
 import { loadTeams, saveTeams, TEAMS_KEY } from "../src/team-store";
 import type { SavedTeam } from "../src/team-store";
 import { createSettings } from "../src/settings";
 import { wireSettings } from "../src/settings-dialog";
 import { DEFAULT_TEAM, memory, refusing, team } from "./helpers";
+import { MINE, OTHER, PAIR, page, storedWith } from "./team-helpers";
 
 // The update bar's hold, which the tests read: whether the page has changes a reload would lose.
 vi.mock("../src/offline", () => ({ holdUpdates: vi.fn(() => vi.fn()) }));
 
-const HTML = readFileSync(new URL("../team.html", import.meta.url), "utf8");
-
 /** Four Vanguards: it breaks rule 2.5. */
 const OVER: Placement[] = team(["knight", "knight", "knight", "knight", "cleric"]);
-const PAIR: Placement[] = team(["knight", "cleric"]);
-
-/**
- * team.html opened at `hash` on `storage`, from `origin`, with the dialog methods jsdom lacks, and
- * the pages the page left for.
- */
-function page(storage: Store, hash = "", origin = "http://localhost") {
-  const dom = new JSDOM(HTML, { url: `${origin}/team.html${hash}` });
-  const win = dom.window;
-  const doc = win.document;
-  const dialog = Object.getPrototypeOf(doc.createElement("dialog")) as HTMLDialogElement;
-  dialog.showModal = function (this: HTMLDialogElement) {
-    this.setAttribute("open", "");
-  };
-  dialog.close = function (this: HTMLDialogElement, value?: string) {
-    if (value !== undefined) this.returnValue = value;
-    this.removeAttribute("open");
-    this.dispatchEvent(new win.Event("close"));
-  };
-  const left: string[] = [];
-  createTeamPage(win as unknown as typeof window, storage, (url) => left.push(url));
-  const get = <E extends HTMLElement>(selector: string) => find<E>(doc, selector);
-  const text = (selector: string) => get(selector).textContent ?? "";
-  const rename = (name: string) => {
-    get<HTMLInputElement>("#team-name").value = name;
-    get("#team-name").dispatchEvent(new win.Event("input"));
-  };
-  const answer = (value: "keep" | "go") => get<HTMLDialogElement>("#confirm").close(value);
-  const saved = () => [...doc.querySelectorAll<HTMLElement>("#saved-list [data-id]")];
-  /** Clears the field and places one unit, as a person would: a roster button, then a tile. */
-  const start = (type: string, tile = "c1") => {
-    get("#clear").click();
-    get(`#roster button[data-type="${type}"]`).click();
-    get(`[role="gridcell"][data-tile="${tile}"]`).dispatchEvent(
-      new win.KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-    );
-  };
-  return { win, doc, get, text, rename, answer, saved, start, left };
-}
-
-function storedWith(...teams: SavedTeam[]) {
-  const storage = memory();
-  saveTeams(storage, teams);
-  return storage;
-}
-
-const MINE: SavedTeam = { id: "t1", name: "Mine", code: encodeTeam(DEFAULT_TEAM) };
-const OTHER: SavedTeam = { id: "t2", name: "Other", code: encodeTeam(PAIR) };
 
 describe("team page: review fixes", () => {
   // Review 1: a second tab erased the teams another tab saved.
@@ -147,6 +94,23 @@ describe("team page: review fixes", () => {
     expect(view.text("#announcer")).toBe("Couldn't delete Mine on this device.");
     expect(view.saved().map((button) => button.dataset["id"])).toEqual(["t1", "t2"]);
     expect(view.get<HTMLInputElement>("#team-name").value).toBe("Mine");
+  });
+
+  // Review: signed in, the question said the team would be gone from this device alone, though
+  // the sync deletes it from the account and every browser signed in to it.
+  it("team page: deleting says where the team will be gone, signed out and signed in", () => {
+    const storage = storedWith(MINE);
+    const signedOut = page(storage);
+    signedOut.get("#delete").click();
+    expect(signedOut.text("#confirm-text")).toBe(
+      "Mine will be gone from this device. This can't be undone.",
+    );
+    rememberName(storage, "keltz");
+    const signedIn = page(storage);
+    signedIn.get("#delete").click();
+    expect(signedIn.text("#confirm-text")).toBe(
+      "Mine will be gone from your account and every browser you're signed in on. This can't be undone.",
+    );
   });
 
   // Review 4: renaming a saved team that breaks a rule was lost.

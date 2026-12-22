@@ -1,9 +1,8 @@
 import { DEFAULT_TEAM } from "@spirecrown/engine";
 import { describe, expect, it } from "vitest";
-import { encodeTeam } from "../src/team-code";
+import { encodeTeam, findTeam } from "../src/team-code";
 import {
   cleanName,
-  findTeam,
   loadTeams,
   saveTeams,
   shownName,

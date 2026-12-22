@@ -1,13 +1,17 @@
 import { readFileSync } from "node:fs";
+import { TEAMS_MAX } from "@spirecrown/protocol/sync";
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 import { createFormationView } from "../src/formation-view";
 import { STATS, UNIT_NAMES } from "../src/names";
 import { Builder } from "../src/roster";
 import { createRosterTable } from "../src/roster-table";
-import { CODE_TYPES } from "../src/team-code";
+import { CODE_TYPES, encodeTeam } from "../src/team-code";
+import { loadTeams, saveTeams, TEAMS_EVENT, TEAMS_KEY } from "../src/team-store";
+import type { SavedTeam } from "../src/team-store";
 import { builtPage, keptRoom, words } from "./dom-helpers";
-import { DEFAULT_TEAM } from "./helpers";
+import { DEFAULT_TEAM, memory, refusing } from "./helpers";
+import { MINE, OTHER, PAIR, page, storedWith } from "./team-helpers";
 
 const doc = builtPage("team.html");
 
@@ -157,5 +161,115 @@ describe("team.html: performance budgets", () => {
     expect(section?.querySelector(".hint + #roster:empty")).not.toBeNull();
     const roster = createRosterTable(doc, new Builder([]), () => undefined);
     expect(roster.element.getAttribute("aria-labelledby")).toBe("roster-heading");
+  });
+});
+
+// The team page's part in account sync. Each test names the test of the account-sync plan it is.
+describe("team page: account sync", () => {
+  // Plan, test 44: a new team's id is 12 random bytes in base64url, so that two devices can't
+  // make the same one.
+  it("team page: a new team gets a random 16-character id", () => {
+    const storage = memory();
+    const view = page(storage);
+    view.start("cleric");
+    view.get("#new-team").click();
+    view.start("scout");
+    const ids = loadTeams(storage).map(({ id }) => id);
+    expect(ids).toHaveLength(2);
+    for (const id of ids) expect(id).toMatch(/^[\w-]{16}$/);
+    expect(new Set(ids).size).toBe(2);
+  });
+
+  // Plan, test 45: `write` dispatches TEAMS_EVENT on the window after a write that went through.
+  it("team page: a write tells the sync", () => {
+    expect(TEAMS_EVENT).toBe("spirecrown:teams");
+    const view = page(memory());
+    let told = 0;
+    view.win.addEventListener("spirecrown:teams", () => (told += 1));
+    view.start("cleric");
+    expect(told).toBe(1);
+    view.rename("Menders");
+    expect(told).toBe(2);
+    view.get("#delete").click();
+    view.answer("go");
+    expect(told).toBe(3);
+
+    // A write the browser refused tells nothing.
+    const refused = page(refusing());
+    refused.win.addEventListener(TEAMS_EVENT, () => (told += 1));
+    refused.start("cleric");
+    expect(told).toBe(3);
+  });
+
+  // Plan, test 46: `add` refuses when the device has TEAMS_MAX teams, and the status says why.
+  it("team page: the 101st team isn't saved, and the status says why", () => {
+    expect(TEAMS_MAX).toBe(100);
+    const full: SavedTeam[] = Array.from({ length: TEAMS_MAX }, (_v, each) => ({
+      id: `t${each}`,
+      name: `Team ${each + 1}`,
+      code: encodeTeam(DEFAULT_TEAM),
+    }));
+    const storage = storedWith(...full);
+    // A team from a link waits for Save.
+    const view = page(storage, `#${new URLSearchParams({ t: encodeTeam(PAIR) }).toString()}`);
+    view.get("#save").click();
+    const words = "You have 100 teams, the most you can keep. Delete one to save this team.";
+    expect(loadTeams(storage)).toEqual(full);
+    expect(view.text("#status")).toBe(words);
+    expect(view.text("#announcer")).toContain(words);
+    expect(view.get("#save").hidden).toBe(false);
+  });
+
+  // Plan, test 47: the `storage` handler says a deleted open team was deleted; otherwise, when
+  // the list's ids, names, or codes differ from before, that the saved teams changed. The two
+  // are never both said.
+  it("team page: a list changed elsewhere is announced", () => {
+    const rush: SavedTeam = { ...MINE, name: "Rush" };
+    const storage = storedWith(rush);
+    const view = page(storage);
+    /** Another tab, or a sync, stores these teams and raises the event. */
+    const elsewhere = (teams: SavedTeam[]) => {
+      saveTeams(storage, teams);
+      view.win.dispatchEvent(new view.win.StorageEvent("storage", { key: TEAMS_KEY }));
+    };
+    const changed = "Your saved teams changed in another tab or on another device.";
+
+    elsewhere([rush, OTHER]);
+    expect(view.text("#announcer")).toContain(changed);
+    expect(view.saved()).toHaveLength(2);
+
+    // An event that changed nothing isn't said; a new name is.
+    const said = view.text("#announcer");
+    elsewhere([rush, OTHER]);
+    expect(view.text("#announcer")).toBe(said);
+    const other = { ...OTHER, name: "Other, renamed" };
+    elsewhere([rush, other]);
+    expect(view.text("#announcer")).not.toBe(said);
+    expect(view.text("#announcer")).toContain(changed);
+
+    elsewhere([other]);
+    expect(view.text("#announcer")).toContain(
+      "Rush was deleted in another tab or on another device.",
+    );
+    expect(view.text("#announcer")).not.toContain("Your saved teams changed");
+  });
+
+  // The open team changed elsewhere is opened as it is now, so that the next edit here starts from
+  // that change and doesn't put the old team back.
+  it("team page: the open team changed elsewhere is opened as it is now", () => {
+    const rush: SavedTeam = { ...MINE, name: "Rush" };
+    const storage = storedWith(rush, OTHER);
+    const view = page(storage);
+    const rebuilt = { ...rush, name: "Rush 2", code: encodeTeam(PAIR) };
+    saveTeams(storage, [rebuilt, OTHER]);
+    view.win.dispatchEvent(new view.win.StorageEvent("storage", { key: TEAMS_KEY }));
+    expect(view.get<HTMLInputElement>("#team-name").value).toBe("Rush 2");
+    expect(view.get<HTMLInputElement>("#share-code").value).toBe(encodeTeam(PAIR));
+    expect(view.text("#announcer")).toContain(
+      "Rush 2 changed in another tab or on another device.",
+    );
+
+    view.rename("Rush 3");
+    expect(loadTeams(storage)).toEqual([{ ...rebuilt, name: "Rush 3" }, OTHER]);
   });
 });

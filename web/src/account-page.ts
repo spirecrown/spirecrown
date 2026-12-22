@@ -1,13 +1,17 @@
 // The account page, /account: signed out, it signs in with a passkey or a recovery code, or
 // makes an account; after sign-up it shows the recovery codes once; signed in, it lists the
 // passkeys, makes new codes, signs out, and deletes the account, and account-standing.ts, loaded
-// then, shows what the moderators have done to it and the player's reports. Opened by an app
-// shell with `?app=&port=`, it hands the app a one-time code once the player is signed in. It
-// loads no part of the rules engine.
+// then, shows what the moderators have done to it and the player's reports. Signed in, it also
+// loads sync.ts, which says whether the teams and settings on this browser are in the account,
+// and it downloads the account's data and signs out keeping the teams and settings or
+// removing them. Opened by an app shell with `?app=&port=`, it hands the app a one-time code once
+// the player is signed in. It loads no part of the rules engine.
 import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
 import { nameProblem, RECOVERY_CODES, TOKEN } from "@spirecrown/protocol/sign-up";
+import { dataFileName } from "@spirecrown/protocol/sync";
 import {
   account,
+  accountData,
   addPasskey,
   appCode,
   checkName,
@@ -28,15 +32,28 @@ import type { AccountView, Problem } from "./account-api";
 import { rememberName, showAccountLink, signedInName } from "./account-link";
 import type { Moderated } from "./account-standing";
 import { oneAtATime } from "./api";
-import { announce, beside, find, html, setText } from "./dom";
+import { announce, beside, download, find, html, setText } from "./dom";
 import { heldSeats } from "./seats";
 import type { SiteStore } from "./storage";
 import { day, writeYears } from "./year";
 
 type State = "signed-out" | "codes" | "signed-in" | "app-hand-off";
 
-/** How long a download's object URL is kept, so the browser has it while the download starts. */
-const DOWNLOAD_MS = 40_000;
+/** Loads a part of the page once it is needed: what `make` makes of it, or null if it can't load. */
+function lazily<Module, Part>(
+  load: () => Promise<Module>,
+  make: (module: Module) => Part,
+): () => Promise<Part | null> {
+  let made: Part | null = null;
+  return async () => {
+    try {
+      made ??= make(await load());
+    } catch (error) {
+      reportError(error);
+    }
+    return made;
+  };
+}
 
 /** The app that opened the page, if its `app` is an S256 challenge and its `port` one it may use. */
 function appOf(search: string): { challenge: string; port: number } | null {
@@ -59,6 +76,7 @@ export async function showAccount(
   storage: SiteStore,
   location: Pick<Location, "hostname" | "search">,
   loadStanding = () => import("./account-standing"),
+  loadSync = () => import("./sync"),
 ) {
   const rpId = location.hostname;
   const app = appOf(location.search);
@@ -91,6 +109,9 @@ export async function showAccount(
   const lastNote = find<HTMLElement>(signedIn, ".last-note");
   const made = find<HTMLTimeElement>(signedIn, ".made");
   const unloaded = find<HTMLElement>(signedIn, ".standing-unloaded");
+  const syncStatus = find(signedIn, ".sync-status");
+  const dataStatus = find(signedIn, ".data-status");
+  const forget = find<HTMLInputElement>(signedIn, "#forget");
   const openApp = find<HTMLAnchorElement>(doc, ".open-app");
   const handOffAgain = find<HTMLElement>(doc, ".hand-off-again");
 
@@ -231,19 +252,29 @@ export async function showAccount(
    * What the moderators have done to the account, loaded once the player is signed in. If it
    * can't load, the account shows without it, and says so.
    */
-  let standing: Moderated | null = null;
+  const loadedStanding = lazily(loadStanding, ({ createStanding }) =>
+    createStanding(doc, signedIn, { act, failed, say, showSignedIn }),
+  );
   async function standingPart(): Promise<Moderated | null> {
-    try {
-      const { createStanding } = await loadStanding();
-      standing ??= createStanding(doc, signedIn, { act, failed, say, showSignedIn });
-    } catch (error) {
-      reportError(error);
-    }
+    const standing = await loadedStanding();
     unloaded.hidden = standing !== null;
     return standing;
   }
 
-  /** Reads the account again after a sign-in, tells the password manager about it, and shows it. */
+  /**
+   * The sync of the teams and settings, loaded once the player is signed in, with the Teams and
+   * settings line following it. If it can't load, the account shows without it.
+   */
+  const syncPart = lazily(loadSync, ({ pageSync, syncWords }) => {
+    const sync = pageSync();
+    sync.onStatus((synced) => setText(syncStatus, syncWords(synced)));
+    return sync;
+  });
+
+  /**
+   * Reads the account again after a sign-in, tells the password manager about it, shows it, and
+   * syncs: a first sync here says how many of this browser's teams it added to the account.
+   */
   async function load(words: string): Promise<boolean> {
     const read = await account();
     if (!read.ok) {
@@ -259,6 +290,13 @@ export async function showAccount(
     signal.user(rpId, userId, name);
     await showSignedIn(read.data);
     say(words);
+    const sync = await syncPart();
+    const added = (await sync?.signedIn(userId))?.added ?? 0;
+    const teams =
+      added === 1
+        ? "1 team from this browser was added to your account."
+        : `${added} teams from this browser were added to your account.`;
+    if (words && added > 0) say(`${words} ${teams}`);
     return true;
   }
 
@@ -371,9 +409,7 @@ export async function showAccount(
       "Each code signs you in once.",
       "",
     ].join("\n");
-    const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-    html(doc, "a", { href: url, download: "spirecrown-recovery-codes.txt" }).click();
-    setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_MS);
+    download(doc, "spirecrown-recovery-codes.txt", text, "text/plain");
   });
 
   on(".continue", async () => {
@@ -393,10 +429,36 @@ export async function showAccount(
     showCodes(renewed.data.codes, "Your old codes no longer work.");
   });
 
+  on(".download-data", async () => {
+    const data = await accountData();
+    if (!data.ok && data.problem === "signed-out") return failed(data.problem);
+    if (!data.ok) return announce(dataStatus, PROBLEMS[data.problem]);
+    const fileName = dataFileName(data.data.account.name, Date.now());
+    download(doc, fileName, JSON.stringify(data.data, null, 2), "application/json");
+    announce(dataStatus, `Your data is downloaded as ${fileName}.`);
+  });
+
+  // The teams and settings come off the browser only once the sign-out has ended, or the session
+  // had ended already.
   on(".sign-out", async () => {
+    const sync = await syncPart();
+    const remove = forget.checked && sync !== null;
+    await sync?.signingOut();
     const ended = await signOut();
-    if (!ended.ok) return failed(ended.problem);
-    signedOut("You're signed out.");
+    if (!ended.ok && ended.problem !== "signed-out") return failed(ended.problem);
+    const unsent = sync?.signedOut(remove) ?? 0;
+    forget.checked = false;
+    const stay =
+      unsent === 1
+        ? "1 change hadn't reached your account, so it stays on this browser."
+        : `${unsent} changes hadn't reached your account, so they stay on this browser.`;
+    signedOut(
+      !remove
+        ? "You're signed out."
+        : unsent === 0
+          ? "You're signed out, and your teams and settings are removed from this browser."
+          : `You're signed out. ${stay}`,
+    );
   });
 
   on(".sign-out-others", async () => {
@@ -409,7 +471,7 @@ export async function showAccount(
     const name = current?.name ?? "";
     setText(
       deleteText,
-      `This erases your account, your passkeys, and your recovery codes at once. It can't be undone. No one can take the name ${name} after you. Teams and games saved on this device stay here. An online game you're playing keeps your name until it ends.`,
+      `This erases your account, your passkeys, your recovery codes, and the teams and settings kept with your account at once. It can't be undone. No one can take the name ${name} after you. The teams and settings on this browser stay here. An online game you're playing keeps your name until it ends.`,
     );
     setText(deleteStatus, "");
     dialog.showModal();
@@ -423,6 +485,8 @@ export async function showAccount(
     }
     dialog.close();
     if (!deleted.ok) return failed(deleted.problem);
+    // The account the ledger synced with is gone; the teams and settings stay on this browser.
+    (await syncPart())?.forget();
     // An empty list hides every passkey for the account in the password manager.
     const told = signal.accepted(rpId, userId, []);
     signedOut(
@@ -444,7 +508,12 @@ export async function showAccount(
     element.hidden = !supported;
   }
   const read = await account();
-  if (read.ok) return showSignedIn(read.data);
+  if (read.ok) {
+    // Showing the account remembers its name, which the sync needs.
+    const shown = showSignedIn(read.data);
+    void syncPart().then((sync) => sync?.signedIn(read.data.userId));
+    return shown;
+  }
   const wasSignedIn = signedInName(storage) !== null;
   if (read.problem === "signed-out") {
     signedOut(wasSignedIn ? PROBLEMS["signed-out"] : "");

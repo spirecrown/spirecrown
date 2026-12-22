@@ -23,9 +23,16 @@ export function allowedOrigin(request: Request, env: Env): Origin | null {
   return own || allowed.includes(origin) ? { origin, own } : null;
 }
 
-/** Whether the client's address is still within `limit`, a rate-limiting binding. */
-export async function withinLimit(limit: RateLimit, request: Request): Promise<boolean> {
-  const { success } = await limit.limit({ key: addressOf(request) });
+/**
+ * Whether the client is still within `limit`, a rate-limiting binding, counted by its address or
+ * by `key`, such as an account.
+ */
+export async function withinLimit(
+  limit: RateLimit,
+  request: Request,
+  key = addressOf(request),
+): Promise<boolean> {
+  const { success } = await limit.limit({ key });
   return success;
 }
 

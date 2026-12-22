@@ -57,15 +57,37 @@ async function sendReport(context: Context): Promise<Response> {
   return answer({ reportedName: reported.name }, 201);
 }
 
-async function sentReports({ db, signed }: Context): Promise<Response> {
+/** A sent report with what the data download adds: the note, the room, and when it was resolved. */
+type SentRow = SentReport & { note: string; room: string; resolvedAt: number | null };
+
+/** The reports the account sent, newest first: the last `limit`, or every one. */
+export async function sentBy(
+  db: D1Database,
+  accountId: string,
+  limit?: number,
+): Promise<SentRow[]> {
+  // SQLite reads a negative LIMIT as none.
   const { results } = await db
     .prepare(
-      `SELECT created_at AS at, reported_name AS reportedName, reason, outcome FROM reports
+      `SELECT created_at AS at, reported_name AS reportedName, reason, outcome, note, room,
+       resolved_at AS resolvedAt FROM reports
        WHERE reporter_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?`,
     )
-    .bind(signed.account.id, SENT_SHOWN)
-    .all<SentReport>();
-  return answer(results);
+    .bind(accountId, limit ?? -1)
+    .all<SentRow>();
+  return results;
+}
+
+async function sentReports({ db, signed }: Context): Promise<Response> {
+  const sent = await sentBy(db, signed.account.id, SENT_SHOWN);
+  return answer(
+    sent.map(({ at, reportedName, reason, outcome }): SentReport => ({
+      at,
+      reportedName,
+      reason,
+      outcome,
+    })),
+  );
 }
 
 export const REPORT_ROUTES: Record<string, Route> = {

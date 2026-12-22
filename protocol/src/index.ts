@@ -6,6 +6,7 @@ export {
   parseRecovery,
   parseSignUp,
   parseSignUpStart,
+  parseSync,
 } from "./accounts";
 export type { AccountProblem, AccountView, Ceremony, PasskeyView, SignUp } from "./accounts";
 export {
@@ -90,6 +91,23 @@ export type {
 export { CLAIM_SEATS, NAME_MAX, NAME_MIN, nameKeys, nameProblem, RECOVERY_CODES } from "./sign-up";
 export type { NameProblem } from "./sign-up";
 export { PHRASES } from "./phrases";
+export {
+  byCodePoint,
+  dataFileName,
+  DELETIONS_MAX,
+  fits,
+  itemName,
+  mergeSync,
+  newer,
+  readTeamValue,
+  SETTINGS_MAX,
+  SYNC_ITEMS,
+  SYNC_KINDS,
+  TEAM_NAME_MAX,
+  TEAMS_MAX,
+  teamValue,
+} from "./sync";
+export type { AccountData, SyncAnswer, SyncItem, SyncKind, SyncRequest } from "./sync";
 export type { Phrase } from "./phrases";
 export { applyPlayed, playedBy, recordedRoll, replay, sameState } from "./record";
 export type { GameRecord } from "./record";

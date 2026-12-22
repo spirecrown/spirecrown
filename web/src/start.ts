@@ -8,7 +8,7 @@
 // brings a new version if one waits. The play page's Larger board is wired here as well, so that
 // the room kept for the board before it is drawn is already the size it is drawn at, and its
 // offer of the lessons is made here, so that it shows at once.
-import { showAccountLink } from "./account-link";
+import { showAccountLink, startSync } from "./account-link";
 import { afterPainted, failureAlert, find } from "./dom";
 import { offerLessons } from "./lesson-offer";
 import { reloadLatest, startOffline } from "./offline";
@@ -23,6 +23,7 @@ reportErrors(window);
 startOffline(window);
 writeYears(document);
 showAccountLink(document);
+startSync();
 
 const settings = deviceSettings();
 const zoom = document.querySelector<HTMLButtonElement>("#zoom-board");

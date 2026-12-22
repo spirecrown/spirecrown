@@ -11,6 +11,7 @@
     "./moderation-views": "./src/moderation-views.ts",
     "./report": "./src/report.ts",
     "./sign-up": "./src/sign-up.ts",
+    "./sync": "./src/sync.ts",
     "./version": "./src/version.ts"
   },
   "scripts": {

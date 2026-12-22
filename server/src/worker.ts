@@ -267,7 +267,7 @@ export default {
 
   /**
    * The daily Cron Trigger: expired sessions, challenges, and app codes are deleted, and old
-   * resolved reports and log rows.
+   * resolved reports, deleted teams, and log rows.
    */
   async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
     await sweep(env.DB, Date.now());

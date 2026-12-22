@@ -6,7 +6,7 @@ import type {
   PublicKeyCredentialCreationOptionsJSON,
   PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
-import type { AccountView, SentReport } from "@spirecrown/protocol";
+import type { AccountData, AccountView, SentReport } from "@spirecrown/protocol";
 import { nameProblem } from "@spirecrown/protocol/sign-up";
 import { api, PROBLEMS } from "./api";
 import type { Problem, Result } from "./api";
@@ -216,6 +216,11 @@ export function appCode(
 /** Takes the name the player chose after a moderator reset theirs. */
 export function rename(name: string): Promise<Result<AccountView>> {
   return api("/api/account/name", { body: { name } });
+}
+
+/** Everything the account holds, for "Download my data". */
+export function accountData(): Promise<Result<AccountData>> {
+  return api("/api/account/data", { method: "GET" });
 }
 
 /** The player's last 20 reports, newest first, each with whether a moderator acted on it. */

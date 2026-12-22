@@ -119,6 +119,9 @@ test.describe("on a 320 by 640 screen", () => {
     page,
   }) => {
     await page.addInitScript(() => localStorage.setItem("spirecrown.account", "keltz"));
+    // No session stands behind the name here, and a sync answered signed-out would forget it, so
+    // the sync finds the server out of reach and leaves the name as it is.
+    await page.route("**/api/sync*", (route) => route.abort());
     for (const path of PAGES) {
       await open(page, path);
       const link = page.locator("header .account-link");
@@ -147,8 +150,8 @@ test.describe("with JavaScript off", () => {
     await page.goto("/privacy");
     await expect(page.getByRole("heading", { level: 2 })).toHaveCount(11);
     // Ten rows since the offline copy of the game's files and its service worker joined the table,
-    // and eleven since My games.
-    await expect(page.locator("main table tbody tr")).toHaveCount(11);
+    // eleven since My games, and twelve since the sync of teams and settings.
+    await expect(page.locator("main table tbody tr")).toHaveCount(12);
     await expect(page.locator("footer")).toContainText("© 2026 Spirecrown");
     await page.goto("/terms");
     await expect(page.getByRole("heading", { level: 2 })).toHaveCount(10);

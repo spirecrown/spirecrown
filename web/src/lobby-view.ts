@@ -16,7 +16,7 @@ import { offerTeams } from "./setup";
 import { shell } from "./site";
 import { siteStorage } from "./storage";
 import type { SiteStore } from "./storage";
-import { findTeam } from "./team-store";
+import { findTeam } from "./team-code";
 import type { SavedTeam } from "./team-store";
 
 export const TURN_TIMES: Record<TurnTime, string> = {

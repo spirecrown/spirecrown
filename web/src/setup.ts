@@ -11,8 +11,8 @@ import { applyLatest, ensureLatest, reloadLatest } from "./offline";
 import { createRoom, Outdated, roomFromLink } from "./rooms";
 import { inApp } from "./site";
 import type { Store } from "./storage";
-import { decodeTeam, encodeTeam, readLink } from "./team-code";
-import { cleanName, findTeam, loadTeams, playable, shownName } from "./team-store";
+import { decodeTeam, encodeTeam, findTeam, playable, readLink } from "./team-code";
+import { cleanName, loadTeams, shownName } from "./team-store";
 import type { SavedTeam } from "./team-store";
 
 /**

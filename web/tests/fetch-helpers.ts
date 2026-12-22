@@ -6,7 +6,8 @@ import { PROTOCOL_VERSION } from "@spirecrown/protocol/version";
 export type Reply = { status: number; body?: unknown } | "offline" | (() => Promise<Reply>);
 
 const replies = new Map<string, Reply[]>();
-export const sent: { key: string; body: unknown }[] = [];
+/** Each request sent; `keepalive` only on one sent to outlive its page. */
+export const sent: { key: string; body: unknown; keepalive?: true }[] = [];
 
 /** The server answers "METHOD path" with these, one a request, the last again and again. */
 export function answer(key: string, ...queue: Reply[]): void {
@@ -27,6 +28,13 @@ async function reply(key: string): Promise<{ status: number; body?: unknown }> {
   return next;
 }
 
+/** A promise the test settles by hand, as for an answer that is slow to come. */
+export function waiting<T>() {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve: (value: T) => resolve(value) };
+}
+
 /** Lets every answer and ceremony that is ready run, and what they started. */
 export function settle(): Promise<void> {
   return new Promise((done) => setTimeout(done, 0));
@@ -43,7 +51,11 @@ export function standInServer(): void {
       const query = new URLSearchParams(address.search);
       query.delete("v");
       const key = `${init.method ?? "GET"} ${address.pathname}${query.size > 0 ? `?${query}` : ""}`;
-      sent.push({ key, body: init.body ? JSON.parse(String(init.body)) : undefined });
+      sent.push({
+        key,
+        body: init.body ? JSON.parse(String(init.body)) : undefined,
+        ...(init.keepalive && { keepalive: true as const }),
+      });
       const { status, body } = await reply(key);
       return {
         status,

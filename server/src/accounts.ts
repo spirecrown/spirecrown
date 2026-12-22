@@ -16,7 +16,7 @@ import {
   parseSignUpStart,
 } from "@spirecrown/protocol";
 import type { AccountView, Ceremony, NameProblem, SignUp } from "@spirecrown/protocol";
-import { APP_CODE_MS, MOD_LOG_MS, REPORT_KEEP_MS } from "./limits";
+import { APP_CODE_MS, MOD_LOG_MS, REPORT_KEEP_MS, TOMBSTONE_MS } from "./limits";
 import { standingOf } from "./moderation";
 import { unacceptable } from "./names";
 import {
@@ -50,7 +50,7 @@ import {
 export const ID_LENGTH = 26;
 
 /** The account's WebAuthn user handle, its id's bytes, in base64url as the options carry it. */
-function userIdOf(accountId: string): string {
+export function userIdOf(accountId: string): string {
   return isoBase64URL.fromUTF8String(accountId);
 }
 
@@ -90,7 +90,7 @@ async function nameUse(
   return (await nameTaken(db, name)) ? "taken" : null;
 }
 
-function passkeysOf(db: D1Database, accountId: string): Promise<PasskeyRow[]> {
+export function passkeysOf(db: D1Database, accountId: string): Promise<PasskeyRow[]> {
   return db
     .prepare("SELECT * FROM passkeys WHERE account_id = ? ORDER BY added_at, rowid")
     .bind(accountId)
@@ -131,7 +131,7 @@ async function accountView({ db, signed, now }: Context, fresh = signed.fresh) {
   return view;
 }
 
-async function codesLeft(db: D1Database, accountId: string): Promise<number> {
+export async function codesLeft(db: D1Database, accountId: string): Promise<number> {
   const count = await db
     .prepare("SELECT count(*) AS count FROM recovery_codes WHERE account_id = ?")
     .bind(accountId)
@@ -544,9 +544,9 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
 
 /**
  * Deletes the expired sessions, challenges, and app codes, the reports resolved over
- * REPORT_KEEP_MS ago, and the log rows past MOD_LOG_MS; the Cron Trigger runs it daily. The log's
- * cut is taken on the database's own clock, as its mod_log_kept trigger takes it, so that the
- * sweep never asks for a row the trigger keeps.
+ * REPORT_KEEP_MS ago, the deleted teams past TOMBSTONE_MS, and the log rows past MOD_LOG_MS; the
+ * Cron Trigger runs it daily. The log's cut is taken on the database's own clock, as its
+ * mod_log_kept trigger takes it, so that the sweep never asks for a row the trigger keeps.
  */
 export async function sweep(db: D1Database, now: number): Promise<void> {
   await db.batch([
@@ -554,6 +554,7 @@ export async function sweep(db: D1Database, now: number): Promise<void> {
       db.prepare(`DELETE FROM ${table} WHERE expires_at <= ?`).bind(now),
     ),
     db.prepare("DELETE FROM reports WHERE resolved_at <= ?").bind(now - REPORT_KEEP_MS),
+    db.prepare("DELETE FROM synced WHERE value IS NULL AND at <= ?").bind(now - TOMBSTONE_MS),
     db.prepare("DELETE FROM mod_log WHERE at <= unixepoch() * 1000 - ?").bind(MOD_LOG_MS),
   ]);
 }

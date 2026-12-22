@@ -1,5 +1,6 @@
-import { formationTiles } from "@spirecrown/engine";
+import { DEFAULT_TEAM, formationTiles, validateTeam } from "@spirecrown/engine";
 import type { Placement, UnitType } from "@spirecrown/engine";
+import type { SavedTeam } from "./team-store";
 
 /** The unit types in rule 9's order. A code stores a type by its place here, so only append. */
 export const CODE_TYPES: readonly UnitType[] = [
@@ -89,4 +90,16 @@ export function readLink(hash: string): { code: string; name: string | null } | 
   const params = new URLSearchParams(hash.replace(/^#/, ""));
   const code = params.get("t");
   return code ? { code, name: params.get("n") } : null;
+}
+
+/** The team's formation if its code reads and it keeps every rule, or null. */
+export function playable(team: SavedTeam): Placement[] | null {
+  const formation = decodeTeam(team.code);
+  return formation && validateTeam(formation).length === 0 ? formation : null;
+}
+
+/** The formation a team choice names: rule 2.7's for "default", an unknown id, or an illegal team. */
+export function findTeam(id: string, teams: SavedTeam[]): Placement[] {
+  const team = teams.find((each) => each.id === id);
+  return (team && playable(team)) ?? DEFAULT_TEAM;
 }

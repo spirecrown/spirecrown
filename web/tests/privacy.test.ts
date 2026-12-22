@@ -3,7 +3,7 @@
 // privacy.html, so a change that keeps something new fails here until the policy says so.
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { lessonEnded, lessonStarted, startedCount } from "@spirecrown/protocol";
+import { DELETIONS_MAX, lessonEnded, lessonStarted, startedCount } from "@spirecrown/protocol";
 import { errorReport, REPORTS_PER_VISIT } from "@spirecrown/protocol/report";
 import { BLOBS, languageFor } from "../../server/src/counts";
 import {
@@ -12,6 +12,7 @@ import {
   REPORT_KEEP_MS,
   SESSION_MS,
   PHRASES_PER_WINDOW,
+  TOMBSTONE_MS,
   WATCHERS_PER_ADDRESS,
 } from "../../server/src/limits";
 import { FINISHED_LIFE, WAITING_LIFE } from "../../server/src/room";
@@ -276,17 +277,18 @@ describe("privacy: the policy lists what the code keeps", () => {
     }
   });
 
-  it("privacy: the limits on new games, lobby connections, watching connections, error reports, game counts, and account requests are the config's, and the counts are Cloudflare's to keep", () => {
+  it("privacy: the limits on new games, lobby connections, watching connections, error reports, game counts, account requests, and syncs are the config's, and the counts are Cloudflare's to keep", () => {
     const { ratelimits = [] } = WRANGLER_CONFIG as {
       ratelimits?: { name: string; simple: { limit: number; period: number } }[];
     };
     const counted = {
-      CREATE_LIMIT: "the games started",
-      LOBBY_LIMIT: "the lobby connections",
-      WATCH_LIMIT: "the connections to watch a game",
-      REPORT_LIMIT: "the error reports",
-      COUNT_LIMIT: "the game counts",
-      AUTH_LIMIT: "these requests",
+      CREATE_LIMIT: "the games started from your IP address",
+      LOBBY_LIMIT: "the lobby connections from your IP address",
+      WATCH_LIMIT: "the connections to watch a game from your IP address",
+      REPORT_LIMIT: "the error reports from your IP address",
+      COUNT_LIMIT: "the game counts from your IP address",
+      AUTH_LIMIT: "these requests from your IP address",
+      SYNC_LIMIT: "your account's sync requests",
     };
     for (const [name, what] of Object.entries(counted)) {
       const { limit, period: seconds } =
@@ -294,9 +296,7 @@ describe("privacy: the policy lists what the code keeps", () => {
       const period = PERIODS[seconds ?? 0];
       expect(period, `${name}: a period of ${seconds} seconds`).toBeDefined();
       const line = bindingLine(name);
-      expect(line, name).toContain(
-        `Cloudflare counts ${what} from your IP address in the last ${period}`,
-      );
+      expect(line, name).toContain(`Cloudflare counts ${what} in the last ${period}`);
       expect(line, name).toContain(`refuses more than ${limit},`);
       expect(line, name).toContain(`Cloudflare keeps that count for the ${period} it covers`);
       expect(line, name).toContain("the game's server keeps none");
@@ -313,6 +313,13 @@ describe("privacy: the policy lists what the code keeps", () => {
     );
     expect(words(section("In short")[0])).toContain(
       "A game a player reports is copied and kept until a moderator decides on the report, and for a year after.",
+    );
+  });
+
+  it("privacy: a deleted team's year and its 100 are limits.ts's TOMBSTONE_MS and the protocol's DELETIONS_MAX", () => {
+    expect(TOMBSTONE_MS).toBe(365 * 24 * HOUR);
+    expect(bindingLine("DB")).toContain(
+      `A team you delete is kept for a year as its id and when you deleted it, at most the ${DELETIONS_MAX} most recent,`,
     );
   });
 

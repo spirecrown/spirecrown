@@ -15,7 +15,7 @@ import type {
   Term,
 } from "@spirecrown/protocol/moderation-views";
 import { confirmModerator, PROBLEMS } from "./account-api";
-import { showAccountLink } from "./account-link";
+import { showAccountLink, startSync } from "./account-link";
 import { api, oneAtATime } from "./api";
 import type { Problem, Result } from "./api";
 import { announce, beside, find, html, setText } from "./dom";
@@ -158,6 +158,7 @@ function standingWords({ account, log }: CaseView): string {
 export async function showModeration(doc: Document, storage: SiteStore): Promise<void> {
   writeYears(doc);
   showAccountLink(doc, storage);
+  startSync(storage);
   const status = find(doc, ".mod-status");
   const refused = find<HTMLElement>(doc, ".refused");
   const verify = find<HTMLElement>(doc, ".verify");

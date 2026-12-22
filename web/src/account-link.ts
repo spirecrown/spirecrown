@@ -4,12 +4,12 @@
 import { html } from "./dom";
 import { inApp } from "./site";
 import { siteStorage } from "./storage";
-import type { SiteStore } from "./storage";
+import type { SiteStore, Store } from "./storage";
 
 export const ACCOUNT_KEY = "spirecrown.account";
 
 /** The name the device is signed in as, or null. */
-export function signedInName(storage: SiteStore): string | null {
+export function signedInName(storage: Store): string | null {
   return storage.getItem(ACCOUNT_KEY);
 }
 
@@ -21,6 +21,30 @@ export function rememberName(storage: SiteStore, name: string | null): void {
   } catch {
     // Storage full or blocked: the header reads "Sign in" until the account page is opened.
   }
+}
+
+/**
+ * Keeps the teams and settings in step with the account from when the page in `win` is signed in:
+ * as it opens, or once another tab signs in, or a page that Back brings shows a sign-in made while
+ * it was away. The sync's code loads only then, so a page never signed in never loads it.
+ */
+export function startSync(storage: SiteStore = siteStorage(), win: Window = window): void {
+  let started = false;
+  const start = () => {
+    if (started || signedInName(storage) === null) return;
+    started = true;
+    import("./sync").then(
+      ({ pageSync }) => pageSync().start(),
+      (error: unknown) => reportError(error),
+    );
+  };
+  start();
+  win.addEventListener("storage", (event) => {
+    if (event.key === ACCOUNT_KEY || event.key === null) start();
+  });
+  win.addEventListener("pageshow", (event) => {
+    if (event.persisted) start();
+  });
 }
 
 /** The documents whose headers follow another tab's sign-in already, and the storage each reads. */

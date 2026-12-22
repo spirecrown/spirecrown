@@ -1,6 +1,6 @@
-import { DEFAULT_TEAM, validateTeam } from "@spirecrown/engine";
-import type { Placement } from "@spirecrown/engine";
-import { decodeTeam } from "./team-code";
+// The teams kept on this device. It loads no part of the rules engine, so that every page's sync
+// can read and write them.
+import { TEAM_NAME_MAX } from "@spirecrown/protocol/sync";
 
 /** A team kept on this device, stored as its share code so that storage and links read alike. */
 export interface SavedTeam {
@@ -12,8 +12,11 @@ export interface SavedTeam {
 /** The `localStorage` key, which other tabs' `storage` events name when they change the teams. */
 export const TEAMS_KEY = "spirecrown.teams";
 
+/** The event on `window` after this page changes the saved teams, which the sync listens for. */
+export const TEAMS_EVENT = "spirecrown:teams";
+
 /** The longest team name, wherever a name comes from. */
-export const NAME_LIMIT = 40;
+export const NAME_LIMIT = TEAM_NAME_MAX;
 
 /** A name as it is kept: trimmed and no longer than NAME_LIMIT. */
 export function cleanName(name: string): string {
@@ -46,10 +49,18 @@ function readEntries(storage: Pick<Storage, "getItem">): unknown[] | null {
   }
 }
 
+/**
+ * The teams stored on this device: none when nothing is stored, and null when what is stored is in
+ * a form this version doesn't know.
+ */
+export function readTeams(storage: Pick<Storage, "getItem">): SavedTeam[] | null {
+  const entries = readEntries(storage);
+  return entries && entries.filter(isSavedTeam).map(({ id, name, code }) => ({ id, name, code }));
+}
+
 /** The teams stored on this device, or none when nothing is stored or it cannot be read. */
 export function loadTeams(storage: Pick<Storage, "getItem">): SavedTeam[] {
-  const entries = readEntries(storage) ?? [];
-  return entries.filter(isSavedTeam).map(({ id, name, code }) => ({ id, name, code }));
+  return readTeams(storage) ?? [];
 }
 
 function writeEntries(storage: Pick<Storage, "setItem">, entries: unknown[]): boolean {
@@ -81,16 +92,4 @@ export function updateTeams(
   const teams = change(entries.filter(isSavedTeam));
   const unreadable = entries.filter((entry) => !isSavedTeam(entry));
   return writeEntries(storage, [...teams, ...unreadable]) ? teams : null;
-}
-
-/** The team's formation if its code reads and it keeps every rule, or null. */
-export function playable(team: SavedTeam): Placement[] | null {
-  const formation = decodeTeam(team.code);
-  return formation && validateTeam(formation).length === 0 ? formation : null;
-}
-
-/** The formation a team choice names: rule 2.7's for "default", an unknown id, or an illegal team. */
-export function findTeam(id: string, teams: SavedTeam[]): Placement[] {
-  const team = teams.find((each) => each.id === id);
-  return (team && playable(team)) ?? DEFAULT_TEAM;
 }

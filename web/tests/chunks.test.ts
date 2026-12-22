@@ -120,6 +120,7 @@ const ENTRIES = [
   "keep-game",
   "record-file",
   "replay-view",
+  "sync",
 ];
 
 describe("chunks: what a page loads before it needs it", () => {
@@ -166,6 +167,15 @@ describe("chunks: what a page loads before it needs it", () => {
       expect(modules, entry).toContain("web/src/unit-links");
       expect(modules, entry).not.toContain("web/src/unit-guide");
     }
+  });
+
+  // Fitting account sync to the budgets: Play now and the team page have no room for it, and a
+  // signed-out page has no use for it, so account-link.ts loads it only on a page opened signed in.
+  it("chunks: no page loads the sync of teams and settings before it knows the player is signed in", () => {
+    for (const entry of ["main", "start", "play", "team", "account", "mod"]) {
+      expect(reached(`web/src/${entry}.ts`), entry).not.toContain("web/src/sync");
+    }
+    expect(reached("web/src/sync.ts")).toContain("web/src/team-store");
   });
 
   // Fitting My games to the budgets: the list needs none of the rules, whose engine is the largest

@@ -2,7 +2,9 @@ import * as z from "zod";
 import { ROOM_ID, SEAT_TOKEN } from "./ids";
 import { parseWith } from "./messages";
 import { CLAIM_SEATS, TOKEN } from "./sign-up";
+import { fits, SYNC_ITEMS, SYNC_KINDS } from "./sync";
 import type { Standing } from "./moderation-views";
+import type { SyncItem, SyncRequest } from "./sync";
 import type { NameProblem } from "./sign-up";
 
 /** What an account route answers, as `{ problem }`, when it refuses. */
@@ -32,7 +34,9 @@ export type AccountProblem =
   | "reports-today"
   | "not-due"
   | "not-found"
-  | "state";
+  | "state"
+  | "other-account"
+  | "teams-full";
 
 export interface PasskeyView {
   id: string;
@@ -90,6 +94,23 @@ const appToken = z.strictObject({
   verifier: z.string().regex(/^[\w.~-]{43,128}$/),
 });
 
+const syncItem: z.ZodType<SyncItem> = z
+  .strictObject({
+    kind: z.enum(SYNC_KINDS),
+    key: z.string(),
+    value: z.string().nullable(),
+    at: z.number(),
+  })
+  .refine(fits);
+
+const sync: z.ZodType<SyncRequest> = z.strictObject({
+  user: z
+    .string()
+    .regex(/^[\w-]{1,64}$/)
+    .optional(),
+  items: z.array(syncItem).max(SYNC_ITEMS),
+});
+
 /** The body of `POST /api/accounts/name`, and of `POST /api/account/name` after a name reset. */
 export function parseNameCheck(text: string): z.infer<typeof nameCheck> | null {
   return parseWith(nameCheck, text);
@@ -123,4 +144,9 @@ export function parseAppCode(text: string): z.infer<typeof appCode> | null {
 /** The body of `POST /api/app/token`: the app's one-time code and its PKCE verifier. */
 export function parseAppToken(text: string): z.infer<typeof appToken> | null {
   return parseWith(appToken, text);
+}
+
+/** The body of `POST /api/sync`: the ledger's account, and at most SYNC_ITEMS items. */
+export function parseSync(text: string): SyncRequest | null {
+  return parseWith(sync, text);
 }

@@ -207,6 +207,16 @@ export function createNotice(
   };
 }
 
+/** How long a download's object URL is kept, so the browser has it while the download starts. */
+const DOWNLOAD_MS = 40_000;
+
+/** Saves the text as a file named `fileName`, as a link to it with `download` does. */
+export function download(doc: Document, fileName: string, text: string, type: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  html(doc, "a", { href: url, download: fileName }).click();
+  setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_MS);
+}
+
 /** Documents whose title is flagged until they are next shown. */
 const flagged = new WeakSet<Document>();
 

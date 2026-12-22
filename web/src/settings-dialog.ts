@@ -2,7 +2,8 @@ import { html } from "./dom";
 import { SETTING_NAMES, SETTINGS } from "./settings";
 import type { DeviceSettings, Setting, Settings } from "./settings";
 
-const LASTING = "Changes apply at once and are kept on this device.";
+const LASTING =
+  "Changes apply at once and are kept on this device, and in your account when you're signed in.";
 const FOR_THE_VISIT =
   "This browser isn't keeping site data, so these settings last only until you leave the page.";
 
