@@ -31,6 +31,9 @@ export function outdatedText(where: Shell = shell()): string {
     : `This copy of Spirecrown is too old to play online. ${updateAdvice(where)}`;
 }
 
+/** Why createRoom failed when the server no longer serves this page's version. */
+export class Outdated extends Error {}
+
 /**
  * The room an invite link names, on the site's origin, the one this page plays online through, or
  * this page's own, or a bare room id; null for anything else.
@@ -56,7 +59,8 @@ export function roomFromLink(
 
 /**
  * Creates a room on the site with these options and gives its id. It rejects with an Error whose
- * message is for the player when the server can't be reached or refuses.
+ * message is for the player when the server can't be reached or refuses, an Outdated one when it
+ * no longer serves this page's version.
  */
 export async function createRoom(
   options: RoomOptions,
@@ -68,7 +72,7 @@ export async function createRoom(
   } catch {
     throw new Error("The server couldn't be reached. Check your connection and try again.");
   }
-  if (response.status === 410) throw new Error(outdatedText());
+  if (response.status === 410) throw new Outdated(outdatedText());
   if (response.status === 429) {
     throw new Error("Too many games were started from here in the last minute. Try again soon.");
   }

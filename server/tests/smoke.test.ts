@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseHeaders } from "../scripts/headers";
-import { headerDifferences, loaded, pagePath } from "../scripts/smoke";
+import { headerDifferences, loaded } from "../scripts/smoke";
 
 describe("smoke", () => {
   it("smoke: headerDifferences is empty when every header matches, whatever the case of its name", () => {
@@ -18,11 +18,6 @@ describe("smoke", () => {
       'A: expected "1", got none',
       'B: expected "2", got "3"',
     ]);
-  });
-
-  it("smoke: pagePath gives / for index.html and /name for the rest", () => {
-    expect(pagePath("index.html")).toBe("/");
-    expect(pagePath("play.html")).toBe("/play");
   });
 
   it("smoke: loaded follows the pages' scripts to this build's files, not the live build's kept beside them", () => {

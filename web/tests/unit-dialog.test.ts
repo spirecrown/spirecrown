@@ -9,7 +9,7 @@ import { KEEPS_RUNNING, wireHowToPlay } from "../src/how-to-play";
 import type { Match } from "../src/match";
 import { createPanel } from "../src/panel";
 import { createTeamPage } from "../src/team-page";
-import { wireUnitGuide } from "../src/unit-guide";
+import { wireUnitGuide } from "../src/unit-links";
 import { isShown, polyfillDialogs, showPage, shownText, stubScroll, words } from "./dom-helpers";
 import { DEFAULT_TEAM, memory, newMatch } from "./helpers";
 
@@ -72,6 +72,11 @@ function heading(): HTMLElement | null {
   return document.getElementById("unit-guide-heading");
 }
 
+/** Waits for the dialog to show `name`: the guide loads the first time it opens. */
+async function showing(name: string): Promise<void> {
+  await vi.waitFor(() => expect(dialog()?.open && words(heading())).toBe(name));
+}
+
 describe("About this unit", () => {
   it("About this unit: with a unit selected, the panel shows About the Longbow, linking to /units#longbow", () => {
     const { select, act } = playPage();
@@ -87,12 +92,12 @@ describe("About this unit", () => {
     expect(isShown(about())).toBe(false);
   });
 
-  it("About this unit: a plain click opens the dialog, titled with the unit's name, with focus on its title and the entry without its own h2", () => {
+  it("About this unit: a plain click opens the dialog, titled with the unit's name, with focus on its title and the entry without its own h2", async () => {
     const { select } = playPage();
     select();
     about()?.click();
     expect(prevented).toEqual([true]);
-    expect(dialog()?.open).toBe(true);
+    await showing("Longbow");
     expect(dialog()?.getAttribute("aria-labelledby")).toBe("unit-guide-heading");
     expect(words(heading())).toBe("Longbow");
     expect(document.activeElement).toBe(heading());
@@ -121,10 +126,11 @@ describe("About this unit", () => {
     expect(dialog()).toBeNull();
   });
 
-  it("About this unit: on the play page the dialog says the timer keeps running, and on the team page it doesn't", () => {
+  it("About this unit: on the play page the dialog says the timer keeps running, and on the team page it doesn't", async () => {
     const { select } = playPage();
     select();
     about()?.click();
+    await showing("Longbow");
     const note = document.getElementById(dialog()?.getAttribute("aria-describedby") ?? "");
     expect(note?.textContent).toBe(KEEPS_RUNNING);
     expect(shownText(dialog() ?? undefined)).toContain(
@@ -134,15 +140,15 @@ describe("About this unit", () => {
     showPage("team");
     createTeamPage(window, memory());
     document.querySelector<HTMLElement>('#roster a[data-unit="knight"]')?.click();
-    expect(dialog()?.open).toBe(true);
+    await showing("Vanguard");
     expect(dialog()?.hasAttribute("aria-describedby")).toBe(false);
     expect(dialog()?.querySelector(".page-dialog-note")).toBeNull();
     expect(dialog()?.textContent).not.toContain("keeps running");
   });
 
-  it("About this unit: a unit's link inside the dialog shows that unit in the same dialog and focuses its title", () => {
+  it("About this unit: a unit's link inside the dialog shows that unit in the same dialog and focuses its title", async () => {
     const { open } = wireUnitGuide(document);
-    open("dragon-tyrant");
+    await open("dragon-tyrant");
     expect(words(heading())).toBe("Elder Drake");
     const link = dialog()?.querySelector<HTMLAnchorElement>("a[data-unit]");
     expect([words(link), link?.getAttribute("href"), link?.getAttribute("data-unit")]).toEqual([
@@ -153,9 +159,8 @@ describe("About this unit", () => {
     expect(link?.hasAttribute("target")).toBe(false);
     link?.click();
     expect(prevented).toEqual([true]);
+    await showing("Wyrmcaller");
     expect(document.querySelectorAll("dialog.page-dialog")).toHaveLength(1);
-    expect(dialog()?.open).toBe(true);
-    expect(words(heading())).toBe("Wyrmcaller");
     expect(document.activeElement).toBe(heading());
     expect(words(dialog()?.querySelector(".page-dialog-body h3:nth-of-type(2)"))).toBe(
       "Dragonspeak (always on)",
@@ -165,12 +170,12 @@ describe("About this unit", () => {
     );
     // Review: the Wyrmcaller's entry had no link back to the Elder Drake.
     dialog()?.querySelector<HTMLAnchorElement>('a[data-unit="dragon-tyrant"]')?.click();
-    expect(words(heading())).toBe("Elder Drake");
+    await showing("Elder Drake");
     expect(document.activeElement).toBe(heading());
   });
 
-  it("About this unit: links to the rules page in the dialog open in a new tab and say so", () => {
-    wireUnitGuide(document).open("scout");
+  it("About this unit: links to the rules page in the dialog open in a new tab and say so", async () => {
+    await wireUnitGuide(document).open("scout");
     const links = [...(dialog()?.querySelectorAll(".page-dialog-body a") ?? [])];
     expect(links.length).toBeGreaterThan(0);
     for (const link of links) {
@@ -180,10 +185,11 @@ describe("About this unit", () => {
     }
   });
 
-  it("About this unit: Close returns focus to the link, and if the link is gone, to the board's tab stop", () => {
+  it("About this unit: Close returns focus to the link, and if the link is gone, to the board's tab stop", async () => {
     const { select, act } = playPage();
     select();
     about()?.click();
+    await showing("Longbow");
     const close = () =>
       [...(dialog()?.querySelectorAll("button") ?? [])]
         .find((button) => button.textContent === "Close")
@@ -193,6 +199,7 @@ describe("About this unit", () => {
     expect(document.activeElement).toBe(about());
 
     about()?.click();
+    await showing("Longbow");
     act((current) => current.cancel());
     expect(isShown(about())).toBe(false);
     close();
@@ -200,16 +207,48 @@ describe("About this unit", () => {
     expect(document.activeElement).not.toBeNull();
   });
 
+  // Review: the guide loads when the dialog first opens, and a click when it couldn't load did
+  // nothing at all, since the link's own navigation was already cancelled.
+  it("About this unit: a guide that can't load is reported, and the dialog says so, with its link to the unit's page", async () => {
+    vi.resetModules();
+    vi.doMock("../src/unit-guide", () => {
+      throw new TypeError("Failed to fetch dynamically imported module");
+    });
+    const reported = vi.fn();
+    vi.stubGlobal("reportError", reported);
+    try {
+      const fresh = await import("../src/unit-links");
+      fresh.wireUnitGuide(document);
+      const link = Object.assign(document.createElement("a"), { href: "/units#vanguard" });
+      link.dataset["unit"] = "knight";
+      document.body.append(link);
+      link.click();
+      expect(prevented).toEqual([true]);
+      await showing("Vanguard");
+      expect(words(dialog()?.querySelector(".page-dialog-body"))).toBe(
+        "The unit guide couldn't load. Check your connection, then try again.",
+      );
+      expect(dialog()?.querySelector(".page-dialog-bar a")?.getAttribute("href")).toBe(
+        "/units#vanguard",
+      );
+      expect(reported).toHaveBeenCalledOnce();
+    } finally {
+      vi.doUnmock("../src/unit-guide");
+      vi.resetModules();
+    }
+  });
+
   it("About this unit: the play page with the dialog open passes axe-core", async () => {
     const { select } = playPage();
     select();
     about()?.click();
+    await showing("Longbow");
     // jsdom lays nothing out, so contrast is checked from the colour tokens in contrast.test.ts.
     const results = await axe.run(document, { rules: { "color-contrast": { enabled: false } } });
     expect(results.violations.map(({ id, nodes }) => `${id}: ${nodes.length}`)).toEqual([]);
   });
 
-  it("About this unit: the roster's About links open the same dialog on the team page, and the team is unchanged after it closes", () => {
+  it("About this unit: the roster's About links open the same dialog on the team page, and the team is unchanged after it closes", async () => {
     showPage("team");
     createTeamPage(window, memory());
     const code = () => document.querySelector<HTMLInputElement>("#share-code")?.value;
@@ -219,8 +258,7 @@ describe("About this unit", () => {
     expect(words(link)).toBe("About the Vanguard");
     link?.click();
     expect(prevented).toEqual([true]);
-    expect(dialog()?.open).toBe(true);
-    expect(words(heading())).toBe("Vanguard");
+    await showing("Vanguard");
     expect(document.activeElement).toBe(heading());
     dialog()?.querySelector<HTMLButtonElement>("button.close")?.click();
     expect(dialog()?.open).toBe(false);

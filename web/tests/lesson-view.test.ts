@@ -14,7 +14,7 @@ import { loadLearning } from "../src/learn-store";
 import type { Match } from "../src/match";
 import { SPECIAL_NAMES, STATS, UNIT_NAMES } from "../src/names";
 import { tileName } from "../src/notation";
-import { unitHref, wireUnitGuide } from "../src/unit-guide";
+import { unitHref, wireUnitGuide } from "../src/unit-links";
 import { isShown, stubScroll } from "./dom-helpers";
 import { memory } from "./helpers";
 import {
@@ -324,8 +324,8 @@ describe("lesson view", () => {
       types.map((type) => [UNIT_NAMES[type].name, unitHref(type)]),
     );
     click(links[1] as HTMLAnchorElement);
+    await vi.waitFor(() => expect(text("#unit-guide-heading")).toBe("Shade"));
     expect(document.querySelector<HTMLDialogElement>("dialog#unit-guide")?.open).toBe(true);
-    expect(text("#unit-guide-heading")).toBe("Shade");
     expect(page.openRules).not.toHaveBeenCalled();
   });
 

@@ -1,5 +1,6 @@
 import { showAccountLink } from "./account-link";
 import { loadDownloads, platformOf, showDownload } from "./download";
+import { startOffline } from "./offline";
 import { reportErrors } from "./reports";
 import { inApp } from "./site";
 import { writeYears } from "./year";
@@ -16,6 +17,7 @@ export function enterApp(
 }
 
 reportErrors(window);
+startOffline(window);
 
 function start(): void {
   writeYears(document);

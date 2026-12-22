@@ -3,6 +3,7 @@ import type { Placement } from "@spirecrown/engine";
 import { announce, anyDialogOpen, find, html } from "./dom";
 import { createFormationView } from "./formation-view";
 import { wireHowToPlay } from "./how-to-play";
+import { holdUpdates } from "./offline";
 import { brokenText, Builder, handText } from "./roster";
 import { createRosterTable } from "./roster-table";
 import { createSettings, onSettings } from "./settings";
@@ -12,7 +13,7 @@ import type { Store } from "./storage";
 import { decodeTeam, encodeTeam, readLink, teamLink } from "./team-code";
 import { cleanName, loadTeams, shownName, TEAMS_KEY, updateTeams } from "./team-store";
 import type { SavedTeam } from "./team-store";
-import { wireUnitGuide } from "./unit-guide";
+import { wireUnitGuide } from "./unit-links";
 
 /** The team being edited: saved under an id, or not yet. */
 interface Current {
@@ -86,6 +87,8 @@ export function createTeamPage(
   mount("#roster").append(roster.element);
 
   const say = (words: string) => announce(announcer, words);
+  // A new version is offered only while it would lose no change: its Update reloads at once.
+  const recheckUpdate = holdUpdates(unsaved);
 
   /** "Team 1", or the next number not taken. */
   function freshName(): string {
@@ -204,6 +207,7 @@ export function createTeamPage(
     // On the site even in the app, so that a friend without it can open the link.
     const link = teamLink(code, shownName(current.name));
     linkField.value = new URL(link, siteOrigin(win.location)).href;
+    recheckUpdate();
   }
 
   /**

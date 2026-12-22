@@ -8,9 +8,10 @@ import { markDone } from "./learn-store";
 import { PracticeRun } from "./lesson";
 import type { More, Practice, Run } from "./lesson";
 import { LESSONS, lessonHref } from "./lessons";
+import { listParts } from "./lists";
 import { STATS, UNIT_NAMES } from "./names";
 import type { Store } from "./storage";
-import { unitHref } from "./unit-guide";
+import { unitHref } from "./unit-links";
 
 const COMPLETE = "Lesson complete";
 const STARTING_OVER = "Starting over.";
@@ -100,13 +101,7 @@ export function createLessonView(
     const links = where.units.map((type) =>
       html(doc, "a", { href: unitHref(type), "data-unit": type }, UNIT_NAMES[type].name),
     );
-    const names = links.map((link) => link.textContent ?? "");
-    let index = 0;
-    const parts = new Intl.ListFormat("en", { type: "conjunction" }).formatToParts(names);
-    more.replaceChildren(
-      "Read more in Units: ",
-      ...parts.map(({ type, value }) => (type === "element" ? (links[index++] ?? value) : value)),
-    );
+    more.replaceChildren("Read more in Units: ", ...listParts(links));
   }
 
   /** Shows the team form in place of the board, the panel, and the log, or hides it. */

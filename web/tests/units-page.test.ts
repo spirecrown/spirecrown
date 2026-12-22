@@ -130,19 +130,31 @@ describe("units.html", () => {
     },
   );
 
-  // CI: the twenty entries written in one task held the page up for 420 ms, over its 200 ms budget.
-  it("units.html: showUnitGuide writes each entry after the last is drawn, with the box marked busy until the last", async () => {
+  // CI: the twenty entries written in one task held the page up for 420 ms, over its 200 ms budget,
+  // and an entry written and drawn in one task still held a slower runner up for up to 160 ms.
+  it("units.html: showUnitGuide writes each entry's words, then draws each of its pictures, a frame each, with the box marked busy until the last", async () => {
     showPage("units");
     const root = document.getElementById("units") as HTMLElement;
+    const entries = () => root.querySelectorAll("section.unit-entry");
     const written = showUnitGuide(root);
-    expect(root.querySelectorAll("section.unit-entry")).toHaveLength(0);
+    expect(entries()).toHaveLength(0);
     expect(root.getAttribute("aria-busy")).toBe("true");
     await afterNextFrame();
-    expect(root.querySelectorAll("section.unit-entry")).toHaveLength(1);
+    expect(entries()).toHaveLength(1);
+    const boxes = [...(entries()[0]?.querySelectorAll(".diagram") ?? [])];
+    expect(boxes).toHaveLength(2);
+    expect(boxes.map((box) => box.childElementCount)).toEqual([0, 0]);
     await afterNextFrame();
-    expect(root.querySelectorAll("section.unit-entry")).toHaveLength(2);
+    expect(boxes.map((box) => box.querySelectorAll("svg").length)).toEqual([1, 0]);
+    await afterNextFrame();
+    expect(boxes.map((box) => box.querySelectorAll("svg").length)).toEqual([1, 1]);
+    expect(entries()).toHaveLength(1);
+    await afterNextFrame();
+    expect(entries()).toHaveLength(2);
+    expect(root.getAttribute("aria-busy")).toBe("true");
     await written;
-    expect(root.querySelectorAll("section.unit-entry")).toHaveLength(20);
+    expect(entries()).toHaveLength(20);
+    expect(root.querySelectorAll(".diagram:not(:has(svg))")).toHaveLength(0);
     expect(root.hasAttribute("aria-busy")).toBe(false);
   });
 

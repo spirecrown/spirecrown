@@ -6,7 +6,7 @@
 // the page's `fetch`, and "opens the room's address" in the page's own address, which the plan
 // has replaced with `history.replaceState`.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSetup, loadSetup, saveSetup } from "../src/setup";
+import { createSetup, loadSetup, NEEDS_CONNECTION, OFFLINE_ONLINE, saveSetup } from "../src/setup";
 import { polyfillDialogs, requestOf, showPage, shownText, words } from "./dom-helpers";
 import { memory, ROOM } from "./helpers";
 
@@ -331,5 +331,125 @@ describe("setup: a friend's invite link", () => {
     const { input, choose } = pasteField(vi.fn());
     choose("The computer");
     expect(input.closest("fieldset")?.disabled).toBe(true);
+  });
+});
+
+// Offline plan: "A friend online" while the device is offline, and an online game on the
+// server's version.
+describe("setup: offline and up to date", () => {
+  /** Makes `navigator.onLine` say `online` and tells the page, as the browser does. */
+  function goOnline(online: boolean): void {
+    Object.defineProperty(navigator, "onLine", { value: online, configurable: true });
+    window.dispatchEvent(new Event(online ? "online" : "offline"));
+  }
+
+  afterEach(() => {
+    delete (navigator as { onLine?: unknown }).onLine;
+  });
+
+  it("setup: offline, the online choice says it needs a connection, and Start says why it can't", async () => {
+    Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
+    const { form, fetcher, choose, start } = openDialog();
+    const needs = document.getElementById("needs-connection");
+    expect(needs?.textContent).toBe(NEEDS_CONNECTION);
+    const online = form.querySelector<HTMLInputElement>('input[value="online"]');
+    expect(online?.getAttribute("aria-describedby")).toBe("needs-connection");
+
+    choose("A friend online");
+    start();
+    await settled();
+    const dialog = document.querySelector<HTMLDialogElement>("dialog#setup");
+    expect(dialog?.open).toBe(true);
+    const note = document.getElementById(dialog?.getAttribute("aria-describedby") ?? "");
+    expect(note?.textContent).toBe(OFFLINE_ONLINE);
+    expect(fetcher).not.toHaveBeenCalled();
+
+    goOnline(true);
+    expect(needs?.textContent).toBe("");
+    goOnline(false);
+    expect(needs?.textContent).toBe(NEEDS_CONNECTION);
+  });
+
+  /**
+   * The dialog, open, with `latest` standing in for the page's update check and the takeover,
+   * which `applies` or not, and Start pressed on "A friend online"; the server `answers` it.
+   */
+  function withLatest(
+    ready: boolean,
+    applies = true,
+    answers = () => Response.json({ room: ROOM }, { status: 201 }),
+  ) {
+    const fetcher = vi.fn<Fetch>(async () => answers());
+    vi.stubGlobal("fetch", fetcher);
+    const dialog = document.querySelector<HTMLDialogElement>("dialog#setup");
+    const form = dialog?.querySelector("form");
+    if (!dialog || !form) throw new Error("play.html has no setup dialog");
+    const latest = {
+      ensureLatest: vi.fn(async () => ready),
+      applyLatest: vi.fn<(win?: Window, to?: string) => Promise<boolean>>(async () => applies),
+      reloadLatest: vi.fn<(win?: Window, to?: string) => Promise<void>>(async () => undefined),
+    };
+    const start = vi.fn();
+    const storage = memory();
+    saveSetup(storage, { ...loadSetup(storage), opponent: "online" });
+    createSetup(dialog, storage, start, { latest }).open(false);
+    form.addEventListener("submit", (event) => event.preventDefault());
+    form.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+    return { fetcher, form, latest, start };
+  }
+
+  it("setup: Start online brings the page up to date first when a new version is ready", async () => {
+    const { fetcher, form, latest, start } = withLatest(true);
+    await vi.waitFor(() => expect(latest.applyLatest).toHaveBeenCalledOnce());
+    expect(latest.applyLatest.mock.calls[0]?.[1]).toBe("/play?opponent=online&updated");
+    expect(form.querySelector('[role="status"]')?.textContent).toBe(
+      "Updating Spirecrown before your game…",
+    );
+    await settled();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  // Review: the reload dropped the hash, and with it a team opened from a link and not saved.
+  it("setup: the page brought up to date keeps the address's hash, which carries a linked team", async () => {
+    history.replaceState(null, "", "/play.html#team=abc");
+    const { latest } = withLatest(true);
+    await vi.waitFor(() => expect(latest.applyLatest).toHaveBeenCalledOnce());
+    expect(latest.applyLatest.mock.calls[0]?.[1]).toBe("/play?opponent=online&updated#team=abc");
+  });
+
+  // Review: a new version that didn't take over sent the page back to the dialog on the old one,
+  // each time Start was pressed.
+  it("setup: Start online creates the room on this version when the new one doesn't take over", async () => {
+    const { fetcher, form, latest, start } = withLatest(true, false);
+    await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
+    expect(latest.applyLatest).toHaveBeenCalledOnce();
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(form.querySelector('[role="status"]')?.textContent).toBe("");
+  });
+
+  // Review: a new version still on its way when the check gave up left the room refused, and the
+  // dialog said to reload, which brought back this version from the cache.
+  it("setup: a room refused as outdated reloads the page through the new version, back to the dialog", async () => {
+    const { form, latest, start } = withLatest(
+      false,
+      true,
+      () => new Response("out of date", { status: 410 }),
+    );
+    await vi.waitFor(() => expect(latest.reloadLatest).toHaveBeenCalledOnce());
+    expect(latest.reloadLatest.mock.calls[0]?.[1]).toBe("/play?opponent=online&updated");
+    expect(form.querySelector('[role="status"]')?.textContent).toBe(
+      "Updating Spirecrown before your game…",
+    );
+    expect(document.querySelector("dialog#setup")?.hasAttribute("open")).toBe(true);
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("setup: Start online with nothing new creates the room as before", async () => {
+    const { fetcher, latest, start } = withLatest(false);
+    await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
+    expect(latest.ensureLatest).toHaveBeenCalledOnce();
+    expect(latest.applyLatest).not.toHaveBeenCalled();
+    expect(fetcher).toHaveBeenCalledOnce();
   });
 });

@@ -4,6 +4,7 @@
 // one the app runs on, gets the main link.
 import { parseDownloads } from "@spirecrown/protocol/downloads";
 import type { Downloads, Platform } from "@spirecrown/protocol/downloads";
+import { lazily } from "@spirecrown/protocol/lazily";
 
 /** A system the app runs on. */
 export type System = "macos" | "windows" | "linux";
@@ -49,16 +50,19 @@ export function sizeText(bytes: number): string {
   return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
 
-const DAY = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-  timeZone: "UTC",
-});
+const dayFormat = lazily(
+  () =>
+    new Intl.DateTimeFormat("en-GB", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    }),
+);
 
 /** The version line: "Version 0.1.0, released 20 December 2026." */
 export function releasedText({ version, date }: Downloads): string {
-  return `Version ${version}, released ${DAY.format(new Date(`${date}T00:00:00Z`))}.`;
+  return `Version ${version}, released ${dayFormat().format(new Date(`${date}T00:00:00Z`))}.`;
 }
 
 /** Shows the section with each file's size and the version, and the main link for the system. */

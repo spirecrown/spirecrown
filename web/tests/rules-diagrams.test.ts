@@ -15,11 +15,13 @@ import {
 } from "@spirecrown/engine";
 import type { Command, GameState } from "@spirecrown/engine";
 import { describe, expect, it } from "vitest";
+import { afterNextFrame } from "../src/dom";
 import { statusMarks } from "../src/names";
 import { parseTile, tileName } from "../src/notation";
 import { position, unitAt } from "../src/diagram";
 import { DIAGRAMS, drawDiagram, drawDiagrams } from "../src/rules-diagrams";
 import type { DiagramName } from "../src/rules-diagrams";
+import { showPage } from "./dom-helpers";
 
 const NAMES = Object.keys(DIAGRAMS) as DiagramName[];
 
@@ -154,7 +156,7 @@ describe("diagrams", () => {
     expect(unitAt(state, "f9").type).toBe("berserker");
   });
 
-  it("diagrams: drawDiagrams fills every box under the root once, and drawing twice adds nothing", () => {
+  it("diagrams: drawDiagrams fills every box under the root once, and drawing twice adds nothing", async () => {
     const root = document.createElement("div");
     for (const name of NAMES) {
       const box = document.createElement("div");
@@ -162,13 +164,27 @@ describe("diagrams", () => {
       root.append(box);
     }
     root.append(document.createElement("p"));
-    drawDiagrams(root);
-    drawDiagrams(root);
+    await drawDiagrams(root);
+    await drawDiagrams(root);
     expect(root.querySelectorAll("svg")).toHaveLength(NAMES.length);
     for (const box of root.querySelectorAll("[data-diagram]")) {
       expect(box.children).toHaveLength(1);
       expect(box.firstElementChild?.tagName.toLowerCase()).toBe("svg");
     }
+  });
+
+  // CI: the seven drawn in one task held the page up for 288 ms, over its 200 ms budget.
+  it("diagrams: drawDiagrams draws each diagram after the last is on screen", async () => {
+    showPage("rules");
+    const drawn = () => document.querySelectorAll("[data-diagram] svg").length;
+    const drawing = drawDiagrams(document);
+    expect(drawn()).toBe(0);
+    await afterNextFrame();
+    expect(drawn()).toBe(1);
+    await afterNextFrame();
+    expect(drawn()).toBe(2);
+    await drawing;
+    expect(drawn()).toBe(7);
   });
 
   it("diagrams: a position refuses a piece off the board, and no unit stands on an empty tile", () => {

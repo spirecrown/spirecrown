@@ -1,13 +1,17 @@
 // Checks a deployed site against the build it was deployed from, `web/dist`: its pages and their
-// headers, the WebAssembly, the computer's worker, the lobby, a room two players join and play
-// in, and the two small endpoints. Nothing it does is counted or logged. Exits 1 if a check fails.
+// headers, the WebAssembly, the computer's worker, the service worker and the files it keeps, the
+// lobby, a room two players join and play in, and the two small endpoints. Nothing it does is
+// counted or logged. Exits 1 if a check fails.
 //
 //   pnpm --filter @spirecrown/server smoke https://spirecrown.com
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { GameState } from "@spirecrown/engine";
 import { startedCount } from "@spirecrown/protocol/counts";
 import { versioned } from "@spirecrown/protocol/version";
+import { keptBy } from "../../web/scripts/offline.ts";
+import { pagePath } from "../../web/scripts/pages.ts";
 import { parseHeaders } from "./headers.ts";
 import { createRoom, opening, seat, toRoom, visitLobby } from "./players.ts";
 import type { Player } from "./players.ts";
@@ -19,12 +23,6 @@ const RETRY_SECONDS = 10;
 /** Global Privacy Control, which keeps the smoke test's games out of the counts. */
 const GPC = { "Sec-GPC": "1" };
 const SIDES = { north: "North", south: "South" };
-
-/** The path a built page is served at: `/` for `index.html`, `/play` for `play.html`. */
-export function pagePath(file: string): string {
-  const name = file.replace(/\.html$/, "");
-  return name === "index" ? "/" : `/${name}`;
-}
 
 /** A header's name as `_headers` writes it: `x-content-type-options` is `X-Content-Type-Options`. */
 function written(name: string): string {
@@ -81,6 +79,17 @@ export function loaded(dist: string, pages: string[]): string[] {
   return [...found].sort();
 }
 
+/** Why `response` isn't a script: its status if not 200, and a Content-Type that isn't JavaScript. */
+function notScript(response: Response): string[] {
+  const reasons: string[] = [];
+  if (response.status !== 200) reasons.push(`answered ${response.status}`);
+  const type = response.headers.get("Content-Type") ?? "none";
+  if (!/^(text|application)\/javascript/.test(type)) {
+    reasons.push(`Content-Type: expected JavaScript, got "${type}"`);
+  }
+  return reasons;
+}
+
 /** The one file of this build whose name matches. */
 function asset(own: string[], pattern: RegExp): string {
   const found = own.filter((name) => pattern.test(name));
@@ -101,6 +110,7 @@ async function smoke(base: URL, print: (line: string) => void): Promise<boolean>
   );
   const pages = ["index.html", ...others.sort()];
   const own = loaded(DIST, pages);
+  const sw = readFileSync(join(DIST, "sw.js"), "utf8");
 
   let checks = 0;
   let failed = 0;
@@ -179,12 +189,7 @@ async function smoke(base: URL, print: (line: string) => void): Promise<boolean>
   await check(worker, async () => {
     const response = await get(asset(own, /^opponent-worker-.*\.js$/));
     await response.text();
-    const reasons = headerDifferences(site, response.headers);
-    const type = response.headers.get("Content-Type") ?? "none";
-    if (!/^(text|application)\/javascript/.test(type)) {
-      reasons.push(`Content-Type: expected JavaScript, got "${type}"`);
-    }
-    if (response.status !== 200) reasons.unshift(`answered ${response.status}`);
+    const reasons = [...notScript(response), ...headerDifferences(site, response.headers)];
     if (reasons.length > 0) throw new Failed(reasons);
     return worker;
   });
@@ -193,6 +198,35 @@ async function smoke(base: URL, print: (line: string) => void): Promise<boolean>
   await check(lobby, async () => {
     (await visitLobby(base, "lobby", origin)).close();
     return lobby;
+  });
+
+  const serviceWorker = "/sw.js is this build's service worker, served as JavaScript";
+  await check(serviceWorker, async () => {
+    const response = await get("/sw.js");
+    const reasons = notScript(response);
+    if ((await response.text()) !== sw) {
+      reasons.push("the body differs from web/dist/sw.js");
+    }
+    if (reasons.length > 0) throw new Failed(reasons);
+    return serviceWorker;
+  });
+
+  const kept = await keptBy(sw);
+  const keptTitle = `The ${kept.length} files the service worker keeps are served with the bytes it lists`;
+  await check(keptTitle, async () => {
+    const reasons: string[] = [];
+    for (const { path, integrity } of kept) {
+      const response = await get(path);
+      const hash = createHash("sha256").update(new Uint8Array(await response.arrayBuffer()));
+      if (response.status !== 200) reasons.push(`${path}: answered ${response.status}`);
+      else if (`sha256-${hash.digest("base64")}` !== integrity) {
+        reasons.push(
+          `${path}: the bytes differ from web/dist (the zone may be rewriting files; see server/README.md, Going live)`,
+        );
+      }
+    }
+    if (reasons.length > 0) throw new Failed(reasons);
+    return keptTitle;
   });
 
   let room: string | undefined;

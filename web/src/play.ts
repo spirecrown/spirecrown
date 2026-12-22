@@ -16,6 +16,7 @@ import type { Lesson, Run } from "./lesson";
 import { afterOffer } from "./lesson-offer";
 import { Match } from "./match";
 import type { TurnTimer } from "./match";
+import { applyLatest, ensureLatest, holdUpdates } from "./offline";
 import type { OnlineGame, Role, Screen } from "./online";
 import { createPanel, seatText, turnText, wireKeys } from "./panel";
 import { phone } from "./phone";
@@ -34,7 +35,7 @@ import { siteStorage } from "./storage";
 import { findTeam, loadTeams } from "./team-store";
 import type { SavedTeam } from "./team-store";
 import { createThinker } from "./thinker";
-import { wireUnitGuide } from "./unit-guide";
+import { wireUnitGuide } from "./unit-links";
 
 // The modules above run in one task once the rules' WebAssembly arrives. The page is built and its
 // first game drawn in the next, so that on a slow phone neither holds up input as long as both
@@ -61,6 +62,9 @@ const NO_SHOW =
 
 const ONLINE_FAILED = "Online play couldn't load. Check your connection, then try again.";
 const LESSON_FAILED = "The lesson couldn't load. Check your connection, then try again.";
+
+/** What the dialog says once the page has brought itself up to date for an online game. */
+const UP_TO_DATE = "Spirecrown is up to date. Press Start to create your game.";
 
 /** Online play and the lessons, which the page loads only when it shows them. */
 type Online = typeof import("./play-online");
@@ -102,7 +106,8 @@ const welcome = mount<HTMLDialogElement>("#welcome");
 // A link to an online game opens its room, one to watch a game watches it, one to the arenas shows
 // them, and one to a lesson starts that lesson. Any other visit starts with the new-game dialog,
 // on the choice the link made, if any, which is remembered as Start remembers it; a link with
-// `start` starts the game at once, unless its room was bad, which the dialog has to say. A device
+// `start` starts the game at once, unless its room was bad, which the dialog has to say, and
+// `updated` says the page has just brought itself up to date for an online game. A device
 // never offered the lessons is offered them first. The address keeps only a good room, a good
 // room to watch, the arenas, or a lesson, which a reload shows again, so a reload never replays
 // the link. What the address names is read by readVisit alone, which start.ts reads too, to offer
@@ -417,6 +422,8 @@ const panel = createPanel(
   () => withOnline(showArenas),
   (part) => void howToPlay.open(part),
 );
+// A new version is offered only while no game is on the board.
+const recheckUpdate = holdUpdates(() => !setupDialog.open && match !== null && !match.state.result);
 mount("#board .board-scroll").append(board.element);
 mount("#panel").append(panel.element);
 document.body.append(panel.dialog);
@@ -471,6 +478,7 @@ function render(): void {
   counts.update();
   // The screen stays on while a game is played, and only then.
   stayAwake(begun && !!match && !match.state.result && (!screen || screen.kind === "playing"));
+  recheckUpdate();
 }
 
 /**
@@ -539,9 +547,10 @@ setInterval(() => {
 }, 250);
 
 /**
- * Puts a game at this screen on the board behind the new-game dialog, and opens the dialog: after
- * the lessons' offer, if the device is offered them, and the link's choice starts its game at once
- * if it asked to; or saying `problem`, as why the page couldn't open what its address named.
+ * Puts a game at this screen on the board behind the new-game dialog, and opens the dialog after
+ * the lessons' offer, if the device is offered them: saying `problem`, as why the page couldn't
+ * open what its address named, or that the page has just brought itself up to date; or else the
+ * link's choice starts its game at once if it asked to.
  */
 function newGameBehind(problem: string | null): void {
   const behind = newMatch(DEFAULT_TEAM, DEFAULT_TEAM, ["north", "south"], "off");
@@ -557,15 +566,14 @@ function newGameBehind(problem: string | null): void {
     if (match === behind) counts.start(localGame(behind, null, "easy"));
   };
   setupDialog.addEventListener("close", played);
-  if (problem) setup.open(true, problem);
-  else {
-    afterOffer(welcome, () => {
-      if (chosen?.start) start(chosen.setup, null);
-      else setup.open(true);
-    });
-  }
+  afterOffer(welcome, () => {
+    if (problem) setup.open(true, problem);
+    else if (chosen?.start) start(chosen.setup, null);
+    else setup.open(true);
+  });
 }
 
+const updated = new URLSearchParams(location.search).has("updated");
 const chosen =
   joining || watching || arenasLink || addressed
     ? null
@@ -579,6 +587,7 @@ setAddress({
   level: null,
   side: null,
   start: null,
+  updated: null,
 });
 /** A game at this screen behind the new-game dialog, which says the address's code couldn't load. */
 function couldNotOpen(error: Error): null {
@@ -588,7 +597,10 @@ function couldNotOpen(error: Error): null {
 
 // The page's module finishes, and "Loading the game…" goes, once what the address names is shown.
 if (joining || watching || arenasLink) {
-  const code = await loadOnline().catch(couldNotOpen);
+  // A room is joined on the server's version: a page on an older one updates and reloads first,
+  // or joins as it is when the new version doesn't take over in time.
+  const reloading = joining && (await ensureLatest()) && (await applyLatest());
+  const code = reloading ? null : await loadOnline().catch(couldNotOpen);
   if (code && joining) {
     enterRoom(code, room, findTeam(loadSetup(storage).teams[0], offered()), "guest");
   } else if (code && watching) enterRoom(code, watched, [], "watcher");
@@ -599,7 +611,6 @@ if (joining || watching || arenasLink) {
   if (code && lesson) startLesson(code, lesson);
 } else {
   if (chosen) saveSetup(storage, chosen.setup);
-  newGameBehind(
-    opensNewGame(visit) ? null : room !== null || watched !== null ? BAD_LINK : NO_LESSON,
-  );
+  const unopened = room !== null || watched !== null ? BAD_LINK : NO_LESSON;
+  newGameBehind(opensNewGame(visit) ? (updated ? UP_TO_DATE : null) : unopened);
 }

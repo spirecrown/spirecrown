@@ -4,12 +4,14 @@
 // rules can't load, or the page's own module throws as it runs. The footer's year and the
 // header's account link are written first, so they are right even when the page can't start.
 // Errors are reported to the server from here on, and a page that can't start is reported too.
-// The play page's Larger board is wired here as well, so that the room kept for the board before
-// it is drawn is already the size it is drawn at, and its offer of the lessons is made here, so
-// that it shows at once.
+// The service worker that keeps the game offline is registered here, and the alert's Reload
+// brings a new version if one waits. The play page's Larger board is wired here as well, so that
+// the room kept for the board before it is drawn is already the size it is drawn at, and its
+// offer of the lessons is made here, so that it shows at once.
 import { showAccountLink } from "./account-link";
 import { afterPainted, failureAlert, find } from "./dom";
 import { offerLessons } from "./lesson-offer";
+import { reloadLatest, startOffline } from "./offline";
 import { reportErrors } from "./reports";
 import { deviceSettings } from "./settings";
 import { wireSettings } from "./settings-dialog";
@@ -18,6 +20,7 @@ import { writeYears } from "./year";
 import { wireZoom } from "./zoom";
 
 reportErrors(window);
+startOffline(window);
 writeYears(document);
 showAccountLink(document);
 
@@ -72,6 +75,6 @@ try {
   await page.load();
   line?.remove();
 } catch (error) {
-  line?.replaceWith(failureAlert(document, page.failed, "Reload", () => location.reload()));
+  line?.replaceWith(failureAlert(document, page.failed, "Reload", () => void reloadLatest()));
   reportError(error);
 }

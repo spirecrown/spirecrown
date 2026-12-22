@@ -12,5 +12,5 @@ test("smoke: the smoke test passes against the built site", async () => {
   });
   const lines = stdout.trimEnd().split("\n");
   expect(lines.filter((line) => line.startsWith("✗"))).toEqual([]);
-  expect(lines.at(-1)).toBe("Smoke test passed: 10 of 10 checks.");
+  expect(lines.at(-1)).toBe("Smoke test passed: 12 of 12 checks.");
 });

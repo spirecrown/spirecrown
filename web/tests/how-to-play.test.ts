@@ -69,11 +69,13 @@ function heading(): Element | null {
   return document.getElementById("how-to-play-heading");
 }
 
+/** Waits for the seven pictures, drawn a frame each, which takes a busy machine some seconds. */
 async function loaded() {
-  await vi.waitFor(() => expect(dialog()?.querySelectorAll("[data-diagram] svg")).toHaveLength(7));
+  const drawn = () => dialog()?.querySelectorAll("[data-diagram] svg");
+  await vi.waitFor(() => expect(drawn()).toHaveLength(7), { timeout: 10_000 });
 }
 
-describe("How to play", () => {
+describe("How to play", { timeout: 30_000 }, () => {
   it("How to play: a plain click on the link opens the dialog, titled How to play, with focus on its title", async () => {
     const { link } = playPage();
     link.click();
@@ -188,6 +190,14 @@ describe("How to play", () => {
     await how.open("nowhere");
     expect(document.activeElement).toBe(heading());
     expect(scrolled).toHaveLength(1);
+  });
+
+  // Review: the pictures are drawn a frame each, and the dialog showed its top until the last.
+  it("How to play: open goes to its part before the pictures are drawn", async () => {
+    await playPage().how.open("blocking");
+    expect(scrolled.map(({ id }) => id)).toEqual(["rules-blocking"]);
+    expect(dialog()?.querySelectorAll("[data-diagram] svg").length).toBeLessThan(7);
+    await loaded();
   });
 
   it("How to play: a failed fetch shows the alert, and Try again fetches again and shows the rules", async () => {
@@ -318,6 +328,7 @@ describe("How to play", () => {
 
   it("How to play: the play page with the dialog open passes axe-core", async () => {
     await playPage().how.open();
+    await loaded();
     // jsdom lays nothing out, so contrast is checked from the colour tokens in contrast.test.ts.
     const results = await axe.run(document, { rules: { "color-contrast": { enabled: false } } });
     expect(results.violations.map(({ id, nodes }) => `${id}: ${nodes.length}`)).toEqual([]);
@@ -345,6 +356,20 @@ describe("How to play", () => {
     expect(16 * Number(height)).toBeLessThan(568);
     expect(block).toMatch(/\.page-dialog\[open\] \{\s*display: block;\s*overflow-y: auto;\s*\}/);
     expect(block).toMatch(/\.page-dialog-body \{\s*overflow-y: visible;\s*\}/);
+  });
+
+  // Review: a box drawn before another failed stayed a tab stop, with only words left in it.
+  it("How to play: if one diagram fails after others are drawn, no box is left a tab stop", async () => {
+    showPage("rules");
+    const boxes = [...document.querySelectorAll<HTMLElement>("[data-diagram]")];
+    const drawDiagrams = () => {
+      for (const box of boxes.slice(0, 3)) box.tabIndex = 0;
+      return Promise.reject(new Error("one can't be drawn"));
+    };
+    const diagrams = await import("../src/rules-diagrams");
+    await showDiagrams(document, () => Promise.resolve({ ...diagrams, drawDiagrams }));
+    expect(boxes.map((box) => box.textContent)).toEqual(boxes.map(() => NOT_DRAWN));
+    expect(document.querySelectorAll("[data-diagram][tabindex]")).toHaveLength(0);
   });
 
   it("How to play: if the diagrams can't load, each box says so and the text is untouched", async () => {

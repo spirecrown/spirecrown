@@ -4,6 +4,12 @@ import { expect } from "@playwright/test";
 import type { Browser, Locator, Page } from "@playwright/test";
 
 /**
+ * What a device already offered the lessons keeps, as most visits' devices do: the browser tests
+ * start from it, so that the play page opens on what each test is about.
+ */
+export const OFFERED = { name: "spirecrown.learn", value: '{"offered":true,"done":[]}' };
+
+/**
  * Closes the new-game dialog by Escape once it has opened. It opens only when the rules have
  * loaded, after the page's load event, and leaves the rest of the page inert while it is open.
  */
@@ -37,12 +43,16 @@ export async function preset(page: Page, settings: object, random: number): Prom
 }
 
 /**
- * The play page with its new-game dialog open. Its game counts are answered in the browser: these
- * tests aren't about them, and every count the suite posts spends the one per-address limit the
- * smoke test's count needs.
+ * Answers the page's game counts in the browser: the tests that call this aren't about them, and
+ * every count the suite posts spends the one per-address limit the smoke test's count needs.
  */
-export async function open(page: Page): Promise<void> {
+export async function answerCounts(page: Page): Promise<void> {
   await page.route("**/api/counts*", (route) => route.fulfill({ status: 204 }));
+}
+
+/** The play page with its new-game dialog open, its game counts answered in the browser. */
+export async function open(page: Page): Promise<void> {
+  await answerCounts(page);
   await page.goto("/play");
 }
 

@@ -97,8 +97,8 @@ export function isShown(element: Element | null | undefined): element is Element
 }
 
 /**
- * Waits for the next frame. A notice's alert goes in a frame after the notice is shown, so that
- * screen readers read it whole (WCAG 4.1.3), and the tests that read it wait.
+ * Waits for the next frame, where a live region's words that wait for one are set, as a notice's
+ * alert is after the notice is shown, so that screen readers read them whole (WCAG 4.1.3).
  */
 export function frame(): Promise<void> {
   return new Promise((resolve) => requestAnimationFrame(() => resolve()));

@@ -14,7 +14,7 @@ import {
 import type { Tile } from "@spirecrown/engine";
 import { drawPosition, position, stopWhileScrolling, tileOf, unitAt } from "./diagram";
 import type { Diagram, Piece } from "./diagram";
-import { documentOf } from "./dom";
+import { afterNextFrame, documentOf } from "./dom";
 import { tileName } from "./notation";
 
 export type DiagramName =
@@ -120,10 +120,14 @@ export function drawDiagram(doc: Document, name: DiagramName): SVGSVGElement {
   return drawPosition(doc, DIAGRAMS[name]);
 }
 
-/** Draws every `[data-diagram]` box under `root`, each in place of what it held. */
-export function drawDiagrams(root: ParentNode): void {
+/**
+ * Draws every `[data-diagram]` box under `root`, each in place of what it held and in a frame of
+ * its own: all seven at once held up the page for a moment on a phone.
+ */
+export async function drawDiagrams(root: ParentNode): Promise<void> {
   const doc = documentOf(root);
   for (const box of root.querySelectorAll<HTMLElement>("[data-diagram]")) {
+    await afterNextFrame();
     box.replaceChildren(drawDiagram(doc, box.dataset["diagram"] as DiagramName));
     stopWhileScrolling(box);
   }

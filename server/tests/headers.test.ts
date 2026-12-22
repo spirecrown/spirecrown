@@ -60,6 +60,7 @@ describe("headers", () => {
       "font-src",
       "connect-src",
       "worker-src",
+      "manifest-src",
       "form-action",
     ]) {
       expect(csp.get(name), name).toEqual(["'self'"]);

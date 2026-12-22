@@ -4,6 +4,11 @@ import { errorReport, REPORTS_PER_VISIT, stackOf, URL_START } from "@spirecrown/
 import type { ErrorReport, ReportKind } from "@spirecrown/protocol/report";
 import { postQuietly } from "./post";
 
+/** What sends errors: a page's window, or the service worker's global scope. */
+export type Reporter = Pick<Window, "addEventListener"> & {
+  location: { origin: string; pathname: string };
+};
+
 const FRAME_URL = new RegExp(String.raw`${URL_START}[^\s)]+`, "i");
 
 /** The first URL in the frames of the error's stack, after the line naming it, or "" for none. */
@@ -17,7 +22,7 @@ function firstFrameUrl(thrown: unknown): string {
 
 /** Sends this page's uncaught errors and unhandled rejections to the server: each once, at most 5 a visit. */
 export function reportErrors(
-  target: Window,
+  target: Reporter,
   send: (report: ErrorReport) => void = (report) => postQuietly("/api/errors", report),
 ): void {
   const sent = new Set<string>();

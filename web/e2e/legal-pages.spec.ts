@@ -146,7 +146,8 @@ test.describe("with JavaScript off", () => {
   test("legal pages: with JavaScript off, both pages read in full", async ({ page }) => {
     await page.goto("/privacy");
     await expect(page.getByRole("heading", { level: 2 })).toHaveCount(11);
-    await expect(page.locator("main table tbody tr")).toHaveCount(8);
+    // Ten rows since the offline copy of the game's files and its service worker joined the table.
+    await expect(page.locator("main table tbody tr")).toHaveCount(10);
     await expect(page.locator("footer")).toContainText("© 2026 Spirecrown");
     await page.goto("/terms");
     await expect(page.getByRole("heading", { level: 2 })).toHaveCount(10);

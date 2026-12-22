@@ -74,10 +74,12 @@ export function rulesLink(doc: Document, open: (part: string) => void): HTMLAnch
 /** Draws every diagram under `root`, or says in each box that it couldn't be drawn. */
 export async function showDiagrams(root: ParentNode, load: Load = loadDiagrams): Promise<void> {
   try {
-    (await load()).drawDiagrams(root);
+    await (await load()).drawDiagrams(root);
   } catch (error) {
     const doc = documentOf(root);
     for (const box of root.querySelectorAll("[data-diagram]")) {
+      // A box drawn before the failure may be a tab stop, and the words don't scroll.
+      box.removeAttribute("tabindex");
       box.replaceChildren(html(doc, "p", { class: "not-drawn" }, NOT_DRAWN));
     }
     reportError(error);
@@ -165,7 +167,8 @@ export function wireHowToPlay(
         const fetched = await fetchArticle(shown.app);
         body.replaceChildren(fetched);
         article = fetched;
-        await showDiagrams(fetched, load);
+        // Not waited for: the boxes keep the pictures' room, so a part can be gone to at once.
+        void showDiagrams(fetched, load);
         return true;
       } catch (error) {
         body.replaceChildren(

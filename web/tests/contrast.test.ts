@@ -75,6 +75,12 @@ describe("contrast: the colour tokens, in both schemes", () => {
       }
     });
 
+    // Offline plan (1.4.3, 1.4.11): the update bar's words and its buttons' edges on its fill.
+    it(`contrast: ${scheme}: the update bar's text is at least 4.5:1, and its buttons' edges 3:1`, () => {
+      expect(ratio(c("--text"), c("--bg-deep"))).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(c("--accent"), c("--bg-deep"))).toBeGreaterThanOrEqual(3);
+    });
+
     // Review (1.4.11): the move dots and the selection ring sit on both tile colours.
     it(`contrast: ${scheme}: move dots and the selection ring are at least 3:1 on both tiles`, () => {
       for (const tile of ["--tile-even", "--tile-odd"]) {

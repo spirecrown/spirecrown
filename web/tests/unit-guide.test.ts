@@ -25,14 +25,8 @@ import { drawPosition, position, tileOf, unitAt, windowOf } from "../src/diagram
 import type { Diagram, Piece } from "../src/diagram";
 import { STATS, UNIT_NAMES } from "../src/names";
 import { tileName } from "../src/notation";
-import {
-  attackDiagram,
-  movesDiagram,
-  showUnitGuide,
-  typeOfSlug,
-  unitEntry,
-  unitSlug,
-} from "../src/unit-guide";
+import { attackDiagram, movesDiagram, showUnitGuide, unitEntry } from "../src/unit-guide";
+import { typeOfSlug, unitSlug } from "../src/unit-links";
 import { UNIT_TEXT } from "../src/unit-text";
 import { read, stubResize, words } from "./dom-helpers";
 

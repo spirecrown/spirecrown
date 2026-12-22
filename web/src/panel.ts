@@ -18,7 +18,7 @@ import { teamLink } from "./team-code";
 import type { SavedTeam } from "./team-store";
 import type { OnlineGame } from "./online";
 import type { Look } from "./settings";
-import { unitHref } from "./unit-guide";
+import { unitHref } from "./unit-links";
 import { pointAt, READ_MORE, rulesLink } from "./how-to-play";
 import { createSummary } from "./summary-view";
 

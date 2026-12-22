@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import { noViolations } from "./axe";
-import { board, preset } from "./setup";
+import { board } from "./setup";
 
 /** How many of the element's pixels are within 8 of `rgb` on each channel. */
 async function pixelsNear(page: Page, element: Locator, rgb: number[]): Promise<number> {
@@ -44,10 +44,9 @@ test("figures: every unit on the board draws its figure", async ({ page }) => {
 });
 
 test("figures: the trim takes the side's color", async ({ page }) => {
-  // North moves first and the player is North, so no computer turn redraws the board while the
-  // figures are looked at.
-  await preset(page, {}, 0.25);
-  await board(page);
+  // Two players at one screen: a computer's move would redraw a token under the screenshot.
+  await page.goto("/play?opponent=human&start");
+  await expect(page.locator(".token.side-south").first()).toBeVisible();
   // A constructed sheet, since the CSP refuses a style tag.
   await page.evaluate(() => {
     const sheet = new CSSStyleSheet();

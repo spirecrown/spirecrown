@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import type { Placement, UnitType } from "@spirecrown/engine";
 import { JSDOM } from "jsdom";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { find } from "../src/dom";
 import { UNIT_NAMES } from "../src/names";
+import { holdUpdates } from "../src/offline";
 import { siteStorage } from "../src/storage";
 import type { Store } from "../src/storage";
 import { encodeTeam, teamLink } from "../src/team-code";
@@ -13,6 +14,9 @@ import type { SavedTeam } from "../src/team-store";
 import { createSettings } from "../src/settings";
 import { wireSettings } from "../src/settings-dialog";
 import { DEFAULT_TEAM, memory, refusing, team } from "./helpers";
+
+// The update bar's hold, which the tests read: whether the page has changes a reload would lose.
+vi.mock("../src/offline", () => ({ holdUpdates: vi.fn(() => vi.fn()) }));
 
 const HTML = readFileSync(new URL("../team.html", import.meta.url), "utf8");
 
@@ -241,6 +245,22 @@ describe("team page: review fixes", () => {
     view.win.dispatchEvent(new view.win.HashChangeEvent("hashchange"));
     view.answer("go");
     expect(view.get<HTMLInputElement>("#team-name").value).toBe("Pair");
+  });
+
+  // Offline review: the update bar's Update reloaded at once and lost a team's unsaved changes.
+  it("team page: the update bar waits while the team has changes that aren't saved", () => {
+    const view = page(storedWith(MINE));
+    const held = vi.mocked(holdUpdates).mock;
+    const unsaved = held.lastCall?.[0];
+    const recheck = vi.mocked(held.results.at(-1)?.value as () => void);
+    expect(unsaved?.()).toBe(false);
+    // An empty field breaks rule 2.3, so the change can't be stored.
+    view.get("#clear").click();
+    expect(unsaved?.()).toBe(true);
+    recheck.mockClear();
+    view.get("#undo").click();
+    expect(unsaved?.()).toBe(false);
+    expect(recheck).toHaveBeenCalled();
   });
 
   // Review 12: an id with a quote broke the focus selector.

@@ -53,7 +53,7 @@
           "aggregationMethod": "pessimistic",
           "assertions": {
             "resource-summary:document:size": ["error", { "maxNumericValue": 76800 }],
-            "resource-summary:script:size": ["error", { "maxNumericValue": 15360 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 20480 }],
             "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 15360 }],
             "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
             "resource-summary:image:size": ["error", { "maxNumericValue": 15360 }],
@@ -179,7 +179,7 @@
           "aggregationMethod": "pessimistic",
           "assertions": {
             "resource-summary:document:size": ["error", { "maxNumericValue": 25600 }],
-            "resource-summary:script:size": ["error", { "maxNumericValue": 10240 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 15360 }],
             "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 10240 }],
             "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
             "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],

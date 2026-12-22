@@ -182,7 +182,8 @@ describe("start: loading the page", () => {
       );
       expect(reload).not.toHaveBeenCalled();
       button?.click();
-      expect(reload).toHaveBeenCalledOnce();
+      // After asking for a new version, which a page no service worker serves never has.
+      await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
     },
   );
 });

@@ -7,6 +7,7 @@ import type {
   UnitStats,
   UnitType,
 } from "@spirecrown/engine";
+import { listOf } from "./lists";
 import type { Look } from "./settings";
 
 /** Spirecrown's name and two-letter glyph for each of the engine's unit types. */
@@ -68,8 +69,6 @@ export const TEAM_NAMES: Record<string, string> = {
 
 const COUNTS = ["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 
-const LIST = new Intl.ListFormat("en", { style: "long", type: "conjunction" });
-
 /**
  * "three Vanguards, a Longbow, and an Elder Drake": a formation's units in rule 9's order, one
  * with "a" or "an", more counted in words.
@@ -82,7 +81,7 @@ export function teamWords(formation: Placement[]): string {
     if (count === 1) return [`${/^[AEIOU]/.test(name) ? "an" : "a"} ${name}`];
     return [`${COUNTS[count - 2] ?? String(count)} ${name}s`];
   });
-  return LIST.format(counted);
+  return listOf(counted);
 }
 
 export const SIDE_NAMES: Record<Side, string> = { north: "North", south: "South" };

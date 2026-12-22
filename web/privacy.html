@@ -133,6 +133,26 @@
             <td>The name you're signed in as, so that each page's header can show it.</td>
             <td>Until you sign out</td>
           </tr>
+          <tr>
+            <th scope="row"><code>spirecrown.files</code></th>
+            <td>Cache storage</td>
+            <td>
+              The game's own files: its pages, code, rules, pictures, and font, so that it opens and
+              plays with no connection. The account and moderators' pages aren't kept, since they
+              need the server. Nothing you do is kept here.
+            </td>
+            <td>Until a new version replaces them, or you clear it</td>
+          </tr>
+          <tr>
+            <th scope="row"><code>/sw.js</code></th>
+            <td>Service worker</td>
+            <td>
+              The script that keeps the files above up to date and answers the game's requests for
+              them, so that the game opens with no connection. What you send to the server passes it
+              untouched, and it sends only its own error reports, as under "Error reports".
+            </td>
+            <td>Until you clear this site's data</td>
+          </tr>
         </tbody>
       </table>
       <p>
@@ -224,19 +244,23 @@
 
       <h2>Error reports</h2>
       <p data-binding="observability">
-        When something goes wrong on a page, the page sends the server a short report: the error's
-        message, where in the game's code it happened, which version of the game was running, and
-        which page it was, without anything after a <code>?</code> or <code>#</code> in an address.
-        The server adds your browser's name and version and your device's system, such as "Safari 18
-        on iOS". It keeps the report, with the server's own errors, in Cloudflare's logs for seven
-        days, and then it is deleted. A report holds no IP address, no game link, no team, and
-        nothing you typed, and the logs keep nothing else from your requests. A page sends at most 5
-        reports a visit. We read them only to find and fix faults, which is our legitimate interest.
+        When something goes wrong on a page, or in the service worker, <code>/sw.js</code>, the page
+        or the worker sends the server a short report: the error's message, where in the game's code
+        it happened, which version of the game was running, and which page it was, or
+        <code>/sw.js</code> for the worker, without anything after a <code>?</code> or
+        <code>#</code> in an address. The server adds your browser's name and version and your
+        device's system, such as "Safari 18 on iOS". It keeps the report, with the server's own
+        errors, in Cloudflare's logs for seven days, and then it is deleted. A report holds no IP
+        address, no game link, no team, and nothing you typed, and the logs keep nothing else from
+        your requests. A page sends at most 5 reports a visit, and the worker at most 5 each time
+        the browser starts it. We read them only to find and fix faults, which is our legitimate
+        interest.
       </p>
       <p data-binding="REPORT_LIMIT">
-        When a page sends a report, Cloudflare counts the error reports from your IP address in the
-        last minute, and the server refuses more than 10, so that no one can flood the logs.
-        Cloudflare keeps that count for the minute it covers, and the game's server keeps none.
+        When a page or the worker sends a report, Cloudflare counts the error reports from your IP
+        address in the last minute, and the server refuses more than 10, so that no one can flood
+        the logs. Cloudflare keeps that count for the minute it covers, and the game's server keeps
+        none.
       </p>
 
       <h2>Game counts</h2>

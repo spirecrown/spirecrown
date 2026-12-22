@@ -1,10 +1,12 @@
 // The lessons' list, /learn. It needs no WebAssembly, so the page loads this module itself
-// rather than start.ts: it reports the page's errors to the server, writes the footer's year and
-// the header's account link, and lists the lessons.
+// rather than start.ts: it reports the page's errors to the server, registers the service worker
+// that keeps the game offline, writes the footer's year and the header's account link, and lists
+// the lessons.
 import { showAccountLink } from "./account-link";
 import { html } from "./dom";
 import { loadLearning } from "./learn-store";
 import { LESSONS, lessonHref } from "./lessons";
+import { startOffline } from "./offline";
 import { reportErrors } from "./reports";
 import { siteStorage } from "./storage";
 import { writeYears } from "./year";
@@ -28,6 +30,7 @@ export function showLessons(root: HTMLElement, storage: Pick<Storage, "getItem">
 }
 
 reportErrors(window);
+startOffline(window);
 writeYears(document);
 showAccountLink(document);
 const list = document.querySelector<HTMLElement>("#lessons");

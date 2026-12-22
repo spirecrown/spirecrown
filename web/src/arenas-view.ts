@@ -3,6 +3,7 @@ import { OPENS_LATER } from "./arenas";
 import type { Arenas, ArenasState } from "./arenas";
 import { announce, createNotice, find, html, setText } from "./dom";
 import { connectionText, counted, TURN_TIMES } from "./lobby-view";
+import { reloadLatest } from "./offline";
 import { UNREADABLE, watchLink } from "./online";
 import { outdatedText } from "./rooms";
 import { offerTeams } from "./setup";
@@ -164,7 +165,7 @@ export function createArenas(
     },
     { signal },
   );
-  reload.addEventListener("click", () => location.reload(), { signal });
+  reload.addEventListener("click", () => void reloadLatest(), { signal });
 
   /** The arenas opened since the news line last spoke, told together once ARENA_NEWS_MS is up. */
   let opened: SeekView[] = [];

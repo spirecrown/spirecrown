@@ -36,12 +36,15 @@ const APIS = [
   "document.cookie",
   "cookieStore",
   "caches",
+  "navigator.serviceWorker",
 ];
 
 /** What the policy's table calls each storage the game uses. */
 const KINDS: Record<string, string> = {
   localStorage: "Local storage",
   sessionStorage: "Session storage",
+  caches: "Cache storage",
+  "navigator.serviceWorker": "Service worker",
 };
 
 /** Every TypeScript file under web/src. */
@@ -125,8 +128,14 @@ const cell = (row: HTMLTableRowElement, index: number) => words(row.cells[index]
 /** The rows of what the page's own code stores, and of the cookie the server sets. */
 const browserRows = () => storageRows().filter((row) => cell(row, 1) !== "Cookie");
 const cookieRows = () => storageRows().filter((row) => cell(row, 1) === "Cookie");
+/** The service worker's row, named by its script's address rather than a storage key. */
+const workerRows = () => storageRows().filter((row) => cell(row, 1) === "Service worker");
 const listedKeys = () =>
-  new Set(browserRows().map((row) => words(row.cells[0]?.querySelector("code"))));
+  new Set(
+    browserRows()
+      .filter((row) => !workerRows().includes(row))
+      .map((row) => words(row.cells[0]?.querySelector("code"))),
+  );
 const bindingLines = () =>
   [...policy.querySelectorAll("[data-binding]")].map((line) => line.getAttribute("data-binding"));
 /** The words of every line bound to this name, in order. */
@@ -159,6 +168,13 @@ describe("privacy: the policy lists what the code keeps", () => {
     expect(new Set(apis.map((api) => KINDS[api]))).toEqual(
       new Set(browserRows().map((row) => cell(row, 1))),
     );
+  });
+
+  it("privacy: the service worker's row names the script the pages register", () => {
+    const offline = readFileSync(`${SRC}/offline.ts`, "utf8");
+    const registered = [...offline.matchAll(/\.register\("([^"]+)"/g)].map(([, path]) => path);
+    expect(registered).toEqual(["/sw.js"]);
+    expect(workerRows().map((row) => cell(row, 0))).toEqual(registered);
   });
 
   it("privacy: the one cookie is the server's session cookie, which scripts can't read, for its 30 days", () => {
@@ -367,6 +383,15 @@ describe("privacy: the policy's error reports are the code's", () => {
   it("privacy: the reports' 5 a visit is the code's", () => {
     expect(REPORTS_PER_VISIT).toBe(5);
     expect(reports()).toContain("at most 5 reports a visit");
+  });
+
+  it("privacy: the service worker reports its errors, as its row and the reports' line say", () => {
+    const worker = readFileSync(`${SRC}/sw.ts`, "utf8");
+    expect(worker).toContain("reportErrors(scope)");
+    const [row] = workerRows();
+    expect(row && cell(row, 2)).toContain("it sends only its own error reports");
+    expect(reports()).toContain("or in the service worker");
+    expect(reports()).toContain("the worker at most 5 each time the browser starts it");
   });
 
   it("privacy: what a report holds is what errorReport makes", () => {

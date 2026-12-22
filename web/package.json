@@ -11,6 +11,7 @@
     "e2e": "playwright test",
     "lighthouse": "node scripts/lighthouse.ts",
     "budgets": "node scripts/budgets.ts",
+    "install-images": "node scripts/install-images.ts",
     "share-image": "node scripts/share-image.ts",
     "stack": "node scripts/stack.ts"
   },
@@ -31,6 +32,7 @@
     "@types/node": "^26.6.5",
     "axe-core": "^4.14.1",
     "jsdom": "^30.1.2",
+    "lighthouse": "13.6.0",
     "puppeteer-core": "^26.1.0",
     "typescript": "~6.0.3",
     "vite": "^8.3.4",

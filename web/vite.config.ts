@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vitest/config";
 import { buildId } from "./scripts/build-id.ts";
+import { serviceWorker } from "./scripts/offline.ts";
 import { withoutIndents, withPartials } from "./scripts/partials.ts";
 import { minifyPublicScripts } from "./scripts/public-scripts.ts";
 import { sourceMapsAside } from "./scripts/source-maps.ts";
@@ -17,7 +18,7 @@ const GROUPS = [
   // What every page loads: its style sheet, header, footer, storage, and error reports.
   {
     name: "site",
-    test: /web[\\/]src[\\/]style\.css$|(web[\\/]src[\\/](account-link|address|dom|post|reports|site|storage|year)|protocol[\\/]src[\\/](downloads|report|version))\.ts$/,
+    test: /web[\\/]src[\\/]style\.css$|(web[\\/]src[\\/](account-link|address|dom|lists|post|reports|site|storage|year)|protocol[\\/]src[\\/](downloads|lazily|report|version))\.ts$/,
   },
   // What the account and moderators' pages, and online play, call the server's routes with.
   { name: "api", test: /(web[\\/]src[\\/](api|seats)|protocol[\\/]src[\\/]sign-up)\.ts$/ },
@@ -57,6 +58,9 @@ export default defineConfig(({ command, isPreview }) => ({
     minifyPublicScripts(),
     // Keeps the source maps out of the site, for reading error reports.
     sourceMapsAside(build),
+    // Writes /sw.js, which keeps the built site on the device for offline play, after the pages
+    // are built.
+    serviceWorker(build),
   ],
   // Under `tauri dev` the app's window loads port 5173, so Vite fails rather than move to another
   // port, where another worktree's server could be answering. Tauri's CLI sets TAURI_ENV_PLATFORM

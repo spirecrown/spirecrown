@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { wireHowToPlay } from "../src/how-to-play";
 import { adoptLinks } from "../src/page-dialog";
-import { wireUnitGuide } from "../src/unit-guide";
+import { wireUnitGuide } from "../src/unit-links";
 import { polyfillDialogs, showPage, stubScroll } from "./dom-helpers";
 
 /** The dialog's elements as tags and classes, its words and ids left out. */
@@ -21,7 +21,7 @@ describe("page dialog", () => {
     const answer = () => Promise.resolve(new Response("<article class='rules'></article>"));
     await wireHowToPlay(document, { fetchPage: answer }).open();
     document.querySelector<HTMLDialogElement>("#how-to-play")?.close();
-    wireUnitGuide(document).open("knight");
+    await wireUnitGuide(document).open("knight");
     const dialogs = [...document.querySelectorAll("dialog.page-dialog")];
     expect(dialogs.map((dialog) => dialog.id)).toEqual(["how-to-play", "unit-guide"]);
     const [rules, units] = dialogs.map((dialog) => dialog.querySelector(".page-dialog-bar"));
@@ -75,11 +75,11 @@ describe("page dialog", () => {
     );
   });
 
-  it("page dialog: in the apps the unit guide's dialog has no new-tab link, and its links to How to play are words", () => {
+  it("page dialog: in the apps the unit guide's dialog has no new-tab link, and its links to How to play are words", async () => {
     showPage("play");
     polyfillDialogs();
     stubScroll();
-    wireUnitGuide(document, { app: true }).open("knight");
+    await wireUnitGuide(document, { app: true }).open("knight");
     const dialog = document.querySelector("dialog#unit-guide");
     expect(dialog?.querySelector(".page-dialog-bar a")).toBeNull();
     expect(dialog?.querySelector('.page-dialog-body a[href^="/rules"]')).toBeNull();

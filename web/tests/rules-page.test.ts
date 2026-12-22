@@ -176,10 +176,10 @@ describe("rules.html", () => {
   });
 
   // Review: every box was a tab stop, though on a wide screen it doesn't scroll (WCAG 2.4.3).
-  it("rules.html: a diagram's box is a tab stop only while it scrolls sideways", () => {
+  it("rules.html: a diagram's box is a tab stop only while it scrolls sideways", async () => {
     const resize = stubResize();
     showPage("rules");
-    drawDiagrams(document);
+    await drawDiagrams(document);
     const stops = () => document.querySelectorAll('[data-diagram][tabindex="0"]').length;
     resize(320, 600);
     expect(stops()).toBe(7);
@@ -190,11 +190,11 @@ describe("rules.html", () => {
     expect(stops()).toBe(7);
   });
 
-  it("rules.html: without ResizeObserver, every drawn diagram's box keeps its tab stop", () => {
+  it("rules.html: without ResizeObserver, every drawn diagram's box keeps its tab stop", async () => {
     vi.stubGlobal("ResizeObserver", undefined);
     showPage("rules");
     expect(document.querySelectorAll("[data-diagram][tabindex]")).toHaveLength(0);
-    drawDiagrams(document);
+    await drawDiagrams(document);
     expect(document.querySelectorAll('[data-diagram][tabindex="0"]')).toHaveLength(7);
   });
 
@@ -297,7 +297,7 @@ describe("rules.html", () => {
 
   it("rules.html: passes axe-core with the diagrams drawn", async () => {
     showPage("rules");
-    drawDiagrams(document);
+    await drawDiagrams(document);
     expect(document.querySelectorAll("[data-diagram] svg")).toHaveLength(7);
     // jsdom lays nothing out, so contrast is checked from the colour tokens in contrast.test.ts.
     const results = await axe.run(document, { rules: { "color-contrast": { enabled: false } } });

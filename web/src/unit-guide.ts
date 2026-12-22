@@ -1,5 +1,6 @@
 // The unit guide: an entry for every unit type, on /units and in a dialog over a game or a
-// team. Its words are unit-text.ts's; every number, flag, and marked tile is the engine's.
+// team, which unit-links.ts loads this module for. Its words are unit-text.ts's; every number,
+// flag, and marked tile is the engine's.
 import {
   aimsAtSelf,
   attackableTiles,
@@ -16,13 +17,11 @@ import { drawPosition, position, stopWhileScrolling, tileOf, unitAt } from "./di
 import type { Diagram, Mark, Piece } from "./diagram";
 import { afterNextFrame, goToHeading, html, term } from "./dom";
 import { unitSwatch } from "./grid";
+import { listOf } from "./lists";
 import { SPECIAL_NAMES, STATS, UNIT_NAMES } from "./names";
-import { adoptLinks, pageDialog, plainClick } from "./page-dialog";
+import { typeOfSlug, UNIT_TYPES, UNITS_PAGE, unitSlug } from "./unit-links";
 import { UNIT_TEXT } from "./unit-text";
 
-const PAGE = "/units";
-/** Section 9's order, which is the roster's. */
-const TYPES = Object.keys(UNIT_NAMES) as UnitType[];
 /** Where the unit an entry is about stands in its diagrams. */
 const HOME = "f6";
 /** `[words](address)`: a link in the words. */
@@ -31,21 +30,6 @@ const LINK = /\[([^\]]+)\]\(([^)]+)\)/;
 const NO_NUMBERS =
   "It has no numbers: it can't act, and it is destroyed by any attack that can harm.";
 const ALWAYS_ON = "(always on)";
-
-/** "storm-spire": the unit's Spirecrown name, as its entry's anchor. */
-export function unitSlug(type: UnitType): string {
-  return UNIT_NAMES[type].name.toLowerCase().replace(/ /g, "-");
-}
-
-/** The unit type whose entry has this anchor, if any. */
-export function typeOfSlug(slug: string): UnitType | undefined {
-  return TYPES.find((type) => unitSlug(type) === slug);
-}
-
-/** "/units#vanguard": the address of the unit's entry. */
-export function unitHref(type: UnitType): string {
-  return `${PAGE}#${unitSlug(type)}`;
-}
 
 /** A line the guide writes when the engine says it holds, and the rules it explains. */
 interface TraitLine {
@@ -195,7 +179,7 @@ function rulesOf(type: UnitType): string[] {
 
 /** "Rules 2.5, 5.7, and 9.1.": every entry explains more than one. */
 function ruleNumbers(rules: string[]): string {
-  return `Rules ${new Intl.ListFormat("en", { type: "conjunction" }).format(rules)}.`;
+  return `Rules ${listOf(rules)}.`;
 }
 
 /**
@@ -208,7 +192,9 @@ function written(doc: Document, words: string, inDialog: boolean): (Node | strin
     if (index % 3 === 0) return [piece];
     if (index % 3 === 2) return [];
     const href = pieces[index + 1] ?? "";
-    const type = href.startsWith(`${PAGE}#`) ? typeOfSlug(href.slice(PAGE.length + 1)) : undefined;
+    const type = href.startsWith(`${UNITS_PAGE}#`)
+      ? typeOfSlug(href.slice(UNITS_PAGE.length + 1))
+      : undefined;
     if (!type) return [html(doc, "a", { href }, piece)];
     return [
       inDialog
@@ -218,16 +204,19 @@ function written(doc: Document, words: string, inDialog: boolean): (Node | strin
   });
 }
 
-/** A diagram in its box, named by its visible caption. */
-function figure(doc: Document, id: string, diagram: Diagram, caption: string): HTMLElement {
-  const box = html(
-    doc,
-    "div",
-    { class: "diagram", role: "img", "aria-labelledby": id },
-    drawPosition(doc, diagram),
-  );
-  stopWhileScrolling(box);
-  return html(doc, "figure", {}, box, html(doc, "figcaption", { id }, caption));
+/** A diagram's box, named by its visible caption, and what draws the picture into it. */
+function figure(
+  doc: Document,
+  id: string,
+  diagram: Diagram,
+  caption: string,
+): { figure: HTMLElement; draw: () => void } {
+  const box = html(doc, "div", { class: "diagram", role: "img", "aria-labelledby": id });
+  const draw = () => {
+    box.replaceChildren(drawPosition(doc, diagram));
+    stopWhileScrolling(box);
+  };
+  return { figure: html(doc, "figure", {}, box, html(doc, "figcaption", { id }, caption)), draw };
 }
 
 /** The entry; `heading: false` leaves out its h2, for the dialog, whose own heading names the unit. */
@@ -236,6 +225,20 @@ export function unitEntry(
   type: UnitType,
   options: { heading?: boolean } = {},
 ): HTMLElement {
+  const { entry, draws } = entryParts(doc, type, options);
+  for (const draw of draws) draw();
+  return entry;
+}
+
+/**
+ * The entry with its pictures not yet drawn, and what draws each into its box, which keeps its
+ * shape until then.
+ */
+function entryParts(
+  doc: Document,
+  type: UnitType,
+  options: { heading?: boolean },
+): { entry: HTMLElement; draws: (() => void)[] } {
   const { heading = true } = options;
   const { name } = UNIT_NAMES[type];
   const slug = unitSlug(type);
@@ -260,21 +263,21 @@ export function unitEntry(
 
   const moves = movesDiagram(type);
   const attacks = attackDiagram(type);
-  const diagrams = attacks
+  const attackFigure = attacks && figure(doc, `${slug}-attack`, attacks, attack?.caption ?? "");
+  const movesFigure = attacks && moves && figure(doc, `${slug}-moves`, moves, movesCaption(type));
+  const diagrams = attackFigure
     ? [
         html(
           doc,
           "div",
           { class: "unit-diagrams" },
-          moves
-            ? figure(doc, `${slug}-moves`, moves, movesCaption(type))
-            : html(doc, "p", {}, `The ${name} never moves.`),
-          figure(doc, `${slug}-attack`, attacks, attack?.caption ?? ""),
+          movesFigure ? movesFigure.figure : html(doc, "p", {}, `The ${name} never moves.`),
+          attackFigure.figure,
         ),
       ]
     : [];
 
-  return html(
+  const entry = html(
     doc,
     "section",
     { class: "unit-entry", ...(heading ? { "aria-labelledby": slug } : {}) },
@@ -300,13 +303,14 @@ export function unitEntry(
     ...diagrams,
     html(doc, "p", { class: "rule-numbers" }, ruleNumbers(rulesOf(type))),
   );
+  return { entry, draws: [movesFigure, attackFigure].flatMap((each) => (each ? [each.draw] : [])) };
 }
 
 /**
  * Writes Contents and every unit's entry, in section 9's order, into `root`, and goes to the entry
- * the address names: it wasn't there yet when the browser looked for it. Each entry is written
- * after the last is drawn: the twenty at once held up the page for a moment on a phone, and so did
- * drawing several in one frame.
+ * the address names: it wasn't there yet when the browser looked for it. Each entry's words, and
+ * then each of its pictures, go in a frame of their own: the twenty entries at once held up the
+ * page for a moment on a phone, and so did a whole entry in one frame on a slower one.
  */
 export async function showUnitGuide(root: HTMLElement): Promise<void> {
   const doc = root.ownerDocument;
@@ -319,7 +323,7 @@ export async function showUnitGuide(root: HTMLElement): Promise<void> {
       doc,
       "ol",
       {},
-      ...TYPES.map((type) =>
+      ...UNIT_TYPES.map((type) =>
         html(doc, "li", {}, html(doc, "a", { href: `#${unitSlug(type)}` }, UNIT_NAMES[type].name)),
       ),
     ),
@@ -327,9 +331,14 @@ export async function showUnitGuide(root: HTMLElement): Promise<void> {
   root.setAttribute("aria-busy", "true");
   root.replaceChildren(contents);
   try {
-    for (const type of TYPES) {
+    for (const type of UNIT_TYPES) {
       await afterNextFrame();
-      root.append(unitEntry(doc, type));
+      const { entry, draws } = entryParts(doc, type, {});
+      root.append(entry);
+      for (const draw of draws) {
+        await afterNextFrame();
+        draw();
+      }
     }
   } finally {
     root.removeAttribute("aria-busy");
@@ -339,35 +348,4 @@ export async function showUnitGuide(root: HTMLElement): Promise<void> {
   const named = typeOfSlug(doc.location.hash.slice(1));
   const heading = named && doc.getElementById(unitSlug(named));
   if (heading) goToHeading(heading);
-}
-
-/**
- * Makes every link marked with a unit, `a[data-unit]`, show that unit's entry in a dialog on a
- * plain click. `open` shows a unit's entry there.
- */
-export function wireUnitGuide(
-  doc: Document,
-  options: { note?: string; fallback?: () => HTMLElement | null; app?: boolean } = {},
-): { open(type: UnitType): void } {
-  let parts: ReturnType<typeof pageDialog> | null = null;
-
-  function open(type: UnitType): void {
-    parts ??= pageDialog(doc, { id: "unit-guide", title: "", href: PAGE, ...options });
-    const entry = unitEntry(doc, type, { heading: false });
-    entry.setAttribute("aria-labelledby", parts.heading.id);
-    adoptLinks(entry, parts.app, "[data-unit]");
-    parts.body.replaceChildren(entry);
-    parts.body.scrollTop = 0;
-    parts.show(UNIT_NAMES[type].name, unitHref(type));
-  }
-
-  doc.body.addEventListener("click", (event) => {
-    const link = (event.target as Element | null)?.closest?.<HTMLElement>("a[data-unit]");
-    if (!link || !plainClick(event)) return;
-    event.preventDefault();
-    // Safari doesn't focus a link that is clicked, and the focus comes back to it on close.
-    if (!parts?.dialog.contains(link)) link.focus();
-    open(link.dataset["unit"] as UnitType);
-  });
-  return { open };
 }

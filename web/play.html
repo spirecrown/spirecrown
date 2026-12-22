@@ -214,7 +214,16 @@
           <legend>Opponent</legend>
           <label><input type="radio" name="opponent" value="computer" /> The computer</label>
           <label><input type="radio" name="opponent" value="human" /> Another player here</label>
-          <label><input type="radio" name="opponent" value="online" /> A friend online</label>
+          <label>
+            <input
+              type="radio"
+              name="opponent"
+              value="online"
+              aria-describedby="needs-connection"
+            />
+            A friend online
+          </label>
+          <p id="needs-connection" class="needs-connection"></p>
         </fieldset>
         <p class="find-opponent">
           <a href="/play?arenas">Find an opponent online in the arenas</a>

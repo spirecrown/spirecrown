@@ -7,7 +7,9 @@ import type { PreparedTeam } from "./computer-teams";
 import { html, setText } from "./dom";
 import type { TurnTimer } from "./match";
 import { teamWords } from "./names";
-import { createRoom, roomFromLink } from "./rooms";
+import { applyLatest, ensureLatest, reloadLatest } from "./offline";
+import { createRoom, Outdated, roomFromLink } from "./rooms";
+import { inApp } from "./site";
 import type { Store } from "./storage";
 import { decodeTeam, encodeTeam, readLink } from "./team-code";
 import { cleanName, findTeam, loadTeams, playable, shownName } from "./team-store";
@@ -175,6 +177,19 @@ export function linkedSetup(
   return { setup, start: params.has("start") && setup.opponent !== "online" };
 }
 
+/** What the online choice says while the device is offline. */
+export const NEEDS_CONNECTION = "Needs a connection. This device is offline.";
+
+/** Why Start on the online choice can't begin while the device is offline. */
+export const OFFLINE_ONLINE =
+  "Playing a friend online needs a connection, and this device is offline. The computer and a second player at this screen play offline.";
+
+/**
+ * Where the page goes once it is up to date for an online game: the dialog, on the online choice.
+ * The address's hash, which carries a team opened from a link, goes with it.
+ */
+const UPDATED = "/play?opponent=online&updated";
+
 /** The id a team opened from a link takes in the dialog when it isn't one of the saved teams. */
 const LINKED = "link";
 
@@ -288,6 +303,12 @@ export interface SetupOptions {
   last?: () => string | null;
   /** Loads what a game online needs; it rejects with the words to say if that can't load. */
   online?: () => Promise<unknown>;
+  /** Brings the page up to date before a game online, as web/src/offline.ts does. */
+  latest?: {
+    ensureLatest: typeof ensureLatest;
+    applyLatest: typeof applyLatest;
+    reloadLatest: typeof reloadLatest;
+  };
 }
 
 /**
@@ -304,10 +325,12 @@ export interface SetupOptions {
  * never a game online, which only Start begins.
  *
  * Start on "A friend online" keeps the dialog open, saying the game is being created, while it
- * loads what a game `online` needs, then creates a room with the turn time chosen; then it puts the
- * room in the page's address and hands `start` the room's id too. If either can't be done, the
- * dialog opens again saying why, and Escape then goes back to the game behind it; `open` takes such
- * a `problem` too.
+ * brings the page up to date with `latest`, loads what a game `online` needs, then creates a room
+ * with the turn time chosen; then it puts the room in the page's address and hands `start` the
+ * room's id too. A new version reloads the page into it, back to the dialog, and on the site so
+ * does the server's refusal of an outdated page. If any of it can't be done, or the device is
+ * offline, the dialog opens again saying why, and Escape then goes back to the game behind it;
+ * `open` takes such a `problem` too.
  *
  * "Join their game" `go`es to the room a pasted invite link names, on this page's origin, or says
  * under the field that the link isn't one.
@@ -322,10 +345,19 @@ export function createSetup(
     random = Math.random,
     last = () => null,
     online = () => Promise.resolve(),
+    latest = { ensureLatest, applyLatest, reloadLatest },
   }: SetupOptions = {},
 ): { open(required: boolean, problem?: string): void } {
   const form = dialog.querySelector("form");
   if (!form) throw new Error("the setup dialog has no form");
+  const view = dialog.ownerDocument.defaultView ?? window;
+  const needsConnection = dialog.ownerDocument.getElementById("needs-connection");
+  /** Says, under the online choice, when the device is certainly offline. */
+  const showConnection = () => {
+    if (needsConnection) setText(needsConnection, view.navigator.onLine ? "" : NEEDS_CONNECTION);
+  };
+  view.addEventListener("online", showConnection);
+  view.addEventListener("offline", showConnection);
   const group = (name: Choice | typeof TURN_TIME) => form.elements.namedItem(name) as RadioNodeList;
   const selects = TEAM_SELECTS.map((name) => form.elements.namedItem(name) as HTMLSelectElement);
   const computerSelect = form.elements.namedItem("computer-team") as HTMLSelectElement;
@@ -413,19 +445,43 @@ export function createSetup(
     drawn.clear();
     showChoices();
     showComputerTeam();
+    showConnection();
     dialog.showModal();
     // The choice made last time, not the first radio button, has the focus.
     form.querySelector<HTMLInputElement>('input[name="opponent"]:checked')?.focus();
   };
 
+  /** Closes the dialog without a game and opens it again, saying why. */
+  const reopen = (problem: string) => {
+    setBusy(false);
+    starts = false;
+    dialog.close();
+    open(false, problem);
+  };
+
   /**
-   * Creates the room, then closes the dialog and starts the game in it; or opens the dialog again,
-   * saying why not.
+   * Brings the page up to date, creates the room, then closes the dialog and starts the game in
+   * it; or opens the dialog again, saying why not.
    */
-  const startOnline = (setup: Setup) => {
+  const startOnline = async (setup: Setup) => {
+    if (!view.navigator.onLine) return reopen(OFFLINE_ONLINE);
     creating += 1;
     const ticket = creating;
     setBusy(true);
+    // Start saved the choice, so an update reloads to the dialog open on it again.
+    const again = `${UPDATED}${view.location.hash}`;
+    const updating = () => {
+      if (status) setText(status, "Updating Spirecrown before your game…");
+    };
+    const outdated = await latest.ensureLatest();
+    if (ticket !== creating) return;
+    if (outdated) {
+      updating();
+      if (await latest.applyLatest(view, again)) return;
+      if (ticket !== creating) return;
+      // The new version didn't take over in time, so the game goes ahead on this one.
+      setBusy(true);
+    }
     online()
       .then(() => createRoom({ turnTime: setup.turnTimes.online }))
       .then(
@@ -439,10 +495,11 @@ export function createSetup(
         },
         (error: unknown) => {
           if (ticket !== creating) return;
-          setBusy(false);
-          starts = false;
-          dialog.close();
-          open(false, error instanceof Error ? error.message : String(error));
+          // The new version was still on its way, and on the site a reload through it brings it.
+          if (error instanceof Outdated && !inApp(view.location)) {
+            updating();
+            void latest.reloadLatest(view, again);
+          } else reopen(error instanceof Error ? error.message : String(error));
         },
       );
   };
@@ -465,7 +522,7 @@ export function createSetup(
     // The dialog stays open while the room is created.
     event.preventDefault();
     saveSetup(storage, setup);
-    startOnline(setup);
+    void startOnline(setup);
   });
   // Browsers may close a dialog on Escape without a cancelable event, so the game starts on close.
   dialog.addEventListener("close", () => {

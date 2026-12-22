@@ -24,11 +24,14 @@ import { button, frame, isShown, polyfillDialogs, showPage, shownText } from "./
 import { fakeStorage, ROOM, sorted, unitOf } from "./helpers";
 import { hosted, loneLink, matchOf, MIDDLE, openTable, playerOn, started } from "./online-helpers";
 
-/** play.html with its board in place and the lobby wired to the game, as play.ts would have them. */
-function page(game: OnlineGame) {
+/**
+ * play.html with its board in place and the lobby wired to the game, as play.ts would have them;
+ * a notice's button reloads through `reloadLatest` when one is given.
+ */
+function page(game: OnlineGame, reloadLatest?: () => Promise<void>) {
   const board = createBoard(document, () => undefined);
   document.querySelector("#board .board-scroll")?.append(board.element);
-  const lobby = createLobby(document, game, board);
+  const lobby = createLobby(document, game, board, undefined, undefined, undefined, reloadLatest);
   lobby.update();
   return lobby;
 }
@@ -341,11 +344,13 @@ describe("lobby-view: the notices", () => {
   });
 
   // When it fails: "A page left open across a deploy: "Spirecrown was updated during your game.
-  // Reload to carry on." with a Reload button."
-  it("lobby-view: the out-of-date notice is an alert with a Reload button", async () => {
+  // Reload to carry on." with a Reload button." Corrected by the offline plan, decision 13: the
+  // notice says Update, and its button is Update, which reloads onto the new version.
+  it("lobby-view: the out-of-date notice is an alert with an Update button that reloads onto the new version", async () => {
     const { table, guest } = started();
-    const lobby = page(guest.game);
-    expect(button("Reload")).toBeUndefined();
+    const reloadLatest = vi.fn(async () => undefined);
+    const lobby = page(guest.game, reloadLatest);
+    expect(button("Update")).toBeUndefined();
 
     // A state no replay of this page's reaches: the page's rules are not the server's.
     const theirs = structuredClone(table.game.state);
@@ -360,8 +365,10 @@ describe("lobby-view: the notices", () => {
     lobby.update();
     expect(guest.game.screen).toEqual({ kind: "outdated" });
     await frame();
-    expect(alerts()).toContain("Spirecrown was updated during your game. Reload to carry on.");
-    expect(button("Reload")).toBeDefined();
+    expect(alerts()).toContain("Spirecrown was updated during your game. Update to carry on.");
+    expect(button("Reload")).toBeUndefined();
+    button("Update")?.click();
+    expect(reloadLatest).toHaveBeenCalledOnce();
   });
 
   // When it fails: "A full room: "This game already has two players.""
@@ -432,14 +439,17 @@ describe("lobby-view: what the build decided where the plan left a gap", () => {
   // Close code 4000: the seat was taken by a newer connection, as in another tab.
   it("lobby-view: when another tab takes the seat, an alert says so, with Reload to take it back here", async () => {
     const { host } = started();
-    const lobby = page(host.game);
+    const reloadLatest = vi.fn(async () => undefined);
+    const lobby = page(host.game, reloadLatest);
     expect(alerts()).toBe("");
     host.wire.status("replaced");
     lobby.update();
     await frame();
     expect(alerts()).toContain("This game is open in another tab or window");
     expect(alerts()).toContain("Reload to play here instead.");
-    expect(button("Reload")).toBeDefined();
+    // Offline plan, decision 13: Reload, too, reloads onto a new version if one waits.
+    button("Reload")?.click();
+    expect(reloadLatest).toHaveBeenCalledOnce();
   });
 
   // A reload mid-game is no new game: the player is told they are back, with their side.
@@ -547,16 +557,16 @@ describe("lobby-view: out of date, on the site and in the app", () => {
     vi.unstubAllGlobals();
   });
 
-  it("lobby-view: the outdated notice offers Reload on the site", async () => {
+  it("lobby-view: the outdated notice offers Update on the site", async () => {
     vi.stubGlobal("location", new URL("https://spirecrown.com/play.html"));
     const { host } = started();
     const lobby = page(host.game);
     host.wire.status("outdated");
     lobby.update();
     await frame();
-    expect(alerts()).toBe("Spirecrown was updated during your game. Reload to carry on.");
-    expect(isShown(button("Reload"))).toBe(true);
-    expect(document.activeElement).toBe(button("Reload"));
+    expect(alerts()).toBe("Spirecrown was updated during your game. Update to carry on.");
+    expect(isShown(button("Update"))).toBe(true);
+    expect(document.activeElement).toBe(button("Update"));
     // The connection line, hidden under the notice, says so too.
     expect(document.querySelector("#connection")?.textContent).toBe("Disconnected");
   });
@@ -964,7 +974,7 @@ describe("lobby-view: spectators", () => {
     expect(button("Reload")).toBeUndefined();
   });
 
-  it("lobby: an outdated spectator reads Reload to carry on watching", async () => {
+  it("lobby: an outdated spectator reads Update to carry on watching", async () => {
     const { table } = started();
     const { watcher, lobby } = watching(table);
     const theirs = structuredClone(table.game.state);
@@ -978,9 +988,9 @@ describe("lobby-view: spectators", () => {
     lobby.update();
     await frame();
     expect(alerts()).toContain(
-      "Spirecrown was updated during this game. Reload to carry on watching.",
+      "Spirecrown was updated during this game. Update to carry on watching.",
     );
-    expect(document.activeElement).toBe(button("Reload"));
+    expect(document.activeElement).toBe(button("Update"));
   });
 });
 

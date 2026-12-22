@@ -19,6 +19,7 @@ import { showAccountLink } from "./account-link";
 import { api, oneAtATime } from "./api";
 import type { Problem, Result } from "./api";
 import { announce, beside, find, html, setText } from "./dom";
+import { listOf } from "./lists";
 import type { SiteStore } from "./storage";
 import { day, writeYears } from "./year";
 
@@ -40,8 +41,6 @@ const OUTCOMES: Record<NonNullable<ReportView["outcome"]> | "open", string> = {
 
 /** What the find field says when no account has the name. */
 const NO_PLAYER = "No player has that name.";
-
-const LIST = new Intl.ListFormat("en", { type: "conjunction" });
 
 /** "3 reports", or "1 report". */
 function reports(count: number): string {
@@ -234,7 +233,7 @@ export async function showModeration(doc: Document, storage: SiteStore): Promise
           html(doc, "th", { scope: "row" }, open),
           html(doc, "td", {}, String(entry.reports)),
           html(doc, "td", {}, String(entry.reporters)),
-          html(doc, "td", {}, LIST.format(entry.reasons.map((each) => REASONS[each]))),
+          html(doc, "td", {}, listOf(entry.reasons.map((each) => REASONS[each]))),
           html(doc, "td", {}, day(entry.oldest)),
         );
       }),

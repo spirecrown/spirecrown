@@ -5,6 +5,7 @@ import type { Status } from "./connection";
 import { announce, createNotice, find, setText } from "./dom";
 import type { Match } from "./match";
 import { SIDE_NAMES } from "./names";
+import { reloadLatest } from "./offline";
 import { watchLink } from "./online";
 import type { OnlineGame, Screen } from "./online";
 import { turnText } from "./panel";
@@ -36,7 +37,7 @@ type Notices = Partial<Record<Screen["kind"], string>>;
 const NOTICES: Notices = {
   full: "This game already has two players.",
   expired: "This game link has expired. Start a new game.",
-  outdated: "Spirecrown was updated during your game. Reload to carry on.",
+  outdated: "Spirecrown was updated during your game. Update to carry on.",
   replaced:
     "This game is open in another tab or window, which now has your seat. Reload to play here instead.",
 };
@@ -44,7 +45,7 @@ const NOTICES: Notices = {
 /** A spectator's notices. */
 const WATCHER_NOTICES: Notices = {
   expired: "This game is over and no longer kept.",
-  outdated: "Spirecrown was updated during this game. Reload to carry on watching.",
+  outdated: "Spirecrown was updated during this game. Update to carry on watching.",
   crowded: "This game has as many spectators as it can take. Try again in a few minutes.",
 };
 
@@ -131,7 +132,8 @@ export function connectionText(connection: Status, attempt: number): string {
  * shows the game as it is now. When the game starts, focus moves to the board and the announcer
  * says who the player is and who moves first. The join panel offers the default team and
  * `offered`, with `chosen` first. In a phone app whose server can notify it, the online bar has the
- * turn switch, whose choice is kept in `storage`, and Share opens the system's share sheet. `leave`
+ * turn switch, whose choice is kept in `storage`, and Share opens the system's share sheet. A
+ * notice's Update or Reload reloads through `latest`, onto a new version if one waits. `leave`
  * unwires the screens, for the page's next game.
  */
 export function createLobby(
@@ -141,6 +143,7 @@ export function createLobby(
   teams: { offered: SavedTeam[]; chosen: string } = { offered: [], chosen: "default" },
   device: Phone | null = phone(),
   storage: SiteStore = siteStorage(),
+  latest: () => Promise<void> = reloadLatest,
 ): { update(): void; leave(): void } {
   const main = find<HTMLElement>(doc, ".play-main");
   const bar = find<HTMLElement>(doc, "#online");
@@ -225,7 +228,7 @@ export function createLobby(
     },
     { signal },
   );
-  reload.addEventListener("click", () => location.reload(), { signal });
+  reload.addEventListener("click", () => void latest(), { signal });
 
   let shown: Screen["kind"] | null = null;
   const tell = createNotice(doc, notice);
@@ -318,6 +321,8 @@ export function createLobby(
     // A host refused on the way to its seat can only start again.
     actions.hidden = !note && !(refused && kind === "connecting");
     reload.hidden = !reloaded.includes(kind);
+    // A reload onto the new version the server runs is an update.
+    setText(reload, kind === "outdated" ? "Update" : "Reload");
     watchGame.hidden = kind !== "full";
     newGame.hidden = watcher;
     watchOthers.hidden = !watcher;

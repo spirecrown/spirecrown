@@ -408,8 +408,8 @@ footer p {
 }
 
 /*
- * On a phone the storage table takes the width the padding gives up, and its key names break
- * anywhere, so it fits a 320-pixel screen (WCAG 1.4.10).
+ * On a phone the storage table takes the width the padding gives up, its key names break
+ * anywhere, and its longer words are hyphenated, so it fits a 320-pixel screen (WCAG 1.4.10).
  */
 @media (max-width: 30rem) {
   .policy {
@@ -419,6 +419,129 @@ footer p {
   .policy code {
     overflow-wrap: anywhere;
   }
+
+  .policy td {
+    hyphens: auto;
+  }
+}
+
+/*
+ * The site's buttons, on every page: outlined in the accent, filled for the main action, and
+ * dimmed when a press would be refused.
+ */
+.update button,
+.panel button,
+.result button,
+.form-dialog button,
+.lobby button,
+.arenas button,
+.lesson button,
+.lesson .primary,
+.welcome .primary,
+.phrases button,
+.loading button,
+.page-dialog button,
+.team-main button,
+.account-main button,
+.delete-dialog button {
+  min-height: 2.5rem;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.update .primary,
+.panel button[aria-pressed="true"],
+.phrases button[aria-pressed="true"],
+.result-phrases button[aria-pressed="true"],
+.result .primary,
+.lobby .primary,
+.arenas .primary,
+.form-dialog .primary,
+.lesson .primary,
+.team-main button.primary,
+.team-main button[aria-pressed="true"],
+.team-main button[aria-current="true"],
+.account-main button.primary,
+.delete-dialog button.primary {
+  background: var(--accent);
+  color: var(--bg-deep);
+}
+
+.update button[aria-disabled="true"],
+.panel button:disabled,
+.panel button[aria-disabled="true"],
+.result button[aria-disabled="true"],
+.arenas button[aria-disabled="true"],
+.team-main button[aria-disabled="true"] {
+  border-color: var(--line);
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/*
+ * The bar that offers a new version, fixed to the foot of the window and clear of a phone's home
+ * indicator. Its words are a live region from page load, which takes no room until the page has
+ * a version to offer and marks <html> with has-update.
+ */
+.update {
+  position: fixed;
+  inset-inline: 1rem;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 1rem;
+  max-inline-size: 36rem;
+  margin-inline: auto;
+  color: var(--text);
+}
+
+.has-update .update {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--bg-deep);
+}
+
+.update p {
+  margin: 0;
+}
+
+.update-actions:not([hidden]) {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.update button:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
+
+/*
+ * While the bar shows, the page's end and a focused element scroll clear of it (WCAG 2.4.11): its
+ * height on a 320-pixel screen, where its words wrap (118 pixels), and the 1rem below it. A modal
+ * dialog, which the bar moves into since it leaves the rest of the page inert, ends above it.
+ */
+html.has-update {
+  --update-room: 8.5rem;
+
+  scroll-padding-bottom: var(--update-room);
+}
+
+html.has-update body {
+  padding-bottom: var(--update-room);
+}
+
+.has-update dialog:modal {
+  bottom: var(--update-room);
+  max-height: calc(100% - var(--update-room) - 1rem);
 }
 
 /* Motion runs only when Settings or the device allows it; appearance.js always sets data-motion. */

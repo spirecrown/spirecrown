@@ -439,6 +439,17 @@ describe("style.css", () => {
     expect(css).toMatch(/:root\s*\{[^}]*--pace: 1;/);
     expect(css).toMatch(/:root\[data-motion="fast"\] \{\s*--pace: 0\.5;\s*\}/);
   });
+
+  // Offline review: in a dialog the update bar sat at the dialog's end, below Start and out of
+  // sight, while a screen reader read its words.
+  it("style.css: the update bar stays at the window's foot in a dialog, and a modal dialog ends above it", () => {
+    const css = read("src/style.css");
+    expect(css).not.toMatch(/dialog \.update\s*\{[^}]*position:\s*static/);
+    expect(css).toMatch(/html\.has-update\s*\{[^}]*--update-room:\s*8\.5rem/);
+    expect(css).toMatch(
+      /\.has-update dialog:modal\s*\{\s*bottom:\s*var\(--update-room\);\s*max-height:\s*calc\(100% - var\(--update-room\)/,
+    );
+  });
 });
 
 describe("the phone apps", () => {

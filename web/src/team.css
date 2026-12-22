@@ -62,26 +62,6 @@
 .team-main button {
   min-height: 2.75rem;
   min-width: 2.75rem;
-  padding: 0.35rem 0.9rem;
-  border: 1px solid var(--accent);
-  border-radius: 0.5rem;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.team-main button.primary,
-.team-main button[aria-pressed="true"],
-.team-main button[aria-current="true"] {
-  background: var(--accent);
-  color: var(--bg-deep);
-}
-
-.team-main button[aria-disabled="true"] {
-  border-color: var(--line);
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 .team-main input[type="text"] {

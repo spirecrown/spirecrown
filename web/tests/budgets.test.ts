@@ -14,6 +14,7 @@ import {
   ROOM,
 } from "../scripts/budgets";
 import { startsAGame } from "../scripts/lighthouse";
+import { pagePath } from "../scripts/pages";
 import { builtPage } from "./dom-helpers";
 
 const WEB = `${import.meta.dirname}/..`;
@@ -90,10 +91,7 @@ describe("budgets: what Lighthouse measures", () => {
     const pages = readdirSync(WEB).filter((file) => file.endsWith(".html"));
     expect(pages.length).toBeGreaterThan(0);
     for (const page of pages) {
-      const name = page.replace(/\.html$/, "");
-      expect(measured, `${page} has no address in ci.collect.url`).toContain(
-        name === "index" ? "/" : `/${name}`,
-      );
+      expect(measured, `${page} has no address in ci.collect.url`).toContain(pagePath(page));
     }
   });
 
@@ -162,8 +160,7 @@ describe("budgets: what Lighthouse measures", () => {
   it("budgets: SEO is asserted on the pages search engines index and on no other", () => {
     const pages = readdirSync(WEB).filter((file) => file.endsWith(".html"));
     for (const page of pages) {
-      const name = page.replace(/\.html$/, "");
-      const seo = budgetsFor(urlAt(name === "index" ? "/" : `/${name}`))["categories:seo"];
+      const seo = budgetsFor(urlAt(pagePath(page)))["categories:seo"];
       if (read(page).includes('<meta name="robots" content="noindex"')) {
         expect(seo, page).toBeUndefined();
       } else {

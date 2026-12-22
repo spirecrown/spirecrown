@@ -147,8 +147,20 @@ describe("chunks: what a page loads before it needs it", () => {
   it("chunks: the team, units, and rules pages leave the board's animation, panel, and log to the play page", () => {
     for (const entry of ["team", "units", "rules-diagrams"]) {
       const modules = reached(`web/src/${entry}.ts`);
-      expect(modules, entry).toContain("web/src/diagram");
       for (const name of web(BOARD)) expect(modules, `${entry} ${name}`).not.toContain(name);
+    }
+    for (const entry of ["units", "rules-diagrams"]) {
+      expect(reached(`web/src/${entry}.ts`), entry).toContain("web/src/diagram");
+    }
+  });
+
+  // Fitting offline play to the budgets: its code left Play now no room, so the board and the
+  // team builder load the unit guide, and its diagrams, when its dialog first opens.
+  it("chunks: the play and team pages load the unit guide only when its dialog opens", () => {
+    for (const entry of ["play", "team"]) {
+      const modules = reached(`web/src/${entry}.ts`);
+      expect(modules, entry).toContain("web/src/unit-links");
+      expect(modules, entry).not.toContain("web/src/unit-guide");
     }
   });
 });

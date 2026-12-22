@@ -6,7 +6,7 @@ import { STATS, UNIT_NAMES } from "./names";
 import type { Builder } from "./roster";
 import type { Look } from "./settings";
 import { CODE_TYPES } from "./team-code";
-import { unitHref } from "./unit-guide";
+import { unitHref } from "./unit-links";
 
 /** A closed lock, beside the words that say why a unit can't be added. */
 function lock(doc: Document): SVGSVGElement {

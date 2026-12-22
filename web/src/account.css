@@ -59,19 +59,6 @@
   min-height: 2.75rem;
   min-width: 2.75rem;
   margin: 0.25rem 0.5rem 0.25rem 0;
-  padding: 0.35rem 0.9rem;
-  border: 1px solid var(--accent);
-  border-radius: 0.5rem;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.account-main button.primary,
-.delete-dialog button.primary {
-  background: var(--accent);
-  color: var(--bg-deep);
 }
 
 /* The buttons that delete: bold, with the text color's border, and no fill to press by mistake. */

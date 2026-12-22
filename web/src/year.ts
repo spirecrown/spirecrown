@@ -1,4 +1,5 @@
 // The dates the pages write: the footer's year, and a day as "10 December 2026".
+import { lazily } from "@spirecrown/protocol/lazily";
 
 /** Return the year of `now` in UTC, for the footer's copyright line. */
 export function copyrightYear(now: Date): string {
@@ -12,9 +13,11 @@ export function writeYears(doc: Document): void {
   }
 }
 
-const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
+const dayFormat = lazily(
+  () => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" }),
+);
 
 /** "10 December 2026". */
 export function day(at: number): string {
-  return DAY.format(new Date(at));
+  return dayFormat().format(new Date(at));
 }
