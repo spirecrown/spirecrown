@@ -7,7 +7,7 @@
     "frontendDist": "../../web/dist",
     "devUrl": "http://localhost:5173",
     "beforeDevCommand": "pnpm -w dev",
-    "beforeBuildCommand": "pnpm --filter \"@spirecrown/web...\" build"
+    "beforeBuildCommand": "pnpm --filter @spirecrown/server site"
   },
   "app": {
     "windows": [

@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm wasm && pnpm --filter \"@spirecrown/web...\" build && wrangler d1 migrations apply DB --local && wrangler dev",
+    "site": "pnpm wasm && pnpm --filter \"@spirecrown/web...\" build",
+    "dev": "pnpm site && wrangler d1 migrations apply DB --local && wrangler dev",
     "migrate:local": "wrangler d1 migrations apply DB --local --persist-to ../web/.wrangler/state",
     "wasm": "node ../scripts/build-wasm.ts spirecrown-picture server/wasm",
     "test": "vitest run",
