@@ -3,6 +3,7 @@
 // connections, wired as its Durable Object wires it (server/src/room-object.ts). The games
 // under test are real; only the socket between them and the room is missing.
 import type { Placement, Side, Tile } from "@spirecrown/engine";
+import { newSeatToken } from "@spirecrown/protocol";
 import type {
   ClientMessage,
   PushSender,
@@ -19,7 +20,7 @@ import type { Connection, ConnectionOptions, Status } from "../src/connection";
 import type { Match } from "../src/match";
 import { OnlineGame } from "../src/online";
 import type { Role } from "../src/online";
-import { CHANGES, fakeStorage, ROOM, START } from "./helpers";
+import { CHANGES, fakeStorage, ROOM, START, TOURNAMENT } from "./helpers";
 
 /** A message as it is after the socket: text, and read back. */
 function overTheWire<T>(message: T): T {
@@ -175,7 +176,15 @@ export interface TableOptions {
   rated?: [string, string];
   /** A daily room open in the arenas. */
   listed?: true;
+  /**
+   * A room the Weekly Arena made for a pairing: keltz holds North's seat and mira South's, each
+   * with the DUEL, before either has opened it.
+   */
+  tournament?: true;
 }
+
+/** The tournament whose rooms the tests open, as a room names it. */
+export const WEEKLY_ARENA = { id: TOURNAMENT, name: "Weekly Arena" };
 
 /** Whether the wire is a spectator's, opened with `watch`. */
 function watching(wire: Wire): boolean {
@@ -193,6 +202,7 @@ export function openTable({
   delayed,
   rated,
   listed,
+  tournament,
 }: TableOptions = {}) {
   const clock = { now: START };
   const wires: Wire[] = [];
@@ -203,12 +213,22 @@ export function openTable({
   const bytes = counting();
   const options: RoomOptions = { turnTime };
   const others = () => wires.filter((wire) => wire !== caller && wire.isOpen);
+  const seat = (account: Account) => ({
+    token: newSeatToken(bytes),
+    team: DUEL,
+    rematch: false,
+    account,
+  });
 
   const room: Room = new Room(
     {
       ...Room.create(ROOM, options, START, {
         ...(rated && { from: "lobby" as const, rated }),
         ...(listed && { listed }),
+        ...(tournament && {
+          from: "tournament" as const,
+          tournament: { ...WEEKLY_ARENA, seats: { north: seat(KELTZ), south: seat(MIRA) } },
+        }),
       }),
       ...(delayed && { delayed }),
     },
@@ -363,6 +383,15 @@ export function arrive(table: Table, account: Account, role: Role): Player {
 export function ratedGame(options: TableOptions = {}) {
   const table = openTable({ ...options, rated: [KELTZ.id, MIRA.id] });
   return { table, north: arrive(table, KELTZ, "paired"), south: arrive(table, MIRA, "paired") };
+}
+
+/**
+ * A tournament game in play: keltz and mira each open the room the Weekly Arena made for them, as
+ * the tournament's page sends them to it, and the game begins when both are in.
+ */
+export function tournamentGame(options: TableOptions = {}) {
+  const table = openTable({ ...options, tournament: true });
+  return { table, north: arrive(table, KELTZ, "guest"), south: arrive(table, MIRA, "guest") };
 }
 
 /**

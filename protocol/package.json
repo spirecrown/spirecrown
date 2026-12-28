@@ -19,6 +19,7 @@
     "./report": "./src/report.ts",
     "./sign-up": "./src/sign-up.ts",
     "./sync": "./src/sync.ts",
+    "./tournament-words": "./src/tournament-words.ts",
     "./version": "./src/version.ts",
     "./words": "./src/words.ts"
   },

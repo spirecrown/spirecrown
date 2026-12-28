@@ -93,6 +93,8 @@ export default defineConfig(({ command, isPreview }) => ({
             rules: page("rules.html"),
             team: page("team.html"),
             terms: page("terms.html"),
+            tournament: page("tournament.html"),
+            tournaments: page("tournaments.html"),
             units: page("units.html"),
           },
           output: { codeSplitting: { groups: GROUPS } },

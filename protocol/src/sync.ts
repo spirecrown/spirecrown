@@ -227,6 +227,16 @@ export interface AccountData {
   notifications: { endpoint: string; addedAt: string; seenAt: string }[];
   /** Each daily game the account is in, waiting or in play: `since` is when it took its seat. */
   daily: { room: string; turnTime: DailyTurnTime; arena: boolean; since: string }[];
+  /** Each finished tournament the account played: its place and points. */
+  tournaments: {
+    tournament: string;
+    name: string;
+    endedAt: string;
+    rank: number;
+    points: number;
+  }[];
+  /** Each tournament the account created. */
+  tournamentsCreated: { tournament: string; startsAt: string }[];
 }
 
 /** The data download's file name, `spirecrown-<name>-<YYYY-MM-DD>.json`, by the UTC date. */

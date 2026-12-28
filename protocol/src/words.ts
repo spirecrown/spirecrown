@@ -13,12 +13,11 @@ const gameDayFormat = lazily(
   () => new Intl.DateTimeFormat("en-GB", { ...DAY_PARTS, timeZone: "UTC" }),
 );
 
-const timeFormat = lazily(
+const dayOfYearFormat = lazily(
   () =>
     new Intl.DateTimeFormat("en-GB", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
+      day: "numeric",
+      month: "long",
       timeZone: "UTC",
     }),
 );
@@ -36,9 +35,30 @@ export function gameDay(at: number): string {
   return gameDayFormat().format(new Date(at));
 }
 
+/** "10 December" in UTC, as gameDay names the day, for a date in the year at hand. */
+export function dayOfYear(at: number): string {
+  return dayOfYearFormat().format(new Date(at));
+}
+
+/** The zone option for Intl: `timeZone`, or the device's zone when it is left out. */
+export function zoned(timeZone: string | undefined): { timeZone?: string } {
+  return timeZone === undefined ? {} : { timeZone };
+}
+
+/** "17:00", on a 24-hour clock, in `timeZone`, or the device's zone when it is left out. */
+export function clockTime(at: number, timeZone?: string): string {
+  const time = new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    ...zoned(timeZone),
+  });
+  return time.format(at);
+}
+
 /** "10 December 2026 at 14:30 UTC": when something on the site was made, in UTC as gameDay is. */
 export function dayAndTime(at: number): string {
-  return `${gameDay(at)} at ${timeFormat().format(new Date(at))} UTC`;
+  return `${gameDay(at)} at ${clockTime(at, "UTC")} UTC`;
 }
 
 /** "1 turn", "42 turns": the count and its word, plural but for one; `many` is `one` and an "s". */

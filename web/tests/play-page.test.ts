@@ -158,8 +158,9 @@ describe("play.html", () => {
   // How-to-play plan: the header nav gains How to play after Teams. The unit guide: then Units.
   // Arenas plan: Arenas after Teams. The tutorial: Learn after Play's place, first here, since the
   // page leaves out itself. Accounts plan: the account link last. Replays plan: My games after
-  // Teams. Leaderboard plan, test 19: Leaderboard just before the account link.
-  it("play.html: the header links to Learn, Teams, My games, Arenas, How to play, Units, Leaderboard, and the account, in that order", () => {
+  // Teams. Leaderboard plan, test 19: Leaderboard just before the account link. Tournaments plan:
+  // Tournaments after Arenas.
+  it("play.html: the header links to Learn, Teams, My games, Arenas, Tournaments, How to play, Units, Leaderboard, and the account, in that order", () => {
     const links = [...doc.querySelectorAll("header nav a")].map((link) => [
       link.textContent?.trim(),
       link.getAttribute("href"),
@@ -169,6 +170,7 @@ describe("play.html", () => {
       ["Teams", "/team"],
       ["My games", "/games"],
       ["Arenas", "/play?arenas"],
+      ["Tournaments", "/tournaments"],
       ["How to play", "/rules"],
       ["Units", "/units"],
       ["Leaderboard", "/leaderboard"],
@@ -472,6 +474,7 @@ describe("games.html", () => {
       ["Learn", "/learn"],
       ["Teams", "/team"],
       ["Arenas", "/play?arenas"],
+      ["Tournaments", "/tournaments"],
       ["How to play", "/rules"],
       ["Units", "/units"],
       ["Leaderboard", "/leaderboard"],
@@ -511,6 +514,7 @@ describe("games.html", () => {
         ["Teams", "/team"],
         ["My games", "/games"],
         ["Arenas", "/play?arenas"],
+        ["Tournaments", "/tournaments"],
         ["How to play", "/rules"],
         ["Units", "/units"],
         ["Leaderboard", "/leaderboard"],
@@ -744,6 +748,7 @@ describe("leaderboard", () => {
       ["Teams", "/team"],
       ["My games", "/games"],
       ["Arenas", "/play?arenas"],
+      ["Tournaments", "/tournaments"],
       ["How to play", "/rules"],
       ["Units", "/units"],
       ["Sign in", "/account"],
@@ -762,6 +767,52 @@ describe("leaderboard", () => {
       const link = line?.querySelector("a");
       expect(link?.textContent).toBe("The leaderboard");
       expect(link?.getAttribute("href")).toBe("/leaderboard");
+    }
+  });
+});
+
+// Tournaments plan, "Web": every page's header nav gains Tournaments after Arenas. As the
+// leaderboard does, the tournaments page leaves its own link out, and a tournament's page, like a
+// game's, links every page. The home page and the policies keep their shorter nav.
+describe("tournaments", () => {
+  const SHORT_NAV = ["index.html", "privacy.html", "terms.html"];
+
+  it("pages: every header nav links Tournaments just after Arenas", () => {
+    for (const file of PAGES.filter((file) => ![...SHORT_NAV, "tournaments.html"].includes(file))) {
+      const link = builtPage(file).querySelector(
+        'header nav[aria-label="Pages"] a[href="/play?arenas"]',
+      )?.nextElementSibling;
+      expect(link?.getAttribute("href"), file).toBe("/tournaments");
+      expect(link?.textContent?.trim(), file).toBe("Tournaments");
+    }
+  });
+
+  it("tournaments.html and tournament.html: the header links every other page, and the build has both", () => {
+    const every: [string, string][] = [
+      ["Play", "/play"],
+      ["Learn", "/learn"],
+      ["Teams", "/team"],
+      ["My games", "/games"],
+      ["Arenas", "/play?arenas"],
+      ["Tournaments", "/tournaments"],
+      ["How to play", "/rules"],
+      ["Units", "/units"],
+      ["Leaderboard", "/leaderboard"],
+      ["Sign in", "/account"],
+    ];
+    expect(pagesNav(builtPage("tournament.html"))).toEqual(every);
+    expect(pagesNav(builtPage("tournaments.html"))).toEqual(
+      every.filter(([name]) => name !== "Tournaments"),
+    );
+    for (const page of ["tournaments", "tournament"]) {
+      const built = builtPage(`${page}.html`);
+      const scripts = [...built.querySelectorAll('script[type="module"]')];
+      expect(
+        scripts.map((script) => script.getAttribute("src")),
+        page,
+      ).toEqual(["/src/start.ts"]);
+      expect(built.body.getAttribute("data-page"), page).toBe(page);
+      expect(read("vite.config.ts")).toMatch(new RegExp(`${page}: page\\("${page}\\.html"\\)`));
     }
   });
 });

@@ -9,6 +9,25 @@ import type { ClientMessage, ServerMessage } from "@spirecrown/protocol";
 export type Status =
   "connecting" | "open" | "reconnecting" | "offline" | "closed" | "replaced" | "outdated";
 
+/** The connection line a page shows: "Connected", "Reconnecting, try 2", and so on. */
+export function connectionText(connection: Status, attempt: number): string {
+  switch (connection) {
+    case "connecting":
+      return "Connecting";
+    case "open":
+      return "Connected";
+    case "reconnecting":
+      // Attempt 0 is a phone app coming back from the background.
+      return attempt > 0 ? `Reconnecting, try ${attempt}` : "Reconnecting…";
+    case "offline":
+      return "Offline: waiting for the network";
+    case "closed":
+    case "replaced":
+    case "outdated":
+      return "Disconnected";
+  }
+}
+
 type Timers = Pick<
   typeof globalThis,
   "setTimeout" | "clearTimeout" | "setInterval" | "clearInterval"
@@ -54,11 +73,11 @@ export function backoff(attempt: number, random: () => number): number {
 }
 
 /**
- * One WebSocket to a room or the lobby that says hello on every open, keeps a heartbeat, and comes
- * back after a drop: at once when the network or the tab does, else after a backoff. With
- * `pauseWhenHidden`, a hidden page closes its socket and tries nothing until it is shown. It stops
- * for good when closed, when a room gives its seat to a newer connection, or when the server
- * refuses this page's version.
+ * One WebSocket to a room, the lobby, or a tournament that says hello on every open, keeps a
+ * heartbeat, and comes back after a drop: at once when the network or the tab does, else after a
+ * backoff. With `pauseWhenHidden`, a hidden page closes its socket and tries nothing until it is
+ * shown. It stops for good when closed, when a room gives its seat to a newer connection, when the
+ * server refuses this page's version, or when a tournament is gone.
  */
 export class Connection<Send = ClientMessage, Hear = ServerMessage> {
   readonly #options: ConnectionOptions<Send, Hear>;
@@ -174,6 +193,7 @@ export class Connection<Send = ClientMessage, Hear = ServerMessage> {
   #closed(code: number): void {
     if (code === CLOSE.seatTaken) this.#stop("replaced");
     else if (code === CLOSE.outdated) this.#stop("outdated");
+    else if (code === CLOSE.gone) this.#stop("closed");
     else this.#lost();
   }
 

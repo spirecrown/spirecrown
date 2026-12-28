@@ -58,6 +58,17 @@ describe("the error report", () => {
     );
   });
 
+  // A tournament's address is its link, which a report must not keep, as a game's isn't kept.
+  it("report: withoutPageIds cuts the id from a tournament's page, as a path or in a URL", () => {
+    expect(withoutPageIds("/t/k7m2q9xr")).toBe("/t/");
+    expect(withoutPageIds("at https://spirecrown.com/t/k7m2q9xr:3:9 (/t/abcdefgh)")).toBe(
+      "at https://spirecrown.com/t/:3:9 (/t/)",
+    );
+    expect(withoutPageIds("https://x.test/assets/t/a.js and /tournaments")).toBe(
+      "https://x.test/assets/t/a.js and /tournaments",
+    );
+  });
+
   it("report: errorReport from a game's page keeps the page without its id", () => {
     const error = new Error("e");
     error.stack = "Error: e\n    at https://spirecrown.com/g/k7m2q9xr4t?x=1:12:5";

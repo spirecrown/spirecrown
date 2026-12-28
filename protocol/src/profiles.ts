@@ -23,6 +23,16 @@ export interface Totals {
   drew: number;
 }
 
+/** A finished tournament as the player's profile lists it: their place, of how many, and points. */
+export interface TournamentResult {
+  id: string;
+  name: string;
+  endedAt: number;
+  rank: number;
+  players: number;
+  points: number;
+}
+
 /**
  * A profile. `rating` is null while the account is not rated: never rated, or not since a
  * moderator's reset.
@@ -36,6 +46,8 @@ export type Profile =
       history: RatingPoint[];
       totals: Totals;
       units: UnitCount[];
+      /** The finished tournaments the account played, newest first, at most RESULTS_SHOWN. */
+      tournaments: TournamentResult[];
     }
   | { kind: "closed"; name: string };
 

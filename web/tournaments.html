@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <!-- head -->
+    <title>Tournaments | Spirecrown</title>
+    <meta
+      name="description"
+      content="Spirecrown's arena tournaments: the Weekly Arena, the players' own, and how they work."
+    />
+    <link rel="canonical" href="https://spirecrown.com/tournaments" />
+    <link rel="stylesheet" href="/src/play.css" />
+    <link rel="stylesheet" href="/src/tournament.css" />
+    <script type="module" src="/src/start.ts"></script>
+  </head>
+  <body class="play" data-page="tournaments">
+    <header class="play-header">
+      <a class="home" href="/">Spirecrown</a>
+      <nav aria-label="Pages">
+        <a href="/play">Play</a>
+        <a href="/learn">Learn</a>
+        <a href="/team">Teams</a>
+        <a href="/games">My games</a>
+        <a href="/play?arenas">Arenas</a>
+        <a href="/rules">How to play</a>
+        <a href="/units">Units</a>
+        <a href="/leaderboard">Leaderboard</a>
+        <a class="account-link" href="/account">Sign in</a>
+      </nav>
+    </header>
+    <main class="tournaments-main">
+      <h1 tabindex="-1">Tournaments</h1>
+      <p>
+        In an arena tournament you're paired again as soon as you finish a game, for as long as it
+        runs. A win is worth 2 points and a draw 1; two wins in a row put you on a streak, where
+        every result counts double. <a href="#how">How tournaments work</a>
+      </p>
+      <noscript>
+        <p class="noscript">Spirecrown needs JavaScript to show the tournaments.</p>
+      </noscript>
+      <p class="loading" role="status"></p>
+      <p class="tournaments-status" role="status"></p>
+      <section aria-labelledby="started-heading">
+        <h2 id="started-heading">In progress</h2>
+        <ul class="tournament-list started"></ul>
+        <p class="tournament-none" hidden>None right now.</p>
+      </section>
+      <section aria-labelledby="upcoming-heading">
+        <h2 id="upcoming-heading">Upcoming</h2>
+        <ul class="tournament-list upcoming"></ul>
+        <p class="tournament-none" hidden>None right now.</p>
+      </section>
+      <section aria-labelledby="finished-heading">
+        <h2 id="finished-heading">Finished</h2>
+        <ul class="tournament-list finished"></ul>
+        <p class="tournament-none" hidden>None right now.</p>
+      </section>
+      <section aria-labelledby="create-heading">
+        <h2 id="create-heading">Create a tournament</h2>
+        <p class="create-signed-out" hidden>
+          Tournaments are for signed-in players. <a href="/account">Sign in</a> to create one.
+        </p>
+        <form class="create-tournament" hidden>
+          <fieldset>
+            <legend>Turn time</legend>
+            <label
+              ><input type="radio" name="turn-time" value="standard" checked /> Standard
+              turns</label
+            >
+            <label
+              ><input type="radio" name="turn-time" value="long" /> Long turns, three times as
+              long</label
+            >
+          </fieldset>
+          <p>
+            <label for="tournament-length">Length</label>
+            <select id="tournament-length" name="minutes">
+              <option value="60">1 hour</option>
+              <option value="90">1 hour 30 minutes</option>
+              <option value="120" selected>2 hours</option>
+              <option value="180">3 hours</option>
+              <option value="240">4 hours</option>
+            </select>
+          </p>
+          <fieldset>
+            <legend>Starts</legend>
+            <label><input type="radio" name="starts" value="5" checked /> In 5 minutes</label>
+            <label><input type="radio" name="starts" value="15" /> In 15 minutes</label>
+            <label><input type="radio" name="starts" value="30" /> In 30 minutes</label>
+            <label><input type="radio" name="starts" value="60" /> In an hour</label>
+            <label><input type="radio" name="starts" value="chosen" /> At a time I choose</label>
+            <span class="start-time" hidden>
+              <label for="tournament-start">Start time, your time zone</label>
+              <input id="tournament-start" type="datetime-local" name="start" />
+            </span>
+          </fieldset>
+          <p>
+            <label
+              ><input type="checkbox" name="rated" aria-describedby="rated-only" /> Rated</label
+            >
+            <span id="rated-only" class="hint"
+              >Only with Standard turns, and only for a listed tournament.</span
+            >
+          </p>
+          <p>
+            <label
+              ><input type="checkbox" name="listed" checked /> List it under Upcoming, for anyone to
+              find</label
+            >
+          </p>
+          <p class="create-status" role="status"></p>
+          <button type="submit" class="primary">Create tournament</button>
+        </form>
+      </section>
+      <section id="how" aria-labelledby="how-heading">
+        <h2 id="how-heading">How tournaments work</h2>
+        <p>
+          <strong>Joining.</strong> Any signed-in player can join, before the start or while it
+          runs, with one of their teams. The Weekly Arena is for players with at least 5 rated
+          games.
+        </p>
+        <p>
+          <strong>Pairing.</strong> Once it starts, you're paired as soon as you're free, with an
+          opponent near your place in the standings, and never twice in a row with the same one
+          unless only the two of you are left. You may not play everyone. Keep the tournament's page
+          open to be paired; to stop, press Pause.
+        </p>
+        <p>
+          <strong>Your game.</strong> It opens by itself. If you don't open it within a minute,
+          there's no game and you're paused. The game is played under the usual rules and turn
+          times.
+        </p>
+        <p>
+          <strong>Points.</strong> A win is worth 2 points, a draw 1, and a loss nothing. After two
+          wins in a row you're on a streak, marked ×2: every result counts double until a game you
+          don't win. A draw before turn 20 is worth nothing, and so is a second draw without a win
+          between, unless it lasted 60 turns.
+        </p>
+        <p>
+          <strong>The end.</strong> When time runs out, the standings freeze and the player with the
+          most points wins. Games still being played are finished, but don't count. Nobody is paired
+          in the last 2 minutes. Ties go to the better performance: the average of your opponents'
+          ratings, plus 500 for each win and minus 500 for each loss.
+        </p>
+        <p>Rated tournaments change your rating with each game, as rated games in the arenas do.</p>
+      </section>
+    </main>
+    <!-- footer -->
+  </body>
+</html>

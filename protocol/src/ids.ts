@@ -1,12 +1,17 @@
-// The ids and tokens of rooms, games, and seats, base64url, which writes the tokens, and the codes
-// a room closes a socket with. It imports nothing, so that the pages that only check an id never load the messages' schemas.
+// The ids and tokens of rooms, games, tournaments, and seats, base64url, which writes the tokens, and the codes
+// a room or a tournament closes a socket with. It imports nothing, so that the pages that only check an id never load the messages' schemas.
 
-/** The codes the room closes a socket with, from RFC 6455's range for applications, 4000 to 4999. */
+/** The codes a room or a tournament closes a socket with, from RFC 6455's range for applications, 4000 to 4999. */
 export const CLOSE = {
   /** A newer connection took the socket's seat, as when the game is open in another tab. */
   seatTaken: 4000,
   /** The socket asked for a version of the protocol the server doesn't serve. */
   outdated: 4012,
+  /**
+   * A tournament's socket once the tournament is cancelled or gone, an hour after its end, or one
+   * opened to a tournament that doesn't exist: there is nothing to come back to.
+   */
+  gone: 4004,
 } as const;
 
 /** Lowercase Crockford base32: no i, l, o, or u, so that an id reads aloud without confusion. */
@@ -75,4 +80,17 @@ export function newToken(random: (bytes: number) => Uint8Array, bytes: number): 
  */
 export function newSeatToken(random: (bytes: number) => Uint8Array): string {
   return newToken(random, SEAT_TOKEN_BYTES);
+}
+
+const TOURNAMENT_LENGTH = 8;
+export const TOURNAMENT_ID = idPattern(TOURNAMENT_LENGTH);
+
+/** Whether the text is a tournament id: 8 characters of the room ids' alphabet. */
+export function isTournamentId(text: string): boolean {
+  return TOURNAMENT_ID.test(text);
+}
+
+/** A new tournament id: 8 characters of the room ids' alphabet, 40 bits, as lichess's are 8. */
+export function newTournamentId(random: (bytes: number) => Uint8Array): string {
+  return newId(random, TOURNAMENT_LENGTH);
 }

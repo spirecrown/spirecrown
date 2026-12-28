@@ -6,17 +6,18 @@ import { gameFacts, gameTitle, isGameId, PICTURE, pictureAlt } from "@spirecrown
 import type { ArchivedGame } from "@spirecrown/protocol";
 import { readGame } from "./archive";
 import { PICTURE_MAX_AGE } from "./limits";
-import { builtPage, withHead, withStatus } from "./page-head";
+import { namedPage } from "./page-head";
+import type { Head } from "./page-head";
 import { withinLimit } from "./requests";
-import { headed, methodNotAllowed } from "./status";
+import { readOnly } from "./status";
 
 /**
- * The page with its title and description naming the game, and the canonical link and the Open
+ * The page's head: its title and description naming the game, and the canonical link and the Open
  * Graph and X card tags for it, on `origin`. A game's page is never indexed.
  */
-export function withMeta(page: Response, game: ArchivedGame, origin: string): Response {
+export function gameHead(game: ArchivedGame, origin: string): Head {
   const url = `${origin}/g/${game.id}`;
-  return withHead(page, {
+  return {
     title: gameTitle(game),
     description: gameFacts(game),
     url,
@@ -25,20 +26,16 @@ export function withMeta(page: Response, game: ArchivedGame, origin: string): Re
     imageAlt: pictureAlt(game.final),
     card: "summary_large_image",
     indexable: false,
-  });
+  };
 }
 
 /**
  * `GET /g/<id>`: the built game.html, named for the game, or as it is with 404 for no game, and
  * with 429 past ARCHIVE_LIMIT. Never cached, since a rename or a deletion changes it.
  */
-async function gamePage(request: Request, env: Env, id: string): Promise<Response> {
-  const url = new URL(request.url);
-  const page = await builtPage(env, url, "/game");
-  if (!(await withinLimit(env.ARCHIVE_LIMIT, request))) return withStatus(page, 429);
-  const game = isGameId(id) ? await readGame(env.DB, id) : null;
-  if (!game) return withStatus(page, 404);
-  return withMeta(withStatus(page, 200), game, url.origin);
+function gamePage(request: Request, env: Env, id: string): Promise<Response> {
+  const find = async () => (isGameId(id) ? await readGame(env.DB, id) : null);
+  return namedPage(request, env, "/game", find, gameHead);
 }
 
 /**
@@ -76,10 +73,7 @@ export async function serveGame(
   id: string,
   picture: boolean,
 ): Promise<Response> {
-  const refused = methodNotAllowed(request);
-  if (refused) return refused;
-  const answer = picture
-    ? await gamePicture(request, env, ctx, id)
-    : await gamePage(request, env, id);
-  return headed(request, answer);
+  return readOnly(request, () =>
+    picture ? gamePicture(request, env, ctx, id) : gamePage(request, env, id),
+  );
 }

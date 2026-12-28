@@ -53,6 +53,7 @@ describe("learn.html", () => {
       ["Teams", "/team"],
       ["My games", "/games"],
       ["Arenas", "/play?arenas"],
+      ["Tournaments", "/tournaments"],
       ["How to play", "/rules"],
       ["Units", "/units"],
       ["Leaderboard", "/leaderboard"],

@@ -19,6 +19,7 @@
         <a href="/team">Teams</a>
         <a href="/games">My games</a>
         <a href="/play?arenas">Arenas</a>
+        <a href="/tournaments">Tournaments</a>
         <a href="/rules">How to play</a>
         <a href="/units">Units</a>
         <a href="/leaderboard">Leaderboard</a>
@@ -160,8 +161,7 @@
         </div>
         <div class="lobby-arriving" hidden>
           <p>
-            <span class="spinner" aria-hidden="true"></span> Waiting for them to arrive. The game
-            starts when you are both in; if they aren't within a minute, you go back to the arenas.
+            <span class="spinner" aria-hidden="true"></span> <span class="arriving-text"></span>
           </p>
         </div>
         <div class="lobby-join" hidden>
@@ -187,6 +187,8 @@
           <button type="button" class="reload primary" hidden>Reload</button>
           <a class="watch-game" hidden>Watch this game</a>
           <a class="new-game" href="/play">Start a new game</a>
+          <a class="open-now" hidden>Open it now</a>
+          <a class="back-to-tournament" hidden>Back to the tournament</a>
           <a class="watch-others" href="/play?arenas" hidden>Watch other games</a>
         </p>
       </section>

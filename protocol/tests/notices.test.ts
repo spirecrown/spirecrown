@@ -99,7 +99,7 @@ describe("a daily game's notices", () => {
       });
     }
     for (const notice of [HURRY, BEGUN, over("won")]) {
-      const { title } = noticeWords({ ...notice, opponent: null }, clock);
+      const { title } = noticeWords({ ...notice, opponent: null } as PushNotice, clock);
       expect(title, notice.kind).toMatch(/a deleted player/i);
     }
   });
@@ -114,6 +114,47 @@ describe("a daily game's notices", () => {
       ["an end whose game id has 9 characters", { ...over("won"), game: GAME.slice(1) }],
       ["a reminder with no deadline", { kind: "hurry", room: ROOM, opponent: "mira" }],
       ["a joined game with an extra key", { ...BEGUN, loud: true }],
+    ];
+    for (const [what, notice] of refused) {
+      expect(readNotice(JSON.stringify(notice)), what).toBeNull();
+    }
+  });
+});
+
+// The tournaments plan's test 42, named by its number: a tournament's two notices.
+describe("a tournament's notices", () => {
+  const TOURNAMENT = "k7m2q9xr";
+  const PAIRED: PushNotice = {
+    kind: "paired",
+    room: ROOM,
+    opponent: "mira",
+    tournament: TOURNAMENT,
+  };
+  const STARTED: PushNotice = { kind: "started", tournament: TOURNAMENT, name: "Weekly Arena" };
+
+  // Plan, test 42. Neither notice tells a time, so the clock isn't asked.
+  it("notices: a pairing and a start have their words", () => {
+    const clock = vi.fn(() => "14:32");
+    expect(noticeWords(PAIRED, clock)).toEqual({
+      title: "Your tournament game against mira is ready",
+      body: "Open it within a minute to play.",
+    });
+    expect(noticeWords(STARTED, clock)).toEqual({
+      title: "Weekly Arena has begun",
+      body: "Open it to be paired.",
+    });
+    expect(clock).not.toHaveBeenCalled();
+
+    const longest = { ...STARTED, name: "n".repeat(40) };
+    for (const notice of [PAIRED, STARTED, longest]) {
+      expect(readNotice(JSON.stringify(notice))).toEqual(notice);
+    }
+    const refused: [string, unknown][] = [
+      ["a start whose tournament isn't a tournament id", { ...STARTED, tournament: ROOM }],
+      ["a start whose name has 41 characters", { ...STARTED, name: "n".repeat(41) }],
+      ["a start with a room", { ...STARTED, room: ROOM }],
+      ["a pairing whose tournament isn't a tournament id", { ...PAIRED, tournament: "K7M2Q9XR" }],
+      ["a pairing with no room", { ...PAIRED, room: undefined }],
     ];
     for (const [what, notice] of refused) {
       expect(readNotice(JSON.stringify(notice)), what).toBeNull();

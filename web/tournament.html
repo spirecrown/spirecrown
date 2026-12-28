@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <!-- head -->
+    <title>A Spirecrown tournament</title>
+    <meta
+      name="description"
+      content="A Spirecrown arena tournament: its players, standings, and games in play."
+    />
+    <meta name="robots" content="noindex" />
+    <link rel="stylesheet" href="/src/play.css" />
+    <link rel="stylesheet" href="/src/tournament.css" />
+    <script type="module" src="/src/start.ts"></script>
+  </head>
+  <body class="play" data-page="tournament">
+    <header class="play-header">
+      <a class="home" href="/">Spirecrown</a>
+      <nav aria-label="Pages">
+        <a href="/play">Play</a>
+        <a href="/learn">Learn</a>
+        <a href="/team">Teams</a>
+        <a href="/games">My games</a>
+        <a href="/play?arenas">Arenas</a>
+        <a href="/tournaments">Tournaments</a>
+        <a href="/rules">How to play</a>
+        <a href="/units">Units</a>
+        <a href="/leaderboard">Leaderboard</a>
+        <a class="account-link" href="/account">Sign in</a>
+      </nav>
+    </header>
+    <main class="tournament-main">
+      <h1 class="tournament-name" tabindex="-1">Tournament</h1>
+      <noscript>
+        <p class="noscript">Spirecrown needs JavaScript to show a tournament.</p>
+      </noscript>
+      <p class="loading" role="status"></p>
+      <p class="tournament-facts"></p>
+      <p class="tournament-clock"><time></time></p>
+      <p class="tournament-connection" role="status" hidden></p>
+      <p class="tournament-status" role="status"></p>
+      <div class="tournament-actions">
+        <label for="tournament-team">Your team</label>
+        <select id="tournament-team"></select>
+        <button type="button" class="join primary">Join</button>
+        <button type="button" class="pause">Pause</button>
+        <button type="button" class="cancel-tournament" hidden>Cancel the tournament</button>
+      </div>
+      <p class="tournament-sign-in" hidden>
+        Tournaments are for signed-in players. <a href="/account">Sign in</a> to join.
+      </p>
+      <section aria-labelledby="standings-heading">
+        <h2 id="standings-heading" tabindex="-1">Standings</h2>
+        <table class="standings">
+          <caption>
+            Players by points. Results are each game's points, oldest first.
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Rank</th>
+              <th scope="col">Player</th>
+              <th scope="col">Rating</th>
+              <th scope="col">Results</th>
+              <th scope="col">Points</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <nav aria-label="Standings pages" class="standings-pages">
+          <button type="button" class="previous">Previous</button>
+          <span class="page-of"></span>
+          <button type="button" class="next">Next</button>
+          <button type="button" class="mine">Your page</button>
+        </nav>
+      </section>
+      <section aria-labelledby="games-heading">
+        <h2 id="games-heading" tabindex="-1">Games in play</h2>
+        <ul class="tournament-games"></ul>
+      </section>
+      <p><a href="/tournaments#how">How tournaments work</a></p>
+      <dialog class="cancel-dialog" aria-labelledby="cancel-heading">
+        <h2 id="cancel-heading">Cancel the tournament? Everyone who joined is told.</h2>
+        <div class="dialog-actions">
+          <button type="button" class="confirm-cancel">Cancel the tournament</button>
+          <button type="button" class="keep" autofocus>Keep it</button>
+        </div>
+      </dialog>
+    </main>
+    <!-- footer -->
+  </body>
+</html>

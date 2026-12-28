@@ -15,6 +15,7 @@ import worker from "../src/worker";
 import { softPasskey } from "./authenticator";
 import type { SoftPasskey } from "./authenticator";
 import {
+  confirm,
   createRoom,
   MINUTE_LIMITED,
   newAddress,
@@ -73,19 +74,6 @@ function nameCheck(name: string, headers: Record<string, string> = {}) {
 /** Makes every session of the account stale: its last proof six minutes ago. */
 function stale() {
   return run("UPDATE sessions SET verified_at = verified_at - ?", 6 * MINUTE);
-}
-
-/** Confirms with the passkey, so the session is fresh again. */
-async function confirm(cookie: string, passkey: SoftPasskey) {
-  const { challenge, options } = await optionsFrom<Assertion>("/api/account/confirm/options", {
-    cookie,
-  });
-  const response = await request("/api/account/confirm", {
-    cookie,
-    body: { challenge, response: await passkey.get(options) },
-  });
-  expect(response.status).toBe(200);
-  expect((await read(response)).fresh).toBe(true);
 }
 
 /** The PKCE `S256` challenge of a verifier. */

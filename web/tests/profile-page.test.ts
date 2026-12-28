@@ -17,6 +17,7 @@ import { ENDED, GAME, listing } from "./archive-helpers";
 import {
   button,
   each,
+  isShown,
   polyfillDialogs,
   read,
   shown,
@@ -69,6 +70,7 @@ function profile(over: Partial<Open> = {}): Open {
       { unit: "pyromancer", games: 40 },
       { unit: "assassin", games: 12 },
     ],
+    tournaments: [],
     ...over,
   };
 }
@@ -352,6 +354,52 @@ describe("profile page", () => {
     expect(asked()).toEqual([LOAD, LOAD, GAMES]);
     expect(states()).toEqual([true, false, false]);
     expect(document.querySelectorAll("dialog.report")).toHaveLength(1);
+  });
+
+  // Tournaments plan, test 52. The results come newest first, as the server orders them, in a
+  // section after the games.
+  it("profile: tournament results are listed as links", async () => {
+    const section = () =>
+      [...document.querySelectorAll(".profile h2")]
+        .find((heading) => heading.textContent === "Tournaments")
+        ?.closest("section");
+    const tournaments = [
+      {
+        id: "k7m2q9xr",
+        name: "Weekly Arena",
+        endedAt: noon(2026, 12, 12),
+        rank: 1,
+        players: 14,
+        points: 18,
+      },
+      {
+        id: "abcdefgh",
+        name: "Arena by mira",
+        endedAt: noon(2026, 12, 5),
+        rank: 3,
+        players: 6,
+        points: 8,
+      },
+    ];
+    answer(LOAD, ok(profile({ tournaments })));
+    await open();
+    const listed = section();
+    expect(isShown(listed)).toBe(true);
+    const links = [...(listed?.querySelectorAll("a") ?? [])];
+    expect(links.map((link) => [link.getAttribute("href"), link.textContent])).toEqual([
+      ["/t/k7m2q9xr", "1st of 14 in Weekly Arena, 12 December: 18 points"],
+      ["/t/abcdefgh", "3rd of 6 in Arena by mira, 5 December: 8 points"],
+    ]);
+    expect(listed?.getAttribute("aria-labelledby")).toBe(listed?.querySelector("h2")?.id);
+    const games = document.querySelector(".profile section.games");
+    expect(games && listed && games.compareDocumentPosition(listed)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+
+    answer(LOAD, ok(profile()));
+    await open();
+    expect(section()).toBeDefined();
+    expect(isShown(section())).toBe(false);
   });
 
   // Plan, test 31. The device's name is compared as the server compares names, whatever its case.

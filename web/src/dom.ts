@@ -49,17 +49,17 @@ export function finder(root: ParentNode): <E extends Element>(selector: string) 
 }
 
 /**
- * Draws one row an item, in order, keyed by `key`. Rows that stay are kept, so that a focused
- * control in one keeps the focus, and with `hold`, the focused row stays even once its item has
- * gone. Whether a row taken away held the focus.
+ * Draws one row an item, in order, keyed by `key`. Rows that stay are kept, and brought up to date
+ * by `update` if given, so that a focused control in one keeps the focus, and with `hold`, the
+ * focused row stays even once its item has gone. Whether a row taken away held the focus.
  */
-export function drawRows<T>(
+export function drawRows<T, R extends HTMLElement = HTMLLIElement>(
   list: HTMLElement,
-  rows: Map<string, HTMLLIElement>,
+  rows: Map<string, R>,
   items: T[],
   key: (item: T) => string,
-  row: (item: T) => HTMLLIElement,
-  hold = false,
+  row: (item: T) => R,
+  { hold = false, update }: { hold?: boolean; update?: (row: R, item: T) => void } = {},
 ): boolean {
   const kept = new Set(items.map(key));
   let focusLost = false;
@@ -72,7 +72,9 @@ export function drawRows<T>(
     }
   }
   items.forEach((item, index) => {
-    const each = rows.get(key(item)) ?? row(item);
+    const kept = rows.get(key(item));
+    if (kept) update?.(kept, item);
+    const each = kept ?? row(item);
     rows.set(key(item), each);
     if (list.children[index] !== each) list.insertBefore(each, list.children[index] ?? null);
   });
@@ -85,6 +87,40 @@ export function drawRows<T>(
  */
 export function setText(element: Element, words: string): void {
   if (element.textContent !== words) element.textContent = words;
+}
+
+/** A link a line of words ends with. */
+export interface Link {
+  href: string;
+  text: string;
+}
+
+/** Sets a line's words, and a link after them, only when either changes, as setText does. */
+export function setLine(element: Element, words: string, link: Link | null = null): void {
+  const text = link ? `${words} ${link.text}` : words;
+  const href = element.querySelector("a")?.getAttribute("href") ?? null;
+  if (element.textContent === text && href === (link?.href ?? null)) return;
+  const doc = element.ownerDocument;
+  element.replaceChildren(
+    words,
+    ...(link ? [" ", html(doc, "a", { href: link.href }, link.text)] : []),
+  );
+}
+
+/**
+ * Whether a control marked unavailable with aria-disabled, rather than disabled so that the focus
+ * can stay on it, may be pressed.
+ */
+export function pressable(control: Element): boolean {
+  return control.getAttribute("aria-disabled") !== "true";
+}
+
+/**
+ * Moves the focus to the first of `to` that shows when `from`, which held it, has just been hidden,
+ * so that the focus isn't lost (WCAG 2.4.3).
+ */
+export function keepFocus(from: Element | null, ...to: HTMLElement[]): void {
+  if (from?.closest("[hidden]")) to.find((each) => !each.closest("[hidden]"))?.focus();
 }
 
 /**

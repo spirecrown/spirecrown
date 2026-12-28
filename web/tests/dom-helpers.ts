@@ -1,6 +1,7 @@
 // Helpers for the tests of the site's pages: their files, their text, and, in Vitest's jsdom
 // environment, the page itself.
 import { readFileSync } from "node:fs";
+import axe from "axe-core";
 import { JSDOM } from "jsdom";
 import { withPartials } from "../scripts/partials";
 import { vi } from "vitest";
@@ -17,7 +18,9 @@ export type Page =
   | "account"
   | "mod"
   | "profile"
-  | "leaderboard";
+  | "leaderboard"
+  | "tournaments"
+  | "tournament";
 
 /** Every page of web/, each an input of the build. */
 export const PAGES = [
@@ -34,6 +37,8 @@ export const PAGES = [
   "rules.html",
   "team.html",
   "terms.html",
+  "tournament.html",
+  "tournaments.html",
   "units.html",
 ];
 
@@ -196,6 +201,29 @@ export function button(label: string): HTMLButtonElement | undefined {
   return [...document.querySelectorAll("button")].find(
     (each) => isShown(each) && words(each) === label,
   );
+}
+
+/** The tab is hidden, or shown again, and the page hears of it. */
+export function visibility(state: "hidden" | "visible"): void {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
+/** The link that reads as this, shown or not. */
+export function anchor(reads: string): HTMLAnchorElement | undefined {
+  return [...document.querySelectorAll("a")].find((each) => words(each) === reads);
+}
+
+/**
+ * The page's axe-core violations, each with the elements it names, for a test on a clock wound by
+ * hand: axe-core keeps its own time, so the real clock runs while it reads the page.
+ */
+export async function violations() {
+  vi.useRealTimers();
+  // jsdom lays nothing out and reads no stylesheet, so colors are checked where the styles are.
+  const found = await axe.run(document, { rules: { "color-contrast": { enabled: false } } });
+  vi.useFakeTimers();
+  return found.violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)]);
 }
 
 /** A call of `fetch` as the request it would send from this page. */

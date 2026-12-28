@@ -34,13 +34,16 @@ export const EXPIRED =
 export const REPLACED =
   "Your arena closed because you opened a rated arena elsewhere. Press Quick game to open it here again.";
 
+/** Too many messages to the lobby or a tournament at once. */
+export const TOO_MANY = "Too many requests at once. Wait a moment and try again.";
+
 const REFUSALS: Record<LobbyRefusal, string> = {
   gone: "Someone else took that arena. Choose another, or press Quick game.",
   own: "That's your own arena. Wait here for an opponent, or close it.",
   busy: "The arenas are too busy to open another. Try again in a minute.",
   unavailable: "The game couldn't be set up. Try again.",
   pairing: "Your game is being set up. One moment.",
-  rate: "Too many requests at once. Wait a moment and try again.",
+  rate: TOO_MANY,
   malformed: UNREADABLE,
   "signed-out": "Rated games are for signed-in players. Sign in, or choose a casual game.",
 };

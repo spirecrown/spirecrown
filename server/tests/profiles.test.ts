@@ -28,7 +28,9 @@ import {
   moderator,
   newAddress,
   ORIGIN,
+  playerAt,
   problemOf,
+  profileOf,
   read,
   request,
   rowOf,
@@ -36,7 +38,7 @@ import {
   run,
   signUp,
 } from "./clients";
-import { headOf, metaOf, tagsOf, titleOf } from "./head";
+import { builtAt, headOf, metaOf, tagsOf, titleOf } from "./head";
 import { HOUR } from "./helpers";
 
 type Open = Extract<Profile, { kind: "open" }>;
@@ -150,20 +152,6 @@ async function casualGames(name: string, games: number, from = december(12, 13))
   }
 }
 
-/** `GET /api/players/<name>` and what is under it, signed out, as anyone may ask. */
-function playerAt(name: string, rest = ""): Promise<Response> {
-  return request(`/api/players/${name}${rest}`, { method: "GET" });
-}
-
-/** The profile the API answers for this name, which must be an open account's. */
-async function profileOf(name: string): Promise<Open> {
-  const response = await playerAt(name);
-  expect(response.status).toBe(200);
-  const profile = await read<Profile>(response);
-  if (profile.kind !== "open") throw new Error(`${name}'s profile is not open`);
-  return profile;
-}
-
 /** A page of the account's games, as its profile lists them. */
 async function gamesOf(name: string, before?: string): Promise<GameHistory> {
   const response = await playerAt(name, `/games${before === undefined ? "" : `?before=${before}`}`);
@@ -205,22 +193,10 @@ function pathAt(path: string, address = newAddress()): Promise<Response> {
  * the one path the page is asked for.
  */
 function pageFor(name: string): Promise<Response> {
-  const ASSETS = {
-    fetch: (asked: Request | URL | string) => {
-      const { pathname } = new URL(asked instanceof Request ? asked.url : String(asked));
-      return Promise.resolve(
-        pathname === "/profile"
-          ? new Response(built, {
-              headers: { "Content-Type": "text/html; charset=utf-8", ETag: '"built"' },
-            })
-          : new Response(null, { status: 404 }),
-      );
-    },
-  } as unknown as Fetcher;
   const asked = new Request(new URL(`/@/${name}`, ORIGIN), {
     headers: { "cf-connecting-ip": newAddress() },
   });
-  return profilePage(asked, { ...env, ASSETS }, name);
+  return profilePage(asked, { ...env, ASSETS: builtAt("/profile", built) }, name);
 }
 
 /** The head's robots tags. */
@@ -267,6 +243,7 @@ describe("what a profile answers", () => {
         { unit: "cleric", games: 2 },
         { unit: "pyromancer", games: 1 },
       ],
+      tournaments: [],
     } satisfies Profile);
   });
 
@@ -619,6 +596,7 @@ describe("the profile's page", () => {
       history: [],
       totals: { games: 120, won: 64, lost: 50, drew: 6 },
       units: [],
+      tournaments: [],
     };
     expect(inWords(example)).toBe(
       "keltz plays Spirecrown. Rated 1612 over 48 rated games, with 120 games in all. Joined 10 December 2026.",

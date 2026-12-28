@@ -60,6 +60,7 @@ describe("units.html", () => {
       ["Teams", "/team"],
       ["My games", "/games"],
       ["Arenas", "/play?arenas"],
+      ["Tournaments", "/tournaments"],
       ["How to play", "/rules"],
       ["Leaderboard", "/leaderboard"],
       ["Sign in", "/account"],

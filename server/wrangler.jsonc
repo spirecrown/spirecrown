@@ -11,41 +11,45 @@
   // Durable Object.
   "preview_urls": true,
   // The site's files; only the API, the downloads, the phone apps' link files, games' pages and
-  // pictures, and players' profiles reach the Worker, which serves a game's page from game.html
-  // and a profile from profile.html through ASSETS.
+  // pictures, players' profiles, and tournaments' pages reach the Worker, which serves a game's
+  // page from game.html, a profile from profile.html, and a tournament's page from
+  // tournament.html through ASSETS.
   "assets": {
     "directory": "../web/dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/download/*", "/.well-known/*", "/g/*", "/@/*"],
+    "run_worker_first": ["/api/*", "/download/*", "/.well-known/*", "/g/*", "/@/*", "/t/*"],
   },
-  // One Durable Object per game room, one for the lobby, and one per game picture being drawn,
-  // on the SQLite backend (the only one on the Free plan).
+  // One Durable Object per game room, one for the lobby, one per game picture being drawn, and
+  // one per tournament, on the SQLite backend (the only one on the Free plan).
   "durable_objects": {
     "bindings": [
       { "name": "ROOMS", "class_name": "RoomObject" },
       { "name": "LOBBY", "class_name": "LobbyObject" },
       { "name": "PICTURES", "class_name": "PictureObject" },
+      { "name": "TOURNAMENTS", "class_name": "TournamentObject" },
     ],
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["RoomObject"] },
     { "tag": "v2", "new_sqlite_classes": ["LobbyObject"] },
     { "tag": "v3", "new_sqlite_classes": ["PictureObject"] },
+    { "tag": "v4", "new_sqlite_classes": ["TournamentObject"] },
   ],
   // The desktop app's downloads and the updater's manifest, written by publish.yml.
   "r2_buckets": [{ "binding": "DOWNLOADS", "bucket_name": "spirecrown-downloads" }],
   // The accounts, their passkeys, recovery codes, sessions, and retired names
   // (migrations/0001_accounts.sql), the finished online games (migrations/0004_games.sql), and
-  // each sign-in's push subscription (migrations/0008_push.sql), and the daily games each account
-  // is in (migrations/0009_daily.sql). With no database_id, a deploy binds the database of this
+  // each sign-in's push subscription (migrations/0008_push.sql), the daily games each account is
+  // in (migrations/0009_daily.sql), and the tournaments and their final standings
+  // (migrations/0010_tournaments.sql). With no database_id, a deploy binds the database of this
   // name; Going live in the README makes it before the migrations.
   "d1_databases": [
     { "binding": "DB", "database_name": "spirecrown", "migrations_dir": "migrations" },
   ],
   // Room creation and error reports, 10 a minute each per client address, lobby connections, 20
   // a minute, watching sockets and account requests, 30 a minute each, game counts, 60 a minute,
-  // syncs, 30 a minute per account, and reads of saved games, profiles, and the leaderboard, 60 a
-  // minute.
+  // syncs, 30 a minute per account, reads of saved games, profiles, tournaments, and the
+  // leaderboard, 60 a minute, and tournament connections, 20 a minute.
   "ratelimits": [
     { "name": "CREATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
     { "name": "LOBBY_LIMIT", "namespace_id": "1002", "simple": { "limit": 20, "period": 60 } },
@@ -55,13 +59,14 @@
     { "name": "AUTH_LIMIT", "namespace_id": "1006", "simple": { "limit": 30, "period": 60 } },
     { "name": "SYNC_LIMIT", "namespace_id": "1007", "simple": { "limit": 30, "period": 60 } },
     { "name": "ARCHIVE_LIMIT", "namespace_id": "1008", "simple": { "limit": 60, "period": 60 } },
+    { "name": "TOURNAMENT_LIMIT", "namespace_id": "1009", "simple": { "limit": 20, "period": 60 } },
   ],
   // One data point when a game or a lesson starts and one when it ends, kept by Analytics Engine
   // for three months. `web/privacy.html` says what one holds.
   "analytics_engine_datasets": [{ "binding": "GAMES", "dataset": "spirecrown_games" }],
   // Daily at 04:00 UTC, expired sessions, challenges, app codes, and guests' games are deleted,
-  // and deleted teams over a year old; and every 10 minutes the leaderboard is remade
-  // (src/limits.ts's SWEEP_CRON and LEADERBOARD_CRON).
+  // and deleted teams over a year old, and the next Weekly Arena is made; and every 10 minutes the
+  // leaderboard is remade (src/limits.ts's SWEEP_CRON and LEADERBOARD_CRON).
   "triggers": { "crons": ["0 4 * * *", "*/10 * * * *"] },
   "vars": {
     // The origins allowed to create and open rooms besides the Worker's own, separated by commas:
@@ -98,9 +103,9 @@
     "head_sampling_rate": 1,
     "logs": { "invocation_logs": false },
   },
-  // Each pull request's Preview (`wrangler preview`): its own rooms, lobby, and pictures, its own
-  // rate-limit counters, its own count dataset, and the Previews' accounts database, so that a
-  // preview changes nothing of production's. It serves the same downloads, which only publish.yml writes.
+  // Each pull request's Preview (`wrangler preview`): its own rooms, lobby, pictures, and
+  // tournaments, its own rate-limit counters, its own count dataset, and the Previews' accounts
+  // database, so that a preview changes nothing of production's. It serves the same downloads, which only publish.yml writes.
   // Previews inherit no binding or var, so each is named again here.
   "previews": {
     "durable_objects": {
@@ -108,6 +113,7 @@
         { "name": "ROOMS", "class_name": "RoomObject" },
         { "name": "LOBBY", "class_name": "LobbyObject" },
         { "name": "PICTURES", "class_name": "PictureObject" },
+        { "name": "TOURNAMENTS", "class_name": "TournamentObject" },
       ],
     },
     "r2_buckets": [{ "binding": "DOWNLOADS", "bucket_name": "spirecrown-downloads" }],
@@ -123,6 +129,11 @@
       { "name": "AUTH_LIMIT", "namespace_id": "2006", "simple": { "limit": 30, "period": 60 } },
       { "name": "SYNC_LIMIT", "namespace_id": "2007", "simple": { "limit": 30, "period": 60 } },
       { "name": "ARCHIVE_LIMIT", "namespace_id": "2008", "simple": { "limit": 60, "period": 60 } },
+      {
+        "name": "TOURNAMENT_LIMIT",
+        "namespace_id": "2009",
+        "simple": { "limit": 20, "period": 60 },
+      },
     ],
     "analytics_engine_datasets": [{ "binding": "GAMES", "dataset": "spirecrown_games_preview" }],
     // A preview's pages are on its own origin, which the Worker always allows. With no Apple team

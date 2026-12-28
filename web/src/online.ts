@@ -59,11 +59,13 @@ export type Screen =
    */
   | { kind: "cancelled" }
   /** The room already has as many spectators as it takes. */
-  | { kind: "crowded" };
+  | { kind: "crowded" }
+  /** A tournament's room expired before its game began: the opponent didn't arrive. */
+  | { kind: "absent" };
 
 type Notice = Extract<
   Screen,
-  { kind: "full" | "expired" | "outdated" | "replaced" | "crowded" | "cancelled" }
+  { kind: "full" | "expired" | "outdated" | "replaced" | "crowded" | "cancelled" | "absent" }
 >["kind"];
 
 /** The refusals that are screens instead of words. */
@@ -97,7 +99,7 @@ const REFUSALS: Record<Exclude<Refusal, Shown>, string> = {
   "daily-limit": DAILY_LIMIT_TEXT,
 };
 
-function refusalText(reason: Exclude<Refusal, Shown>, rules: string[]): string {
+export function refusalWords(reason: Exclude<Refusal, Shown>, rules: string[]): string {
   const [rule] = rules;
   if (reason === "rule" && rule) return `The server refused that (rule ${rule}).`;
   if (reason === "team" && rules.length > 0) {
@@ -251,7 +253,9 @@ export class OnlineGame {
     }
     const { turnTime } = room.options;
     if (this.#watching) return { kind: "watch-waiting", turnTime };
-    if (room.you && this.#role === "paired") return { kind: "arriving", turnTime };
+    if (room.you && (this.#role === "paired" || room.tournament)) {
+      return { kind: "arriving", turnTime };
+    }
     if (room.you) return { kind: "waiting", link: inviteLink(this.#room), turnTime };
     // A host's or a paired player's own seat is on its way.
     return this.#role === "guest" ? { kind: "join", turnTime } : { kind: "connecting" };
@@ -329,6 +333,11 @@ export class OnlineGame {
   /** The device remembers a signed-in player, as a daily seat needs. */
   get signedIn(): boolean {
     return signedInName(this.#storage) !== null;
+  }
+
+  /** The tournament that made the room for one of its pairings; null for none, and before. */
+  get tournament(): { id: string; name: string } | null {
+    return this.#seen?.tournament ?? null;
   }
 
   /** The lobby paired this room for a rated game. */
@@ -676,10 +685,9 @@ export class OnlineGame {
   }
 
   #refused(reason: Refusal, rules: string[] = []): void {
-    // A daily arena that is gone was called off, or waited out its days, before the game began.
-    if (reason === "no-room") return this.#stop(this.#dailyArena ? "cancelled" : "expired");
+    if (reason === "no-room") return this.#stop(this.#gone());
     if (reason === "full" || reason === "crowded") return this.#stop(reason);
-    const words = refusalText(reason, rules);
+    const words = refusalWords(reason, rules);
     if (reason === "phrase-rate" || reason === "muted") return this.#phraseFailed(words);
     const { match } = this;
     if (reason === "stale") {
@@ -693,6 +701,15 @@ export class OnlineGame {
     } else {
       this.#problem = words;
     }
+  }
+
+  /**
+   * Why the room is gone: a daily arena was called off, or waited out its days, before the game
+   * began; a tournament's opponent never arrived; or else the room expired.
+   */
+  #gone(): Notice {
+    if (this.#dailyArena) return "cancelled";
+    return this.tournament && !this.#held ? "absent" : "expired";
   }
 
   /** Shows the notice, and the game takes no more input from this page. */

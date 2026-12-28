@@ -1,11 +1,13 @@
 // An open profile on its page: the day the account was made, its rating and deviation, its rating
-// chart, its totals, the units it fields most, its games, and a button to report its name.
+// chart, its totals, the units it fields most, its games, its tournaments' results, and a button to
+// report its name.
 // profile-page.ts loads it once the server has answered with an open profile, so that No such
 // player and a closed account need none of it.
 import type { Profile } from "@spirecrown/protocol/profiles";
 import { ratingText } from "@spirecrown/protocol/ratings";
 import { nameKeys } from "@spirecrown/protocol/sign-up";
-import { count, gameDay } from "@spirecrown/protocol/words";
+import { ordinal, tournamentPath } from "@spirecrown/protocol/tournament-words";
+import { count, dayOfYear, gameDay } from "@spirecrown/protocol/words";
 import { signedInName } from "./account-link";
 import { playerGames } from "./api";
 import { find, html, setText } from "./dom";
@@ -83,4 +85,13 @@ export function showOpen(
   const closed = find(article, ".profile-closed").textContent;
   const read = (before?: string) => playerGames(asked, before);
   void createGameList(doc, find(opened, ".games"), read, { closed }).show();
+
+  const results = find<HTMLElement>(opened, ".tournaments");
+  results.hidden = shown.tournaments.length === 0;
+  find(results, ".tournament-results").replaceChildren(
+    ...shown.tournaments.map(({ id, name, endedAt, rank, players, points }) => {
+      const words = `${ordinal(rank)} of ${players} in ${name}, ${dayOfYear(endedAt)}: ${count(points, "point", "points")}`;
+      return html(doc, "li", {}, html(doc, "a", { href: tournamentPath(id) }, words));
+    }),
+  );
 }

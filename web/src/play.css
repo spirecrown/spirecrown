@@ -56,12 +56,19 @@ body.games {
 }
 
 /*
- * The account page, My games, a profile, and the leaderboard: a screen tall, so that the footer
- * starts below the fold and what the script shows, a moment after the page, moves nothing in view
- * as it arrives (CLS).
+ * The account page, My games, a profile, the leaderboard, the tournaments, and a tournament: a
+ * screen tall, so that the footer starts below the fold and what the script shows, a moment after
+ * the page, moves nothing in view as it arrives (CLS).
  */
 @media (scripting: enabled) {
-  :is(.account-main, .games-main, .profile-main, .leaderboard-main) {
+  :is(
+    .account-main,
+    .games-main,
+    .profile-main,
+    .leaderboard-main,
+    .tournaments-main,
+    .tournament-main
+  ) {
     min-height: 100svh;
   }
 }
@@ -80,6 +87,8 @@ body.games {
 .play-main,
 .team-main,
 .games-main,
+.tournaments-main,
+.tournament-main,
 .profile-main,
 .leaderboard-main {
   margin: 0 auto;
@@ -92,8 +101,10 @@ body.games {
   max-width: 84rem;
 }
 
-/* The narrower column of the pages that show what they load from the API: a profile and the
-   leaderboard. */
+/* The narrower column of the pages that show what they load from the API: a profile, the
+   leaderboard, the tournaments, and a tournament. */
+.tournaments-main,
+.tournament-main,
 .profile-main,
 .leaderboard-main {
   max-width: 44rem;
@@ -101,12 +112,16 @@ body.games {
 }
 
 .profile-main p,
-.leaderboard-main p {
+.leaderboard-main p,
+.tournaments-main p,
+.tournament-main p {
   margin: 0.25rem 0;
 }
 
 .profile-main h1,
-.leaderboard-main h1 {
+.leaderboard-main h1,
+.tournaments-main h1,
+.tournament-main h1 {
   margin: 0.5rem 0;
   font-family: var(--display);
   font-weight: 600;
@@ -118,6 +133,8 @@ body.games {
   .play-main,
   .team-main,
   .games-main,
+  .tournaments-main,
+  .tournament-main,
   .profile-main,
   .leaderboard-main {
     padding-inline: 0.75rem;
@@ -537,6 +554,9 @@ body.games {
 .games-main input:focus-visible,
 .profile-main :is(button, a, summary, h1, h2):focus-visible,
 .leaderboard-main :is(button, a, h1):focus-visible,
+.tournaments-main :is(button, a, input, select):focus-visible,
+.tournament-main :is(button, a, h1):focus-visible,
+.cancel-dialog button:focus-visible,
 .log:focus-visible,
 .home:focus-visible {
   outline: 3px solid var(--ring);
@@ -920,6 +940,9 @@ body.games {
 .lobby a:not([hidden]),
 .profile-main a,
 .leaderboard-main a,
+.tournament-list a,
+.tournament-games a,
+.result-actions a:not([hidden]),
 .arenas a {
   display: inline-flex;
   align-items: center;
@@ -1409,7 +1432,8 @@ body.games {
 .rematch-line,
 .result-team,
 .result-kept,
-.result-archive {
+.result-archive,
+.result-tournament {
   font-size: 0.95rem;
 }
 

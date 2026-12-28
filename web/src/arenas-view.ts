@@ -12,8 +12,8 @@ import { count } from "@spirecrown/protocol/words";
 import { dailyArenas } from "./api";
 import { OPENS_LATER } from "./arenas";
 import type { Arenas, ArenasState } from "./arenas";
-import { announce, createNotice, drawRows, find, html, setText } from "./dom";
-import { connectionText } from "./lobby-view";
+import { connectionText } from "./connection";
+import { announce, createNotice, drawRows, find, html, pressable, setText } from "./dom";
 import { TURN_TIMES } from "./names";
 import { reloadLatest } from "./offline";
 import { UNREADABLE, watchLink } from "./online";
@@ -193,8 +193,6 @@ export function createArenas(
     const shown = signedInOnly(wanted) && !signedIn() ? "standard" : choiceOf(wanted);
     for (const radio of games) radio.checked = radio.value === shown;
   }
-  /** Marked unavailable while the room is made, not disabled, so that the focus stays on it. */
-  const pressable = (button: Element) => button.getAttribute("aria-disabled") !== "true";
   const tell = createNotice(doc, notice);
   // In an app a reload shows the same old pages, so only the site reloads to update.
   const reloadMends = shell() === "site" ? [UNREADABLE, outdatedText("site")] : [UNREADABLE];
@@ -325,7 +323,7 @@ export function createArenas(
    * open, and when a focused game ends, to the Live games heading.
    */
   function showLists(seeks: SeekView[], pairing: boolean): void {
-    if (drawRows(list, rows, seeks, ({ id }) => id, row, pairing)) {
+    if (drawRows(list, rows, seeks, ({ id }) => id, row, { hold: pairing })) {
       (start.hidden ? waitingHeading : quick).focus();
     }
     if (drawRows(liveList, liveRows, arenas.live, ({ room }) => room, liveRow)) liveHeading.focus();
@@ -408,6 +406,7 @@ export function createArenas(
     liveHeading.hidden = !watchable;
     liveList.hidden = !watchable;
     liveEmpty.hidden = !watchable || !known || arenas.live.length > 0;
+    // Marked unavailable while the room is made, not disabled, so that the focus stays on it.
     for (const button of [quick, computer, close, ...list.querySelectorAll("button")]) {
       button.setAttribute("aria-disabled", String(state.kind === "pairing" || starting));
     }

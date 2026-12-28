@@ -2,10 +2,11 @@ import { otherSide, SIDES } from "@spirecrown/engine";
 import type { Side } from "@spirecrown/engine";
 import { isDaily } from "@spirecrown/protocol";
 import { playerText } from "@spirecrown/protocol/ratings";
+import { tournamentPath } from "@spirecrown/protocol/tournament-words";
 import type { TurnTime } from "@spirecrown/protocol";
 import { count } from "@spirecrown/protocol/words";
-import type { Status } from "./connection";
-import { announce, copyField, createNotice, find, setText } from "./dom";
+import { connectionText } from "./connection";
+import { announce, copyField, createNotice, find, html, setText } from "./dom";
 import type { Match } from "./match";
 import { SIDE_NAMES, TURN_TIMES } from "./names";
 import { reloadLatest } from "./offline";
@@ -16,11 +17,13 @@ import { phone } from "./phone";
 import type { NotificationState, Phone } from "./phone";
 import { updateAdvice } from "./rooms";
 import { offerTeams } from "./setup";
-import { shell } from "./site";
+import { shell, siteAddress } from "./site";
 import { siteStorage } from "./storage";
 import type { SiteStore } from "./storage";
 import { findTeam } from "./team-code";
 import type { SavedTeam } from "./team-store";
+import { openNow, pairedText } from "./tournament-lines";
+import type { Paired } from "./tournament-lines";
 
 const HEADINGS: Partial<Record<Screen["kind"], (turnTime: TurnTime, arena: boolean) => string>> = {
   connecting: () => "Connecting to the game",
@@ -41,7 +44,17 @@ const NOTICES: Notices = {
   replaced:
     "This game is open in another tab, window, or device, which now has your seat. Reload to play here instead.",
   cancelled: "This game was called off before it began.",
+  absent: "Your opponent didn't arrive, so there was no game. You're still in the tournament.",
 };
+
+/** What a paired player reads while the opponent the arenas found opens the room. */
+const ARRIVING =
+  "Waiting for them to arrive. The game starts when you are both in; if they aren't within a minute, you go back to the arenas.";
+
+/** What a player in a tournament's room reads while the opponent opens it. */
+function tournamentArriving(opponent: string): string {
+  return `Waiting for ${opponent} to arrive. The game starts when you are both in. If they aren't here within a minute, there's no game and they're paused.`;
+}
 
 /** What a daily host's waiting panel adds: the game needn't keep the page open. */
 const LEAVE =
@@ -122,28 +135,11 @@ const NOTIFY_TEXT = {
   failed: "Notifications couldn't be turned on. Check your connection and try again.",
 } as const;
 
-export function connectionText(connection: Status, attempt: number): string {
-  switch (connection) {
-    case "connecting":
-      return "Connecting";
-    case "open":
-      return "Connected";
-    case "reconnecting":
-      // Attempt 0 is a phone app coming back from the background.
-      return attempt > 0 ? `Reconnecting, try ${attempt}` : "Reconnecting…";
-    case "offline":
-      return "Offline: waiting for the network";
-    case "closed":
-    case "replaced":
-    case "outdated":
-      return "Disconnected";
-  }
-}
-
 /**
  * The online game's screens in play.html: the line saying the player's side, the connection, and
  * the opponent's; the waiting, arriving, joining, and connecting panels; and the notices. `update`
- * shows the game as it is now. When the game starts, focus moves to the board and the announcer
+ * shows the game as it is now, and, once a tournament's opponent didn't arrive, the tournament's
+ * next pairing, `paired`, with the link that opens it at once. When the game starts, focus moves to the board and the announcer
  * says who the player is and who moves first. The join panel offers the default team and
  * `offered`, with `chosen` first. In a phone app whose server can notify it, the online bar has the
  * turn switch, whose choice is kept in `storage`, and Share opens the system's share sheet. A
@@ -158,7 +154,7 @@ export function createLobby(
   device: Phone | null = phone(),
   storage: SiteStore = siteStorage(),
   latest: () => Promise<void> = reloadLatest,
-): { update(): void; leave(): void } {
+): { update(paired?: Paired | null): void; leave(): void } {
   const main = find<HTMLElement>(doc, ".play-main");
   const bar = find<HTMLElement>(doc, "#online");
   const seat = find(bar, "#seat");
@@ -196,6 +192,9 @@ export function createLobby(
   const newGame = find<HTMLElement>(lobby, ".new-game");
   const watchGame = find<HTMLAnchorElement>(lobby, ".watch-game");
   const watchOthers = find<HTMLElement>(lobby, ".watch-others");
+  const openNowLink = find<HTMLAnchorElement>(lobby, ".open-now");
+  const backToTournament = find<HTMLAnchorElement>(lobby, ".back-to-tournament");
+  const arrivingText = find(lobby, ".arriving-text");
   const announcer = find(doc, "#announcer");
   const where = shell();
   const watcher = game.role === "watcher";
@@ -282,6 +281,7 @@ export function createLobby(
     if (kind in HEADINGS) heading.focus();
     else if (reloaded.includes(kind)) reload.focus();
     else if (kind === "full") watchGame.focus();
+    else if (kind === "absent") backToTournament.focus();
     else if (kind in notices) (watcher ? watchOthers : newGame).focus();
   }
 
@@ -293,11 +293,12 @@ export function createLobby(
       : "Not connected. You will join once the connection is back.";
   }
 
-  function update(): void {
+  function update(paired: Paired | null = null): void {
     const { screen, side, status, problem } = game;
     const { kind } = screen;
     const board = kind === "playing" || kind === "over";
-    const note = notices[kind];
+    const next = kind === "absent" ? paired : null;
+    const note = next ? `${notices[kind]} ${pairedText(next.opponent)}` : notices[kind];
     // The waiting screen's problem is a call-off that couldn't be sent.
     const refused =
       (kind === "join" || kind === "connecting" || kind === "waiting") && problem ? problem : "";
@@ -320,7 +321,19 @@ export function createLobby(
     const title = HEADINGS[kind];
     const time = "turnTime" in screen ? screen.turnTime : "standard";
     heading.hidden = !title;
-    setText(heading, title?.(time, game.arena) ?? "");
+    const { tournament } = game;
+    const opponent = (side && game.names[otherSide(side)]) ?? "your opponent";
+    if (tournament && kind === "arriving") {
+      // The tournament's name links back to its page.
+      const href = siteAddress(tournamentPath(tournament.id));
+      const named = html(doc, "a", { href }, tournament.name);
+      if (heading.textContent !== `${tournament.name}: your game against ${opponent}`) {
+        heading.replaceChildren(named, `: your game against ${opponent}`);
+      }
+    } else {
+      setText(heading, title?.(time, game.arena) ?? "");
+    }
+    setText(arrivingText, tournament ? tournamentArriving(opponent) : ARRIVING);
     panels.connecting.hidden = kind !== "connecting";
     panels.waiting.hidden = kind !== "waiting";
     panels.arriving.hidden = kind !== "arriving";
@@ -345,8 +358,12 @@ export function createLobby(
     // A reload onto the new version the server runs is an update.
     setText(reload, kind === "outdated" ? "Update" : "Reload");
     watchGame.hidden = kind !== "full";
-    newGame.hidden = watcher;
+    newGame.hidden = watcher || kind === "absent";
     watchOthers.hidden = !watcher;
+    openNowLink.hidden = !next;
+    if (next) openNowLink.href = openNow(next.room).href;
+    backToTournament.hidden = kind !== "absent";
+    if (tournament) backToTournament.href = siteAddress(tournamentPath(tournament.id));
 
     const changed = kind !== shown;
     const from = shown;

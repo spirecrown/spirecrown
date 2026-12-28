@@ -17,3 +17,11 @@ export function methodNotAllowed(request: Request): Response | null {
   if (request.method === "GET" || request.method === "HEAD") return null;
   return status(405, "Only GET and HEAD.", { Allow: "GET, HEAD" });
 }
+
+/** A read-only path's answer to a `GET` or `HEAD`, `answer`, and the 405 to any other method. */
+export async function readOnly(
+  request: Request,
+  answer: () => Promise<Response> | Response,
+): Promise<Response> {
+  return methodNotAllowed(request) ?? headed(request, await answer());
+}

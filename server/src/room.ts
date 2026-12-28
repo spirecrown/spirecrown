@@ -39,6 +39,7 @@ import type {
   Setup,
   TurnTime,
 } from "@spirecrown/protocol";
+import { outcomeFor } from "@spirecrown/protocol/notices";
 import type { PushNotice } from "@spirecrown/protocol/notices";
 import type { CountRow } from "./counts";
 import {
@@ -51,6 +52,7 @@ import {
 import { logError } from "./log";
 import { senderOf } from "./push";
 import type { Nudge } from "./push";
+import type { GameOutcome } from "./tournament";
 
 const SECOND = 1000;
 const HOUR = 60 * 60 * SECOND;
@@ -103,6 +105,8 @@ export interface Seat {
   language?: string | null;
   /** The signed-in player in this seat; absent for a guest, as in records stored before. */
   account?: Account;
+  /** A tournament room's player has opened it. */
+  arrived?: true;
 }
 
 /** What spectators of a delayed game have been shown. */
@@ -157,6 +161,8 @@ export interface ArchivedRow {
   commitment: string;
   record: Played[];
   final: GameState;
+  /** The tournament the game was part of; absent for none, as in rows stored before. */
+  tournament?: string;
 }
 
 /**
@@ -169,8 +175,11 @@ export interface RoomRecord {
   createdAt: number;
   seats: Partial<Record<Side, Seat>>;
   game: Game | null;
-  /** Set for a room the lobby made; absent for an invite room, as in records stored before. */
-  from?: "lobby";
+  /**
+   * Set for a room the lobby or a tournament made; absent for an invite room, as in records stored
+   * before.
+   */
+  from?: "lobby" | "tournament";
   /** The two accounts the lobby paired for a rated game; absent for a casual room. */
   rated?: [string, string];
   /**
@@ -184,13 +193,19 @@ export interface RoomRecord {
   listed?: true;
   /** Its player called the daily game off; the room is deleted at once. */
   cancelled?: true;
+  /** The tournament that made the room for one of its pairings. */
+  tournament?: { id: string; name: string };
 }
 
-/** How a room was made: by the lobby, for the two accounts it paired, or open in the arenas. */
+/**
+ * How a room was made: by the lobby, for the two accounts it paired, open in the arenas, or by a
+ * tournament, with both seats taken.
+ */
 export interface Made {
-  from?: "lobby";
+  from?: "lobby" | "tournament";
   rated?: [string, string] | null;
   listed?: true;
+  tournament?: { id: string; name: string; seats: Record<Side, Seat> };
 }
 
 /** A daily room's row in D1's index for one seat's account. */
@@ -277,22 +292,26 @@ export class Room {
   readonly #record: RoomRecord;
   readonly #context: RoomContext;
 
-  /** A new room; a rated one is bound to the two accounts the lobby paired, and delayed. */
+  /**
+   * A new room; a rated one is bound to the two accounts the lobby or a tournament paired, and
+   * delayed. A tournament's room has both seats taken.
+   */
   static create(
     id: string,
     options: RoomOptions,
     now: number,
-    { from, rated, listed }: Made = {},
+    { from, rated, listed, tournament }: Made = {},
   ): RoomRecord {
     return {
       id,
       options,
       createdAt: now,
-      seats: {},
+      seats: tournament?.seats ?? {},
       game: null,
       ...(from && { from }),
       ...(rated && { rated, delayed: true }),
       ...(listed && { listed }),
+      ...(tournament && { tournament: { id: tournament.id, name: tournament.name } }),
     };
   }
 
@@ -322,16 +341,17 @@ export class Room {
     );
   }
 
-  /** In a daily room, the seat whose account this is, else null. */
+  /** In a daily or a tournament room, the seat whose account this is, else null. */
   #seatOfAccount(account: Account | null): Side | null {
-    if (!account || !this.daily) return null;
+    if (!account || !(this.daily || this.#record.tournament)) return null;
     return SIDES.find((side) => this.#record.seats[side]?.account?.id === account.id) ?? null;
   }
 
   /**
    * Answers hello from a socket in seat `from`: a token that matches a seat takes it back, as does
-   * in a daily room the seat's account from any device, and a seated socket that names no seat of
-   * its own leaves the one it held.
+   * in a daily or a tournament room the seat's account from any device, and a seated socket that
+   * names no seat of its own leaves the one it held. A tournament room's game begins once both its
+   * players have opened it.
    */
   connect(token: string | null, from: Side | null = null, account: Account | null = null): Reply {
     const seat = this.seatOf(token) ?? this.#seatOfAccount(account);
@@ -340,9 +360,11 @@ export class Room {
     // A player coming back during the grace meets the timeout first, as a command would. The
     // caller gets the whole game below, so only the other seat and the spectators are sent it.
     const timeout = this.#timeoutIfDue();
-    // A daily game lasts days, so its seat takes the account's name and mute as they are now.
+    // A daily game lasts days, and a tournament's seat was taken at its pairing, so the seat takes
+    // the account's name and mute as they are now.
     const held = seat && this.#record.seats[seat];
-    if (held && account && account.id === held.account?.id && this.daily) {
+    const keeps = this.daily || this.#record.tournament;
+    if (held && account && account.id === held.account?.id && keeps) {
       held.account = this.#kept(account);
     }
     const out = seat
@@ -350,12 +372,22 @@ export class Room {
           each.to === "both" ? { ...each, to: otherSide(seat) } : each,
         )
       : timeout;
+    const begun = seat ? this.#arrive(seat) : [];
     out.push({ to: "caller", message: this.#room(seat, seat) });
     // Everyone hears that this seat is back, or that the caller left the one it held.
     if (seat || from) out.push(...this.#everyone(seat, seat));
     const { game } = this.#record;
-    if (seat && game) out.push(...this.#whole(game, this.#sync(game)));
+    if (begun.length > 0) out.push(...begun);
+    else if (seat && game) out.push(...this.#whole(game, this.#sync(game)));
     return { seat, out };
+  }
+
+  /** In a tournament room, the player has arrived; the second to arrive begins the game. */
+  #arrive(seat: Side): Outgoing[] {
+    const { tournament, seats, game } = this.#record;
+    if (!tournament) return [];
+    this.#seat(seat).arrived = true;
+    return !game && SIDES.every((side) => seats[side]?.arrived) ? this.#begin() : [];
   }
 
   /**
@@ -518,10 +550,13 @@ export class Room {
     return hurry !== null && hurry > this.#context.now() ? hurry : game.deadline + GRACE;
   }
 
-  /** How long a room waits for its second player: a lobby room ARRIVAL_MS, a daily room 14 days. */
+  /**
+   * How long a room waits for its players: a lobby or a tournament room ARRIVAL_MS, a daily room 14
+   * days.
+   */
   #waitingLife(): number {
     if (this.daily) return DAILY_WAITING_MS;
-    return this.#record.from === "lobby" ? ARRIVAL_MS : WAITING_LIFE;
+    return this.#record.from ? ARRIVAL_MS : WAITING_LIFE;
   }
 
   /**
@@ -601,13 +636,12 @@ export class Room {
     return SIDES.flatMap((side) => {
       const account = seats[side]?.account;
       if (!account || this.#context.connected(side)) return [];
-      const outcome = result.kind === "draw" ? "drew" : result.winner === side ? "won" : "lost";
       const notice: PushNotice = {
         kind: "over",
         room: this.#record.id,
         opponent: seats[otherSide(side)]?.account?.name ?? null,
         game: id,
-        outcome,
+        outcome: outcomeFor(side, result),
       };
       return [{ account: account.id, notice }];
     });
@@ -642,6 +676,32 @@ export class Room {
     if (seat?.push?.service === target.service && seat.push.token === target.token) {
       seat.push = null;
     }
+  }
+
+  /**
+   * What a tournament room tells its tournament: once the archive holds its game, the game's id,
+   * result, turns, and each side's rating after it; or, when the room is `deleting` with no game,
+   * the sides whose players arrived. Null otherwise, and in a room no tournament made.
+   */
+  outcome(deleting: boolean): GameOutcome | null {
+    const { tournament, game, seats } = this.#record;
+    if (!tournament) return null;
+    if (!game) {
+      return deleting
+        ? { kind: "void", arrived: SIDES.filter((side) => seats[side]?.arrived) }
+        : null;
+    }
+    const { result, turn } = game.state;
+    if (!game.archived || !game.id || !result) return null;
+    const changes = game.ratings?.kind === "rated" ? game.ratings.changes : null;
+    const after = (side: Side) => changes?.[side]?.after ?? null;
+    return {
+      kind: "played",
+      game: game.id,
+      result,
+      turns: turn,
+      ratings: { north: after("north"), south: after("south") },
+    };
   }
 
   /** The seat's target, if the server can send to its service. */
@@ -681,7 +741,8 @@ export class Room {
     }
     const barred = this.#barred(account);
     if (barred) return this.#refuse(seat, [], barred);
-    if (seat || this.#record.game) return this.#refuse(seat, [], "full");
+    if (seat || this.#record.game || this.#record.seats.south)
+      return this.#refuse(seat, [], "full");
     const rules = validateTeam(team);
     if (rules.length > 0) return this.#refuse(seat, [], "team", rules);
     const side: Side = this.#record.seats.north ? "south" : "north";
@@ -766,11 +827,13 @@ export class Room {
 
   /**
    * Both players asked: a new game with the same teams, sides swapped, and a new seed. A daily
-   * game has none, since its players are rarely there at once.
+   * game has none, since its players are rarely there at once, and a tournament game none, since
+   * the tournament pairs its players.
    */
   #rematch(seat: Side | null): Reply {
     if (!seat) return this.#refuse(seat, [], "not-seated");
-    if (this.daily || !this.#record.game?.state.result) return this.#refuse(seat, [], "stale");
+    const { game, tournament } = this.#record;
+    if (this.daily || tournament || !game?.state.result) return this.#refuse(seat, [], "stale");
     this.#seat(seat).rematch = true;
     const { north, south } = this.#record.seats;
     if (!north?.rematch || !south?.rematch) return { seat, out: this.#announce(seat) };
@@ -942,6 +1005,7 @@ export class Room {
       delayed: this.#record.delayed ?? false,
       rated: rated !== undefined,
       listed: this.#record.listed ?? false,
+      tournament: this.#record.tournament ?? null,
     };
   }
 
@@ -990,6 +1054,7 @@ export class Room {
       commitment: game.commitment,
       record: [...game.record],
       final: game.state,
+      ...(this.#record.tournament && { tournament: this.#record.tournament.id }),
     };
   }
 

@@ -116,6 +116,7 @@ function shown(game: Game, record: Played[], live: boolean) {
     delayed: false,
     rated: false,
     listed: false,
+    tournament: null,
   });
   if (live) {
     const state = createGame(setup);
@@ -324,6 +325,7 @@ describe("online: taking a seat", () => {
       delayed: false,
       rated: false,
       listed: false,
+      tournament: null,
     });
     expect(visitor.game.screen).toEqual({ kind: "join", turnTime: "standard" });
 
@@ -598,6 +600,7 @@ describe("online: the end of a game", () => {
       delayed: false,
       rated: false,
       listed: false,
+      tournament: null,
     });
     link.wire.deliver({ type: "sync", setup, commitment, record, state, timeLeftMs: 0 });
     expect(late.screen).toEqual({ kind: "over", diceChecked: null });

@@ -46,6 +46,8 @@
 
 ### Added
 
+- Arena tournaments: for a set time, signed-in players are paired again as soon as they finish a game; wins score 2 points, draws 1, and streaks double them. A rated Weekly Arena runs every Saturday at 17:00 UTC, and any player can create their own. Each tournament has a live page, which the desktop and phone apps open in the browser; the list is at /tournaments, and results appear on profiles.
+- The byte budgets this change outgrew are raised by the README's rule, the measured size plus 10 percent rounded up to 5 KiB: /rules's JavaScript to 110 KiB, /games's JavaScript to 60 KiB, /game's JavaScript to 50 KiB, /profile's JavaScript to 50 KiB, /privacy and /terms's HTML to 40 KiB, and the play page with a game started's JavaScript to 225 KiB.
 - Daily games: signed-in players can play with one day or three days a turn, with a friend by link or with anyone through the arenas, without keeping the page open. My games lists them, your turn first; notifications say when it's your turn, when time is almost up, and when a game ends. Up to 20 at once. The offline copy keeps My games' daily list with the page, so its budget rises to 945 KiB.
 - The byte budgets this change outgrew are raised by the README's rule, the measured size plus 10 percent rounded up to 5 KiB: /games to 130 KiB in all, and /privacy and /terms to 95 KiB in all.
 - Notifications in the browser: turn them on for a device from the account page, and Spirecrown tells it when it's your turn in an online game whose page you closed, and when someone sits at your arena while you're elsewhere. Clicking one opens the game. Signing out, or turning them off, stops them.

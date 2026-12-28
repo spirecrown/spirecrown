@@ -44,6 +44,7 @@ const PER_ACCOUNT: Record<string, string> = {
   "POST /api/sync": "sync requests",
   "POST /api/push": "its pages' sends of a push subscription",
   "POST /api/daily": "the daily games it starts",
+  "POST /api/tournaments": "the tournaments it creates",
 };
 
 describe("privacy", () => {
@@ -72,9 +73,11 @@ describe("privacy", () => {
       "GET /api/leaderboard",
       "GET /api/players/:name",
       "GET /api/players/:name/games",
+      "GET /api/tournaments",
+      "GET /api/tournaments/:id",
     ]);
     expect(line("ARCHIVE_LIMIT")).toMatch(
-      /^When you open a finished game's page or its picture, a player's profile or its games, or the leaderboard, or when your account page lists your games or the arenas count the daily games waiting, Cloudflare counts these reads/,
+      /^When you open a finished game's page or its picture, a player's profile or its games, the leaderboard, or the tournaments or a tournament's page, or when your account page lists your games or the arenas count the daily games waiting, Cloudflare counts these reads/,
     );
   });
 

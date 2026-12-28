@@ -26,8 +26,9 @@ import type {
 import { DUEL, duelRound } from "../../protocol/tests/helpers";
 import { sweep } from "../src/accounts";
 import { insertGame, readGame } from "../src/archive";
-import { withMeta } from "../src/game-page";
+import { gameHead } from "../src/game-page";
 import { DAY_MS, GUEST_GAME_MS, RETRY_MS, SEAT_HASH_MS } from "../src/limits";
+import { withHead } from "../src/page-head";
 import type { ArchivedRow, RoomRecord } from "../src/room";
 import {
   accountSeat,
@@ -266,6 +267,7 @@ describe("reading a game", () => {
       }),
       result: { kind: "win", winner: "south", by: "surrender" },
       ratings: null,
+      tournament: null,
     });
     expect(commitTo(game.seed)).toBe(sync.commitment);
     expect((await storedOne(id)).room).toBe(room);
@@ -665,10 +667,10 @@ describe("the game's page and picture", () => {
   const PAGE =
     '<html><head><title>x</title><meta name="description" content="x"></head><body></body></html>';
 
-  /** The head `withMeta` writes for this game, on spirecrown.com. */
+  /** The head the game's page is given for this game, on spirecrown.com. */
   async function headFor(game: ArchivedGame): Promise<string> {
     const page = new Response(PAGE, { headers: { "Content-Type": "text/html; charset=utf-8" } });
-    return headOf(await withMeta(page, game, ORIGIN).text());
+    return headOf(await withHead(page, gameHead(game, ORIGIN)).text());
   }
 
   /** The Worker's answer to the method at the path, from an address of its own. */

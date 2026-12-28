@@ -2,9 +2,10 @@ import { effects, otherSide, SIDES, unitIn, UNITS } from "@spirecrown/engine";
 import type { Direction, Forecast, GameState, Side, UnitState } from "@spirecrown/engine";
 import { GUEST_GAME_DAYS } from "@spirecrown/protocol";
 import { changeSentences } from "@spirecrown/protocol/ratings";
+import { tournamentPath } from "@spirecrown/protocol/tournament-words";
 import { timeLeftText } from "@spirecrown/protocol/words";
 import { tokenBody, turned, unitSwatch } from "./grid";
-import { anyDialogOpen, html, setText, svg, term } from "./dom";
+import { anyDialogOpen, html, keepFocus, pressable, setLine, setText, svg, term } from "./dom";
 import type { Match, MatchView, Mode } from "./match";
 import {
   DIRECTION_NAMES,
@@ -26,6 +27,8 @@ import { gamePath, inApp, siteAddress } from "./site";
 import { unitHref } from "./unit-links";
 import { pointAt, READ_MORE, rulesLink } from "./how-to-play";
 import { createSummary } from "./summary-view";
+import { afterGameText, openNow } from "./tournament-lines";
+import type { TournamentClient } from "./tournament-client";
 
 /** Rule 8.7: the surrender button is held for one full second. */
 const HOLD_MS = 1000;
@@ -230,8 +233,9 @@ function aside(link: HTMLAnchorElement, app = inApp()): HTMLAnchorElement {
  * The side to move, the timer, the selected unit, the actions, and the result dialog. After an
  * online game the dialog offers `rematch`, unless it was a daily game, and checks the dice, and
  * after an arena game it offers `newOpponent` too; after a watched game it offers `watchOthers` in
- * their place. `playAgain` opens a new game, and `openRules` opens How to play at a part. A
- * spectator's panel shows no actions.
+ * their place. After a tournament's game it offers neither, but the player's place in the
+ * tournament, Pause, and the way back to it. `playAgain` opens a new game, and `openRules` opens
+ * How to play at a part. A spectator's panel shows no actions.
  */
 export function createPanel(
   doc: Document,
@@ -375,7 +379,7 @@ export function createPanel(
   // Marked unavailable once asked, not disabled, so that the focus stays on it.
   const rematchButton = html(doc, "button", { type: "button", class: "primary" }, "Rematch");
   rematchButton.addEventListener("click", () => {
-    if (rematchButton.getAttribute("aria-disabled") !== "true") rematch();
+    if (pressable(rematchButton)) rematch();
   });
   const opponentButton = html(doc, "button", { type: "button" }, "New opponent");
   opponentButton.addEventListener("click", newOpponent);
@@ -386,7 +390,13 @@ export function createPanel(
     "Watch other games",
   );
   othersButton.addEventListener("click", watchOthers);
-  const actions = [rematchButton, opponentButton, othersButton, again];
+  // A status region there before it is filled, so that it is read as it comes (WCAG 4.1.3).
+  const standing = html(doc, "p", { class: "result-tournament", role: "status" });
+  let tournament: TournamentClient | null = null;
+  const pauseButton = html(doc, "button", { type: "button" }, "Pause");
+  pauseButton.addEventListener("click", () => tournament?.pause());
+  const back = html(doc, "a", {}, "Back to the tournament");
+  const actions = [rematchButton, opponentButton, othersButton, pauseButton, back, again];
   // Filled by `kept` once the game is kept in My games, or couldn't be.
   const kept = html(doc, "p", { class: "result-kept", role: "status" });
   /** The game whose dialog this is, so that the next game's starts with no kept line. */
@@ -404,6 +414,7 @@ export function createPanel(
     archive,
     rating,
     asked,
+    standing,
     // Filled by createPhrases after an online game.
     html(doc, "div", {
       class: "result-phrases",
@@ -507,13 +518,29 @@ export function createPanel(
     const { screen } = online ?? {};
     const over = screen?.kind === "over" ? screen : null;
     const watcher = online?.role === "watcher";
-    // A daily room keeps no rematch, so it says nothing of one.
-    const daily = online?.daily === true;
+    // A daily room and a tournament's keep no rematch, so they say nothing of one.
+    const made = online?.tournament ?? null;
+    const played = !!over && !!made && !watcher;
+    const once = online?.daily === true || made !== null;
     for (const part of [dice, archive]) part.hidden = !over;
-    asked.hidden = !over || daily;
+    asked.hidden = !over || once;
     rating.hidden = !over || !online?.rated;
-    rematchButton.hidden = !over || watcher || daily;
+    rematchButton.hidden = !over || watcher || once;
     opponentButton.hidden = !over || watcher || online?.arena !== true;
+    standing.hidden = !played;
+    back.hidden = !played;
+    if (made) back.href = siteAddress(tournamentPath(made.id));
+    const { info, entry, paired } = tournament ?? {};
+    setLine(
+      standing,
+      played ? afterGameText(info ?? null, entry ?? null, paired ?? null, online?.room ?? "") : "",
+      played && paired ? openNow(paired.room) : null,
+    );
+    // Pause gives the focus to the way back once it goes, so that it isn't lost in the dialog.
+    const focused = doc.activeElement;
+    pauseButton.hidden =
+      !played || !entry || entry.state === "paused" || info?.status !== "started" || !!paired;
+    keepFocus(focused, back);
     othersButton.hidden = !over || !watcher;
     again.textContent = online ? "New game" : "Play again";
     again.classList.toggle("primary", !over);
@@ -549,7 +576,8 @@ export function createPanel(
   /**
    * Shows the match, with the rose's corners as seen from `seat`, the board's, and its units in
    * `look`; `fielded` is the prepared team the computer played, if it played one. The result
-   * dialog waits until the board is `still`, so the last blow is seen.
+   * dialog waits until the board is `still`, so the last blow is seen. After a tournament's game,
+   * `client` is the tournament's.
    */
   function update(
     match: Match,
@@ -558,7 +586,9 @@ export function createPanel(
     fielded: SavedTeam | null = null,
     look: Look = "figures",
     still = true,
+    client: TournamentClient | null = null,
   ): void {
+    tournament = client;
     const view = match.view();
     const { state } = match;
     const over = state.result !== null;

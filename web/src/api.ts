@@ -11,9 +11,13 @@ import type {
   GameHistory,
   Leaderboard,
   Profile,
+  TournamentList,
+  TournamentPage,
+  TournamentRequest,
 } from "@spirecrown/protocol";
 import { DAILY_GAMES } from "@spirecrown/protocol/daily";
 import { PUSH_PATH } from "@spirecrown/protocol/notices";
+import { TOURNAMENTS_PER_DAY } from "@spirecrown/protocol/tournament-words";
 import { apiAddress } from "./address";
 import { jsonPost } from "./post";
 
@@ -94,6 +98,8 @@ export const PROBLEMS: Record<Problem | Noticed, string> = {
   "push-service":
     "This browser sends notifications through a service Spirecrown doesn't know, so it can't notify you here.",
   "daily-limit": DAILY_LIMIT_TEXT,
+  "tournament-limit": `You've created ${TOURNAMENTS_PER_DAY} tournaments today, the most in a day. Try again tomorrow.`,
+  started: "It has already started, so it can't be cancelled.",
   // The page never sends these: the server's answer to a request it didn't expect.
   malformed: "Something went wrong. Reload the page and try again.",
   origin: "Something went wrong. Reload the page and try again.",
@@ -199,4 +205,24 @@ export function dailyGames(): Promise<Result<DailyGames>> {
 /** How many daily arenas wait at each turn time. */
 export function dailyArenas(): Promise<Result<DailyArenas>> {
   return api("/api/daily/arenas", { method: "GET" });
+}
+
+/** Creates a tournament: its id. */
+export function createTournament(request: TournamentRequest): Promise<Result<{ id: string }>> {
+  return api("/api/tournaments", { body: request });
+}
+
+/** The listed tournaments: in progress, upcoming, and the last finished. */
+export function tournaments(): Promise<Result<TournamentList>> {
+  return api("/api/tournaments", { method: "GET" });
+}
+
+/** The tournament, and once it has finished, this page of its standings. */
+export function tournamentPage(id: string, page = 1): Promise<Result<TournamentPage>> {
+  return api(`/api/tournaments/${id}${page > 1 ? `?page=${page}` : ""}`, { method: "GET" });
+}
+
+/** Cancels the tournament, which its creator may do before the start. */
+export function cancelTournament(id: string): Promise<Result<null>> {
+  return api(`/api/tournaments/${id}`, { method: "DELETE" });
 }
