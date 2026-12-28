@@ -321,3 +321,24 @@ export async function copyField(input: HTMLInputElement, what: string): Promise<
     return `Couldn't copy the ${what.toLowerCase()}. It is selected, so copy it by hand.`;
   }
 }
+
+/**
+ * Keeps a finger held on the element from opening the browser's menu (Chrome on Android opens it
+ * after about half a second), so that a slow tap is still a tap and a hold isn't cut short. The
+ * menu still opens from a mouse, the menu key, Shift+F10, or a screen reader, since a finger is
+ * told apart by the press it starts with and any key ends it.
+ */
+export function noLongPressMenu(element: Element): void {
+  let fingerDown = false;
+  element.addEventListener("pointerdown", (event) => {
+    fingerDown = (event as PointerEvent).pointerType === "touch";
+  });
+  for (const name of ["pointerup", "keydown"]) {
+    element.addEventListener(name, () => {
+      fingerDown = false;
+    });
+  }
+  element.addEventListener("contextmenu", (event) => {
+    if (fingerDown) event.preventDefault();
+  });
+}

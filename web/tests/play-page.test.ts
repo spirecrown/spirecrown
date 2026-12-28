@@ -673,7 +673,7 @@ describe("play.html: performance budgets", () => {
   // for it, so the panel and the log moved down when it arrived.
   it("play.html: a Larger board keeps a room as wide as the larger board", () => {
     expect(read("src/play.css")).toMatch(
-      /\.board-wrap\.is-zoomed \.board,\s*\.board-wrap\.is-zoomed \.board-scroll:empty::before\s*\{[^}]*width:\s*30rem/,
+      /\.board-wrap\.is-zoomed \.board,\s*\.board-wrap\.is-zoomed \.board-scroll:empty::before\s*\{[^}]*width:\s*calc\(44px \* 600 \/ 32\)/,
     );
   });
 

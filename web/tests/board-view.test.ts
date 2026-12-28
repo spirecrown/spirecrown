@@ -7,7 +7,7 @@ import { Match } from "../src/match";
 import { SIDE_NAMES, UNIT_NAMES } from "../src/names";
 import { parseTile, tileName } from "../src/notation";
 import { blank, fakeAnimate } from "./board-helpers";
-import { read } from "./dom-helpers";
+import { askForMenu, read } from "./dom-helpers";
 import { scene, sceneLength } from "../src/scene";
 import {
   aimedVolley,
@@ -176,6 +176,13 @@ describe("board-view", () => {
     key(cell("g5"), "Enter");
     key(cell("c7"), " ");
     expect(activated).toEqual([parseTile("e3"), parseTile("g5"), parseTile("c7")]);
+  });
+
+  // Touch pass: a press held on a tile is a slow tap, not a call for the browser's menu.
+  it("board-view: a finger held on the board opens no menu, and Shift+F10 still does", () => {
+    const { cell } = drawn(newMatch(DEFAULT_TEAM, DEFAULT_TEAM).match);
+    expect(askForMenu(cell("e3"))).toBe(false);
+    expect(askForMenu(cell("e3"), "key")).toBe(true);
   });
 
   it("board-view: the highlighted cells match the match's view and carry a pattern class, not color alone", () => {

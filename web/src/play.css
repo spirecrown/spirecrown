@@ -219,6 +219,125 @@ body.games {
   }
 }
 
+/*
+ * A phone on its side: the board on the left, as large as the height allows, and everything else
+ * beside it. The board's column is the smaller of that and what the panel's 14rem leaves. Below
+ * 36rem wide that would leave the board too little, so a page zoomed to 400%, a split screen, or
+ * an upright Android phone whose keyboard shrinks the page keeps the upright layout.
+ */
+@media (orientation: landscape) and (max-height: 30rem) and (min-width: 36rem) {
+  /* The header keeps to one line, its links scrolling sideways when they don't fit, with the
+     focus ring drawn inside each link so the scrolling box doesn't clip it. */
+  .play-header {
+    flex-wrap: nowrap;
+    padding-block: 0;
+  }
+
+  .play-header nav {
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+
+  .play-header nav a:focus-visible {
+    outline-offset: -3px;
+  }
+
+  .play-main {
+    /* The board's width when all of it fits under the header (its 2.75rem links and border),
+       inside the padding and the safe areas, and between the phrases' lines, the viewBox being
+       600 by 352. The small viewport height keeps it from changing as the browser's bars slide
+       away. */
+    --screen: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    --fit: calc((var(--screen) - 4rem - 1px - var(--phrases, 0rem)) * 600 / 352);
+    padding-block: 0.5rem;
+    gap: 0.5rem 1rem;
+  }
+
+  /* In an online game the board's column also holds each side's phrase, a line of 2.25rem and its
+     0.5rem margin above the board and another below it. */
+  .play-main:has(.said:not([hidden])) {
+    --phrases: 5.5rem;
+  }
+
+  .play-main,
+  .play-main:is([data-screen="playing"], [data-screen="over"], [data-screen="arenas-waiting"]),
+  .play-main:is([data-screen="outdated"], [data-screen="replaced"]) {
+    grid-template-columns: minmax(0, var(--fit)) minmax(14rem, 1fr);
+    grid-template-areas:
+      "board panel"
+      "board log";
+    grid-template-rows: auto 1fr;
+  }
+
+  .play-main:is([data-screen="playing"], [data-screen="over"], [data-screen="arenas-waiting"]) {
+    grid-template-areas:
+      "board online"
+      "board panel"
+      "board log";
+    grid-template-rows: auto auto 1fr;
+  }
+
+  .play-main:is([data-screen="outdated"], [data-screen="replaced"]) {
+    grid-template-areas:
+      "board lobby"
+      "board panel"
+      "board log";
+    grid-template-rows: auto auto 1fr;
+  }
+
+  /* The board stays in view while the panel scrolls, with Larger board over its top-right
+     corner, which the diamond leaves empty. The larger board scrolls both ways inside a box as
+     tall as the board drawn to fit. */
+  .board-wrap {
+    position: sticky;
+    top: env(safe-area-inset-top);
+    align-self: start;
+    display: grid;
+    grid-template-areas: "far" "board" "near" "keys";
+  }
+
+  /* Each part keeps its row, in the page's order, whichever of them are shown. */
+  .board-wrap > .said-far {
+    grid-area: far;
+  }
+
+  .board-wrap > :is(.zoom, .board-scroll) {
+    grid-area: board;
+  }
+
+  .board-wrap > .said-near {
+    grid-area: near;
+  }
+
+  .board-wrap > .keys {
+    grid-area: keys;
+  }
+
+  .board-scroll {
+    max-height: calc(100cqi * 352 / 600);
+    overflow: auto;
+  }
+
+  .board-wrap .zoom {
+    justify-self: end;
+    align-self: start;
+    z-index: 1;
+    min-height: 2rem;
+    margin: 0;
+    padding-block: 0;
+  }
+
+  /* On a touch screen the column holds the board and the phrases alone, so that it is never taller
+     than the screen; the keys it describes are seldom there to press. */
+  @media (pointer: coarse) {
+    .board-wrap .keys {
+      display: none;
+    }
+  }
+}
+
 .noscript,
 .loading {
   grid-column: 1 / -1;
@@ -249,6 +368,7 @@ body.games {
 .board-wrap {
   grid-area: board;
   min-width: 0;
+  container-type: inline-size;
 }
 
 .board-scroll {
@@ -269,14 +389,16 @@ body.games {
 }
 
 /*
- * A phone draws the whole board with tiles under 24 pixels tall, too small to tap, so it offers
- * a larger board that scrolls sideways.
+ * A board under 504 pixels wide has tiles too small to tap: a 24 pixel circle on a tile reaches
+ * its neighbors (WCAG 2.5.8). So it offers a larger board, with tiles 44 pixels tall (the viewBox
+ * is 600 wide and a tile 32 tall), that scrolls sideways. Both are in pixels, not rem, since the
+ * circle is.
  */
 .zoom {
   display: none;
 }
 
-@media (max-width: 40rem) {
+@container (width < 504px) {
   .zoom {
     display: inline-flex;
     align-items: center;
@@ -298,7 +420,7 @@ body.games {
 
   .board-wrap.is-zoomed .board,
   .board-wrap.is-zoomed .board-scroll:empty::before {
-    width: 30rem;
+    width: calc(44px * 600 / 32);
   }
 }
 
@@ -309,6 +431,17 @@ body.games {
 }
 
 /* Playing on the board, which board.css draws */
+
+.board {
+  touch-action: manipulation;
+}
+
+/* A press held on the board, or on Hold to surrender, opens no menu and selects no text. */
+.board,
+.hold {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
 
 .cell {
   cursor: pointer;
@@ -690,10 +823,12 @@ body.games {
 .result,
 .form-dialog,
 .page-dialog {
-  /* A modal dialog keeps clear of the system's bars as the page does. */
-  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
-    env(safe-area-inset-left);
-  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 2rem);
+  /* A modal dialog keeps clear of the system's bars as the page does, and of what the on-screen
+     keyboard or a zoom hides (viewport.ts). */
+  --clear-top: calc(env(safe-area-inset-top) + var(--unseen-top, 0px));
+  --clear-bottom: calc(env(safe-area-inset-bottom) + var(--unseen-bottom, 0px));
+  inset: var(--clear-top) env(safe-area-inset-right) var(--clear-bottom) env(safe-area-inset-left);
+  max-height: calc(100dvh - var(--clear-top) - var(--clear-bottom) - 2rem);
   border: 1px solid var(--accent);
   border-radius: 0.75rem;
   background: var(--bg);
@@ -1242,6 +1377,18 @@ body.games {
   .play-main[data-lesson] {
     grid-template-areas: "lesson" "board" "panel" "log";
     grid-template-rows: none;
+  }
+}
+
+/* On a phone on its side the step goes beside the board, above the panel, as the layout above has
+   it for the online bar. */
+@media (orientation: landscape) and (max-height: 30rem) and (min-width: 36rem) {
+  .play-main[data-lesson] {
+    grid-template-areas:
+      "board lesson"
+      "board panel"
+      "board log";
+    grid-template-rows: auto auto 1fr;
   }
 }
 

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DOWNLOADS } from "../../server/tests/release";
-import { builtPage, links, read, words } from "./dom-helpers";
+import { builtPage, links, PAGES, read, words } from "./dom-helpers";
 
 const ORIGIN = "https://spirecrown.com/";
 const DESCRIPTION =
@@ -462,20 +462,14 @@ describe("style.css", () => {
 
 describe("the phone apps", () => {
   it("every page draws under the system bars", () => {
-    for (const name of [
-      "index.html",
-      "learn.html",
-      "play.html",
-      "team.html",
-      "rules.html",
-      "privacy.html",
-      "terms.html",
-      "units.html",
-    ]) {
+    for (const name of PAGES) {
       const viewport = builtPage(name)
         .querySelector('meta[name="viewport"]')
         ?.getAttribute("content");
       expect(viewport?.split(/,\s*/), name).toContain("viewport-fit=cover");
+      // Touch pass: Chrome on Android shrinks the page for the keyboard, and pinch zoom stays.
+      expect(viewport?.split(/,\s*/), name).toContain("interactive-widget=resizes-content");
+      expect(viewport, name).not.toMatch(/user-scalable|maximum-scale/);
     }
     const css = read("src/style.css");
     for (const side of ["top", "right", "bottom", "left"]) {

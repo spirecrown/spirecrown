@@ -9,6 +9,7 @@ import { tileName } from "../src/notation";
 import { Builder } from "../src/roster";
 import { createRosterTable } from "../src/roster-table";
 import type { Look } from "../src/settings";
+import { askForMenu } from "./dom-helpers";
 import { placeOf, team } from "./helpers";
 
 const CELL = '[role="gridcell"]';
@@ -84,6 +85,12 @@ describe("formation-view", () => {
     expect(
       view.element.matches('[role="grid"]') || view.element.querySelector('[role="grid"]'),
     ).toBeTruthy();
+  });
+
+  // Touch pass: Chrome on Android opens its menu on a long press, which would end a drag.
+  it("formation-view: a finger held on the field opens no menu", () => {
+    const { cells } = drawn(new Builder([]));
+    expect(askForMenu(cells()[0] as Element)).toBe(false);
   });
 
   it("formation-view: a cell's label gives the tile and the unit, and says front row on row 4 only", () => {

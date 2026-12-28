@@ -39,6 +39,18 @@
   box-sizing: border-box;
 }
 
+/* A tap on a control acts at once: a double tap there doesn't zoom, while two fingers still do,
+   and a double tap on text still zooms. */
+a,
+button,
+label,
+input,
+select,
+summary,
+textarea {
+  touch-action: manipulation;
+}
+
 /* Words only screen readers hear, on every page: the header's account link has some. */
 .visually-hidden {
   position: absolute;

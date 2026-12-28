@@ -7,6 +7,7 @@ import { Match } from "../src/match";
 import { resultHeading, STATS, unitName } from "../src/names";
 import { tileName } from "../src/notation";
 import { choose, createPanel, seatText, turnText, wireKeys } from "../src/panel";
+import { askForMenu } from "./dom-helpers";
 import { aimedVolley, confirming, DEFAULT_TEAM, KNIGHT, newMatch, START, unitOf } from "./helpers";
 import { matchOf, started } from "./online-helpers";
 
@@ -576,5 +577,16 @@ describe("panel: a daily game", () => {
   it("panel: a daily clock reads in days and hours", () => {
     expect(clockWith(DAY + 3 * HOUR)).toBe("Time left 1 day 3 hours");
     expect(clockWith(59 * MINUTE + 59 * SECOND)).toBe("Time left 59:59");
+  });
+});
+
+describe("panel: a press held on Hold to surrender", () => {
+  // Touch pass: Chrome on Android opens its menu on a long press, which would cut the hold short.
+  it("panel: a finger held on Hold to surrender opens no menu, and a mouse or End turn still does", () => {
+    const { named } = drawnPanel();
+    const hold = named("Hold to surrender") as Element;
+    expect(askForMenu(hold)).toBe(false);
+    expect(askForMenu(named("End turn") as Element)).toBe(true);
+    expect(askForMenu(hold, "mouse")).toBe(true);
   });
 });
