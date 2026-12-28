@@ -148,6 +148,12 @@ describe("contrast: the colour tokens, in both schemes", () => {
         expect(ratio(c("--figure-detail"), c(under)), under).toBeGreaterThanOrEqual(3);
       }
     });
+
+    // Profiles plan, test 38 (1.4.11): the rating chart's line and dot are drawn on the page's
+    // background, which runs from --bg, checked above, to --bg-deep.
+    it(`contrast: ${scheme}: the rating chart's line is at least 3:1 on --bg-deep too`, () => {
+      expect(ratio(c("--chart"), c("--bg-deep"))).toBeGreaterThanOrEqual(3);
+    });
   }
 });
 

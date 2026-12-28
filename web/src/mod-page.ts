@@ -1,8 +1,9 @@
 // The moderators' page, /mod: once a moderator confirms with a passkey that checks their
-// fingerprint, face, or PIN, it lists the open reports by player, opens a player's case with each
-// reported game's log, takes an action on the account, and pages through the moderation log. The
-// page holds nothing secret: every route it reads checks the role.
+// fingerprint, face, or PIN, it lists the open reports by player, opens a player's case, linked to
+// their profile, with each reported game's log, takes an action on the account, and pages through
+// the moderation log. The page holds nothing secret: every route it reads checks the role.
 import { RULED, TERM_NAMES } from "@spirecrown/protocol/moderation-views";
+import { profilePath } from "@spirecrown/protocol/profiles";
 import { ratingText } from "@spirecrown/protocol/ratings";
 import { count, day } from "@spirecrown/protocol/words";
 import type {
@@ -286,7 +287,9 @@ export async function showModeration(doc: Document, storage: SiteStore): Promise
     const { account } = next;
     caseView.hidden = false;
     game.hidden = true;
-    setText(find(caseView, "h2"), account.name);
+    find(caseView, "h2").replaceChildren(
+      html(doc, "a", { href: profilePath(account.name) }, account.name),
+    );
     setText(find(caseView, ".case-made"), day(account.createdAt));
     setText(find(caseView, ".case-standing"), standingWords(next));
     setText(
@@ -295,18 +298,24 @@ export async function showModeration(doc: Document, storage: SiteStore): Promise
     );
     find(caseView, ".case-reports").replaceChildren(
       ...next.reports.map((report) => {
+        const from = report.reporterName ? `from ${report.reporterName}` : "from a deleted account";
+        const note = report.note ? ` “${report.note}”` : "";
+        const outcome = OUTCOMES[report.outcome ?? "open"];
+        // A report sent from a profile names no game, so it has none to show.
+        if (report.room === null) {
+          const said = `${day(report.at)}, the name, ${from}, from their profile.${note} ${outcome}`;
+          return html(doc, "li", {}, said);
+        }
         const show = html(doc, "button", { type: "button" }, "Show the game");
         show.addEventListener(
           "click",
           act(() => showGame(report.id)),
         );
-        const from = report.reporterName ? `from ${report.reporterName}` : "from a deleted account";
-        const note = report.note ? ` “${report.note}”` : "";
         return html(
           doc,
           "li",
           {},
-          `${day(report.at)}, ${REASONS[report.reason]}, ${from}.${note} ${OUTCOMES[report.outcome ?? "open"]} `,
+          `${day(report.at)}, ${REASONS[report.reason]}, ${from}.${note} ${outcome} `,
           show,
         );
       }),

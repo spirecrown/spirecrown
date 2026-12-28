@@ -14,7 +14,7 @@ import type {
   SignedUp,
 } from "@spirecrown/protocol";
 import { nameProblem } from "@spirecrown/protocol/sign-up";
-import { api, PROBLEMS } from "./api";
+import { api, gamesAt, PROBLEMS } from "./api";
 import type { Problem, Result } from "./api";
 import { beside, setText } from "./dom";
 
@@ -236,8 +236,7 @@ export function sentReports(): Promise<Result<SentReport[]>> {
 
 /** A page of the account's games, newest first; `before` is the cursor the last page gave. */
 export function gamesOf(before?: string): Promise<Result<GameHistory>> {
-  const after = before === undefined ? "" : `?before=${encodeURIComponent(before)}`;
-  return api(`/api/account/games${after}`, { method: "GET" });
+  return gamesAt("/api/account/games", before);
 }
 
 /**

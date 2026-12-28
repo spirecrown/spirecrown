@@ -47,6 +47,12 @@
           both players' changes.
         </li>
         <li>
+          Your account has a public profile with your name, the day you made it, your rating and how
+          it changed, how many games you won, lost, and drew, the units you field most, and your
+          games. Search engines are asked not to list a profile with fewer than 10 games. It goes
+          when you delete your account.
+        </li>
+        <li>
           Anyone with an online game's link can watch it, and the arenas list their games for anyone
           to watch. Nothing is kept about who watches.
         </li>
@@ -271,31 +277,44 @@
       </p>
       <p data-binding="DB">
         If you play rated games, your account also holds your rating: the number shown beside your
-        name, how sure it is, how much it has varied, and when you last played a rated game, with
-        each rated game's change to it. While your rated arena is open, everyone in the arenas sees
-        your name and rating. Your opponent and the game's spectators see them in the game, and
-        anyone with a rated game's link sees both players' changes on its page. Your rating and its
-        changes are deleted with your account; a rated game against another account then keeps only
-        that player's change. A moderator may reset a rating built by unfair play, which is recorded
-        as below. We keep ratings to give you the rated games you asked for.
+        name, how sure it is, how much it has varied, when you last played a rated game, and when a
+        moderator last reset it, with each rated game's change to it. While your rated arena is
+        open, everyone in the arenas sees your name and rating. Your opponent and the game's
+        spectators see them in the game, and anyone with a rated game's link sees both players'
+        changes on its page. Your rating and its changes are deleted with your account; a rated game
+        against another account then keeps only that player's change. A moderator may reset a rating
+        built by unfair play, which is recorded as below. We keep ratings to give you the rated
+        games you asked for.
+      </p>
+      <p data-binding="DB">
+        Your account has a public profile at spirecrown.com/@/ followed by your name. Anyone can see
+        on it your name, the day you made your account, your rating and how sure it is, a chart of
+        your rating by day since a moderator last reset it, how many games you won, lost, and drew,
+        the units you field most, and your games with links to them. The server counts these from
+        your account and your finished games each time the profile is opened, and keeps the unit
+        types each side of a finished game fielded, for as long as the game, to count the units.
+        Search engines are asked not to list a profile with fewer than 10 games, or a closed
+        account's, which says only that it is closed. Your profile goes when you delete your
+        account, and no one can take your name after you. We show profiles because it's in every
+        player's interest to see who they play and how strong they are.
       </p>
       <p data-binding="DB">
         If you report a player, the server keeps your report: your account, theirs, their name as it
-        was in the game, the reason, anything you wrote, and a copy of the game with both players'
-        names. Only moderators read it, and the player you report is never told who sent it. If
-        someone reports you, the same is kept about you. A report is kept until a moderator decides
-        on it and for a year after. Deleting your account erases the reports about you; the reports
-        you sent are kept without your account, but their copies of the game still hold your name.
-        When a moderator acts on an account, the server keeps a record of what was done, by which
-        moderator, and why, with the account's name at the time and any placeholder name it was
-        given, and shows it to that account's player. It keeps the same record each time a player is
-        made a moderator or stops being one. These records are kept for three years, also after the
-        account is deleted, so that a decision can be explained and checked if it is challenged. A
-        name a moderator resets stays in these records, and is also kept as the same two keys, so
-        that no one can use it again. Your account also keeps when a moderator closed it, until when
-        your quick phrases are muted, and whether you have a new name to choose. We keep reports and
-        these records because it's in every player's interest that games stay fair and names stay
-        decent.
+        was in the game or on their profile, the reason, anything you wrote, and, for a report sent
+        after a game, a copy of the game with both players' names. Only moderators read it, and the
+        player you report is never told who sent it. If someone reports you, the same is kept about
+        you. A report is kept until a moderator decides on it and for a year after. Deleting your
+        account erases the reports about you; the reports you sent are kept without your account,
+        but their copies of the game still hold your name. When a moderator acts on an account, the
+        server keeps a record of what was done, by which moderator, and why, with the account's name
+        at the time and any placeholder name it was given, and shows it to that account's player. It
+        keeps the same record each time a player is made a moderator or stops being one. These
+        records are kept for three years, also after the account is deleted, so that a decision can
+        be explained and checked if it is challenged. A name a moderator resets stays in these
+        records, and is also kept as the same two keys, so that no one can use it again. Your
+        account also keeps when a moderator closed it, until when your quick phrases are muted, and
+        whether you have a new name to choose. We keep reports and these records because it's in
+        every player's interest that games stay fair and names stay decent.
       </p>
       <p data-binding="LOBBY">
         When you open the lobby, the server lists the seats players offer: each seat's random id,
@@ -329,13 +348,14 @@
         or the worker sends the server a short report: the error's message, where in the game's code
         it happened, which version of the game was running, and which page it was, or
         <code>/sw.js</code> for the worker, without anything after a <code>?</code> or
-        <code>#</code> in an address, and a game's page as <code>/g/</code> alone, without its id.
-        The server adds your browser's name and version and your device's system, such as "Safari 18
-        on iOS". It keeps the report, with the server's own errors, in Cloudflare's logs for seven
-        days, and then it is deleted. A report holds no IP address, no game link, no team, and
-        nothing you typed, and the logs keep nothing else from your requests. A page sends at most 5
-        reports a visit, and the worker at most 5 each time the browser starts it. We read them only
-        to find and fix faults, which is our legitimate interest.
+        <code>#</code> in an address, a game's page as <code>/g/</code> alone, without its id, and a
+        player's profile as <code>/@/</code> alone, without the name. The server adds your browser's
+        name and version and your device's system, such as "Safari 18 on iOS". It keeps the report,
+        with the server's own errors, in Cloudflare's logs for seven days, and then it is deleted. A
+        report holds no IP address, no game link, no team, and nothing you typed, and the logs keep
+        nothing else from your requests. A page sends at most 5 reports a visit, and the worker at
+        most 5 each time the browser starts it. We read them only to find and fix faults, which is
+        our legitimate interest.
       </p>
       <p data-binding="REPORT_LIMIT">
         When a page or the worker sends a report, Cloudflare counts the error reports from your IP
@@ -403,19 +423,20 @@
         keeps none.
       </p>
       <p data-binding="ARCHIVE_LIMIT">
-        When you open a finished game's page or its picture, or your account page lists your games,
-        Cloudflare counts the reads of finished games from your IP address in the last minute, and
-        the server refuses more than 60, so that no one can flood the archive. Cloudflare keeps that
-        count for the minute it covers, and the game's server keeps none.
+        When you open a finished game's page or its picture, a player's profile, or its games, or
+        your account page lists your games, Cloudflare counts the reads of finished games from your
+        IP address in the last minute, and the server refuses more than 60, so that no one can flood
+        the archive. Cloudflare keeps that count for the minute it covers, and the game's server
+        keeps none.
       </p>
       <p data-binding="PICTURES">
         The picture of a finished game's final board is drawn by a part of the server that is given
         the final board alone and keeps nothing.
       </p>
       <p data-binding="ASSETS">
-        A finished game's page is the site's own page for it, which the server fills in with the
-        game's names and how it ended, so that a link to it shows them; nothing about the request is
-        kept.
+        A finished game's page and a player's profile are the site's own pages for them, which the
+        server fills in with the game's names and how it ended, or with the player's name, rating,
+        and games, so that a link to it shows them; nothing about the request is kept.
       </p>
       <p>
         Cloudflare's request logs, which would keep each visit's IP address, are turned off for
@@ -433,9 +454,10 @@
       <h2>What Spirecrown doesn't do</h2>
       <p>
         It sets no cookie but the one that keeps you signed in, shows no ads, runs no one else's
-        analytics or tracking scripts, builds no profile of you, and sells or shares nothing. Its
-        counts of games and lessons can't tell one player from another, and if your browser sends
-        Global Privacy Control or Do Not Track, it doesn't count your games or your lessons at all.
+        analytics or tracking scripts, builds no advertising or tracking profile of you, and sells
+        or shares nothing. Its counts of games and lessons can't tell one player from another, and
+        if your browser sends Global Privacy Control or Do Not Track, it doesn't count your games or
+        your lessons at all.
       </p>
 
       <h2>Children</h2>
@@ -447,10 +469,11 @@
 
       <h2>Your rights</h2>
       <p>
-        If you have an account, your account page shows what it holds, and deletes it at once. It
-        also downloads your account's data as a file you can read or take to another service: your
-        name, passkeys, sign-ins, teams, settings, your games, each with its links and without your
-        opponent's name, your rating and each rated game's change to it, the moderators' notices,
+        If you have an account, your account page shows what it holds, and deletes it at once, with
+        your profile; no one can take your name after you. It also downloads your account's data as
+        a file you can read or take to another service: your name, passkeys, sign-ins, teams,
+        settings, your games, each with its links and without your opponent's name, your rating,
+        when a moderator last reset it, and each rated game's change to it, the moderators' notices,
         and the reports you've sent. Reports other players made about you, and the moderators'
         records beyond their notices to you, aren't in it; you may ask for them, as below. Your
         account page also shows any moderator's decision about your account, and the reports you've

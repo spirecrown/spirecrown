@@ -1,6 +1,7 @@
 // The archive of finished online games in D1: the room's write, which changes a rated game's
-// ratings with it, a game read with its players' names as they are now, an account's history, and
-// what deleting, making, and exporting an account does to its games.
+// ratings with it and keeps each side's unit types for profiles, a game read with its players'
+// names as they are now, an account's history, and what deleting, making, and exporting an
+// account does to its games.
 import { otherSide, SIDES } from "@spirecrown/engine";
 import { HISTORY_PAGE, isGameId } from "@spirecrown/protocol";
 import type {
@@ -14,7 +15,8 @@ import type {
 } from "@spirecrown/protocol";
 import type { Result, Side } from "@spirecrown/engine";
 import { GUEST_GAME_MS } from "./limits";
-import { bothMoved, changesOf, rateRow, STALE } from "./ratings";
+import { bothMoved, changesOf, changeView, rateRow, STALE } from "./ratings";
+import type { ChangeValues } from "./ratings";
 import { hashOf } from "./recovery";
 import type { ArchivedRow } from "./room";
 import { answer, malformed, problem } from "./routes";
@@ -43,6 +45,9 @@ interface GameRow {
   south_name: string | null;
   rated: number;
 }
+
+/** The account's own change in a listed game, every value null for a game that changed none. */
+type ListedChange = ChangeValues | Record<keyof ChangeValues, null>;
 
 const COLUMNS = `games.id, ended_at, expires_at, rules, turn_time, turns, result, north_id,
   south_id, north_signed, south_signed, north.name AS north_name, south.name AS south_name, rated`;
@@ -73,8 +78,8 @@ function outcomeFor(side: Side, result: Result): GameListing["outcome"] {
   return result.winner === side ? "won" : "lost";
 }
 
-/** The game as this account's list shows it, from the side it played. */
-function listingOf(row: GameRow, accountId: string): GameListing {
+/** The game as this account's list shows it, from the side it played, with its own change. */
+function listingOf(row: GameRow & ListedChange, accountId: string): GameListing {
   const side: Side = row.north_id === accountId ? "north" : "south";
   return {
     id: row.id,
@@ -84,6 +89,7 @@ function listingOf(row: GameRow, accountId: string): GameListing {
     outcome: outcomeFor(side, JSON.parse(row.result) as Result),
     turns: row.turns,
     turnTime: row.turn_time,
+    rating: row.rating_before === null ? null : changeView(row),
   };
 }
 
@@ -148,14 +154,37 @@ function held(db: D1Database, id: string): Promise<{ rated: number } | null> {
   return db.prepare("SELECT rated FROM games WHERE id = ?").bind(id).first<{ rated: number }>();
 }
 
-/** Writes the game's row and these statements in one batch, and says whether the archive holds it. */
+/**
+ * For each side, a row of each unit type its team fielded, written only while the archive holds
+ * the game, so that a declined game fails no foreign key, and once, so that a second write adds
+ * none.
+ */
+function unitsRows(db: D1Database, row: ArchivedRow): D1PreparedStatement[] {
+  return SIDES.map((side) =>
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO game_units (game_id, side, unit)
+         SELECT ?1, ?2, value FROM json_each(?3) WHERE EXISTS (SELECT 1 FROM games WHERE id = ?1)`,
+      )
+      .bind(row.id, side, JSON.stringify([...new Set(row.setup[side].map(({ type }) => type))])),
+  );
+}
+
+/**
+ * Writes the game's row, its unit types, and these statements in one batch, and says whether the
+ * archive holds it.
+ */
 async function write(
   db: D1Database,
   row: ArchivedRow,
   rated: boolean,
   statements: D1PreparedStatement[] = [],
 ): Promise<boolean> {
-  const [written] = await db.batch([await gameRow(db, row, rated), ...statements]);
+  const [written] = await db.batch([
+    await gameRow(db, row, rated),
+    ...unitsRows(db, row),
+    ...statements,
+  ]);
   if ((written?.meta.changes ?? 0) > 0) return true;
   // Written before, as when a write's answer was lost, or declined.
   return (await held(db, row.id)) !== null;
@@ -214,21 +243,28 @@ export async function readGame(db: D1Database, id: string): Promise<ArchivedGame
   };
 }
 
-/** This account's games, newest first, ended before the cursor's game if there is one. */
+/**
+ * This account's games, newest first, ended before the cursor's game if there is one, each with
+ * the account's own rating change.
+ */
 async function listed(
   db: D1Database,
   accountId: string,
   before: [number, string] | null,
   limit = -1,
-): Promise<GameRow[]> {
+): Promise<(GameRow & ListedChange)[]> {
   const after = before ? "AND (ended_at, games.id) < (?2, ?3)" : "";
   const { results } = await db
     .prepare(
-      `SELECT ${COLUMNS} FROM ${JOINED} WHERE (north_id = ?1 OR south_id = ?1) ${after}
+      `SELECT ${COLUMNS}, change.rating_before, change.deviation_before, change.volatility_before,
+         change.rating, change.deviation, change.volatility
+       FROM ${JOINED}
+         LEFT JOIN rating_changes AS change ON change.game_id = games.id AND change.account_id = ?1
+       WHERE (north_id = ?1 OR south_id = ?1) ${after}
        ORDER BY ended_at DESC, games.id DESC LIMIT ?4`,
     )
     .bind(accountId, ...(before ?? [null, null]), limit)
-    .all<GameRow>();
+    .all<GameRow & ListedChange>();
   return results;
 }
 
@@ -241,19 +277,26 @@ async function showGame({ db, params }: Context): Promise<Response> {
   return Response.json(game, { headers: { "Cache-Control": "no-cache" } });
 }
 
-/** `GET /api/account/games?before=<endedAt>-<id>`: a page of the account's history. */
-async function history({ db, url, signed }: Context): Promise<Response> {
+/**
+ * A page of the account's games, ended before `?before=<endedAt>-<id>` if it is given: the
+ * account page's history, and a profile's games.
+ */
+export async function historyPage(db: D1Database, accountId: string, url: URL): Promise<Response> {
   const cursor = url.searchParams.get("before");
   const parsed = cursor === null ? null : CURSOR.exec(cursor);
   if (cursor !== null && !parsed) return malformed();
   const before: [number, string] | null = parsed ? [Number(parsed[1]), parsed[2] ?? ""] : null;
-  const { id } = signed.account;
   // One more than a page, to know whether there is a next.
-  const rows = await listed(db, id, before, HISTORY_PAGE + 1);
-  const games = rows.slice(0, HISTORY_PAGE).map((row) => listingOf(row, id));
+  const rows = await listed(db, accountId, before, HISTORY_PAGE + 1);
+  const games = rows.slice(0, HISTORY_PAGE).map((row) => listingOf(row, accountId));
   const last = games.at(-1);
   const next = rows.length > HISTORY_PAGE && last ? `${last.endedAt}-${last.id}` : null;
   return answer({ games, next } satisfies GameHistory);
+}
+
+/** `GET /api/account/games`: a page of the signed-in account's history. */
+function history({ db, url, signed }: Context): Promise<Response> {
+  return historyPage(db, signed.account.id, url);
 }
 
 export const ARCHIVE_ROUTES: Record<string, Route> = {
@@ -306,6 +349,7 @@ export async function claimGames(
 /** The data download's games: each with its links, and its opponent only as a kind of player. */
 export async function gamesData(db: D1Database, accountId: string): Promise<AccountData["games"]> {
   return (await listed(db, accountId, null)).map((row) => {
+    // The export's ratingChanges already hold the account's change in each rated game.
     const { id, endedAt, side, opponent, outcome, turns, turnTime } = listingOf(row, accountId);
     return {
       id,

@@ -40,11 +40,11 @@ const QUERY = new RegExp(
 const CONTROL = /[^\P{Cc}\n\t]/gu;
 
 /**
- * A game's page, `/g/<id>`, as a path or in a URL, such as a stack frame of the page's own inline
- * script; the line and column after it are kept.
+ * A game's page, `/g/<id>`, or a player's profile, `/@/<name>`, as a path or in a URL, such as a
+ * stack frame of a game page's own inline script; the line and column after it are kept.
  */
-const GAME_PAGE = new RegExp(
-  String.raw`(${URL_START}[^/\s]+|(?<![^\s("'\`]))\/g\/[^/?#\s:)"'\`]+`,
+const NAMED_PAGE = new RegExp(
+  String.raw`(${URL_START}[^/\s]+|(?<![^\s("'\`]))\/(g|@)\/[^/?#\s:)"'\`]+`,
   "gi",
 );
 
@@ -53,14 +53,17 @@ export function withoutQueries(text: string): string {
   return text.replace(QUERY, "$1$2");
 }
 
-/** Cuts the id from every game's page in the text, leaving `/g/`: the id is the game's link. */
-export function withoutGameIds(text: string): string {
-  return text.replace(GAME_PAGE, "$1/g/");
+/**
+ * Cuts the id from every game's page and the name from every profile in the text, leaving `/g/` or
+ * `/@/`: the id is the game's link, and the name is the player's.
+ */
+export function withoutPageIds(text: string): string {
+  return text.replace(NAMED_PAGE, "$1/$2/");
 }
 
-/** The text as a report keeps it: without control characters, queries, and games' ids. */
+/** The text as a report keeps it: without control characters, queries, games' ids, and names. */
 export function scrubbed(text: string): string {
-  return withoutGameIds(withoutQueries(text.replace(CONTROL, "")));
+  return withoutPageIds(withoutQueries(text.replace(CONTROL, "")));
 }
 
 /** The error's stack, or "" for none: it is a string in every browser, but anything can be assigned to it. */

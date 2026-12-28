@@ -1,0 +1,140 @@
+/* A player's profile: one column of its sections, and the rating chart, which scales with the
+   page. */
+
+/* Its margin and padding are play.css's, with the other pages' main columns. */
+.profile-main {
+  max-width: 44rem;
+  text-align: start;
+}
+
+.profile h1,
+.profile-missing h1,
+.profile h2 {
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.profile h1,
+.profile-missing h1 {
+  margin: 0.5rem 0;
+}
+
+.profile h2 {
+  margin: 1.5rem 0 0.5rem;
+}
+
+.profile h3 {
+  margin: 1rem 0 0.25rem;
+}
+
+.profile p {
+  margin: 0.25rem 0;
+}
+
+.profile-units,
+.profile .game-list {
+  margin: 0.25rem 0;
+  padding-left: 1.5rem;
+}
+
+.profile .game-list li {
+  margin: 0.25rem 0;
+}
+
+/* The chart: its drawing as wide as the column, its labels in the text color. */
+
+.chart {
+  margin: 0.75rem 0;
+}
+
+.chart svg {
+  display: block;
+  max-width: 32rem;
+  height: auto;
+  overflow: visible;
+}
+
+.chart text {
+  fill: currentColor;
+  font-size: 16px;
+}
+
+.chart .grid {
+  stroke: currentColor;
+  stroke-opacity: 0.25;
+}
+
+.rating-chart .line {
+  fill: none;
+  stroke: var(--chart);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.rating-chart .line.provisional {
+  stroke-dasharray: 6 4;
+}
+
+.rating-chart .last {
+  fill: var(--chart);
+}
+
+/* The last point's label has a rim of the page's color, so that an earlier stretch of the line
+   crossing it never runs through its digits. */
+.rating-chart .last-label {
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.chart figcaption {
+  font-weight: 700;
+}
+
+.chart details {
+  margin-top: 0.5rem;
+}
+
+/* At least 44 CSS pixels tall, keeping its disclosure triangle. */
+.chart summary {
+  padding: 0.65rem 0;
+  cursor: pointer;
+}
+
+.chart table {
+  border-collapse: collapse;
+}
+
+.chart caption {
+  text-align: start;
+  padding-bottom: 0.25rem;
+}
+
+.chart :is(th, td) {
+  padding: 0.25rem 1rem 0.25rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+}
+
+.chart td:last-child {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Windows high contrast leaves an SVG's strokes as drawn, and purple can vanish on a system
+   background: the line and the dot take the system's text color. */
+@media (forced-colors: active) {
+  .rating-chart .line {
+    stroke: CanvasText;
+  }
+
+  .rating-chart .last {
+    fill: CanvasText;
+  }
+
+  .rating-chart .last-label {
+    stroke: Canvas;
+  }
+}

@@ -20,6 +20,7 @@ export {
   describeResult,
   gameFacts,
   gameTitle,
+  gameTitleParts,
   GUEST_GAME_DAYS,
   HISTORY_PAGE,
   PICTURE,
@@ -120,6 +121,8 @@ export {
 } from "./sign-up";
 export type { NameProblem } from "./sign-up";
 export { PHRASES } from "./phrases";
+export { INDEXED_GAMES, profileName, profilePath, UNITS_SHOWN } from "./profiles";
+export type { Profile, RatingPoint, Totals, UnitCount } from "./profiles";
 export { changeSentences, changeText, isRatable, playerText, ratingText } from "./ratings";
 export type { Glicko, RatedPlayer, RatingChange, RatingOutcome, RatingView } from "./ratings";
 export {

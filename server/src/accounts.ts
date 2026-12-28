@@ -76,6 +76,17 @@ export function retireName(db: D1Database, accountId: string): D1PreparedStateme
     .bind(accountId);
 }
 
+/**
+ * The account this name finds, with these columns: the one whose first name key is the name's, so
+ * that a name matches whatever its case but never by its lookalike key. Null for none, and for a
+ * name no account could have.
+ */
+export function accountByName<T>(db: D1Database, name: string, columns: string): Promise<T | null> {
+  if (nameProblem(name) !== null) return Promise.resolve(null);
+  const [key] = nameKeys(name);
+  return db.prepare(`SELECT ${columns} FROM accounts WHERE name_key = ?`).bind(key).first<T>();
+}
+
 function nameOf(db: D1Database, accountId: string): Promise<string | null> {
   return db.prepare("SELECT name FROM accounts WHERE id = ?").bind(accountId).first<string>("name");
 }

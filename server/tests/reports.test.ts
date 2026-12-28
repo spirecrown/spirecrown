@@ -3,12 +3,14 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  act,
   finishedGame,
   idOf,
   moderator,
   problemOf,
   read,
   report,
+  reportName,
   request,
   rows,
   run,
@@ -193,5 +195,106 @@ describe("reports", () => {
       204,
     );
     expect(await rows("SELECT id FROM reports WHERE reported_name = 'keltz'")).toEqual([]);
+  });
+});
+
+// Reports sent from a profile, which name an account and no game. Each test names the test of the
+// profiles plan it is.
+describe("name reports", () => {
+  /** A report stored by SQL, from mira about keltz, with this room and game, or neither. */
+  async function stored(reason: string, room: string | null, game: string | null) {
+    return run(
+      `INSERT INTO reports (id, created_at, reporter_id, reported_id, reported_name, reason, note, room, game)
+       VALUES (?, ?, ?, ?, 'keltz', ?, '', ?, ?)`,
+      `report${Math.random()}`,
+      Date.now() - HOUR,
+      await idOf("mira"),
+      await idOf("keltz"),
+      reason,
+      room,
+      game,
+    );
+  }
+
+  // Plan, test 19. The name in the address may be in any case; the report keeps it as spelled.
+  it("a signed-in player reports a name from a profile, and the report names no game", async () => {
+    await signUp("keltz");
+    const mira = await signUp("mira");
+    const response = await reportName(mira.cookie, "KELTZ", "It pretends to be someone else.");
+    expect(response.status).toBe(201);
+    expect(await read(response)).toEqual({ reportedName: "keltz" });
+
+    expect(await rows("SELECT * FROM reports")).toEqual([
+      {
+        id: expect.any(String) as string,
+        created_at: expect.any(Number) as number,
+        reporter_id: await idOf("mira"),
+        reported_id: await idOf("keltz"),
+        reported_name: "keltz",
+        reason: "name",
+        note: "It pretends to be someone else.",
+        room: null,
+        game: null,
+        resolved_at: null,
+        outcome: null,
+      },
+    ]);
+  });
+
+  // Plan, test 20. One stays open per reporter and player, so a second is refused until a
+  // moderator has resolved the first. keltz has sent none, so nine by SQL make his next the tenth.
+  it("a name report: one open per reporter and player, not oneself, not no one, and counted in the day's ten", async () => {
+    const keltz = await signUp("keltz");
+    const mira = await signUp("mira");
+    await signUp("ann");
+    expect((await reportName(mira.cookie, "keltz")).status).toBe(201);
+    expect(await problemOf(await reportName(mira.cookie, "Keltz"))).toEqual([409, "reported"]);
+    const mod = await moderator("wren");
+    const dismissed = await act(mod.cookie, { account: await idOf("keltz"), action: "dismiss" });
+    expect(dismissed.status).toBe(200);
+    expect((await reportName(mira.cookie, "keltz")).status).toBe(201);
+    expect(await rows("SELECT outcome FROM reports ORDER BY rowid")).toEqual([
+      { outcome: "dismissed" },
+      { outcome: null },
+    ]);
+
+    expect(await problemOf(await reportName(keltz.cookie, "KELTZ"))).toEqual([422, "self"]);
+    expect(await problemOf(await reportName(keltz.cookie, "nobody"))).toEqual([404, "not-found"]);
+    expect(await problemOf(await reportName(keltz.cookie, "k"))).toEqual([404, "not-found"]);
+    expect(await problemOf(await reportName(null, "keltz"))).toEqual([401, "signed-out"]);
+    expect(await rows("SELECT id FROM reports WHERE reporter_id = ?", await idOf("keltz"))).toEqual(
+      [],
+    );
+
+    for (let count = 0; count < 9; count++) {
+      await run(
+        `INSERT INTO reports (id, created_at, reporter_id, reported_id, reported_name, reason, note, room, game)
+         VALUES (?, ?, ?, ?, 'mira', 'conduct', '', ?, '{}')`,
+        `report${count}`,
+        Date.now() - HOUR,
+        await idOf("keltz"),
+        await idOf("mira"),
+        `room${count}`,
+      );
+    }
+    expect((await reportName(keltz.cookie, "mira")).status).toBe(201);
+    expect(await problemOf(await reportName(keltz.cookie, "ann"))).toEqual([429, "reports-today"]);
+  });
+
+  // Plan, test 21. The checks are the migration's: room and game are null together, and only a
+  // name report has neither.
+  it("the reports table takes null room and game together, and only for a name", async () => {
+    await signUp("keltz");
+    await signUp("mira");
+    const refused = /CHECK constraint failed/;
+    await expect(stored("name", null, "{}")).rejects.toThrow(refused);
+    await expect(stored("name", "k7m2q9xr4t", null)).rejects.toThrow(refused);
+    await expect(stored("conduct", null, null)).rejects.toThrow(refused);
+    await stored("name", null, null);
+    await stored("conduct", "k7m2q9xr4t", "{}");
+    expect(await rows("SELECT reason, room, game FROM reports ORDER BY rowid")).toEqual([
+      { reason: "name", room: null, game: null },
+      { reason: "conduct", room: "k7m2q9xr4t", game: "{}" },
+    ]);
   });
 });

@@ -4,7 +4,7 @@ import {
   REPORT_BYTES,
   REPORT_LIMITS,
   scrubbed,
-  withoutGameIds,
+  withoutPageIds,
   withoutQueries,
 } from "../src/report";
 
@@ -36,15 +36,26 @@ describe("the error report", () => {
 
   // A game's page is its link, so a report from it must not keep its id: not in the page, and
   // not in a frame of the page's inline script, which names the page's own address.
-  it("report: withoutGameIds cuts the id from a game's page, as a path or in a URL", () => {
-    expect(withoutGameIds("/g/k7m2q9xr4t")).toBe("/g/");
-    expect(withoutGameIds("at https://spirecrown.com/g/k7m2q9xr4t:3:9\nat /g/x")).toBe(
+  it("report: withoutPageIds cuts the id from a game's page, as a path or in a URL", () => {
+    expect(withoutPageIds("/g/k7m2q9xr4t")).toBe("/g/");
+    expect(withoutPageIds("at https://spirecrown.com/g/k7m2q9xr4t:3:9\nat /g/x")).toBe(
       "at https://spirecrown.com/g/:3:9\nat /g/",
     );
-    expect(withoutGameIds("(https://x.test/g/abc) and https://x.test/assets/g/a.js")).toBe(
+    expect(withoutPageIds("(https://x.test/g/abc) and https://x.test/assets/g/a.js")).toBe(
       "(https://x.test/g/) and https://x.test/assets/g/a.js",
     );
-    expect(withoutGameIds("/games and /play")).toBe("/games and /play");
+    expect(withoutPageIds("/games and /play")).toBe("/games and /play");
+  });
+
+  // A profile's address is the player's name, which a report must not tie to a browser.
+  it("report: withoutPageIds cuts the name from a profile, as a path or in a URL", () => {
+    expect(withoutPageIds("/@/Mira_7")).toBe("/@/");
+    expect(withoutPageIds("at https://spirecrown.com/@/mira:3:9 (/@/keltz)")).toBe(
+      "at https://spirecrown.com/@/:3:9 (/@/)",
+    );
+    expect(withoutPageIds("a@/b and https://x.test/assets/@/a.js")).toBe(
+      "a@/b and https://x.test/assets/@/a.js",
+    );
   });
 
   it("report: errorReport from a game's page keeps the page without its id", () => {
@@ -54,6 +65,10 @@ describe("the error report", () => {
       stack: "Error: e\n    at https://spirecrown.com/g/:12:5",
       page: "/g/",
     });
+  });
+
+  it("report: errorReport from a profile keeps the page without the name", () => {
+    expect(errorReport("error", new Error("e"), "/@/mira", "b").page).toBe("/@/");
   });
 
   it("report: scrubbed drops control characters but newlines and tabs, then cuts queries", () => {
