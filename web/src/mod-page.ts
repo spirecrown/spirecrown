@@ -3,6 +3,7 @@
 // reported game's log, takes an action on the account, and pages through the moderation log. The
 // page holds nothing secret: every route it reads checks the role.
 import { RULED, TERM_NAMES } from "@spirecrown/protocol/moderation-views";
+import { ratingText } from "@spirecrown/protocol/ratings";
 import { count, day } from "@spirecrown/protocol/words";
 import type {
   Action,
@@ -58,6 +59,8 @@ function deed(entry: LogEntry): string {
       return "Reopened the account";
     case "dismiss":
       return `Dismissed ${count(entry.reports, "report")}`;
+    case "reset-rating":
+      return "Reset the rating";
     case "grant":
       return "Made a moderator";
     case "revoke":
@@ -95,6 +98,8 @@ function actionWords(action: Action, name: string, days: number, open: number): 
       return `Reopen ${name}'s account`;
     case "dismiss":
       return `Dismiss ${count(open, "report")}`;
+    case "reset-rating":
+      return `Reset ${name}'s rating`;
   }
 }
 
@@ -117,6 +122,8 @@ function doneWords(action: Action, name: string, after: CaseView, resolved: numb
       return `${name}'s account is open again${and}.`;
     case "dismiss":
       return `${count(resolved, "report")} about ${name} ${resolved === 1 ? "is" : "are"} dismissed.`;
+    case "reset-rating":
+      return `${name}'s rating is reset to 1500, as a new player's${and}.`;
   }
 }
 
@@ -135,6 +142,8 @@ function applies(action: Action, { account, open }: CaseView): boolean {
       return account.closed;
     case "dismiss":
       return open > 0;
+    case "reset-rating":
+      return account.rating !== null;
   }
 }
 
@@ -280,6 +289,10 @@ export async function showModeration(doc: Document, storage: SiteStore): Promise
     setText(find(caseView, "h2"), account.name);
     setText(find(caseView, ".case-made"), day(account.createdAt));
     setText(find(caseView, ".case-standing"), standingWords(next));
+    setText(
+      find(caseView, ".case-rating"),
+      account.rating ? ratingText(account.rating) : "Not rated yet",
+    );
     find(caseView, ".case-reports").replaceChildren(
       ...next.reports.map((report) => {
         const show = html(doc, "button", { type: "button" }, "Show the game");

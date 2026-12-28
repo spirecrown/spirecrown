@@ -9,6 +9,7 @@ import type {
   UnitState,
   UnitType,
 } from "@spirecrown/engine";
+import type { RatingChange } from "@spirecrown/protocol";
 import { expect } from "vitest";
 import type { KeptGame, Shelf } from "../src/game-store";
 import { Match } from "../src/match";
@@ -144,6 +145,21 @@ export function memoryShelf(games: KeptGame[] = []): Shelf {
 /** A room id, and the time the online tests begin at, as `Date.now` counts it. */
 export const ROOM = "k7m2q9xr4t";
 export const START = 1_700_000_000_000;
+
+/**
+ * Each side's rating change in a rated game that keltz, North, won from mira, in the ratings
+ * plan's numbers: "1500? to 1742?, up 242" and "1540? to 1300?, down 240".
+ */
+export const CHANGES: Record<Side, RatingChange> = {
+  north: {
+    before: { rating: 1500, provisional: true },
+    after: { rating: 1742, provisional: true },
+  },
+  south: {
+    before: { rating: 1540, provisional: true },
+    after: { rating: 1300, provisional: true },
+  },
+};
 
 export function unitOf(state: GameState, id: string): UnitState {
   const found = unitIn(state, id);

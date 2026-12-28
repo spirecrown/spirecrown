@@ -161,3 +161,18 @@ export const SYNC_BYTES = 64 * 1024;
  * guess).
  */
 export const TOMBSTONE_MS = 365 * DAY_MS;
+
+/** A rated arena's wait bonus a step: lichess's pool score, lila `MatchMaking.scala`. */
+export const WAIT_BONUS = 12;
+
+/** The most a wait bonus grows to: lichess's pool score, lila `MatchMaking.scala`. */
+export const WAIT_BONUS_MAX = 400;
+
+/**
+ * Taken off the score when both ratings are provisional: lichess's pool score, lila
+ * `MatchMaking.scala`.
+ */
+export const BOTH_PROVISIONAL = 30;
+
+/** A rated arena's wait counts in sweeps, as lichess's counts in missed waves; a guess. */
+export const WAIT_STEP_MS = SWEEP_MS;

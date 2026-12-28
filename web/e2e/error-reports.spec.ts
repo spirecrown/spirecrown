@@ -5,6 +5,10 @@ import { MAPS } from "../scripts/source-maps.ts";
 
 const isReport = (request: Request) => new URL(request.url()).pathname === "/api/errors";
 
+// Each report here must be accepted, so they don't share the other pages' address, whose reports
+// could use up its limit.
+test.use({ extraHTTPHeaders: { "cf-connecting-ip": "198.51.100.2" } });
+
 // One page for each script a page loads: footer.ts, rules.ts, learn.ts, start.ts, main.ts, and
 // account.ts.
 for (const [address, path] of [

@@ -2,6 +2,7 @@
 // origin, in the system webview, under the app's CSP, which e2e/tauri.e2e.json points at the local
 // server rather than the site.
 import { readdirSync } from "node:fs";
+import { PROTOCOL_VERSION } from "@spirecrown/protocol/version";
 import { $, browser, expect } from "@wdio/globals";
 import { loaded, path, visit } from "./pages";
 import { ORIGIN, SERVER } from "./server";
@@ -50,23 +51,30 @@ describe("every app", () => {
   });
 
   it("creates a room on a server that allows the app", async () => {
-    const result = await browser.execute(async (server) => {
-      const response = await fetch(`${server}/api/rooms?v=1`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ turnTime: "standard" }),
-      });
-      const { room } = (await response.json()) as { room: string };
-      const opened = await new Promise<boolean>((resolve) => {
-        const socket = new WebSocket(`${server.replace("http", "ws")}/api/rooms/${room}?v=1`);
-        socket.onopen = () => {
-          socket.close();
-          resolve(true);
-        };
-        socket.onerror = () => resolve(false);
-      });
-      return { status: response.status, room, opened };
-    }, SERVER);
+    // The function runs in the page, so it takes from here only what it is passed.
+    const result = await browser.execute(
+      async (server, version) => {
+        const response = await fetch(`${server}/api/rooms?v=${version}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ turnTime: "standard" }),
+        });
+        const { room } = (await response.json()) as { room: string };
+        const opened = await new Promise<boolean>((resolve) => {
+          const socket = new WebSocket(
+            `${server.replace("http", "ws")}/api/rooms/${room}?v=${version}`,
+          );
+          socket.onopen = () => {
+            socket.close();
+            resolve(true);
+          };
+          socket.onerror = () => resolve(false);
+        });
+        return { status: response.status, room, opened };
+      },
+      SERVER,
+      PROTOCOL_VERSION,
+    );
     expect(result.status).toBe(201);
     expect(result.room).toMatch(/^[a-z0-9]{10}$/);
     expect(result.opened).toBe(true);

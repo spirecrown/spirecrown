@@ -2,9 +2,13 @@
 // HttpOnly cookie or, in an app, as a bearer token; D1 keeps only its SHA-256, so a copy of the
 // database can't sign anyone in.
 import { newToken } from "@spirecrown/protocol";
+import type { RatingView } from "@spirecrown/protocol";
+import { ratingView } from "./glicko";
 import { FRESH_MS, MOD_VERIFIED_MS, SESSION_MS } from "./limits";
 import { moderated } from "./moderation";
 import type { ModeratedRow } from "./moderation";
+import { RATING_COLUMNS, ratedOf } from "./ratings";
+import type { RatingRow } from "./ratings";
 import { hashOf } from "./recovery";
 import type { Account } from "./room";
 
@@ -12,13 +16,14 @@ const TOKEN_BYTES = 32;
 const SESSION_SECONDS = SESSION_MS / 1000;
 
 /**
- * A request's session: the hash it is kept by, its account (with its mute's end while muted),
- * whether a moderator has closed the account, when it last proved itself and whether that was
- * lately, and whether a proof with user verification opens the moderator routes.
+ * A request's session: the hash it is kept by, its account (with its rating as the page sees it,
+ * and its mute's end while muted), whether a moderator has closed the account, when it last
+ * proved itself and whether that was lately, and whether a proof with user verification opens the
+ * moderator routes.
  */
 export interface Signed {
   hash: string;
-  account: Account;
+  account: Account & { rating: RatingView };
   closed: boolean;
   verifiedAt: number;
   fresh: boolean;
@@ -88,12 +93,20 @@ export async function sessionOf(
   now: number,
 ): Promise<Signed | null> {
   const token = tokenOf(request);
-  if (!token) return null;
-  const hash = await hashOf(token);
+  return token ? sessionByHash(db, await hashOf(token), now) : null;
+}
+
+/** The session kept by this hash, or null for an unknown or expired one. */
+export async function sessionByHash(
+  db: D1Database,
+  hash: string,
+  now: number,
+): Promise<Signed | null> {
   const row = await db
     .prepare(
       `SELECT accounts.id, accounts.name, accounts.closed_at, accounts.muted_until,
-         accounts.rename_due, sessions.verified_at, sessions.user_verified_at FROM sessions
+         accounts.rename_due, ${RATING_COLUMNS}, sessions.verified_at, sessions.user_verified_at
+       FROM sessions
        JOIN accounts ON accounts.id = sessions.account_id
        WHERE sessions.hash = ? AND sessions.expires_at > ?`,
     )
@@ -104,7 +117,12 @@ export async function sessionOf(
   const { closed, mutedUntil } = moderated(row, now);
   return {
     hash,
-    account: { id, name, ...(mutedUntil !== null && { mutedUntil }) },
+    account: {
+      id,
+      name,
+      rating: ratingView(ratedOf(row), now),
+      ...(mutedUntil !== null && { mutedUntil }),
+    },
     closed,
     verifiedAt: verified_at,
     fresh: now - verified_at < FRESH_MS,
@@ -112,7 +130,7 @@ export async function sessionOf(
   };
 }
 
-interface SessionRow extends ModeratedRow {
+interface SessionRow extends ModeratedRow, RatingRow {
   id: string;
   name: string;
   verified_at: number;

@@ -12,19 +12,19 @@ const a = await lobby("A");
 const b = await lobby("B");
 
 const seeking = a.next("seeking");
-a.send({ type: "seek", options: { turnTime: "standard" } });
+a.send({ type: "seek", options: { turnTime: "standard", rated: false } });
 await seeking;
 
 if (process.argv[2] === "long") {
   const opened = a.next("opened");
-  b.send({ type: "seek", options: { turnTime: "long" } });
+  b.send({ type: "seek", options: { turnTime: "long", rated: false } });
   await opened;
   const c = await lobby("C");
   console.log(`open seats: ${c.snapshot.seeks.length}; nothing paired`);
   for (const visitor of [a, b, c]) visitor.close();
 } else {
   const paired = a.next("paired");
-  b.send({ type: "seek", options: { turnTime: "standard" } });
+  b.send({ type: "seek", options: { turnTime: "standard", rated: false } });
   const { room: id } = await paired;
   await Promise.all([a.closed, b.closed]);
 

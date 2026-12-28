@@ -28,6 +28,9 @@ import type {
   PlayerCommand,
   PushSender,
   PushTarget,
+  RatingChange,
+  RatingOutcome,
+  RatingView,
   Refusal,
   RoomOptions,
   SeatView,
@@ -68,6 +71,11 @@ export interface Account {
   name: string;
   /** Set while a moderator has muted this account's phrases, as it was when the seat was taken. */
   mutedUntil?: number;
+  /**
+   * In a rated room, the account's rating as it was when the seat was taken, or as the room's last
+   * rated game left it; absent in a casual room and in records stored before.
+   */
+  rating?: RatingView;
 }
 
 /** What a report from this token's seat names: the opponent's account and the game as it stands. */
@@ -121,6 +129,8 @@ export interface Game {
   behind?: Behind;
   /** Set once the archive holds the finished game. */
   archived?: true;
+  /** Set once the archive holds a rated game: what its write did to the ratings. */
+  ratings?: RatingOutcome;
 }
 
 /**
@@ -135,6 +145,8 @@ export interface ArchivedRow {
   turnTime: TurnTime;
   turns: number;
   result: Result;
+  /** Played in a rated room. */
+  rated: boolean;
   seats: Record<Side, { account: string | null; token: string | null }>;
   setup: Setup;
   seed: string;
@@ -155,9 +167,11 @@ export interface RoomRecord {
   game: Game | null;
   /** Set for a room the lobby made; absent for an invite room, as in records stored before. */
   from?: "lobby";
+  /** The two accounts the lobby paired for a rated game; absent for a casual room. */
+  rated?: [string, string];
   /**
-   * Set for a rated game, by row 37: spectators see it a full round behind. Absent for a live
-   * game, as in records stored before.
+   * Set for a rated game: spectators see it a full round behind. Absent for a live game, as in
+   * records stored before.
    */
   delayed?: true;
   /** The outbox: finished games the archive has yet to hold. */
@@ -225,8 +239,23 @@ export class Room {
   readonly #record: RoomRecord;
   readonly #context: RoomContext;
 
-  static create(id: string, options: RoomOptions, now: number, from?: "lobby"): RoomRecord {
-    return { id, options, createdAt: now, seats: {}, game: null, ...(from && { from }) };
+  /** A new room; a rated one is bound to the two accounts the lobby paired, and delayed. */
+  static create(
+    id: string,
+    options: RoomOptions,
+    now: number,
+    from?: "lobby",
+    rated?: [string, string] | null,
+  ): RoomRecord {
+    return {
+      id,
+      options,
+      createdAt: now,
+      seats: {},
+      game: null,
+      ...(from && { from }),
+      ...(rated && { rated, delayed: true }),
+    };
   }
 
   constructor(record: RoomRecord, context: RoomContext) {
@@ -380,17 +409,21 @@ export class Room {
 
   /**
    * The archive has written the game with this id: it leaves the outbox, and if it is still the
-   * room's game, both seats and the spectators hear where it is. A game the archive declined to
-   * keep (`held` false), and one a rematch has replaced, only leave the outbox.
+   * room's game, both seats and the spectators hear where it is and what its write did to the
+   * ratings. A game the archive declined to keep (`held` false), and one a rematch has replaced,
+   * only leave the outbox. A rated game's changes become its players' seat ratings either way.
    */
-  archived(id: string, held = true): Outgoing[] {
+  archived(id: string, held = true, ratings: RatingOutcome | null = null): Outgoing[] {
     const queued = this.#record.unarchived ?? [];
-    if (!queued.some((row) => row.id === id)) return [];
-    this.#record.unarchived = queued.filter((row) => row.id !== id);
+    const row = queued.find((each) => each.id === id);
+    if (!row) return [];
+    this.#record.unarchived = queued.filter((each) => each !== row);
+    if (ratings?.kind === "rated") this.#rerate(row, ratings.changes);
     const { game } = this.#record;
     if (!held || game?.id !== id) return [];
     game.archived = true;
-    const message = this.#archived(id);
+    if (ratings) game.ratings = ratings;
+    const message = this.#archived(game, id);
     return [
       { to: "both", message },
       { to: "watchers", message },
@@ -479,10 +512,12 @@ export class Room {
   /**
    * Seats the player under the token they drew, with their account if they are signed in. A join
    * sent again, as after its answer was lost with the socket, finds the seat that token took, as a
-   * hello with it would, and leaves its account as it is.
+   * hello with it would, and leaves its account as it is. A rated room seats only its two
+   * accounts, each once.
    */
   #join(seat: Side | null, team: Placement[], token: string, account: Account | null): Reply {
     if (this.seatOf(token)) return this.connect(token, seat);
+    if (!this.#admits(account)) return this.#refuse(seat, [], "rated-seat");
     if (seat || this.#record.game) return this.#refuse(seat, [], "full");
     const rules = validateTeam(team);
     if (rules.length > 0) return this.#refuse(seat, [], "team", rules);
@@ -493,10 +528,25 @@ export class Room {
       rematch: false,
       push: null,
       language: this.#context.language,
-      ...(account && { account }),
+      ...(account && { account: this.#kept(account) }),
     };
     const sync = side === "south" ? this.#begin() : [];
     return { seat: side, out: [...this.#announce(side), ...sync] };
+  }
+
+  /** What a seat keeps of its player's account: the rating only in a rated room, which shows it. */
+  #kept(account: Account): Account {
+    if (this.#record.rated) return account;
+    const { id, name, mutedUntil } = account;
+    return { id, name, ...(mutedUntil !== undefined && { mutedUntil }) };
+  }
+
+  /** Whether a join from this account may take a seat: any, unless the room is rated. */
+  #admits(account: Account | null): boolean {
+    const { rated, seats } = this.#record;
+    if (!rated) return true;
+    if (!account || !rated.includes(account.id)) return false;
+    return SIDES.every((side) => seats[side]?.account?.id !== account.id);
   }
 
   #command(seat: Side | null, sent: PlayerCommand, at: number): Reply {
@@ -518,6 +568,19 @@ export class Room {
       return this.#refuse(seat, out, "rule", [error.rule]);
     }
     return { seat, out };
+  }
+
+  /**
+   * Each player's seat takes the rating their rated game left them, found by account, as a
+   * rematch may have swapped the sides; the room's next message, as a rematch's, shows it.
+   */
+  #rerate({ seats }: ArchivedRow, changes: Record<Side, RatingChange | null>): void {
+    const accounts = SIDES.map((side) => this.#record.seats[side]?.account);
+    for (const side of SIDES) {
+      const account = accounts.find((each) => each && each.id === seats[side].account);
+      const after = changes[side]?.after;
+      if (account && after) account.rating = after;
+    }
   }
 
   /** Both players asked: a new game with the same teams, sides swapped, and a new seed. */
@@ -674,12 +737,13 @@ export class Room {
    * `watching` caller counts among the spectators.
    */
   #room(you: Side | null, here: Side | null, watching = false): ServerMessage {
-    const { options, seats } = this.#record;
+    const { options, seats, rated } = this.#record;
     const view = (side: Side): SeatView => ({
       taken: seats[side] !== undefined,
       connected: seats[side] !== undefined && (side === here || this.#context.connected(side)),
       rematch: seats[side]?.rematch ?? false,
       name: seats[side]?.account?.name ?? null,
+      rating: seats[side]?.account?.rating ?? null,
     });
     return {
       type: "room",
@@ -690,6 +754,7 @@ export class Room {
       push: this.#context.push,
       watchers: this.#context.watchers() + (watching ? 1 : 0),
       delayed: this.#record.delayed ?? false,
+      rated: rated !== undefined,
     };
   }
 
@@ -697,8 +762,8 @@ export class Room {
     return { type: "reveal", seed: game.seed };
   }
 
-  #archived(id: string): ServerMessage {
-    return { type: "archived", game: id };
+  #archived(game: Game, id: string): ServerMessage {
+    return { type: "archived", game: id, ratings: game.ratings ?? null };
   }
 
   /**
@@ -708,7 +773,9 @@ export class Room {
   #whole(game: Game, sync: ServerMessage): Outgoing[] {
     const messages = [sync];
     if (game.state.result) messages.push(this.#reveal(game));
-    if (game.state.result && game.archived && game.id) messages.push(this.#archived(game.id));
+    if (game.state.result && game.archived && game.id) {
+      messages.push(this.#archived(game, game.id));
+    }
     return messages.map((message) => ({ to: "caller", message }));
   }
 
@@ -729,6 +796,7 @@ export class Room {
       turnTime: options.turnTime,
       turns: game.state.turn,
       result,
+      rated: this.#record.rated !== undefined,
       seats: { north: seat("north"), south: seat("south") },
       setup: game.setup,
       seed: game.seed,

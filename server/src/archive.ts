@@ -1,6 +1,6 @@
-// The archive of finished online games in D1: the room's write, a game read with its players'
-// names as they are now, an account's history, and what deleting, making, and exporting an
-// account does to its games.
+// The archive of finished online games in D1: the room's write, which changes a rated game's
+// ratings with it, a game read with its players' names as they are now, an account's history, and
+// what deleting, making, and exporting an account does to its games.
 import { otherSide, SIDES } from "@spirecrown/engine";
 import { HISTORY_PAGE, isGameId } from "@spirecrown/protocol";
 import type {
@@ -9,10 +9,12 @@ import type {
   GameHistory,
   GameListing,
   Player,
+  RatingOutcome,
   SignUp,
 } from "@spirecrown/protocol";
 import type { Result, Side } from "@spirecrown/engine";
 import { GUEST_GAME_MS } from "./limits";
+import { bothMoved, changesOf, rateRow, STALE } from "./ratings";
 import { hashOf } from "./recovery";
 import type { ArchivedRow } from "./room";
 import { answer, malformed, problem } from "./routes";
@@ -39,10 +41,11 @@ interface GameRow {
   south_signed: number;
   north_name: string | null;
   south_name: string | null;
+  rated: number;
 }
 
 const COLUMNS = `games.id, ended_at, expires_at, rules, turn_time, turns, result, north_id,
-  south_id, north_signed, south_signed, north.name AS north_name, south.name AS south_name`;
+  south_id, north_signed, south_signed, north.name AS north_name, south.name AS south_name, rated`;
 const JOINED = `games LEFT JOIN accounts AS north ON north.id = north_id
   LEFT JOIN accounts AS south ON south.id = south_id`;
 
@@ -84,27 +87,38 @@ function listingOf(row: GameRow, accountId: string): GameListing {
   };
 }
 
+/** What the archive's write did: whether it holds the game, and what it did to the ratings. */
+export interface Archived {
+  held: boolean;
+  /** Null for a casual game. */
+  ratings: RatingOutcome | null;
+}
+
 /**
- * Writes a finished game, at most once: a game written before is left as it is. Each seat's
- * account is kept only if it still exists, the room only with a guest seat's token hash, for a
- * sign-up's claim, a guest's game expires GUEST_GAME_MS after it ends, and a game whose signed-in
- * players have all deleted their accounts is not written. Whether the archive holds the game now.
+ * The statement that writes the game, at most once: a game written before is left as it is. Each
+ * seat's account is kept only if it still exists, the room only with a guest seat's token hash,
+ * for a sign-up's claim, a guest's game expires GUEST_GAME_MS after it ends, and a game whose
+ * signed-in players have all deleted their accounts is not written.
  */
-export async function insertGame(db: D1Database, row: ArchivedRow): Promise<boolean> {
+async function gameRow(
+  db: D1Database,
+  row: ArchivedRow,
+  rated: boolean,
+): Promise<D1PreparedStatement> {
   const { north, south } = row.seats;
   const hashed = (token: string | null) => (token === null ? null : hashOf(token));
   const { setup, seed, commitment, record, final } = row;
   const stored: Stored = { setup, seed, commitment, record, final };
-  const { meta } = await db
+  return db
     .prepare(
       `WITH seat (north_id, south_id) AS (
          SELECT (SELECT id FROM accounts WHERE id = ?9), (SELECT id FROM accounts WHERE id = ?10)
        )
        INSERT INTO games (id, room, ended_at, expires_at, rules, turn_time, turns, result, north_id,
-         south_id, north_signed, south_signed, north_token, south_token, game)
+         south_id, north_signed, south_signed, north_token, south_token, game, rated)
        SELECT ?1, CASE WHEN coalesce(?13, ?14) IS NOT NULL THEN ?2 END, ?3,
          CASE WHEN north_id IS NULL AND south_id IS NULL THEN ?3 + ?4 END,
-         ?5, ?6, ?7, ?8, north_id, south_id, ?11, ?12, ?13, ?14, ?15
+         ?5, ?6, ?7, ?8, north_id, south_id, ?11, ?12, ?13, ?14, ?15, ?16
        FROM seat
        WHERE (?11 = 0 AND ?12 = 0) OR north_id IS NOT NULL OR south_id IS NOT NULL
        ON CONFLICT (id) DO NOTHING`,
@@ -125,11 +139,57 @@ export async function insertGame(db: D1Database, row: ArchivedRow): Promise<bool
       await hashed(north.token),
       await hashed(south.token),
       await gzip(JSON.stringify(stored)),
-    )
-    .run();
-  if (meta.changes > 0) return true;
+      rated ? 1 : 0,
+    );
+}
+
+/** Whether the archive holds this game, and if so whether it changed ratings; null if not held. */
+function held(db: D1Database, id: string): Promise<{ rated: number } | null> {
+  return db.prepare("SELECT rated FROM games WHERE id = ?").bind(id).first<{ rated: number }>();
+}
+
+/** Writes the game's row and these statements in one batch, and says whether the archive holds it. */
+async function write(
+  db: D1Database,
+  row: ArchivedRow,
+  rated: boolean,
+  statements: D1PreparedStatement[] = [],
+): Promise<boolean> {
+  const [written] = await db.batch([await gameRow(db, row, rated), ...statements]);
+  if ((written?.meta.changes ?? 0) > 0) return true;
   // Written before, as when a write's answer was lost, or declined.
-  return (await db.prepare("SELECT 1 FROM games WHERE id = ?").bind(row.id).first()) !== null;
+  return (await held(db, row.id)) !== null;
+}
+
+/** A game that changed no rating: unmoved if a player never moved, else for a deleted account. */
+function unrated(row: ArchivedRow): RatingOutcome {
+  return { kind: "unrated", why: bothMoved(row.record) ? "deleted" : "unmoved" };
+}
+
+/**
+ * Writes a finished game, at most once, and for a rated game in which both players moved, both
+ * ratings in the same batch. A rating changed between the read and the write fails the batch,
+ * which is tried again from a fresh read. A rated game written before has its changes read back,
+ * as the archive marked it when it was written.
+ */
+export async function insertGame(db: D1Database, row: ArchivedRow): Promise<Archived> {
+  if (!row.rated) return { held: await write(db, row, false), ratings: null };
+  const before = await held(db, row.id);
+  if (before) {
+    const ratings: RatingOutcome = before.rated
+      ? { kind: "rated", changes: await changesOf(db, row.id) }
+      : unrated(row);
+    return { held: true, ratings };
+  }
+  if (!bothMoved(row.record)) return { held: await write(db, row, false), ratings: unrated(row) };
+  for (;;) {
+    const { statements, outcome } = await rateRow(db, row);
+    try {
+      return { held: await write(db, row, statements.length > 0, statements), ratings: outcome };
+    } catch (error) {
+      if (!STALE.test(String(error))) throw error;
+    }
+  }
 }
 
 /** The game with this id, its players named as they are now, or null if the archive has none. */
@@ -150,6 +210,7 @@ export async function readGame(db: D1Database, id: string): Promise<ArchivedGame
     players: { north: playerOf(row, "north"), south: playerOf(row, "south") },
     ...stored,
     result: JSON.parse(row.result) as Result,
+    ratings: row.rated ? await changesOf(db, id) : null,
   };
 }
 

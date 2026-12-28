@@ -6,7 +6,7 @@ import type { CountRow } from "../src/counts";
 import { Lobby } from "../src/lobby";
 import type { LobbyOutgoing, Visitor } from "../src/lobby";
 import { Room } from "../src/room";
-import type { Game, Outgoing, Reply, RoomContext } from "../src/room";
+import type { Account, Game, Outgoing, Reply, RoomContext } from "../src/room";
 
 export const ID = "k7m2q9xr4t";
 export const START = 1_700_000_000_000;
@@ -61,15 +61,19 @@ interface TableOptions {
   /** The services the server can notify through: none by default, as in development. */
   push?: PushSender[];
   from?: "lobby";
-  /** Spectators see the game a full round behind, as row 37 marks a rated game. */
+  /** Spectators see the game a full round behind, as the lobby marks a rated game. */
   delayed?: true;
+  /** The two accounts the lobby paired for a rated game; the room is then the lobby's. */
+  rated?: [string, string];
+  /** The signed-in players who join, North first; guests when absent. */
+  accounts?: [Account, Account];
 }
 
 /**
  * A room with an injected clock, random source, set of connected seats, and count of spectators,
  * and nobody in it.
  */
-export function openRoom({ options, random, push = [], from, delayed }: TableOptions = {}) {
+export function openRoom({ options, random, push = [], from, delayed, rated }: TableOptions = {}) {
   const clock = { now: START };
   const online = new Set<Side>();
   const counts: CountRow[] = [];
@@ -84,7 +88,13 @@ export function openRoom({ options, random, push = [], from, delayed }: TableOpt
     language: "en-US",
     count: (row) => counts.push(row),
   };
-  const record = Room.create(ID, options ?? { turnTime: "standard" }, START, from);
+  const record = Room.create(
+    ID,
+    options ?? { turnTime: "standard" },
+    START,
+    rated ? "lobby" : from,
+    rated,
+  );
   const room = new Room(delayed ? { ...record, delayed } : record, context);
   return { room, context, clock, online, counts, watching };
 }
@@ -147,9 +157,13 @@ export function drawToken(): string {
   return newSeatToken((bytes) => crypto.getRandomValues(new Uint8Array(bytes)));
 }
 
-export function join(room: Room, team: Placement[] = TEAM): { reply: Reply; player: Player } {
+export function join(
+  room: Room,
+  team: Placement[] = TEAM,
+  account: Account | null = null,
+): { reply: Reply; player: Player } {
   const token = drawToken();
-  const reply = room.receive(null, { type: "join", team, token });
+  const reply = room.receive(null, { type: "join", team, token }, account);
   if (!reply.seat) throw new Error("the join was refused");
   return { reply, player: { side: reply.seat, token } };
 }
@@ -161,16 +175,19 @@ export function start({
   teams = [TEAM, TEAM],
   push,
   delayed,
+  rated,
+  accounts,
 }: TableOptions = {}): Table {
   const { room, context, clock, online, counts, watching } = openRoom({
     ...(options && { options }),
     ...(random && { random }),
     ...(push && { push }),
     ...(delayed && { delayed }),
+    ...(rated && { rated }),
   });
-  const north = join(room, teams[0]);
+  const north = join(room, teams[0], accounts?.[0]);
   online.add("north");
-  const south = join(room, teams[1]);
+  const south = join(room, teams[1], accounts?.[1]);
   online.add("south");
   return {
     room,
@@ -210,14 +227,14 @@ export function drive(room: Room, steps: number, random: () => number): Reply[] 
 }
 
 /**
- * A lobby with a clock at START, a counting random source, and these visitors, each heard at
- * START with no seat, or as given.
+ * A lobby with a clock at START, a counting random source, and these visitors, each a guest heard
+ * at START with no seat, or as given.
  */
 export function lobbyOf(...visitors: (string | Visitor)[]) {
   const clock = { now: START };
   const lobby = new Lobby(
     visitors.map((each) =>
-      typeof each === "string" ? { id: each, seek: null, heard: START } : each,
+      typeof each === "string" ? { id: each, seek: null, heard: START, account: null } : each,
     ),
     { now: () => clock.now, random: counting() },
   );

@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CaseView, LogEntry, QueueEntry, ReportView } from "@spirecrown/protocol";
 import { PROBLEMS } from "../src/api";
 import { showModeration } from "../src/mod-page";
-import { button, isShown, polyfillDialogs, showPage } from "./dom-helpers";
+import { button, isShown, polyfillDialogs, showPage, shownText } from "./dom-helpers";
 import { answer, ok, refused, sent, settle, standInServer } from "./fetch-helpers";
 import { memory } from "./helpers";
 import { matchOf, openTable } from "./online-helpers";
@@ -81,6 +81,7 @@ function caseOf(change: Partial<CaseView["account"]> = {}, rest: Partial<CaseVie
       closed: false,
       mutedUntil: null,
       renameDue: false,
+      rating: null,
       ...change,
     },
     reports,
@@ -554,6 +555,58 @@ describe("mod", () => {
     find<HTMLTextAreaElement>("#action-reason").value = REASON;
     await press("Reopen keltz's account");
     expect(status()).toBe("You can't act on your own account.");
+  });
+
+  // Ratings plan, test 57. A rating that was never rated has nothing to reset.
+  it("Reset the rating: its words, when it applies, and what the case says", async () => {
+    const offers = () => radio("Reset the rating") !== undefined;
+    const facts = () => shownText(find(".case-facts"));
+    await open();
+    await openKeltz();
+    expect(facts()).toContain("Not rated yet");
+    expect(offers()).toBe(false);
+    await openKeltz(caseOf({ rating: { rating: 1540, provisional: true } }));
+    expect(facts()).toMatch(/Rating:? 1540\?/);
+    expect(offers()).toBe(true);
+
+    await openKeltz(caseOf({ rating: { rating: 1612, provisional: false } }));
+    expect(facts()).toMatch(/Rating:? 1612(?!\?)/);
+    expect(facts()).not.toContain("Not rated yet");
+    choose("Reset the rating");
+    expect(shown(".rule")).toBe(true);
+    expect(shown(".days")).toBe(false);
+    expect(button("Reset keltz's rating")).toBeDefined();
+
+    const reset = caseOf(
+      {},
+      {
+        reports: caseOf().reports.map((each) => ({ ...each, outcome: "acted" as const })),
+        log: [entry(8, { action: "reset-rating" })],
+      },
+    );
+    answer("POST /api/mod/actions", ok(reset));
+    find<HTMLInputElement>('.rule input[value="fair-play"]').click();
+    find<HTMLTextAreaElement>("#action-reason").value = REASON;
+    await press("Reset keltz's rating");
+    await settle();
+    expect(sent.filter(({ key }) => key === "POST /api/mod/actions").at(-1)?.body).toEqual({
+      account: KELTZ,
+      action: "reset-rating",
+      term: "fair-play",
+      reason: REASON,
+    });
+    expect(status()).toBe(
+      "keltz's rating is reset to 1500, as a new player's, and 3 reports are resolved.",
+    );
+    expect(cells(find(".history tr"))).toEqual([
+      "10 December 2026",
+      "wren",
+      "Reset the rating",
+      "Fair play",
+      REASON,
+    ]);
+    expect(facts()).toContain("Not rated yet");
+    expect(offers()).toBe(false);
   });
 
   it("mod: the log pages back with Older entries", async () => {

@@ -18,6 +18,7 @@ import { archivedGame, GAME } from "./archive-helpers";
 import { button, isShown, shownText, showPage } from "./dom-helpers";
 import { memory } from "./helpers";
 import { answer, ok, refused, sent, settle, standInServer } from "./fetch-helpers";
+import { CHANGES } from "./helpers";
 
 const LOAD = `GET /api/games/${GAME}`;
 const FACTS =
@@ -97,6 +98,43 @@ describe("a game's page", () => {
     expect(text(".game-kept")).toBe("Kept while a player's account exists.");
     expect(text(".game h1")).toBe("keltz against Deleted player");
     expect(document.title).toBe("keltz against Deleted player | Spirecrown");
+  });
+
+  // Ratings plan, test 56. A player deleted since has no change left to show.
+  it("a rated game's page shows each player's change, and a casual game's shows none", async () => {
+    const mira = { kind: "account", name: "mira" } as const;
+    const rated = archivedGame({
+      keptUntil: null,
+      players: { north: { kind: "account", name: "keltz" }, south: mira },
+      ratings: CHANGES,
+    });
+    answer(LOAD, ok(rated));
+    await open();
+    const line = document.querySelector(".game-ratings");
+    const facts = document.querySelector(".game-facts");
+    expect(line?.tagName).toBe("P");
+    expect(shown(".game-ratings")).toBe(true);
+    expect(text(".game-ratings")).toBe(
+      "Rated. keltz: 1500? to 1742?, up 242. mira: 1540? to 1300?, down 240.",
+    );
+    expect(facts && line && facts.compareDocumentPosition(line)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(text(".game-facts")).toBe(FACTS);
+
+    const deleted = {
+      ...rated,
+      players: { north: { kind: "deleted" }, south: mira },
+      ratings: { north: null, south: CHANGES.south },
+    } as const;
+    answer(LOAD, ok(deleted));
+    await open();
+    expect(text(".game-ratings")).toBe("Rated. mira: 1540? to 1300?, down 240.");
+
+    answer(LOAD, ok(archivedGame()));
+    await open();
+    expect(shown(".game-ratings")).toBe(false);
+    expect(shownText(document.body)).not.toContain("Rated.");
   });
 
   // The commitment is the one the players were sent before the game, so a seed chosen after it,

@@ -7,8 +7,11 @@ import type {
   PlayerCommand,
   PushSender,
   PushTarget,
+  RatingOutcome,
+  RatingView,
   Refusal,
   RoomOptions,
+  SeekOptions,
   ServerMessage,
   Setup,
   TurnTime,
@@ -79,6 +82,7 @@ const REFUSALS: Record<Exclude<Refusal, Shown>, string> = {
   "phrase-rate": "Too many phrases at once. Wait a few seconds and try again.",
   muted: "A moderator has muted your phrases. Your account page says why and until when.",
   watching: "Spectators can only watch.",
+  "rated-seat": "This rated game is only for the two signed-in players the arenas paired.",
 };
 
 function refusalText(reason: Exclude<Refusal, Shown>, rules: string[]): string {
@@ -173,6 +177,8 @@ export class OnlineGame {
   #revealed: { seed: string; commitment: string } | null = null;
   /** The game's id once the archive holds it, at /g/<id>. */
   #archived: string | null = null;
+  /** What the archive's write did to the ratings, once it holds a rated game. */
+  #ratingOutcome: RatingOutcome | null = null;
   #notice: Notice | null = null;
   /** The team the player asked to join with, until the room seats them or refuses. */
   #joinWith: Placement[] | null = null;
@@ -291,6 +297,23 @@ export class OnlineGame {
     return this.#seen?.delayed ?? false;
   }
 
+  /** The game to seek again for New opponent: its turn time, rated if it was; null before. */
+  get seek(): SeekOptions | null {
+    const options = this.options;
+    return options && { ...options, rated: this.rated };
+  }
+
+  /** The lobby paired this room for a rated game. */
+  get rated(): boolean {
+    return this.#seen?.rated ?? false;
+  }
+
+  /** Each seat's rating in a rated room, as it was when the seat was taken; null otherwise. */
+  get ratings(): Record<Side, RatingView | null> {
+    const seats = this.#seen?.seats;
+    return { north: seats?.north.rating ?? null, south: seats?.south.rating ?? null };
+  }
+
   /** Each seat's player's name if they are signed in; null for a guest, a free seat, or before. */
   get names(): Record<Side, string | null> {
     const seats = this.#seen?.seats;
@@ -312,6 +335,11 @@ export class OnlineGame {
   /** The finished game's id once the archive holds it, for its page at /g/<id>; null before. */
   get archived(): string | null {
     return this.#archived;
+  }
+
+  /** What the archive's write did to a rated game's ratings; null before, and for a casual game. */
+  get ratingOutcome(): RatingOutcome | null {
+    return this.#ratingOutcome;
   }
 
   /** The side the server drew to move first in this game (rule 3.1), once it has begun. */
@@ -489,6 +517,7 @@ export class OnlineGame {
         break;
       case "archived":
         this.#archived = message.game;
+        this.#ratingOutcome = message.ratings;
         break;
       case "refused":
         this.#refused(message.reason, message.rules);
@@ -529,12 +558,13 @@ export class OnlineGame {
     const side = this.side;
     if (!side && !this.#watching) return;
     const { setup, commitment, record, timeLeftMs } = sync;
-    // A new game, the first or a rematch, starts with nothing said, no phrase that didn't go, and
-    // no page yet: the sides may have swapped.
+    // A new game, the first or a rematch, starts with nothing said, no phrase that didn't go, no
+    // page, and no rating change yet: the sides may have swapped.
     if (commitment !== this.#held?.commitment) {
       this.#said = { north: null, south: null };
       this.#phraseProblem = null;
       this.#archived = null;
+      this.#ratingOutcome = null;
     }
     // A watcher's match plays neither side, and sends nothing.
     const options = {

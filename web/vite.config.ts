@@ -103,6 +103,7 @@ export default defineConfig(({ command, isPreview }) => ({
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],
+    setupFiles: ["../protocol/tests/patience.ts"],
     // Drawing the whole unit guide takes a CI runner over four seconds, and Vitest allows five.
     testTimeout: 20_000,
   },

@@ -17,6 +17,7 @@ import { saveTeams } from "../src/team-store";
 import type { SavedTeam } from "../src/team-store";
 import { describe, expect, it, vi } from "vitest";
 import {
+  arenasGame,
   createSetup,
   linkedSetup,
   linkedTeam,
@@ -39,6 +40,9 @@ const DEFAULT: Setup = {
   computerTeam: "random",
   turnTimes: TURN_TIMES,
 };
+
+/** The same choice with Long turns online, as the arenas and the online game share them. */
+const LONG: Setup = { ...DEFAULT, turnTimes: { ...TURN_TIMES, online: "long" } };
 
 describe("setup: the new-game dialog's stored choice", () => {
   // Plan: the setup dialog stores and restores its choice.
@@ -93,6 +97,45 @@ describe("setup: the new-game dialog's stored choice", () => {
     const loaded = loadSetup({ getItem: () => stored });
     expect(loaded.level).toBe("beginner");
     expect(resolveSetup(loaded, () => 0, []).level).toBe("beginner");
+  });
+
+  // Ratings plan, test 59: the arenas' choice of a rated or a casual game is stored beside its
+  // turn time, and a choice stored before ratings has none.
+  it("the stored setup keeps the arenas' rated choice", () => {
+    const storage = memory();
+    for (const rated of [true, false]) {
+      const setup: Setup = { ...DEFAULT, rated };
+      saveSetup(storage, setup);
+      expect(loadSetup(storage)).toEqual(setup);
+    }
+    saveSetup(storage, LONG);
+    expect(loadSetup(storage)).not.toHaveProperty("rated");
+
+    // Anything but true or false is dropped, and the rest of the choice is kept.
+    for (const rated of ["yes", 1, null]) {
+      const stored = JSON.stringify({ ...LONG, rated });
+      expect(loadSetup({ getItem: () => stored }), String(rated)).toEqual(LONG);
+    }
+  });
+
+  // The arenas open on Rated, Standard turns until the player chooses another game.
+  it("the arenas' game is the stored choice, or Rated, Standard turns", () => {
+    expect(arenasGame(DEFAULT)).toEqual({ turnTime: "standard", rated: true });
+    expect(arenasGame({ ...LONG, rated: false })).toEqual({
+      turnTime: "long",
+      rated: false,
+    });
+  });
+
+  // The review: the new-game dialog saves Long turns and keeps the rated choice, and the pair it
+  // made, rated Long turns, is a game the lobby refuses.
+  it("Long turns chosen in the new-game dialog give the arenas casual Long turns", () => {
+    for (const rated of [true, undefined]) {
+      expect(arenasGame({ ...LONG, ...(rated && { rated }) })).toEqual({
+        turnTime: "long",
+        rated: false,
+      });
+    }
   });
 });
 
@@ -351,6 +394,16 @@ describe("setup: review fixes", () => {
     expect(blocked.getItem("spirecrown.turn-notifications")).toBe("on");
     blocked.removeItem("spirecrown.turn-notifications");
     expect(blocked.getItem("spirecrown.turn-notifications")).toBeNull();
+  });
+
+  // The dialog doesn't show the arenas' rated choice, so a game started from it keeps that choice.
+  it("setup: a game started from the dialog keeps the arenas' rated choice", () => {
+    const storage = memory();
+    saveSetup(storage, { ...DEFAULT, rated: false });
+    const { doc, dialog, setup } = setupDialog(storage);
+    setup.open(true);
+    dialog.dispatchEvent(new (doc.defaultView?.Event ?? Event)("close"));
+    expect(loadSetup(storage).rated).toBe(false);
   });
 
   // Review: an empty name made a blank option.

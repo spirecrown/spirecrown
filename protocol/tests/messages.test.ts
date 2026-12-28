@@ -15,7 +15,13 @@ import {
   PROTOCOL_VERSION,
   PUSH_SERVICES,
 } from "../src/index";
-import type { ClientMessage, ErrorReport, PlayerCommand, ServerMessage } from "../src/index";
+import type {
+  ClientMessage,
+  ErrorReport,
+  PlayerCommand,
+  RatingOutcome,
+  ServerMessage,
+} from "../src/index";
 import { versioned } from "../src/version";
 import { TEAM, TOKEN } from "./helpers";
 
@@ -200,14 +206,16 @@ describe("the messages a client may send", () => {
     expectTypeOf<Extract<PlayerCommand, { type: "timeout" }>>().toBeNever();
   });
 
-  // Game archive plan, test 15: the game is in the archive, at /g/<game>.
+  // Game archive plan, test 15: the game is in the archive, at /g/<game>. The ratings plan adds
+  // what the game did to the ratings, null for a casual game.
   it("the server's archived message names the game", () => {
-    expectTypeOf<{ type: "archived"; game: string }>().toExtend<ServerMessage>();
+    expectTypeOf<{ type: "archived"; game: string; ratings: null }>().toExtend<ServerMessage>();
     expectTypeOf<Extract<ServerMessage, { type: "archived" }>>().toEqualTypeOf<{
       type: "archived";
       game: string;
+      ratings: RatingOutcome | null;
     }>();
-    const archived: ServerMessage = { type: "archived", game: "k7m2q9xr4t" };
+    const archived: ServerMessage = { type: "archived", game: "k7m2q9xr4t", ratings: null };
     expect(archived.type).toBe("archived");
   });
 });

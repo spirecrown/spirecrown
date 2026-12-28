@@ -4,6 +4,7 @@
 // moderation.ts.
 import type { GameState, Side } from "@spirecrown/engine";
 import type { Played, RoomOptions, Setup } from "./messages";
+import type { RatingView } from "./ratings";
 
 /** What a player may report an opponent for. */
 export const REPORT_REASONS = ["name", "cheating", "conduct", "other"] as const;
@@ -21,7 +22,15 @@ export const TERM_NAMES: Record<Term, string> = {
 };
 
 /** What a moderator may do to an account. */
-export const ACTIONS = ["rename", "mute", "unmute", "close", "reopen", "dismiss"] as const;
+export const ACTIONS = [
+  "rename",
+  "mute",
+  "unmute",
+  "close",
+  "reopen",
+  "dismiss",
+  "reset-rating",
+] as const;
 export type Action = (typeof ACTIONS)[number];
 
 /** What the log holds: the actions, and the role's grants and revokes made in the database. */
@@ -35,7 +44,7 @@ export const NOTE_MAX = 500;
 export const REASON_MAX = 500;
 
 /** The actions that rest on a rule of the terms. */
-export const RULED: readonly Action[] = ["rename", "mute", "close"];
+export const RULED: readonly Action[] = ["rename", "mute", "close", "reset-rating"];
 
 /** The game a report names, copied when it is sent, so that it outlives the room. */
 export interface GameSnapshot {
@@ -50,7 +59,7 @@ export interface GameSnapshot {
 /** An action on the player's own account, as their account page tells them. */
 export interface Notice {
   at: number;
-  action: "rename" | "mute" | "unmute" | "close" | "reopen";
+  action: "rename" | "mute" | "unmute" | "close" | "reopen" | "reset-rating";
   term: Term | null;
   /** The moderator's words. */
   reason: string;
@@ -119,6 +128,8 @@ export interface CaseView {
     closed: boolean;
     mutedUntil: number | null;
     renameDue: boolean;
+    /** Null while it has never been rated, or since a reset. */
+    rating: RatingView | null;
   };
   reports: ReportView[];
   /** How many of its reports are open, those past the 50 shown included. */

@@ -1,6 +1,7 @@
-import { effects, unitIn, UNITS } from "@spirecrown/engine";
+import { effects, otherSide, SIDES, unitIn, UNITS } from "@spirecrown/engine";
 import type { Direction, Forecast, GameState, Side, UnitState } from "@spirecrown/engine";
 import { GUEST_GAME_DAYS } from "@spirecrown/protocol";
+import { changeSentences } from "@spirecrown/protocol/ratings";
 import { tokenBody, turned, unitSwatch } from "./grid";
 import { anyDialogOpen, html, setText, svg, term } from "./dom";
 import type { Match, MatchView, Mode } from "./match";
@@ -34,6 +35,27 @@ export function diceText(checked: boolean | null): string {
   return checked
     ? "Dice checked: every roll came from the seed the server fixed before the game."
     : "Dice check failed: the rolls don't match the seed the server fixed before the game, so they can't be trusted.";
+}
+
+/** Why a rated game changed no rating. */
+const UNRATED = {
+  unmoved: "Not rated: the game ended before both players had moved.",
+  deleted: "Not rated: a player's account was deleted during the game.",
+};
+
+/**
+ * What a rated game did to the ratings, once the archive holds it: for a player, "Your rating:
+ * 1500? to 1742?, up 242. mira: 1540? to 1300?, down 240.", and for a spectator each player by
+ * name, leaving out an account deleted since; or why no rating changed. Empty before the outcome
+ * comes.
+ */
+function ratingLine(online: OnlineGame): string {
+  const outcome = online.ratingOutcome;
+  if (!outcome) return "";
+  if (outcome.kind === "unrated") return UNRATED[outcome.why];
+  const { side, names } = online;
+  const who = (each: Side) => (each === side ? "Your rating" : (names[each] ?? "a guest"));
+  return changeSentences(outcome.changes, side ? [side, otherSide(side)] : SIDES, who).join(" ");
 }
 
 type Act = (command: (match: Match) => void) => void;
@@ -338,6 +360,8 @@ export function createPanel(
   // A status region shown with the dice line and filled once the game is written, so that the
   // link is read out as it comes (WCAG 4.1.3).
   const archive = html(doc, "p", { class: "result-archive", role: "status" });
+  // Filled with what a rated game did to the ratings, as the archive's write tells it.
+  const rating = html(doc, "p", { class: "result-rating", role: "status" });
   const asked = html(doc, "p", { class: "rematch-line", role: "status" });
   // Built once and only reworded, so that a redraw doesn't drop the focus on the link.
   const fieldedWords = html(doc, "span");
@@ -375,6 +399,7 @@ export function createPanel(
     fieldedLine,
     dice,
     archive,
+    rating,
     asked,
     // Filled by createPhrases after an online game.
     html(doc, "div", {
@@ -471,15 +496,16 @@ export function createPanel(
   }
 
   /**
-   * The dialog's online parts: the dice check, the game's page once the archive holds it, and the
-   * rematch, or for a spectator the dice check, the page, and the way to other games, or none
-   * after a local game.
+   * The dialog's online parts: the dice check, the game's page once the archive holds it with the
+   * ratings' change for a rated game, and the rematch, or for a spectator the dice check, the page,
+   * the ratings, and the way to other games, or none after a local game.
    */
   function showOnline(online: OnlineGame | null): void {
     const { screen } = online ?? {};
     const over = screen?.kind === "over" ? screen : null;
     const watcher = online?.role === "watcher";
     for (const part of [dice, archive, asked]) part.hidden = !over;
+    rating.hidden = !over || !online?.rated;
     rematchButton.hidden = !over || watcher;
     opponentButton.hidden = !over || online?.role !== "paired";
     othersButton.hidden = !over || !watcher;
@@ -500,6 +526,7 @@ export function createPanel(
     } else {
       archive.replaceChildren();
     }
+    setText(rating, ratingLine(online));
     setText(asked, watcher ? watcherRematchText(online) : rematchText(online));
     rematchButton.setAttribute("aria-disabled", String(!canRematch(online)));
   }

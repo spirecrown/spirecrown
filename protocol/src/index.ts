@@ -80,6 +80,7 @@ export type {
   LobbyRefusal,
   LobbyServerMessage,
   SeekEnd,
+  SeekOptions,
   SeekView,
 } from "./lobby";
 export { parseAction, parseReport } from "./moderation";
@@ -119,6 +120,8 @@ export {
 } from "./sign-up";
 export type { NameProblem } from "./sign-up";
 export { PHRASES } from "./phrases";
+export { changeSentences, changeText, isRatable, playerText, ratingText } from "./ratings";
+export type { Glicko, RatedPlayer, RatingChange, RatingOutcome, RatingView } from "./ratings";
 export {
   byCodePoint,
   dataFileName,

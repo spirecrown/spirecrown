@@ -39,13 +39,9 @@ async function open(page: Page, load: () => Promise<void>): Promise<{ asked: Pag
   // stops before it asks for a module, that is the failure to report.
   let stopped: unknown;
   void import("../src/start").catch((error: unknown) => (stopped = error));
-  // On a busy machine the import alone can take over a second, which is as long as waitFor waits.
-  await vi.waitFor(
-    () => {
-      if (asked.length === 0) throw stopped ?? new Error("start.ts has asked for no page module");
-    },
-    { timeout: 4_000 },
-  );
+  await vi.waitFor(() => {
+    if (asked.length === 0) throw stopped ?? new Error("start.ts has asked for no page module");
+  });
   return { asked };
 }
 

@@ -14,7 +14,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * keltz against a guest: twenty seeded commands of the duel, their rolls drawn from the seed, and
- * then South's surrender. A guest game, kept for 30 days, with the 42 turns of the plan's example.
+ * then South's surrender. A guest game, kept for 30 days, with the 42 turns of the plan's example,
+ * and so one that changed no rating.
  */
 export function archivedGame(over: Partial<ArchivedGame> = {}): ArchivedGame {
   const setup = setupOf(DUEL, DUEL);
@@ -36,6 +37,7 @@ export function archivedGame(over: Partial<ArchivedGame> = {}): ArchivedGame {
     record: [...played.record, end],
     final,
     result: final.result,
+    ratings: null,
     ...over,
   };
 }

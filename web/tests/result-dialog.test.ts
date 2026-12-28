@@ -15,14 +15,16 @@ import { keepGame } from "../src/keep-game";
 import { createPanel } from "../src/panel";
 import { decodeTeam, readLink, teamLink } from "../src/team-code";
 import { button, isShown, polyfillDialogs, shownText } from "./dom-helpers";
-import { arena, HITS, KNIGHT, matchAt, memoryShelf, newMatch, sorted } from "./helpers";
+import { arena, CHANGES, HITS, KNIGHT, matchAt, memoryShelf, newMatch, sorted } from "./helpers";
 import {
   home,
   loneLink,
   matchOf,
   MIDDLE,
   openTable,
+  OUTCOME,
   playerOn,
+  ratedGame,
   started,
   stepUp,
   strike,
@@ -236,7 +238,7 @@ describe("result dialog: an online game", () => {
     const { setup, commitment, record, state } = table.game;
     const link = loneLink();
     const { game } = playerOn(link, { role: "guest" });
-    const taken = { taken: true, connected: true, rematch: false, name: null };
+    const taken = { taken: true, connected: true, rematch: false, name: null, rating: null };
     link.wire.open();
     link.wire.deliver({
       type: "room",
@@ -247,6 +249,7 @@ describe("result dialog: an online game", () => {
       push: [],
       watchers: 0,
       delayed: false,
+      rated: false,
     });
     link.wire.deliver({ type: "sync", setup, commitment, record, state, timeLeftMs: 0 });
     link.wire.deliver({ type: "reveal", seed: "00".repeat(32) });
@@ -723,5 +726,101 @@ describe("result dialog: the kept game", () => {
     expect(id).toEqual(expect.any(String));
     expect((await shelf.all()).map((game) => [game.id, game.mode])).toEqual([[id, "table"]]);
     expect(await keepGame(match, how, Promise.reject(new Error("no storage")))).toBeNull();
+  });
+});
+
+// The ratings plan's tests 53 to 55, each named by its number: the dialog's line about the
+// ratings, which comes with the line about the game's page.
+describe("result dialog: a rated game", () => {
+  const KELTZ_UP = "1500? to 1742?, up 242";
+  const MIRA_DOWN = "1540? to 1300?, down 240";
+
+  function ratingElement(): Element | null {
+    return document.querySelector(".result-rating");
+  }
+
+  /** What the dialog's line about the ratings says, if it is shown. */
+  function ratingLine(): string | null {
+    const line = ratingElement();
+    return isShown(line) ? (line.textContent ?? "").replace(/\s+/g, " ").trim() : null;
+  }
+
+  /** A rated game that South, mira, surrendered to keltz, with a spectator who saw it end. */
+  function ratedToTheEnd() {
+    const seats = ratedGame();
+    const watcher = seats.table.watcher();
+    matchOf(seats.south).surrender();
+    seats.table.settle();
+    return { ...seats, watcher };
+  }
+
+  // Plan, test 53. The line comes while the dialog is open, so it is a status region that is
+  // there, empty, before it is filled (WCAG 4.1.3).
+  it("the result dialog shows each player's rating change once the game is archived", () => {
+    const { table, north, south, watcher } = ratedToTheEnd();
+    const { panel } = dialogFor(matchOf(north), north.game);
+    const line = ratingElement();
+    expect(line?.tagName).toBe("P");
+    expect(line?.getAttribute("role")).toBe("status");
+    expect(ratingLine()).toBe("");
+    const page = document.querySelector(".result-archive");
+    expect(page && line && page.compareDocumentPosition(line)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+
+    table.archive(OUTCOME);
+    panel.update(matchOf(north), north.game);
+    expect(ratingElement()).toBe(line);
+    expect(ratingLine()).toBe(`Your rating: ${KELTZ_UP}. mira: ${MIRA_DOWN}.`);
+    // The same words are not written again, so they are not read out again.
+    const words = line?.firstChild;
+    panel.update(matchOf(north), north.game);
+    expect(line?.firstChild).toBe(words);
+
+    dialogFor(matchOf(south), south.game);
+    expect(ratingLine()).toBe(`Your rating: ${MIRA_DOWN}. keltz: ${KELTZ_UP}.`);
+    dialogFor(matchOf(watcher), watcher.game);
+    expect(ratingLine()).toBe(`keltz: ${KELTZ_UP}. mira: ${MIRA_DOWN}.`);
+  });
+
+  // Plan, test 54.
+  it("the result dialog says why a rated game changed no rating", () => {
+    for (const [why, words] of [
+      ["unmoved", "Not rated: the game ended before both players had moved."],
+      ["deleted", "Not rated: a player's account was deleted during the game."],
+    ] as const) {
+      const { table, north, watcher } = ratedToTheEnd();
+      table.archive({ kind: "unrated", why });
+      for (const page of [north, watcher]) {
+        dialogFor(matchOf(page), page.game);
+        expect(ratingLine(), why).toBe(words);
+      }
+    }
+  });
+
+  // The review: a game written again after a player's account was deleted is read back with that
+  // side's change gone, and the line leaves it out.
+  it("the result dialog leaves out the change of an account deleted since", () => {
+    const { table, north, south } = ratedToTheEnd();
+    table.archive({ kind: "rated", changes: { ...CHANGES, south: null } });
+    dialogFor(matchOf(north), north.game);
+    expect(ratingLine()).toBe(`Your rating: ${KELTZ_UP}.`);
+    dialogFor(matchOf(south), south.game);
+    expect(ratingLine()).toBe(`keltz: ${KELTZ_UP}.`);
+  });
+
+  // Plan, test 55.
+  it("a casual game's dialog says nothing of ratings", () => {
+    const { table, host, guest } = ended();
+    const watcher = table.watcher();
+    const { panel } = dialogFor(matchOf(host), host.game);
+    table.archive();
+    panel.update(matchOf(host), host.game);
+    for (const page of [host, guest, watcher]) {
+      dialogFor(matchOf(page), page.game);
+      expect(archiveLine()).not.toBeNull();
+      expect(ratingElement()?.textContent ?? "").toBe("");
+      expect(shownText(panel.dialog)).not.toMatch(/rating|rated/i);
+    }
   });
 });

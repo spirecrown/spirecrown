@@ -3,28 +3,34 @@
 import { env, exports } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import { expect } from "vitest";
-import type { Placement, Side } from "@spirecrown/engine";
+import { apply, createGame, RULES_VERSION } from "@spirecrown/engine";
+import type { Command, Placement, Side } from "@spirecrown/engine";
+import { commitTo, newGameId } from "@spirecrown/protocol";
 import type {
   ClientMessage,
   LobbyClientMessage,
   LobbyServerMessage,
+  Played,
+  SeekOptions,
   ServerMessage,
 } from "@spirecrown/protocol";
-import { versioned } from "@spirecrown/protocol/version";
-import { TEAM } from "../../protocol/tests/helpers";
+import { PROTOCOL_VERSION, versioned } from "@spirecrown/protocol/version";
+import { DUEL, setupOf, TEAM } from "../../protocol/tests/helpers";
+import type { ArchivedRow } from "../src/room";
 import { softPasskey } from "./authenticator";
 import type { SoftPasskey } from "./authenticator";
-import { drawToken } from "./helpers";
+import { drawToken, ID } from "./helpers";
 
 // The origin wrangler.jsonc allows, and the rooms' and the lobby's addresses at the protocol's
 // version.
 export const ORIGIN = "https://spirecrown.com";
 export const ROOMS = "https://spirecrown.com/api/rooms";
-export const BASE = `${ROOMS}?v=1`;
-export const LOBBY = "https://spirecrown.com/api/lobby?v=1";
+export const VERSION = String(PROTOCOL_VERSION);
+export const BASE = `${ROOMS}?v=${VERSION}`;
+export const LOBBY = `https://spirecrown.com/api/lobby?v=${VERSION}`;
 
 /** A room's socket address, at the protocol's version unless another is given. */
-export function roomAddress(room: string, version = "1", site = ORIGIN): string {
+export function roomAddress(room: string, version = VERSION, site = ORIGIN): string {
   return `${site}/api/rooms/${room}?v=${version}`;
 }
 
@@ -74,7 +80,7 @@ export async function createRoom(headers: Record<string, string> = {}): Promise<
 export function upgrade(
   room: string,
   origin: string,
-  version = "1",
+  version = VERSION,
   headers: Record<string, string> = {},
 ): Promise<Response> {
   return exports.default.fetch(roomAddress(room, version), {
@@ -130,7 +136,7 @@ export function listen<In extends { type: string }, Out>(response: Response) {
 
 /** An open socket to a room, its upgrade sent with these headers too. */
 export async function open(room: string, headers: Record<string, string> = {}) {
-  return listen<ServerMessage, ClientMessage>(await upgrade(room, ORIGIN, "1", headers));
+  return listen<ServerMessage, ClientMessage>(await upgrade(room, ORIGIN, VERSION, headers));
 }
 
 export type Client = Awaited<ReturnType<typeof open>>;
@@ -153,10 +159,13 @@ export async function openWatcher(room: string, address = newAddress()): Promise
   return client;
 }
 
-/** An open socket to the lobby, from its own address unless one is given. */
-export async function openLobby(address = newAddress()) {
+/**
+ * An open socket to the lobby, from its own address unless one is given, and signed in with this
+ * session's cookie if one is given.
+ */
+export async function openLobby(address = newAddress(), cookie: string | null = null) {
   const response = await exports.default.fetch(LOBBY, {
-    headers: { Upgrade: "websocket", Origin: ORIGIN, "cf-connecting-ip": address },
+    headers: { ...withSession(cookie), Upgrade: "websocket", "cf-connecting-ip": address },
   });
   return listen<LobbyServerMessage, LobbyClientMessage>(response);
 }
@@ -191,14 +200,11 @@ export async function startedGame(
 }
 
 /**
- * Ends a started game: `side` surrenders, the player to move unless given, and both players hear
- * the seed revealed.
+ * Ends a started game: `side` surrenders, the player to move unless given, as the record's `at`th
+ * command, the first unless given, and both players hear the seed revealed.
  */
-export async function surrender(
-  { players, first }: Awaited<ReturnType<typeof startedGame>>,
-  side: Side = first,
-) {
-  players[side].send({ type: "command", command: { type: "surrender" }, at: 0 });
+export async function surrender({ players, first }: Started, side: Side = first, at = 0) {
+  players[side].send({ type: "command", command: { type: "surrender" }, at });
   await Promise.all([players.north.nextOfType("reveal"), players.south.nextOfType("reveal")]);
 }
 
@@ -207,6 +213,17 @@ export function storedKeys(stub: DurableObjectStub): Promise<string[]> {
   return runInDurableObject(stub, async (_instance, state) => [
     ...(await state.storage.list()).keys(),
   ]);
+}
+
+export type Started = Awaited<ReturnType<typeof startedGame>>;
+
+/** Two players' socket headers, signed in with these cookies, North's first, or as guests. */
+export function cookieHeaders([north, south]: (string | null)[]): [
+  Record<string, string>,
+  Record<string, string>,
+] {
+  const cookie = (each: string | null = null) => (each ? { Cookie: each } : {});
+  return [cookie(north), cookie(south)];
 }
 
 /** The headers of a request that a page on `origin` signed in with this cookie sends. */
@@ -354,20 +371,24 @@ export function act(cookie: string, body: object): Promise<Response> {
  * A game North surrendered, so that South won, its players signed in with these cookies, North's
  * first, or guests.
  */
-export async function finishedGame([north, south]: (string | null)[] = []) {
-  const cookie = (each = null as string | null) => (each ? { Cookie: each } : {});
-  const game = await startedGame(undefined, [cookie(north), cookie(south)]);
+export async function finishedGame(cookies: (string | null)[] = []) {
+  const game = await startedGame(undefined, cookieHeaders(cookies));
   await surrender(game, "north");
   return game;
 }
 
-/** The game's id, once both players hear that the game is in the archive. */
-export async function archivedAs(clients: readonly Client[]): Promise<string> {
+/** What each of these sockets hears once the game is in the archive, the same for all. */
+export async function heardArchived(clients: readonly Client[]) {
   const heard = await Promise.all(clients.map((client) => client.nextOfType("archived")));
   const [first] = heard;
   if (!first) throw new Error("no players");
   expect(heard).toEqual(clients.map(() => first));
-  return first.game;
+  return first;
+}
+
+/** The game's id, once both players hear that the game is in the archive. */
+export async function archivedAs(clients: readonly Client[]): Promise<string> {
+  return (await heardArchived(clients)).game;
 }
 
 /** A finished game, as finishedGame plays one, that the archive holds under `id`. */
@@ -402,4 +423,114 @@ export function run(sql: string, ...values: unknown[]) {
   return env.DB.prepare(sql)
     .bind(...values)
     .run();
+}
+
+export function guestSeat() {
+  return { account: null, token: drawToken() };
+}
+
+export function accountSeat(account: string) {
+  return { account, token: null };
+}
+
+const SURRENDER = { type: "surrender", side: "south" } as const;
+
+/**
+ * A row as a room queues one: a game of the DUEL between guests that South surrendered, at once
+ * unless these commands were played first, each by the side to move.
+ */
+export function rowOf(over: Partial<ArchivedRow> = {}, played: Command[] = []): ArchivedRow {
+  const setup = setupOf(DUEL, DUEL);
+  let final = createGame(setup);
+  const record: Played[] = [];
+  for (const command of [...played, SURRENDER]) {
+    record.push({ by: command === SURRENDER ? SURRENDER.side : final.toMove, command, rolls: [] });
+    final = apply(final, command).state;
+  }
+  if (!final.result) throw new Error("the surrender did not end the game");
+  return {
+    id: newGameId((bytes) => crypto.getRandomValues(new Uint8Array(bytes))),
+    room: ID,
+    endedAt: Date.now(),
+    rules: RULES_VERSION,
+    turnTime: "standard",
+    turns: final.turn,
+    result: final.result,
+    rated: false,
+    seats: { north: guestSeat(), south: guestSeat() },
+    setup,
+    seed: "a".repeat(64),
+    commitment: commitTo("a".repeat(64)),
+    record,
+    final,
+    ...over,
+  };
+}
+
+/** What a rated seek asks for. */
+export const RATED: SeekOptions = { turnTime: "standard", rated: true };
+
+/**
+ * Two players who signed up, keltz and mira unless named, sought Rated in the lobby, the first
+ * before the second, and were paired: their cookies, and the rated room the lobby made for them.
+ * Each leaves the lobby for the room, as a page does.
+ */
+export async function ratedPair(names: [string, string] = ["keltz", "mira"]) {
+  const cookies: string[] = [];
+  const visitors = [];
+  for (const name of names) {
+    const { cookie } = await signUp(name);
+    const visitor = await openLobby(undefined, cookie);
+    visitor.send({ type: "seek", options: RATED });
+    cookies.push(cookie);
+    visitors.push(visitor);
+  }
+  const [first, second] = await Promise.all(
+    visitors.map((visitor) => visitor.nextOfType("paired")),
+  );
+  if (!first) throw new Error("no one was paired");
+  expect(second).toEqual(first);
+  for (const visitor of visitors) {
+    visitor.socket.close(1000);
+    await visitor.closed;
+  }
+  return { room: first.room, options: first.options, cookies };
+}
+
+/** A rated game begun: the first player named is North, the second South. */
+export async function ratedGame(names?: [string, string]) {
+  const { room, cookies } = await ratedPair(names);
+  return { ...(await startedGame(room, cookieHeaders(cookies))), cookies };
+}
+
+/**
+ * Each player gives a command, a pass that ends their turn, the first to move first; then the
+ * passes go on until it is `next`'s turn, if one is named. The record's length after them.
+ */
+export async function bothMove(game: Started, next?: Side): Promise<number> {
+  let toMove = game.syncs[0]?.state.toMove;
+  let at = 0;
+  while (toMove && (at < 2 || (next && toMove !== next))) {
+    game.players[toMove].send({ type: "command", command: { type: "pass" }, at });
+    const [played] = await Promise.all(game.clients.map((client) => client.nextOfType("played")));
+    toMove = played?.state.toMove;
+    at += 1;
+  }
+  return at;
+}
+
+/**
+ * Each player gives a command and South surrenders, so that a rated game changes both ratings:
+ * what both players hear once the archive has written it.
+ */
+export async function playedOut(game: Started) {
+  await surrender(game, "south", await bothMove(game));
+  return heardArchived(game.clients);
+}
+
+/** A rated game played out and archived: its id, and what both players heard of it. */
+export async function ratedAndArchived(names?: [string, string]) {
+  const game = await ratedGame(names);
+  const archived = await playedOut(game);
+  return { ...game, id: archived.game, archived };
 }

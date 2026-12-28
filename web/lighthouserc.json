@@ -181,7 +181,7 @@
           "aggregationMethod": "pessimistic",
           "assertions": {
             "resource-summary:document:size": ["error", { "maxNumericValue": 10240 }],
-            "resource-summary:script:size": ["error", { "maxNumericValue": 40960 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 46080 }],
             "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 40960 }],
             "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
             "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
@@ -208,7 +208,7 @@
           "matchingUrlPattern": "^https?://[^/]+/(privacy|terms)$",
           "aggregationMethod": "pessimistic",
           "assertions": {
-            "resource-summary:document:size": ["error", { "maxNumericValue": 25600 }],
+            "resource-summary:document:size": ["error", { "maxNumericValue": 30720 }],
             "resource-summary:script:size": ["error", { "maxNumericValue": 15360 }],
             "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 10240 }],
             "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],

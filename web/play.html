@@ -32,25 +32,34 @@
         <h2 id="arenas-heading" tabindex="-1">Arenas</h2>
         <p class="arenas-intro">
           Play someone online now. Sit at an open arena to play whoever is waiting there, or press
-          Quick game: it seats you at the longest-waiting arena with your turn time, or opens one
-          for you. Games here are casual, with no ratings. You can also watch any game in play.
+          Quick game: it seats you at the arena that has waited longest for your kind of game, or
+          for a rated game at the one nearest your rating, or opens one for you. Rated games change
+          both players' ratings; a rating with a question mark is still provisional and settles
+          after a few rated games. You can also watch any game in play.
         </p>
         <p class="arenas-other"><a href="/play">Play the computer or a friend instead</a></p>
         <p class="arenas-counts"></p>
         <p class="connection" role="status"></p>
+        <p class="arenas-you"></p>
         <div class="arenas-start">
           <label for="arenas-team">Your team</label>
           <select id="arenas-team"></select>
-          <fieldset>
-            <legend>Turn time</legend>
-            <label>
-              <input type="radio" name="arenas-turn-time" value="standard" /> Standard turns
+          <fieldset class="arenas-game">
+            <legend>Game</legend>
+            <label class="rated-choice">
+              <input type="radio" name="arenas-game" value="rated" /> Rated, Standard turns
             </label>
             <label>
-              <input type="radio" name="arenas-turn-time" value="long" /> Long turns, three times as
-              long
+              <input type="radio" name="arenas-game" value="standard" /> Casual, Standard turns
+            </label>
+            <label>
+              <input type="radio" name="arenas-game" value="long" /> Casual, Long turns, three times
+              as long
             </label>
           </fieldset>
+          <p class="arenas-sign-in" hidden>
+            Rated games are for signed-in players. <a href="/account">Sign in</a> to play them.
+          </p>
           <button type="button" class="quick primary">Quick game</button>
         </div>
         <div class="arenas-waiting" hidden>

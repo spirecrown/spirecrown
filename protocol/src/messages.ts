@@ -6,13 +6,14 @@ import type { GameCount } from "./counts";
 import { SEAT_TOKEN } from "./ids";
 import { PHRASES } from "./phrases";
 import type { Phrase } from "./phrases";
+import type { RatingOutcome, RatingView } from "./ratings";
 import { REPORT_LIMITS, scrubbed } from "./report";
 import type { ErrorReport } from "./report";
 
 // Parsers are interpreted, never compiled with `Function`, which the site's CSP forbids.
 z.config({ jitless: true });
 
-const turnTime = z.enum(["standard", "long"]);
+export const turnTime = z.enum(["standard", "long"]);
 export type TurnTime = z.infer<typeof turnTime>;
 
 export const roomOptions = z.strictObject({ turnTime });
@@ -169,7 +170,9 @@ export type Refusal =
   /** A spectator's socket sent something other than its one hello. */
   | "watching"
   /** The room already has as many spectators as it takes. */
-  | "crowded";
+  | "crowded"
+  /** A join to a rated room from anyone but its two accounts. */
+  | "rated-seat";
 
 export interface SeatView {
   taken: boolean;
@@ -177,6 +180,11 @@ export interface SeatView {
   rematch: boolean;
   /** The account's name if the player is signed in, null for a guest. */
   name: string | null;
+  /**
+   * The seat's rating in a rated room, as it was when the seat was taken or as the room's last
+   * rated game left it; null otherwise.
+   */
+  rating: RatingView | null;
 }
 
 export type ServerMessage =
@@ -192,6 +200,8 @@ export type ServerMessage =
       watchers: number;
       /** Spectators see this game a full round behind. */
       delayed: boolean;
+      /** The lobby paired this room for a rated game. */
+      rated: boolean;
     }
   | {
       type: "sync";
@@ -206,5 +216,5 @@ export type ServerMessage =
   | { type: "refused"; reason: Refusal; rules?: string[] }
   | { type: "reveal"; seed: string }
   | { type: "phrase"; side: Side; phrase: Phrase }
-  /** The game is in the archive, at /g/<game>. */
-  | { type: "archived"; game: string };
+  /** The game is in the archive, at /g/<game>; `ratings` is null for a casual game. */
+  | { type: "archived"; game: string; ratings: RatingOutcome | null };

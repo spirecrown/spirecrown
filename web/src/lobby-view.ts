@@ -1,5 +1,6 @@
 import { otherSide, SIDES } from "@spirecrown/engine";
 import type { Side } from "@spirecrown/engine";
+import { playerText } from "@spirecrown/protocol/ratings";
 import type { TurnTime } from "@spirecrown/protocol";
 import { count } from "@spirecrown/protocol/words";
 import type { Status } from "./connection";
@@ -69,14 +70,20 @@ function watchersText(game: OnlineGame): string {
 
 /**
  * Who plays, once both seats are taken: a player's opponent, "Playing against keltz" or "Playing
- * against a guest", and for a spectator both players, "North: keltz. South: a guest.".
+ * against a guest", and for a spectator both players, "North: keltz. South: a guest.". A rated
+ * game adds each rating and says so: "Playing against keltz, 1612. Rated.".
  */
 function playersText(game: OnlineGame, board: boolean): string {
-  const { side, names } = game;
-  const named = (each: Side) => names[each] ?? "a guest";
+  const { side, names, ratings, rated } = game;
+  const named = (each: Side) => {
+    const rating = ratings[each];
+    const name = names[each] ?? "a guest";
+    return rating ? playerText({ name, rating }) : name;
+  };
   if (!board) return "";
-  if (side) return `Playing against ${named(otherSide(side))}`;
-  return SIDES.map((each) => `${SIDE_NAMES[each]}: ${named(each)}.`).join(" ");
+  if (side) return `Playing against ${named(otherSide(side))}${rated ? ". Rated." : ""}`;
+  const both = SIDES.map((each) => `${SIDE_NAMES[each]}: ${named(each)}.`);
+  return [...both, ...(rated ? ["Rated."] : [])].join(" ");
 }
 
 /** The line about the players away: the opponent for a player, either side for a spectator. */

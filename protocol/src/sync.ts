@@ -2,8 +2,10 @@
 // two changes to one is the later, the body of a sync and its answer, and the data download. It
 // imports only types, so every page can load it (`@spirecrown/protocol/sync`) without zod; the
 // body's schema is in accounts.ts.
+import type { Side } from "@spirecrown/engine";
 import type { GameListing } from "./archive";
 import type { Notice, ReportReason } from "./moderation-views";
+import type { Glicko } from "./ratings";
 
 export const SYNC_KINDS = ["team", "setting"] as const;
 export type SyncKind = (typeof SYNC_KINDS)[number];
@@ -202,6 +204,10 @@ export interface AccountData {
     opponent: GameListing["opponent"]["kind"];
     rules: number;
   })[];
+  /** The Glicko-2 rating whole: the number, how sure it is, how much it has varied, and when. */
+  rating: Glicko & { ratedAt: string | null };
+  /** Each rated game's change to the rating, its deviation before grown to the game's end. */
+  ratingChanges: { game: string; at: string; side: Side; before: Glicko; after: Glicko }[];
   notices: (Omit<Notice, "at" | "endsAt"> & { at: string; endsAt: string | null })[];
   reportsSent: {
     at: string;

@@ -4,6 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { DEFAULT_TEAM } from "@spirecrown/engine";
 import type { ClientMessage, ServerMessage } from "@spirecrown/protocol";
+import { PROTOCOL_VERSION } from "@spirecrown/protocol/version";
 import { APP_ID } from "@spirecrown/protocol/downloads";
 import { $, browser, expect } from "@wdio/globals";
 import { createRoom, path, visit } from "./pages";
@@ -19,7 +20,7 @@ function seatToken(): string {
 
 /** A player in the test, on its own socket to the local server: the app's opponent. */
 function guest(room: string) {
-  const address = `${SERVER.replace(/^http/, "ws")}/api/rooms/${room}?v=1`;
+  const address = `${SERVER.replace(/^http/, "ws")}/api/rooms/${room}?v=${PROTOCOL_VERSION}`;
   // Node's WebSocket takes headers, which a browser sets for itself.
   const socket = new WebSocket(address, { headers: { Origin: ORIGIN } } as never);
   const heard: ServerMessage[] = [];

@@ -1,6 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
 import { newSeatToken, parseLobbyMessage } from "@spirecrown/protocol";
-import type { Counts, LiveView, LobbyServerMessage, RoomOptions } from "@spirecrown/protocol";
+import type {
+  Counts,
+  LiveView,
+  LobbyServerMessage,
+  RoomOptions,
+  SeekOptions,
+} from "@spirecrown/protocol";
 import {
   addressOf,
   COUNTS_MS,
@@ -10,14 +16,20 @@ import {
   SWEEP_MS,
 } from "./limits";
 import { Lobby } from "./lobby";
-import type { LobbyOutgoing, Pairing, Seek } from "./lobby";
+import type { LobbyAccount, LobbyOutgoing, Pairing, Seek } from "./lobby";
 import { logError, logging } from "./log";
+import { hashOf } from "./recovery";
+import { ACCOUNT_HEADER } from "./room-object";
 import { newRoom, randomBytes } from "./rooms";
+import { sessionByHash, tokenOf } from "./sessions";
 import { accept, admit, alarmBy, answerPings, attachmentOf, isOpen, send, shut } from "./sockets";
 import type { Metered } from "./sockets";
 
 /** The rooms whose games are in play, one key each: `playing:<room>`. */
 const PLAYING = "playing:";
+
+/** The answer to a seek or sit from a player already paired. */
+const PAIRING: LobbyServerMessage = { type: "refused", reason: "pairing" };
 
 /** When the counts last went to everyone, and whether they may have changed since. */
 const SENT = "sent";
@@ -29,13 +41,17 @@ interface Sent {
 
 /** What a room tells the lobby while its game is in play. */
 export interface Listing {
-  options: RoomOptions;
+  options: SeekOptions;
   /** An arena game, listed for watching; an invite game is counted only. */
   listed: boolean;
 }
 
-/** A game in play as the lobby stores it, with when it began; `true` was stored before listings. */
-type Stored = (Listing & { began: number }) | true;
+/**
+ * A game in play as the lobby stores it, with when it began; `true` was stored before listings,
+ * and a listing stored before ratings has no `rated`.
+ */
+type Stored =
+  (Omit<Listing, "options"> & { options: RoomOptions & { rated?: boolean }; began: number }) | true;
 
 /** A game in play, by its room. */
 interface Playing {
@@ -49,6 +65,13 @@ interface Attachment extends Metered {
   seek: Seek | null;
   /** When it opened or last sent a message; its pings are read from the runtime. */
   heard: number;
+  /**
+   * The signed-in player, as the Worker named them in ACCOUNT_HEADER and as their session reads
+   * at each seek or sit since; null for a guest.
+   */
+  account: LobbyAccount | null;
+  /** The hash of that player's session; null for a guest, or once the session has ended. */
+  session: string | null;
 }
 
 /** The lobby as some of its sockets hold it, and the socket of each visitor in it. */
@@ -59,6 +82,11 @@ interface View {
 
 function socketsOf({ sockets }: View, visitors: string[]): WebSocket[] {
   return visitors.flatMap((visitor) => sockets.get(visitor) ?? []);
+}
+
+/** What the lobby keeps of a signed-in account: no mute. */
+function lobbyAccount({ id, name, rating }: LobbyAccount): LobbyAccount {
+  return { id, name, rating };
 }
 
 /** The one lobby, as every room and the Worker reach it. */
@@ -93,8 +121,9 @@ export class LobbyObject extends DurableObject<Env> {
   }
 
   /**
-   * A WebSocket upgrade: the socket hears the whole lobby first. It is tagged with its address,
-   * which the runtime holds only while it is open, so that the lobby can count an address's sockets.
+   * A WebSocket upgrade: the socket hears the whole lobby first, and who it is. It is tagged with
+   * its address, which the runtime holds only while it is open, so that the lobby can count an
+   * address's sockets.
    */
   override async fetch(request: Request): Promise<Response> {
     if (this.#sockets().length >= LOBBY_SOCKETS) {
@@ -107,7 +136,16 @@ export class LobbyObject extends DurableObject<Env> {
       });
     }
     const now = Date.now();
-    const attachment = { visitor: newSeatToken(randomBytes), seek: null, heard: now };
+    const header = request.headers.get(ACCOUNT_HEADER);
+    const account = header ? lobbyAccount(JSON.parse(header) as LobbyAccount) : null;
+    const token = account && tokenOf(request);
+    const attachment = {
+      visitor: newSeatToken(randomBytes),
+      seek: null,
+      heard: now,
+      account,
+      session: token ? await hashOf(token) : null,
+    };
     const { client, server } = accept<Attachment>(this.ctx, attachment, now, [address]);
     const { lobby } = this.#around(server);
     const counts = await this.#counts();
@@ -134,16 +172,24 @@ export class LobbyObject extends DurableObject<Env> {
     const message = admit(ws, data, now, parseLobbyMessage);
     if (!message) return;
     const attachment = { ...attachmentOf<Attachment>(ws), heard: now };
+    // A session that ended, or an account closed or rerated, since the socket opened counts now.
+    if (message.type !== "cancel" && attachment.session) {
+      attachment.account = await this.#reread(attachment.session, attachment.account);
+      if (!attachment.account) attachment.session = null;
+    }
     ws.serializeAttachment(attachment);
-    if (this.#pairing.has(ws)) return send(ws, { type: "refused", reason: "pairing" });
+    if (this.#pairing.has(ws)) return send(ws, PAIRING);
 
     const view = this.#around(ws);
-    await this.#sweep(view);
-    const { out, pairing } = view.lobby.receive(attachment.visitor, message);
-    // The seats paired are written back before the await below, so no other event can take them.
+    const swept = await this.#sweep(view);
+    // A caller the sweep paired is already on its way to a room.
+    const { out, pairing } = swept.some(({ visitors }) => visitors.includes(attachment.visitor))
+      ? { out: [{ to: attachment.visitor, message: PAIRING }], pairing: null }
+      : view.lobby.receive(attachment.visitor, message);
+    // The seats paired are written back before the awaits below, so no other event can take them.
     this.#keep(view);
     this.#deliver(out, ws, view);
-    if (pairing) await this.#pair(pairing, view);
+    await this.#pairAll(pairing ? [...swept, pairing] : swept, view);
   }
 
   async #close(ws: WebSocket): Promise<void> {
@@ -156,10 +202,13 @@ export class LobbyObject extends DurableObject<Env> {
     await this.#mark();
   }
 
-  /** Sweeps every socket, and sends the counts if they may have changed. */
+  /**
+   * Sweeps every socket, pairing the rated seats whose wait now allows it, and sends the counts if
+   * they may have changed.
+   */
   async #alarm(): Promise<void> {
     const view = this.#view(this.#sockets());
-    await this.#sweep(view);
+    await this.#pairAll(await this.#sweep(view), view);
 
     if (this.#sockets().length === 0) return;
     const now = Date.now();
@@ -187,6 +236,11 @@ export class LobbyObject extends DurableObject<Env> {
     await this.#mark();
   }
 
+  /** Pairs each at once, so that every paired socket is marked before the first room is made. */
+  async #pairAll(pairings: Pairing[], view: View): Promise<void> {
+    await Promise.all(pairings.map((pairing) => this.#pair(pairing, view)));
+  }
+
   /**
    * Makes the paired room and sends both players its id, or tells both it failed. Until then
    * their sockets stay open to hear which, but can't seek or sit, so neither is promised twice.
@@ -194,7 +248,9 @@ export class LobbyObject extends DurableObject<Env> {
   async #pair(pairing: Pairing, view: View): Promise<void> {
     const players = socketsOf(view, pairing.visitors);
     for (const ws of players) this.#pairing.add(ws);
-    const room = await newRoom(this.env, pairing.options, "lobby").catch((error: unknown) => {
+    const { options, rated } = pairing;
+    const made = newRoom(this.env, { turnTime: options.turnTime }, "lobby", rated);
+    const room = await made.catch((error: unknown) => {
       logError("lobby", error);
       return null;
     });
@@ -207,14 +263,34 @@ export class LobbyObject extends DurableObject<Env> {
 
   /**
    * Closes the seats in this view that grew old, and its quiet sockets with their seats, telling
-   * everyone. A socket closed changes the counts.
+   * everyone, and returns the rated seats its waits now pair, already closed as taken. A socket
+   * closed changes the counts.
    */
-  async #sweep(view: View): Promise<void> {
-    const { out, quiet } = view.lobby.sweep();
+  async #sweep(view: View): Promise<Pairing[]> {
+    const { out, quiet, pairings } = view.lobby.sweep();
     this.#keep(view);
     for (const ws of socketsOf(view, quiet)) shut(ws, 1001, "No heartbeat");
     this.#deliver(out, null, view);
     if (quiet.length > 0) await this.#mark();
+    return pairings;
+  }
+
+  /**
+   * The account of this session as it is now: null once the session has ended or expired, or the
+   * account is closed or gone. No other event runs meanwhile, so that the lobby still answers each
+   * socket's messages in the order they were sent. A read that fails keeps the account `held`,
+   * since anything thrown here would reset the lobby and close every socket in it.
+   */
+  #reread(session: string, held: LobbyAccount | null): Promise<LobbyAccount | null> {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      try {
+        const signed = await sessionByHash(this.env.DB, session, Date.now());
+        return signed && !signed.closed ? lobbyAccount(signed.account) : null;
+      } catch (error) {
+        logError("lobby", error);
+        return held;
+      }
+    });
   }
 
   #sockets(): WebSocket[] {
@@ -228,10 +304,10 @@ export class LobbyObject extends DurableObject<Env> {
   #view(sockets: WebSocket[]): View {
     const byVisitor = new Map<string, WebSocket>();
     const visitors = sockets.map((ws) => {
-      const { visitor, seek, heard } = attachmentOf<Attachment>(ws);
+      const { visitor, seek, heard, account } = attachmentOf<Attachment>(ws);
       byVisitor.set(visitor, ws);
       const pinged = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? heard;
-      return { id: visitor, seek, heard: Math.max(heard, pinged) };
+      return { id: visitor, seek, heard: Math.max(heard, pinged), account };
     });
     const lobby = new Lobby(visitors, { now: () => Date.now(), random: randomBytes });
     return { lobby, sockets: byVisitor };
@@ -286,7 +362,10 @@ export class LobbyObject extends DurableObject<Env> {
       .flatMap(({ room, stored }) => (stored !== true && stored.listed ? [{ room, stored }] : []))
       .sort((a, b) => b.stored.began - a.stored.began)
       .slice(0, LIVE_GAMES)
-      .map(({ room, stored }) => ({ room, options: stored.options }));
+      .map(({ room, stored: { options } }) => ({
+        room,
+        options: { turnTime: options.turnTime, rated: options.rated ?? false },
+      }));
   }
 
   async #lastSent(): Promise<Sent> {

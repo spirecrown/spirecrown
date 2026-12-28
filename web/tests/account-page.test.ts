@@ -1121,6 +1121,18 @@ describe("account page: moderation", () => {
     expect(paragraphs(".standing").at(-1)).toBe(REDRESS);
   });
 
+  // Ratings plan, test 58. A reset changes nothing the account can do, so its notice is in the
+  // list and not at the top of the page.
+  it("a reset rating's notice says so", async () => {
+    const reset = notice({ action: "reset-rating", term: "fair-play" });
+    await open({ signedIn: view(1, standing({ notices: [reset] })) });
+    expect(shown(".standing")).toBe(false);
+    expect(text("#notices-heading")).toBe("Notices from the moderators");
+    expect([...document.querySelectorAll(".notices li")].map((each) => each.textContent)).toEqual([
+      `10 December 2026: a moderator reset your rating to 1500, under the terms' rule on Fair play. They wrote: “${REASON}”`,
+    ]);
+  });
+
   it("account page: Your reports lists each report with its state in words", async () => {
     answer(
       "GET /api/reports",
@@ -1224,6 +1236,8 @@ describe("account page: sync", () => {
       teams: [{ id: "t1", name: "Rush", code: "1AB", changedAt: "2026-12-10T11:00:00.000Z" }],
       settings: { scheme: "dark" },
       games: [],
+      rating: { rating: 1500, deviation: 500, volatility: 0.09, ratedAt: null },
+      ratingChanges: [],
       notices: [],
       reportsSent: [],
     };
