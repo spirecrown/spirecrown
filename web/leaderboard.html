@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <!-- head -->
+    <title>Leaderboard | Spirecrown</title>
+    <meta
+      name="description"
+      content="The 100 highest-rated Spirecrown players who played a rated game this week."
+    />
+    <link rel="canonical" href="https://spirecrown.com/leaderboard" />
+    <link rel="stylesheet" href="/src/play.css" />
+    <link rel="stylesheet" href="/src/leaderboard.css" />
+    <script type="module" src="/src/start.ts"></script>
+  </head>
+  <body class="play" data-page="leaderboard">
+    <header class="play-header">
+      <a class="home" href="/">Spirecrown</a>
+      <nav aria-label="Pages">
+        <a href="/play">Play</a>
+        <a href="/learn">Learn</a>
+        <a href="/team">Teams</a>
+        <a href="/games">My games</a>
+        <a href="/play?arenas">Arenas</a>
+        <a href="/rules">How to play</a>
+        <a href="/units">Units</a>
+        <a class="account-link" href="/account">Sign in</a>
+      </nav>
+    </header>
+    <main class="leaderboard-main">
+      <h1 tabindex="-1">Leaderboard</h1>
+      <p class="leaderboard-rules">
+        The 100 highest-rated players who played a rated game in the last 7 days. A rating is listed
+        once it has settled, shown without a question mark. The list is made again every 10 minutes.
+      </p>
+      <noscript>
+        <p class="noscript">Spirecrown needs JavaScript to show the leaderboard.</p>
+      </noscript>
+      <p class="loading" role="status"></p>
+      <p class="leaderboard-updated" hidden>Updated <time></time>.</p>
+      <section class="leaderboard" hidden>
+        <table>
+          <caption>
+            Players by rating, highest first
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Rank</th>
+              <th scope="col">Player</th>
+              <th scope="col">Rating</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </section>
+      <section class="leaderboard-empty" hidden>
+        <p></p>
+        <p><a href="/play?arenas">Play a rated game in the arenas</a></p>
+      </section>
+      <div class="leaderboard-failed" role="alert" hidden>
+        <p></p>
+        <button type="button">Try again</button>
+      </div>
+    </main>
+    <!-- footer -->
+  </body>
+</html>

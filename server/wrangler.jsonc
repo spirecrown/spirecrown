@@ -43,7 +43,8 @@
   ],
   // Room creation and error reports, 10 a minute each per client address, lobby connections, 20
   // a minute, watching sockets and account requests, 30 a minute each, game counts, 60 a minute,
-  // syncs, 30 a minute per account, and reads of saved games, 60 a minute.
+  // syncs, 30 a minute per account, and reads of saved games, profiles, and the leaderboard, 60 a
+  // minute.
   "ratelimits": [
     { "name": "CREATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
     { "name": "LOBBY_LIMIT", "namespace_id": "1002", "simple": { "limit": 20, "period": 60 } },
@@ -58,8 +59,9 @@
   // for three months. `web/privacy.html` says what one holds.
   "analytics_engine_datasets": [{ "binding": "GAMES", "dataset": "spirecrown_games" }],
   // Daily at 04:00 UTC, expired sessions, challenges, app codes, and guests' games are deleted,
-  // and deleted teams over a year old.
-  "triggers": { "crons": ["0 4 * * *"] },
+  // and deleted teams over a year old; and every 10 minutes the leaderboard is remade
+  // (src/limits.ts's SWEEP_CRON and LEADERBOARD_CRON).
+  "triggers": { "crons": ["0 4 * * *", "*/10 * * * *"] },
   "vars": {
     // The origins allowed to create and open rooms besides the Worker's own, separated by commas:
     // the site, and the desktop app's pages, tauri://localhost on macOS and Linux and

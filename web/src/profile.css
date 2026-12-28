@@ -1,35 +1,15 @@
-/* A player's profile: one column of its sections, and the rating chart, which scales with the
-   page. */
+/* A player's profile: one column of its sections (play.css's .profile-main), and the rating
+   chart, which scales with the page. */
 
-/* Its margin and padding are play.css's, with the other pages' main columns. */
-.profile-main {
-  max-width: 44rem;
-  text-align: start;
-}
-
-.profile h1,
-.profile-missing h1,
 .profile h2 {
+  margin: 1.5rem 0 0.5rem;
   font-family: var(--display);
   font-weight: 600;
   letter-spacing: 0.06em;
 }
 
-.profile h1,
-.profile-missing h1 {
-  margin: 0.5rem 0;
-}
-
-.profile h2 {
-  margin: 1.5rem 0 0.5rem;
-}
-
 .profile h3 {
   margin: 1rem 0 0.25rem;
-}
-
-.profile p {
-  margin: 0.25rem 0;
 }
 
 .profile-units,

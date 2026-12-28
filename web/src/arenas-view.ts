@@ -117,6 +117,7 @@ export function createArenas(
   const heading = find<HTMLElement>(section, "#arenas-heading");
   const intro = find<HTMLElement>(section, ".arenas-intro");
   const other = find<HTMLElement>(section, ".arenas-other");
+  const leaderboard = find<HTMLElement>(section, ".arenas-leaderboard");
   const you = find<HTMLElement>(section, ".arenas-you");
   const counts = find<HTMLElement>(section, ".arenas-counts");
   const line = find<HTMLElement>(section, ".connection");
@@ -143,7 +144,19 @@ export function createArenas(
   const actions = find<HTMLElement>(section, ".notice-actions");
   const reload = find<HTMLButtonElement>(actions, ".reload");
   /** What the bar beside the board leaves out. */
-  const offBoard = [heading, intro, other, you, counts, listHeading, list, news, computer, warning];
+  const offBoard = [
+    heading,
+    intro,
+    other,
+    leaderboard,
+    you,
+    counts,
+    listHeading,
+    list,
+    news,
+    computer,
+    warning,
+  ];
 
   // The last visit's arenas and words are not this one's.
   list.replaceChildren();

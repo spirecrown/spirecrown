@@ -50,3 +50,11 @@ export function inApp(
 export function siteOrigin(where: Where = location): string {
   return inApp(where) ? (import.meta.env.VITE_SITE ?? SITE) : where.origin;
 }
+
+/**
+ * The full address of the site's page at `path`, on `siteOrigin`: in the app, the link leaves for
+ * the site, which serves pages the app has none of, and a friend without the app can open.
+ */
+export function siteAddress(path: string, where: Where = location): string {
+  return new URL(path, siteOrigin(where)).href;
+}

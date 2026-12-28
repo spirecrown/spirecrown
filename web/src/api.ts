@@ -1,8 +1,8 @@
 // The pages' calls to the API routes, and the words for everything that can go wrong. It loads
-// neither the rules engine nor SimpleWebAuthn, so the play page's report dialog and the profile
-// page can use it. Each call answers `{ ok: true, data }` or `{ ok: false, problem }`, and never
-// throws.
-import type { AccountProblem, GameHistory, Profile } from "@spirecrown/protocol";
+// neither the rules engine nor SimpleWebAuthn, so the play page's report dialog, the profile
+// page, and the leaderboard can use it. Each call answers `{ ok: true, data }` or
+// `{ ok: false, problem }`, and never throws.
+import type { AccountProblem, GameHistory, Leaderboard, Profile } from "@spirecrown/protocol";
 import { apiAddress } from "./address";
 import { jsonPost } from "./post";
 
@@ -141,6 +141,11 @@ export function gamesAt(path: string, before?: string): Promise<Result<GameHisto
 /** The profile of the player with this name. */
 export function profile(name: string): Promise<Result<Profile>> {
   return api(`/api/players/${name}`, { method: "GET" });
+}
+
+/** The leaderboard: the list, highest first, and when it was made. */
+export function leaderboard(): Promise<Result<Leaderboard>> {
+  return api("/api/leaderboard", { method: "GET" });
 }
 
 /** A page of the named player's games. */

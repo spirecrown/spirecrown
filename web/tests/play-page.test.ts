@@ -1,7 +1,7 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 import { createBoard } from "../src/board-view";
-import { builtPage, keptRoom, links, read, words } from "./dom-helpers";
+import { builtPage, keptRoom, links, PAGES, read, words } from "./dom-helpers";
 
 const html = read("play.html");
 const doc = builtPage("play.html");
@@ -149,8 +149,8 @@ describe("play.html", () => {
   // How-to-play plan: the header nav gains How to play after Teams. The unit guide: then Units.
   // Arenas plan: Arenas after Teams. The tutorial: Learn after Play's place, first here, since the
   // page leaves out itself. Accounts plan: the account link last. Replays plan: My games after
-  // Teams.
-  it("play.html: the header links to Learn, Teams, My games, Arenas, How to play, Units, and the account, in that order", () => {
+  // Teams. Leaderboard plan, test 19: Leaderboard just before the account link.
+  it("play.html: the header links to Learn, Teams, My games, Arenas, How to play, Units, Leaderboard, and the account, in that order", () => {
     const links = [...doc.querySelectorAll("header nav a")].map((link) => [
       link.textContent?.trim(),
       link.getAttribute("href"),
@@ -162,6 +162,7 @@ describe("play.html", () => {
       ["Arenas", "/play?arenas"],
       ["How to play", "/rules"],
       ["Units", "/units"],
+      ["Leaderboard", "/leaderboard"],
       ["Sign in", "/account"],
     ]);
   });
@@ -461,6 +462,7 @@ describe("games.html", () => {
       ["Arenas", "/play?arenas"],
       ["How to play", "/rules"],
       ["Units", "/units"],
+      ["Leaderboard", "/leaderboard"],
       ["Sign in", "/account"],
     ]);
 
@@ -499,6 +501,7 @@ describe("games.html", () => {
         ["Arenas", "/play?arenas"],
         ["How to play", "/rules"],
         ["Units", "/units"],
+        ["Leaderboard", "/leaderboard"],
         ["Sign in", "/account"],
       ]);
     }
@@ -710,5 +713,43 @@ describe("moderation", () => {
       expect(box.querySelector("caption")).toBe(caption);
     }
     expect(read("vite.config.ts")).toMatch(/mod: page\("mod\.html"\)/);
+  });
+});
+
+describe("leaderboard", () => {
+  // Leaderboard plan, test 20. Navigation repeated across pages keeps its order (WCAG 2.2 SC
+  // 3.2.3), and a page leaves its own link out, as play.html has no Play link.
+  it("pages: every header nav links Leaderboard just before the account link", () => {
+    for (const file of PAGES.filter((file) => file !== "leaderboard.html")) {
+      const link = builtPage(file).querySelector('header nav[aria-label="Pages"]')?.lastElementChild
+        ?.previousElementSibling;
+      expect(link?.getAttribute("href"), file).toBe("/leaderboard");
+      expect(link?.textContent?.trim(), file).toBe("Leaderboard");
+    }
+    expect(pagesNav(builtPage("leaderboard.html"))).toEqual([
+      ["Play", "/play"],
+      ["Learn", "/learn"],
+      ["Teams", "/team"],
+      ["My games", "/games"],
+      ["Arenas", "/play?arenas"],
+      ["How to play", "/rules"],
+      ["Units", "/units"],
+      ["Sign in", "/account"],
+    ]);
+  });
+
+  // Leaderboard plan, test 21. The home page's line closes its Ways to play, and the arenas' line
+  // follows their way to the other games.
+  it("index.html and the arenas link the leaderboard with the same sentence", () => {
+    const lines = [
+      builtPage("index.html").querySelector(".ways a[href='/leaderboard']")?.parentElement,
+      doc.querySelector("#arenas .arenas-other + .arenas-leaderboard"),
+    ];
+    for (const line of lines) {
+      expect(words(line)).toBe("The leaderboard lists the 100 highest-rated players this week.");
+      const link = line?.querySelector("a");
+      expect(link?.textContent).toBe("The leaderboard");
+      expect(link?.getAttribute("href")).toBe("/leaderboard");
+    }
   });
 });

@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { loadDownloads, platformOf, releasedText, showDownload, sizeText } from "../src/download";
 import type { Visitor } from "../src/download";
 import { DOWNLOADS } from "../../server/tests/release";
-import { isShown, showPage } from "./dom-helpers";
+import { isShown, showPage, text } from "./dom-helpers";
 
 const AGENTS = {
   safari:
@@ -23,10 +23,6 @@ const AGENTS = {
 
 function visitor(userAgent: string, maxTouchPoints = 0, platform?: string): Visitor {
   return { userAgent, maxTouchPoints, ...(platform && { userAgentData: { platform } }) };
-}
-
-function text(selector: string): string {
-  return document.querySelector(selector)?.textContent?.replace(/\s+/g, " ").trim() ?? "";
 }
 
 describe("download: the visitor's system", () => {

@@ -53,6 +53,11 @@
           when you delete your account.
         </li>
         <li>
+          While your rating is settled and you have played a rated game in the last 7 days, your
+          name and rating may be listed on the public leaderboard. Deleting your account takes you
+          off it at once.
+        </li>
+        <li>
           Anyone with an online game's link can watch it, and the arenas list their games for anyone
           to watch. Nothing is kept about who watches.
         </li>
@@ -299,6 +304,18 @@
         player's interest to see who they play and how strong they are.
       </p>
       <p data-binding="DB">
+        While your rating is settled, shown without a question mark, and you have played a rated
+        game in the last 7 days, your name and rating may be listed on the public leaderboard at
+        spirecrown.com/leaderboard, which shows the 100 highest ratings, highest first. The server
+        makes the list again every 10 minutes and keeps, for each place on it, your account and the
+        rating it had then, until a later list leaves you off. A closed account, a rating a
+        moderator reset, and a deleted account leave it at once. Search engines may list the
+        leaderboard; a rating settles only after at least 10 rated games, so everyone on it has a
+        profile that search engines may list too. There is no other way off the list than to play no
+        rated game for 7 days or to delete your account. We show the leaderboard because it's in
+        every player's interest to see who plays best.
+      </p>
+      <p data-binding="DB">
         If you report a player, the server keeps your report: your account, theirs, their name as it
         was in the game or on their profile, the reason, anything you wrote, and, for a report sent
         after a game, a copy of the game with both players' names. Only moderators read it, and the
@@ -423,11 +440,11 @@
         keeps none.
       </p>
       <p data-binding="ARCHIVE_LIMIT">
-        When you open a finished game's page or its picture, a player's profile, or its games, or
-        your account page lists your games, Cloudflare counts the reads of finished games from your
-        IP address in the last minute, and the server refuses more than 60, so that no one can flood
-        the archive. Cloudflare keeps that count for the minute it covers, and the game's server
-        keeps none.
+        When you open a finished game's page or its picture, a player's profile or its games, or the
+        leaderboard, or when your account page lists your games, Cloudflare counts these reads from
+        your IP address in the last minute, and the server refuses more than 60, so that no one can
+        flood the archive. Cloudflare keeps that count for the minute it covers, and the game's
+        server keeps none.
       </p>
       <p data-binding="PICTURES">
         The picture of a finished game's final board is drawn by a part of the server that is given

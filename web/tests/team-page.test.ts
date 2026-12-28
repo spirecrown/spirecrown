@@ -45,7 +45,7 @@ describe("team.html", () => {
   // How-to-play plan: the header nav gains How to play after Play. The unit guide: then Units.
   // Arenas plan: Arenas after Play. The tutorial: Learn after Play. Replays plan: My games in
   // Teams' place, after Learn.
-  it("team.html: the header links to Play, Learn, My games, Arenas, How to play, Units, and the account, in that order", () => {
+  it("team.html: the header links to Play, Learn, My games, Arenas, How to play, Units, Leaderboard, and the account, in that order", () => {
     const links = [...doc.querySelectorAll("header nav a")].map((link) => [
       link.textContent?.trim(),
       link.getAttribute("href"),
@@ -57,6 +57,7 @@ describe("team.html", () => {
       ["Arenas", "/play?arenas"],
       ["How to play", "/rules"],
       ["Units", "/units"],
+      ["Leaderboard", "/leaderboard"],
       ["Sign in", "/account"],
     ]);
   });

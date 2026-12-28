@@ -5,7 +5,7 @@ import { createScheduledController, runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { nameKeys, newId, replay } from "@spirecrown/protocol";
 import type { AccountView, CaseView, GameSnapshot, QueueEntry } from "@spirecrown/protocol";
-import { DAY_MS, MOD_LOG_MS } from "../src/limits";
+import { DAY_MS, MOD_LOG_MS, SWEEP_CRON } from "../src/limits";
 import { placeholderName } from "../src/moderation";
 import worker from "../src/worker";
 import { softPasskey } from "./authenticator";
@@ -656,6 +656,8 @@ describe("the log", () => {
     ).toEqual([{ action: "close", account_name: "keltz" }]);
   });
 
+  // Leaderboard plan, test 13: a scheduled run picks its job by its expression, so the run is the
+  // daily trigger's, by SWEEP_CRON.
   it("the daily sweep deletes old resolved reports and old log rows, and nothing else", async () => {
     const keltz = await account("keltz");
     const ann = await account("ann");
@@ -668,7 +670,7 @@ describe("the log", () => {
     const recent = await logRow(0);
     const old = await logRow(4 * YEAR);
 
-    await worker.scheduled(createScheduledController({ cron: "0 4 * * *" }), env);
+    await worker.scheduled(createScheduledController({ cron: SWEEP_CRON }), env);
 
     expect(await rows("SELECT resolved_at FROM reports")).toEqual([{ resolved_at: null }]);
     expect(await rows("SELECT id FROM mod_log WHERE id IN (?, ?)", recent, old)).toEqual([

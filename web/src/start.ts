@@ -1,9 +1,10 @@
-// The script play.html, team.html, units.html, games.html, game.html, and profile.html load. The
-// page's own module waits for the rules' WebAssembly before any of it runs, or on a game's page or
-// a profile for the server's answer, so the line saying the page is loading lives here, outside
-// that module, and so does the alert that replaces it if the page can't start: when the rules
-// can't load, or the page's own module throws as it runs. The footer's year and the header's
-// account link are written first, so they are right even when the page can't start.
+// The script play.html, team.html, units.html, games.html, game.html, profile.html, and
+// leaderboard.html load. The page's own module waits for the rules' WebAssembly before any of it
+// runs, or on a game's page, a profile, or the leaderboard for the server's answer, so the line
+// saying the page is loading lives here, outside that module, and so does the alert that replaces
+// it if the page can't start: when the rules can't load, or the page's own module throws as it
+// runs. The footer's year and the header's account link are written first, so they are right even
+// when the page can't start.
 // Errors are reported to the server from here on, and a page that can't start is reported too.
 // The service worker that keeps the game offline is registered here, and the alert's Reload
 // brings a new version if one waits. The play page's Larger board is wired here as well, so that
@@ -60,6 +61,12 @@ const PAGES: Record<string, Page> = {
     loading: "Loading your games…",
     failed:
       "Your games couldn't load. Reload to try again; if it keeps happening, check your connection.",
+  },
+  leaderboard: {
+    load: () => import("./leaderboard"),
+    loading: "Loading the leaderboard…",
+    failed:
+      "The leaderboard couldn't load. Reload to try again; if it keeps happening, check your connection.",
   },
   profile: {
     load: () => import("./profile"),

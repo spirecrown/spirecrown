@@ -52,11 +52,12 @@ describe("privacy", () => {
     expect(limited.map(([key]) => key).sort()).toEqual([
       "GET /api/account/games",
       "GET /api/games/:id",
+      "GET /api/leaderboard",
       "GET /api/players/:name",
       "GET /api/players/:name/games",
     ]);
     expect(line("ARCHIVE_LIMIT")).toMatch(
-      /^When you open a finished game's page or its picture, a player's profile, or its games, or your account page lists your games, Cloudflare counts the reads of finished games/,
+      /^When you open a finished game's page or its picture, a player's profile or its games, or the leaderboard, or when your account page lists your games, Cloudflare counts these reads/,
     );
   });
 

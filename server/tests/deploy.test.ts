@@ -156,11 +156,18 @@ describe("deploy", () => {
   it("deploy: Going live names every D1 migration and every API route", () => {
     const section = /\n## Going live \(once\)\n[\s\S]*?(?=\n## )/.exec(read("../README.md"))?.[0];
     const migrations = readdirSync(new URL("../migrations", import.meta.url));
-    const routes = ["accounts", "reports", "moderation", "sync", "archive", "profiles"].flatMap(
-      (file) =>
-        [...read(`../src/${file}.ts`).matchAll(/^ {2}"(?:GET|POST|DELETE) (\/api\/[^"]+)"/gm)].map(
-          ([, path]) => path ?? "",
-        ),
+    const routes = [
+      "accounts",
+      "reports",
+      "moderation",
+      "sync",
+      "archive",
+      "profiles",
+      "leaderboard",
+    ].flatMap((file) =>
+      [...read(`../src/${file}.ts`).matchAll(/^ {2}"(?:GET|POST|DELETE) (\/api\/[^"]+)"/gm)].map(
+        ([, path]) => path ?? "",
+      ),
     );
     expect(routes).toContain("/api/mod/actions");
     for (const name of [...migrations, ...routes]) expect(section, name).toContain(`\`${name}\``);

@@ -184,12 +184,13 @@ describe("index.html", () => {
   });
 
   // Storefront plan: the home page gets the game pages' nav (WCAG 3.2.3, Consistent Navigation).
-  it("16: Build a team links to the team builder, and the header's Pages nav links Play, Teams, and the account", () => {
+  it("16: Build a team links to the team builder, and the header's Pages nav links Play, Teams, Leaderboard, and the account", () => {
     const build = [...page().querySelectorAll("a")].find((a) => words(a) === "Build a team");
     expect(build?.getAttribute("href")).toBe("/team");
     expect(links(page().querySelectorAll('header nav[aria-label="Pages"] a'))).toEqual([
       ["Play", "/play"],
       ["Teams", "/team"],
+      ["Leaderboard", "/leaderboard"],
       ["Sign in", "/account"],
     ]);
   });
@@ -388,7 +389,7 @@ describe("public files", () => {
     );
   });
 
-  it("sitemap.xml: lists the home page, the rules, the unit guide, and the lessons, at their canonical addresses, in the sitemaps namespace, with no lastmod", () => {
+  it("sitemap.xml: lists the home page, the rules, the unit guide, the lessons, and the leaderboard, at their canonical addresses, in the sitemaps namespace, with no lastmod", () => {
     const xml = new JSDOM(read("public/sitemap.xml"), { contentType: "application/xml" }).window
       .document;
     const root = xml.documentElement;
@@ -396,7 +397,13 @@ describe("public files", () => {
     expect(root.namespaceURI).toBe("http://www.sitemaps.org/schemas/sitemap/0.9");
     const urls = root.getElementsByTagName("url");
     const locs = [...urls].map((url) => url.getElementsByTagName("loc")[0]?.textContent?.trim());
-    expect(locs).toEqual([ORIGIN, `${ORIGIN}rules`, `${ORIGIN}units`, `${ORIGIN}learn`]);
+    expect(locs).toEqual([
+      ORIGIN,
+      `${ORIGIN}rules`,
+      `${ORIGIN}units`,
+      `${ORIGIN}learn`,
+      `${ORIGIN}leaderboard`,
+    ]);
     for (const name of ["lastmod", "priority", "changefreq"]) {
       expect(root.getElementsByTagName(name), name).toHaveLength(0);
     }

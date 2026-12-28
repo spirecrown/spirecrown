@@ -10,7 +10,7 @@ import { holdUpdates } from "./offline";
 import { brokenText, Builder, handText } from "./roster";
 import { createRosterTable } from "./roster-table";
 import { createSettings, onSettings } from "./settings";
-import { siteOrigin } from "./site";
+import { siteAddress } from "./site";
 import { lasts } from "./storage";
 import type { Store } from "./storage";
 import { decodeTeam, encodeTeam, readLink, teamLink } from "./team-code";
@@ -219,7 +219,7 @@ export function createTeamPage(
     codeField.value = code;
     // On the site even in the app, so that a friend without it can open the link.
     const link = teamLink(code, shownName(current.name));
-    linkField.value = new URL(link, siteOrigin(win.location)).href;
+    linkField.value = siteAddress(link, win.location);
     recheckUpdate();
   }
 

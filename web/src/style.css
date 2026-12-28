@@ -445,7 +445,8 @@ footer p {
 .account-main button,
 .delete-dialog button,
 .games-main button,
-.profile-main button {
+.profile-main button,
+.leaderboard-main button {
   min-height: 2.5rem;
   padding: 0.35rem 0.9rem;
   border: 1px solid var(--accent);

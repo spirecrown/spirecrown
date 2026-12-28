@@ -21,7 +21,7 @@ import { teamLink } from "./team-code";
 import type { SavedTeam } from "./team-store";
 import type { OnlineGame } from "./online";
 import type { Look } from "./settings";
-import { inApp, siteOrigin } from "./site";
+import { inApp, siteAddress } from "./site";
 import { unitHref } from "./unit-links";
 import { pointAt, READ_MORE, rulesLink } from "./how-to-play";
 import { createSummary } from "./summary-view";
@@ -514,7 +514,7 @@ export function createPanel(
     if (!online || !over) return;
     setText(dice, diceText(over.diceChecked));
     if (online.archived) {
-      archiveLink.href = new URL(`/g/${online.archived}`, siteOrigin()).href;
+      archiveLink.href = siteAddress(`/g/${online.archived}`);
       const { north, south } = online.names;
       const words =
         north || south

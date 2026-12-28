@@ -1,0 +1,35 @@
+/* The leaderboard: the profile's column and heading (play.css's .leaderboard-main), with the
+   list in a table whose numbers line up. At 320 CSS pixels its three columns fit with no sideways
+   scrolling, a long name wrapping in its cell (WCAG 1.4.10). */
+
+.leaderboard table {
+  width: 100%;
+  max-width: 32rem;
+  margin: 0.75rem 0;
+  border-collapse: collapse;
+}
+
+.leaderboard caption {
+  padding-bottom: 0.25rem;
+  font-weight: 700;
+  text-align: start;
+}
+
+.leaderboard :is(th, td) {
+  padding: 0 0.5rem;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+}
+
+.leaderboard tbody th {
+  font-weight: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The rank and the rating, as narrow as their numbers, right-aligned in figures of one width. */
+.leaderboard :is(th, td):is(:first-child, :last-child) {
+  width: 1%;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
