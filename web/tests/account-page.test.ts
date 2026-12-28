@@ -37,7 +37,7 @@ import {
 } from "./dom-helpers";
 import { answer, ok, refused, sent, settle, standInServer, waiting } from "./fetch-helpers";
 import type { Reply } from "./fetch-helpers";
-import { memory, ROOM, START } from "./helpers";
+import { CHANGES, memory, ROOM, START } from "./helpers";
 import { account, item, itemsOf, NEST, requests, RUSH, SYNC, WALL } from "./sync-helpers";
 
 vi.mock("@simplewebauthn/browser", () => ({
@@ -204,6 +204,10 @@ describe("account page", () => {
     expect(button("Sign in with a passkey")).toBeDefined();
     expect(button("Use a recovery code")?.getAttribute("aria-expanded")).toBe("false");
     expect(text("#sign-up-heading")).toBe("Make an account");
+    // The name is chosen once and is public, which the field says where it is chosen.
+    expect(text("#name-hint")).toContain(
+      "Anyone can see it on your public profile, with your rating and games, and it can't be changed later.",
+    );
     expect(button("Make an account with a passkey")).toBeDefined();
     expect(document.activeElement).toBe(heading(".signed-out"));
     expect(shown(".signed-in")).toBe(false);
@@ -1089,6 +1093,34 @@ describe("account page: moderation", () => {
     expect(status()).toBe("Your name can't be changed. Reload the page.");
   });
 
+  // Profiles plan, test 40. The link follows the name: a moderator's placeholder, then the name
+  // the player chooses. A closed account's profile says only that it is closed, and the account
+  // page, which then shows only what is left to do, has no link to it.
+  it("account page: Your public profile links the player's profile, and follows a rename", async () => {
+    const link = () => document.querySelector<HTMLAnchorElement>(".profile-link a");
+    await open({ signedIn: view() });
+    expect(isShown(link())).toBe(true);
+    expect(link()?.textContent?.trim()).toBe("Your public profile");
+    expect(link()?.getAttribute("href")).toBe("/@/keltz");
+
+    const reset = notice({ action: "rename", term: "accounts", newName: "Player-7KQ2MX" });
+    await open({
+      signedIn: view(1, {
+        name: "Player-7KQ2MX",
+        ...standing({ renameDue: true, notices: [reset] }),
+      }),
+    });
+    expect(link()?.getAttribute("href")).toBe("/@/Player-7KQ2MX");
+    answer("POST /api/account/name", ok(view(1, { name: "Keltz_new" })));
+    field("#new-name").value = "Keltz_new";
+    await press("Use this name");
+    expect(status()).toBe("Your name is now Keltz_new.");
+    expect(link()?.getAttribute("href")).toBe("/@/Keltz_new");
+
+    await open({ signedIn: view(1, standing({ closed: true, notices: [notice({})] })) });
+    expect(isShown(link())).toBe(false);
+  });
+
   it("account page: older notices list under Notices from the moderators", async () => {
     const notices = [
       notice({
@@ -1236,7 +1268,7 @@ describe("account page: sync", () => {
       teams: [{ id: "t1", name: "Rush", code: "1AB", changedAt: "2026-12-10T11:00:00.000Z" }],
       settings: { scheme: "dark" },
       games: [],
-      rating: { rating: 1500, deviation: 500, volatility: 0.09, ratedAt: null },
+      rating: { rating: 1500, deviation: 500, volatility: 0.09, ratedAt: null, resetAt: null },
       ratingChanges: [],
       notices: [],
       reportsSent: [],
@@ -1393,12 +1425,14 @@ describe("account page: sync", () => {
   });
 
   // Plan, test 53: the dialog's text, and the paragraph above its button. Game archive plan,
-  // test 63: both now say what happens to the account's games.
+  // test 63: both now say what happens to the account's games. Profiles plan, test 41: the
+  // paragraph says the profile goes too.
   it("account page: the deletion paragraph and dialog say what happens to games", async () => {
     await open({ signedIn: view() });
     expect(text(".signed-in")).toContain(
       "Deleting your account erases it at once, with your passkeys, your recovery codes, and the teams and settings kept with it. Your games leave the archive, except games against another account, which stay for that player with you shown as Deleted player. The teams and settings on this browser stay here, and so do games saved on this device.",
     );
+    expect(text(".signed-in")).toContain("Your profile goes too, and no one can take your name.");
     await press("Delete account…");
     expect(text("#delete-text")).toBe(
       "This erases your account, your passkeys, your recovery codes, and the teams and settings kept with your account at once. Your games leave the archive, except games against another account, which stay for that player with you shown as Deleted player. It can't be undone. No one can take the name keltz after you. The teams and settings on this browser stay here. An online game you're playing keeps your name until it ends.",
@@ -1515,6 +1549,31 @@ describe("account page: your games", () => {
     expect(shownText(games())).not.toContain("No games yet.");
   });
 
+  // Profiles plan, test 42. The change is to the account's own rating, after the turns; a game
+  // that changed no rating reads as it did.
+  it("Your games shows a rated game's change", async () => {
+    answer(
+      GAMES,
+      history([
+        listing({ opponent: { kind: "account", name: "mira" }, rating: CHANGES.north }),
+        listing({ id: "a1b2c3d4e5", endedAt: DAY_9 }),
+      ]),
+    );
+    await open({ signedIn: view() });
+    expect(listed()).toEqual([
+      [
+        "10 December 2026: won against mira as North, 42 turns. Rated: 1500? to 1742?, up 242.",
+        "10 December 2026: won against mira as North",
+        `/g/${ROOM}`,
+      ],
+      [
+        "9 December 2026: won against Guest as North, 42 turns",
+        "9 December 2026: won against Guest as North",
+        "/g/a1b2c3d4e5",
+      ],
+    ]);
+  });
+
   // Plan, test 60. The next page is asked for by the cursor the first answer gave.
   it("Show older games loads the next page and goes at the end", async () => {
     const id = (index: number) => `g${String(index).padStart(9, "0")}`;
@@ -1602,6 +1661,33 @@ describe("account page: your games", () => {
     shownButton("Try again").click();
     await settle();
     expect(document.activeElement?.getAttribute("href")).toBe(`/g/${ROOM}`);
+  });
+
+  // The page sends one request at a time: a page of games on its way holds Sign out, and a
+  // sign-out on its way holds Show older games.
+  it("Show older games and the page's other buttons wait on each other", async () => {
+    const next = `${ENDED}-${ROOM}`;
+    const older = `${GAMES}?before=${next}`;
+    const late = waiting<Reply>();
+    answer(GAMES, history([listing()], next));
+    answer(older, () => late.promise);
+    await open({ signedIn: view() });
+    shownButton("Show older games").click();
+    await press("Sign out");
+    expect(sent.map(({ key }) => key)).not.toContain("POST /api/sign-out");
+    late.resolve(history([listing({ id: "a1b2c3d4e5", endedAt: DAY_9 })], next));
+    await settle();
+
+    const out = waiting<Reply>();
+    answer("POST /api/sign-out", () => out.promise);
+    sent.length = 0;
+    await press("Sign out");
+    shownButton("Show older games").click();
+    await settle();
+    expect(sent.map(({ key }) => key)).toEqual(["POST /api/sign-out"]);
+    out.resolve({ status: 204 });
+    await settle();
+    expect(shown(".signed-out")).toBe(true);
   });
 
   // Plan, test 62. The line about games in play comes first when both apply.

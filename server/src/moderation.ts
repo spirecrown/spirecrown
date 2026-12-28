@@ -13,7 +13,7 @@ import type {
   ReportView,
   Standing,
 } from "@spirecrown/protocol";
-import { confirmOptions, nameTaken, retireName, usedPasskey } from "./accounts";
+import { accountByName, confirmOptions, nameTaken, retireName, usedPasskey } from "./accounts";
 import { ratingView, START } from "./glicko";
 import { DAY_MS } from "./limits";
 import { unacceptable } from "./names";
@@ -216,14 +216,11 @@ async function queue({ db }: Context): Promise<Response> {
 }
 
 async function caseByName(context: Context): Promise<Response> {
-  const [key] = nameKeys(context.params["name"] ?? "");
-  const id = await context.db
-    .prepare("SELECT id FROM accounts WHERE name_key = ?")
-    .bind(key)
-    .first<string>("id");
-  return showCase(context, id);
+  const found = await accountByName<{ id: string }>(context.db, context.params["name"] ?? "", "id");
+  return showCase(context, found?.id ?? null);
 }
 
+/** A report's copy of its game; 404 for none, as for a report sent from a profile. */
 async function reportGame({ db, params }: Context): Promise<Response> {
   const game = await db
     .prepare("SELECT game FROM reports WHERE id = ?")
@@ -272,7 +269,7 @@ function changesOf(
     case "dismiss":
       return [];
     case "reset-rating":
-      return [update(RESET, START.rating, START.deviation, START.volatility)];
+      return [update(RESET, START.rating, START.deviation, START.volatility, now)];
   }
 }
 

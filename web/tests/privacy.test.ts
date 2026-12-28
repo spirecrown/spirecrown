@@ -414,6 +414,8 @@ describe("privacy: the policy's error reports are the code's", () => {
     const line = reports();
     expect(line).toContain("a game's page as /g/ alone, without its id");
     expect(errorReport("error", new Error("e"), "/g/k7m2q9xr4t", "b").page).toBe("/g/");
+    expect(line).toContain("a player's profile as /@/ alone, without the name");
+    expect(errorReport("error", new Error("e"), "/@/mira", "b").page).toBe("/@/");
     const made = Object.keys(errorReport("error", new Error("e"), "/", "b"));
     expect(made).toHaveLength(5);
     expect(

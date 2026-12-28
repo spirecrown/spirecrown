@@ -33,6 +33,7 @@ import {
   read,
   REASON,
   report,
+  reportName,
   request,
   rows,
   run,
@@ -525,7 +526,7 @@ describe("the data download", () => {
         },
       ],
       // Ratings plan: the start's rating, as no rated game has changed it.
-      rating: { rating: 1500, deviation: 500, volatility: 0.09, ratedAt: null },
+      rating: { rating: 1500, deviation: 500, volatility: 0.09, ratedAt: null, resetAt: null },
       ratingChanges: [],
       notices: [
         {
@@ -643,6 +644,7 @@ describe("the data download", () => {
       challenges: "lasts five minutes, holds no data about the player",
       app_codes: "lasts one minute, a secret",
       retired_names: "names no account",
+      game_units: "names no account; the listed games' records hold their teams",
     };
     const listed = [...exported, ...Object.keys(leftOut)];
     const found = await rows<{ name: string }>(
@@ -677,7 +679,11 @@ describe("the data download", () => {
     expect(after.rating).toBeCloseTo(1741.62, 1);
 
     const held = await read<AccountData>(await download(cookies[0] ?? null));
-    expect(held.rating).toEqual({ ...after, ratedAt: expect.stringMatching(DATE) as string });
+    expect(held.rating).toEqual({
+      ...after,
+      ratedAt: expect.stringMatching(DATE) as string,
+      resetAt: null,
+    });
     expect(Date.parse(held.rating.ratedAt ?? "")).toBe(ratedAt);
     expect(held.ratingChanges).toEqual([
       {
@@ -696,8 +702,34 @@ describe("the data download", () => {
     // An account that has played no rated game has the start's rating and no changes.
     const ann = await signUp("ann");
     const fresh = await read<AccountData>(await download(ann.cookie));
-    expect(fresh.rating).toEqual({ rating: 1500, deviation: 500, volatility: 0.09, ratedAt: null });
+    expect(fresh.rating).toEqual({
+      rating: 1500,
+      deviation: 500,
+      volatility: 0.09,
+      ratedAt: null,
+      resetAt: null,
+    });
     expect(fresh.ratingChanges).toEqual([]);
+  });
+
+  // Profiles plan, test 23: a report sent from a profile names no game, so its room is null.
+  it("the data download lists a name report with a null room", async () => {
+    const keltz = await signUp("keltz");
+    await signUp("ann");
+    expect((await reportName(keltz.cookie, "ann", NOTE)).status).toBe(201);
+
+    const held = await read<AccountData>(await download(keltz.cookie));
+    expect(held.reportsSent).toEqual([
+      {
+        at: expect.stringMatching(DATE) as string,
+        reportedName: "ann",
+        reason: "name",
+        note: NOTE,
+        room: null,
+        outcome: null,
+        resolvedAt: null,
+      },
+    ]);
   });
 
   // Plan, test 24: the export is sent with Cache-Control: no-store and Content-Disposition:

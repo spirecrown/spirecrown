@@ -59,8 +59,9 @@
         <div class="sign-up-form passkey-only">
           <label for="name">Name</label>
           <p id="name-hint" class="hint">
-            2 to 20 letters, numbers, underscores, or hyphens, starting with a letter. Other players
-            see it in your games, and it can't be changed later.
+            2 to 20 letters, numbers, underscores, or hyphens, starting with a letter. Anyone can
+            see it on your public profile, with your rating and games, and it can't be changed
+            later.
           </p>
           <input
             id="name"
@@ -109,6 +110,7 @@
 
       <section class="signed-in" aria-labelledby="signed-in-heading" hidden>
         <h2 id="signed-in-heading" tabindex="-1">Signed in as <strong class="who"></strong></h2>
+        <p class="profile-link open-only"><a>Your public profile</a></p>
         <p class="standing-unloaded" hidden>
           Notices from the moderators and your reports couldn't be loaded. Reload the page to see
           them.
@@ -180,7 +182,8 @@
           Deleting your account erases it at once, with your passkeys, your recovery codes, and the
           teams and settings kept with it. Your games leave the archive, except games against
           another account, which stay for that player with you shown as Deleted player. The teams
-          and settings on this browser stay here, and so do games saved on this device.
+          and settings on this browser stay here, and so do games saved on this device. Your profile
+          goes too, and no one can take your name.
         </p>
         <button type="button" class="delete-account danger">Delete account…</button>
       </section>

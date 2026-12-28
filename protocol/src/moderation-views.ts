@@ -97,7 +97,8 @@ export interface ReportView {
   reporterName: string | null;
   reason: ReportReason;
   note: string;
-  room: string;
+  /** Null for a report sent from a profile, which names no game. */
+  room: string | null;
   outcome: "acted" | "dismissed" | null;
   resolvedAt: number | null;
 }

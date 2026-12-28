@@ -44,6 +44,8 @@ export interface GameListing {
   outcome: "won" | "lost" | "drew";
   turns: number;
   turnTime: TurnTime;
+  /** The account's own change, for a game that changed it. */
+  rating: RatingChange | null;
 }
 
 /** A page of an account's history; `next` is the cursor `<endedAt>-<id>` of the page after. */
@@ -72,9 +74,20 @@ export function describeResult(result: Result): string {
 
 const TURN_TIMES: Record<TurnTime, string> = { standard: "Standard", long: "Long" };
 
+/**
+ * The parts of "keltz against Guest", North first: each player as `name` gives them, such as a
+ * link to their profile, and the words between.
+ */
+export function gameTitleParts<T>(
+  { players }: Pick<ArchivedGame, "players">,
+  name: (player: Player) => T,
+): [T, string, T] {
+  return [name(players.north), " against ", name(players.south)];
+}
+
 /** "keltz against Guest", North first. */
-export function gameTitle({ players }: Pick<ArchivedGame, "players">): string {
-  return `${playerName(players.north)} against ${playerName(players.south)}`;
+export function gameTitle(game: Pick<ArchivedGame, "players">): string {
+  return gameTitleParts(game, playerName).join("");
 }
 
 /** "North wins: South surrendered. Played on 10 December 2026 over 42 turns, with Standard turns." */

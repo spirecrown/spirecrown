@@ -63,6 +63,7 @@ export default defineConfig({
             "tests/sync.test.ts",
             "tests/archive.test.ts",
             "tests/ratings.test.ts",
+            "tests/profiles.test.ts",
           ],
           setupFiles: ["./tests/migrate.ts", "../protocol/tests/patience.ts"],
           testTimeout: 20_000,

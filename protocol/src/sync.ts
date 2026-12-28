@@ -204,8 +204,11 @@ export interface AccountData {
     opponent: GameListing["opponent"]["kind"];
     rules: number;
   })[];
-  /** The Glicko-2 rating whole: the number, how sure it is, how much it has varied, and when. */
-  rating: Glicko & { ratedAt: string | null };
+  /**
+   * The Glicko-2 rating whole: the number, how sure it is, how much it has varied, and when; and
+   * when a moderator last reset it.
+   */
+  rating: Glicko & { ratedAt: string | null; resetAt: string | null };
   /** Each rated game's change to the rating, its deviation before grown to the game's end. */
   ratingChanges: { game: string; at: string; side: Side; before: Glicko; after: Glicko }[];
   notices: (Omit<Notice, "at" | "endsAt"> & { at: string; endsAt: string | null })[];
@@ -214,7 +217,8 @@ export interface AccountData {
     reportedName: string;
     reason: ReportReason;
     note: string;
-    room: string;
+    /** Null for a report sent from a profile. */
+    room: string | null;
     outcome: "acted" | "dismissed" | null;
     resolvedAt: string | null;
   }[];

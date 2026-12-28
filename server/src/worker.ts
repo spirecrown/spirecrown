@@ -4,6 +4,7 @@ import {
   parseErrorReport,
   parseGameCount,
   parseRoomOptions,
+  profileName,
   PROTOCOL_VERSION,
   REPORT_BYTES,
 } from "@spirecrown/protocol";
@@ -17,6 +18,7 @@ import { serveGame } from "./game-page";
 import { BODY_BYTES } from "./limits";
 import { lobbyStub } from "./lobby-object";
 import { logError, logReport } from "./log";
+import { serveProfile } from "./profile-page";
 import { allowedOrigin, jsonBody, withinLimit } from "./requests";
 import type { Origin } from "./requests";
 import { ACCOUNT_HEADER } from "./room-object";
@@ -235,8 +237,8 @@ function outdated(request: Request, env: Env): Response | null {
 /**
  * The answer with the Worker's headers set, on a copy, since a room's answer has immutable headers,
  * and with `Cache-Control: no-store` unless it says how long it may be kept, as a download and the
- * app links do. A WebSocket's `101` passes as it is: a copy would lose its socket. A game's page,
- * a page of the site served through ASSETS, keeps the headers `_headers` gives it.
+ * app links do. A WebSocket's `101` passes as it is: a copy would lose its socket. A game's or a
+ * profile's page, a page of the site served through ASSETS, keeps the headers `_headers` gives it.
  */
 function secured(response: Response): Response {
   if (response.webSocket) return response;
@@ -256,6 +258,8 @@ function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Respo
   if (pathname.startsWith("/.well-known/")) return serveAppLinks(request, env);
   const game = GAME_PATH.exec(pathname);
   if (game?.[1] !== undefined) return serveGame(request, env, ctx, game[1], game[2] !== undefined);
+  const profile = profileName(pathname);
+  if (profile !== undefined) return serveProfile(request, env, profile);
   // Every API route serves one version of the protocol; a preflight is answered whatever its
   // version, so that the page can read the refusal.
   const api = pathname.startsWith("/api/");

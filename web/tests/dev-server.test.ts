@@ -25,6 +25,7 @@ import type { ArchivedGame, SeekOptions } from "@spirecrown/protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DUEL } from "../../protocol/tests/helpers";
 import { fromLog, summarize } from "../../server/scripts/summary";
+import { softPasskey } from "../../server/tests/authenticator";
 import { Arenas } from "../src/arenas";
 import type { Connection, ConnectionOptions } from "../src/connection";
 import { OnlineGame, roomSocket } from "../src/online";
@@ -164,12 +165,16 @@ async function allowedOrigin(): Promise<string> {
   throw new Error(`the dev Worker allows none of the origins tried (${statuses.join(", ")})`);
 }
 
-/** A WebSocket to this address on the dev server, from a page on `pageOrigin`, closed at the end. */
-function socketTo(url: string, pageOrigin: string): WebSocket {
+/**
+ * A WebSocket to this address on the dev server, from a page on `pageOrigin`, with this session's
+ * cookie if one is given, closed at the end.
+ */
+function socketTo(url: string, pageOrigin: string, cookie = ""): WebSocket {
   const address = new URL(url, dev.origin);
   address.protocol = "ws:";
   // Node's WebSocket takes headers, which a browser sets for itself.
-  const socket = new WebSocket(address, { headers: { Origin: pageOrigin } } as never);
+  const headers = { Origin: pageOrigin, ...(cookie && { Cookie: cookie }) };
+  const socket = new WebSocket(address, { headers } as never);
   sockets.push(socket);
   return socket;
 }
@@ -177,13 +182,13 @@ function socketTo(url: string, pageOrigin: string): WebSocket {
 /**
  * A page on the allowed origin, as the games think they are on: OnlineGame and Arenas build their
  * addresses from it. Its `connect` is a WebSocket with no heartbeat and no retries that says hello,
- * if there is one, as it opens.
+ * if there is one, as it opens, and that carries this session's cookie, if one is given.
  */
-async function openPage() {
+async function openPage(cookie = "") {
   const pageOrigin = await allowedOrigin();
   vi.stubGlobal("location", new URL(`${dev.origin}/play.html`));
   const connect = <Send, Hear>(options: ConnectionOptions<Send, Hear>): Connection<Send, Hear> => {
-    const socket = socketTo(options.url, pageOrigin);
+    const socket = socketTo(options.url, pageOrigin, cookie);
     socket.addEventListener("open", () => {
       options.onStatus("open", 0);
       const hello = options.hello();
@@ -438,6 +443,66 @@ describe("pnpm dev: the site and the Worker together", () => {
     expect(picture.headers.get("content-type")).toBe("image/png");
     const bytes = new Uint8Array(await picture.arrayBuffer());
     expect([...bytes.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  }, 90_000);
+
+  // Profiles plan, test 46: the Worker runs first for /@/* under `vite dev`, ahead of Vite's own
+  // /@vite/ and /@fs/, and serves the profile's page named for the player. The account is made on
+  // localhost, a passkey's relying party being a domain, with the server tests' software passkey.
+  // The dev database outlasts a run, so each run makes a name of its own.
+  it("dev: a profile is served by the Worker through the dev server", async () => {
+    const origin = `http://localhost:${dev.port}`;
+    const name = `dev${Date.now()}`;
+    const post = (path: string, body: object) =>
+      fetch(`${origin}${path}?v=${PROTOCOL_VERSION}`, {
+        method: "POST",
+        headers: { Origin: origin, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const passkey = softPasskey({ rpId: "localhost", origin });
+    const started = await post("/api/sign-up/options", { name, terms: true });
+    expect(started.status).toBe(200);
+    const { challenge, options } = (await started.json()) as {
+      challenge: string;
+      options: Parameters<typeof passkey.create>[0];
+    };
+    const made = await post("/api/sign-up", {
+      challenge,
+      response: await passkey.create(options),
+      seats: [],
+    });
+    expect(made.status).toBe(201);
+    const cookie = made.headers.get("Set-Cookie")?.split(";")[0] ?? "";
+
+    // The account hosts a game against a guest, who surrenders it.
+    const signedIn = await openPage(cookie);
+    const guest = await openPage();
+    const room = await createRoom({ turnTime: "standard" }, asPage(guest.pageOrigin));
+    const seat = (role: "host" | "guest", connect: typeof guest.connect) => ({
+      game: new OnlineGame({ room, team: DUEL, role, storage: fakeStorage(), connect }),
+    });
+    const north = seat("host", signedIn.connect);
+    await until(() => north.game.screen.kind === "waiting", "the host's seat");
+    const south = seat("guest", guest.connect);
+    await until(() => south.game.screen.kind === "join", "the guest's join screen");
+    south.game.join();
+    const both = [north, south];
+    await until(() => both.every(({ game }) => game.screen.kind === "playing"), "the game");
+    matchOf(south).surrender();
+    await until(() => both.every(({ game }) => game.archived !== null), "the game in the archive");
+
+    const page = await fetch(`${dev.origin}/@/${name}`);
+    expect(page.status).toBe(200);
+    expect(page.headers.get("content-type")).toMatch(/^text\/html/);
+    expect(/<title>([^<]*)<\/title>/.exec(await page.text())?.[1]).toBe(`${name} | Spirecrown`);
+
+    const answered = await fetch(`${dev.origin}/api/players/${name}?v=${PROTOCOL_VERSION}`);
+    expect(answered.status).toBe(200);
+    expect(await answered.json()).toMatchObject({
+      kind: "open",
+      name,
+      totals: { games: 1, won: 1, lost: 0, drew: 0 },
+    });
+    for (const { game } of both) game.leave();
   }, 90_000);
 
   // Quick-phrases plan: "two pages through the real Worker".

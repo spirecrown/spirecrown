@@ -444,7 +444,8 @@ footer p {
 .team-main button,
 .account-main button,
 .delete-dialog button,
-.games-main button {
+.games-main button,
+.profile-main button {
   min-height: 2.5rem;
   padding: 0.35rem 0.9rem;
   border: 1px solid var(--accent);
@@ -480,7 +481,8 @@ footer p {
 .result button[aria-disabled="true"],
 .arenas button[aria-disabled="true"],
 .team-main button[aria-disabled="true"],
-.games-main button[aria-disabled="true"] {
+.games-main button[aria-disabled="true"],
+.profile-main button[aria-disabled="true"] {
   border-color: var(--line);
   opacity: 0.5;
   cursor: not-allowed;

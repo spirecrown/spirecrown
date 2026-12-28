@@ -22,6 +22,7 @@ import {
   read,
   REASON,
   report,
+  reportName,
   request,
   rows,
   run,
@@ -247,6 +248,45 @@ describe("reading reports", () => {
       404,
       "not-found",
     ]);
+  });
+
+  // Profiles plan, test 22. A report sent from a profile holds no game to show. A name reset is
+  // the action a name report asks for, and it resolves the report as it does any other.
+  it("a name report shows in the case with no game, and resolves like any other", async () => {
+    const mod = await moderator("mira");
+    await signUp("keltz");
+    const ann = await signUp("ann");
+    expect((await reportName(ann.cookie, "keltz", "It pretends to be someone else.")).status).toBe(
+      201,
+    );
+    const account = await idOf("keltz");
+
+    const shown = await caseOf(await get(`/api/mod/accounts/${account}`, mod.cookie));
+    expect(shown.open).toBe(1);
+    expect(shown.reports).toEqual([
+      {
+        id: expect.any(String) as string,
+        at: expect.any(Number) as number,
+        reporterName: "ann",
+        reason: "name",
+        note: "It pretends to be someone else.",
+        room: null,
+        outcome: null,
+        resolvedAt: null,
+      },
+    ]);
+    const [sent] = shown.reports;
+    expect(await problemOf(await get(`/api/mod/reports/${sent?.id}/game`, mod.cookie))).toEqual([
+      404,
+      "not-found",
+    ]);
+
+    const renamed = await caseOf(
+      await act(mod.cookie, { account, action: "rename", term: "accounts" }),
+    );
+    expect(renamed.open).toBe(0);
+    expect(renamed.reports.map(({ room, outcome }) => [room, outcome])).toEqual([[null, "acted"]]);
+    expect(renamed.log[0]).toMatchObject({ action: "rename", accountName: "keltz", reports: 1 });
   });
 });
 

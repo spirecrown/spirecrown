@@ -1,7 +1,8 @@
 // The pages' calls to the API routes, and the words for everything that can go wrong. It loads
-// neither the rules engine nor SimpleWebAuthn, so the play page's report dialog can use it. Each
-// call answers `{ ok: true, data }` or `{ ok: false, problem }`, and never throws.
-import type { AccountProblem } from "@spirecrown/protocol";
+// neither the rules engine nor SimpleWebAuthn, so the play page's report dialog and the profile
+// page can use it. Each call answers `{ ok: true, data }` or `{ ok: false, problem }`, and never
+// throws.
+import type { AccountProblem, GameHistory, Profile } from "@spirecrown/protocol";
 import { apiAddress } from "./address";
 import { jsonPost } from "./post";
 
@@ -129,4 +130,20 @@ export async function api<T>(
     ...(data.id && { id: data.id }),
     ...(data.over !== undefined && { over: data.over }),
   };
+}
+
+/** A page of games from this route, newest first; `before` is the cursor the last page gave. */
+export function gamesAt(path: string, before?: string): Promise<Result<GameHistory>> {
+  const after = before === undefined ? "" : `?before=${encodeURIComponent(before)}`;
+  return api(`${path}${after}`, { method: "GET" });
+}
+
+/** The profile of the player with this name. */
+export function profile(name: string): Promise<Result<Profile>> {
+  return api(`/api/players/${name}`, { method: "GET" });
+}
+
+/** A page of the named player's games. */
+export function playerGames(name: string, before?: string): Promise<Result<GameHistory>> {
+  return gamesAt(`/api/players/${name}/games`, before);
 }

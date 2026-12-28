@@ -25,17 +25,21 @@ export function ratedOf({ rating, deviation, volatility, rated_at }: RatingRow):
 const CHANGE_COLUMNS = `game_id, at, side, rating_before, deviation_before, volatility_before,
   rating, deviation, volatility`;
 
-/** A change row: the rating before the game, then after. */
-interface ChangeRow extends Glicko {
-  game_id: string;
-  at: number;
-  side: Side;
+/** A change's values: the rating before the game, then after. */
+export interface ChangeValues extends Glicko {
   rating_before: number;
   deviation_before: number;
   volatility_before: number;
 }
 
-function beforeOf(row: ChangeRow): Glicko {
+/** A change row. */
+interface ChangeRow extends ChangeValues {
+  game_id: string;
+  at: number;
+  side: Side;
+}
+
+function beforeOf(row: ChangeValues): Glicko {
   return {
     rating: row.rating_before,
     deviation: row.deviation_before,
@@ -43,8 +47,13 @@ function beforeOf(row: ChangeRow): Glicko {
   };
 }
 
-function afterOf({ rating, deviation, volatility }: ChangeRow): Glicko {
+function afterOf({ rating, deviation, volatility }: ChangeValues): Glicko {
   return { rating, deviation, volatility };
+}
+
+/** A change as the page sees it. */
+export function changeView(row: ChangeValues): RatingChange {
+  return { before: viewOf(beforeOf(row)), after: viewOf(afterOf(row)) };
 }
 
 /** Whether each player gave a command other than surrender before the game ended. */
@@ -140,32 +149,41 @@ export async function changesOf(
     .all<ChangeRow>();
   const change = (side: Side): RatingChange | null => {
     const row = results.find((each) => each.side === side);
-    return row ? { before: viewOf(beforeOf(row)), after: viewOf(afterOf(row)) } : null;
+    return row ? changeView(row) : null;
   };
   return { north: change("north"), south: change("south") };
 }
 
-/** A moderator's reset, to bind to START's values: the start's rating, never rated. */
-export const RESET = "rating = ?, deviation = ?, volatility = ?, rated_at = NULL";
+/**
+ * A moderator's reset, to bind to START's values and the time: the start's rating, never rated,
+ * and when it was reset, which a profile's chart starts after.
+ */
+export const RESET =
+  "rating = ?, deviation = ?, volatility = ?, rated_at = NULL, rating_reset_at = ?";
 
-/** The data download's rating, and each rated game's change to it, oldest first. */
+/**
+ * The data download's rating, with when a moderator last reset it, and each rated game's change to
+ * it, oldest first.
+ */
 export async function ratingData(
   db: D1Database,
   accountId: string,
 ): Promise<Pick<AccountData, "rating" | "ratingChanges">> {
   const [stored, changes] = await Promise.all([
     db
-      .prepare(`SELECT ${RATING_COLUMNS} FROM accounts WHERE id = ?`)
+      .prepare(`SELECT ${RATING_COLUMNS}, rating_reset_at FROM accounts WHERE id = ?`)
       .bind(accountId)
-      .first<RatingRow>(),
+      .first<RatingRow & { rating_reset_at: number | null }>(),
     db
       .prepare(`SELECT ${CHANGE_COLUMNS} FROM rating_changes WHERE account_id = ? ORDER BY at`)
       .bind(accountId)
       .all<ChangeRow>(),
   ]);
-  const { ratedAt, ...rating } = ratedOf(stored ?? { ...START, rated_at: null });
+  const row = stored ?? { ...START, rated_at: null, rating_reset_at: null };
+  const { ratedAt, ...rating } = ratedOf(row);
+  const iso = (at: number | null) => (at === null ? null : new Date(at).toISOString());
   return {
-    rating: { ...rating, ratedAt: ratedAt === null ? null : new Date(ratedAt).toISOString() },
+    rating: { ...rating, ratedAt: iso(ratedAt), resetAt: iso(row.rating_reset_at) },
     ratingChanges: changes.results.map((row) => ({
       game: row.game_id,
       at: new Date(row.at).toISOString(),

@@ -88,6 +88,7 @@ export default defineConfig(({ command, isPreview }) => ({
             mod: page("mod.html"),
             play: page("play.html"),
             privacy: page("privacy.html"),
+            profile: page("profile.html"),
             rules: page("rules.html"),
             team: page("team.html"),
             terms: page("terms.html"),

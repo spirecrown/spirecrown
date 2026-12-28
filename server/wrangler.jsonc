@@ -10,12 +10,13 @@
   // off. Production has no version addresses, since Cloudflare makes none for a Worker with a
   // Durable Object.
   "preview_urls": true,
-  // The site's files; only the API, the downloads, the phone apps' link files, and games' pages
-  // and pictures reach the Worker, which serves a game's page from game.html through ASSETS.
+  // The site's files; only the API, the downloads, the phone apps' link files, games' pages and
+  // pictures, and players' profiles reach the Worker, which serves a game's page from game.html
+  // and a profile from profile.html through ASSETS.
   "assets": {
     "directory": "../web/dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/download/*", "/.well-known/*", "/g/*"],
+    "run_worker_first": ["/api/*", "/download/*", "/.well-known/*", "/g/*", "/@/*"],
   },
   // One Durable Object per game room, one for the lobby, and one per game picture being drawn,
   // on the SQLite backend (the only one on the Free plan).

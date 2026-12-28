@@ -348,6 +348,32 @@ describe("mod", () => {
     expect(status()).toBe("That player or report no longer exists.");
   });
 
+  // Profiles plan, test 45. A report sent from a profile names no game, so it has none to show.
+  it("a report from a profile says so and offers no game", async () => {
+    const named = reportOf("r1", { reason: "name", reporterName: "mira", note: "", room: null });
+    await open();
+    await openKeltz(caseOf({}, { reports: [named] }));
+    const reports = () => [...document.querySelectorAll(".case-reports li")];
+    expect(reports()).toHaveLength(1);
+    expect(reports()[0]?.textContent).toContain(
+      "10 December 2026, the name, from mira, from their profile.",
+    );
+    expect(reports()[0]?.textContent).toContain("Open.");
+    expect(button("Show the game")).toBeUndefined();
+
+    const link = find<HTMLAnchorElement>("#case-heading a");
+    expect(link.getAttribute("href")).toBe("/@/keltz");
+    expect(text("#case-heading")).toBe("keltz");
+    expect(document.activeElement).toBe(find("#case-heading"));
+
+    // Beside a game's report, which keeps its words and its button.
+    await openKeltz(caseOf({}, { reports: [named, reportOf("r2")] }));
+    expect(reports().map((each) => each.querySelectorAll("button").length)).toEqual([0, 1]);
+    expect(reports()[1]?.firstChild?.textContent).toBe(
+      "10 December 2026, cheating, from ann. “Every move was instant.” Open. ",
+    );
+  });
+
   it("mod: the action form shows only what applies, names its button for the action, and needs a rule and a reason", async () => {
     await open();
     await openKeltz(caseOf({ closed: true }));

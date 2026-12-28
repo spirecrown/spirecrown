@@ -6,63 +6,26 @@ import { gameFacts, gameTitle, isGameId, PICTURE, pictureAlt } from "@spirecrown
 import type { ArchivedGame } from "@spirecrown/protocol";
 import { readGame } from "./archive";
 import { PICTURE_MAX_AGE } from "./limits";
+import { builtPage, withHead, withStatus } from "./page-head";
 import { withinLimit } from "./requests";
 import { headed, methodNotAllowed } from "./status";
 
-const SITE = "Spirecrown";
-
-/** Text for an attribute's double-quoted value. */
-function quoted(text: string): string {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
-}
-
-/** A response with the same body and headers and another status. */
-function withStatus(response: Response, status: number): Response {
-  return new Response(response.body, { status, headers: response.headers });
-}
-
 /**
  * The page with its title and description naming the game, and the canonical link and the Open
- * Graph and X card tags for it, on `origin`.
+ * Graph and X card tags for it, on `origin`. A game's page is never indexed.
  */
 export function withMeta(page: Response, game: ArchivedGame, origin: string): Response {
-  const title = gameTitle(game);
-  const facts = gameFacts(game);
-  const alt = pictureAlt(game.final);
   const url = `${origin}/g/${game.id}`;
-  const tags: [string, string, string | number][] = [
-    ["property", "og:type", "website"],
-    ["property", "og:site_name", SITE],
-    ["property", "og:title", title],
-    ["property", "og:description", facts],
-    ["property", "og:url", url],
-    ["property", "og:image", `${url}.png`],
-    ["property", "og:image:type", "image/png"],
-    ["property", "og:image:width", PICTURE.width],
-    ["property", "og:image:height", PICTURE.height],
-    ["property", "og:image:alt", alt],
-    ["name", "twitter:card", "summary_large_image"],
-    ["name", "twitter:image:alt", alt],
-  ];
-  const head = [
-    `<link rel="canonical" href="${quoted(url)}">`,
-    ...tags.map(
-      ([kind, key, content]) => `<meta ${kind}="${key}" content="${quoted(String(content))}">`,
-    ),
-  ].join("\n");
-  return new HTMLRewriter()
-    .on("title", {
-      element: (element) => void element.setInnerContent(`${title} | ${SITE}`),
-    })
-    .on('meta[name="description"]', {
-      element: (element) => void element.setAttribute("content", facts),
-    })
-    .on("head", { element: (element) => void element.append(head, { html: true }) })
-    .transform(page);
+  return withHead(page, {
+    title: gameTitle(game),
+    description: gameFacts(game),
+    url,
+    type: "website",
+    image: { url: `${url}.png`, type: "image/png", ...PICTURE },
+    imageAlt: pictureAlt(game.final),
+    card: "summary_large_image",
+    indexable: false,
+  });
 }
 
 /**
@@ -71,10 +34,7 @@ export function withMeta(page: Response, game: ArchivedGame, origin: string): Re
  */
 async function gamePage(request: Request, env: Env, id: string): Promise<Response> {
   const url = new URL(request.url);
-  const built = await env.ASSETS.fetch(new URL("/game", url));
-  const page = new Response(built.body, built);
-  page.headers.set("Cache-Control", "no-cache");
-  page.headers.delete("ETag");
+  const page = await builtPage(env, url, "/game");
   if (!(await withinLimit(env.ARCHIVE_LIMIT, request))) return withStatus(page, 429);
   const game = isGameId(id) ? await readGame(env.DB, id) : null;
   if (!game) return withStatus(page, 404);

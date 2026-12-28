@@ -137,6 +137,40 @@ describe("a game's page", () => {
     expect(shownText(document.body)).not.toContain("Rated.");
   });
 
+  // Profiles plan, test 39. A finished game's page links each account to its profile; a guest and
+  // a deleted player have none to link.
+  it("a game's players link to their profiles; a guest and a deleted player don't", async () => {
+    const links = () =>
+      [...document.querySelectorAll(".game h1 a")].map((link) => [
+        link.textContent,
+        link.getAttribute("href"),
+      ]);
+    const mira = { kind: "account", name: "mira" } as const;
+    answer(LOAD, ok(archivedGame()));
+    await open();
+    expect(text(".game h1")).toBe("keltz against Guest");
+    expect(links()).toEqual([["keltz", "/@/keltz"]]);
+    expect(document.title).toBe("keltz against Guest | Spirecrown");
+
+    answer(
+      LOAD,
+      ok(archivedGame({ keptUntil: null, players: { north: { kind: "deleted" }, south: mira } })),
+    );
+    await open();
+    expect(text(".game h1")).toBe("Deleted player against mira");
+    expect(links()).toEqual([["mira", "/@/mira"]]);
+
+    const both = { north: { kind: "account", name: "keltz" }, south: mira } as const;
+    answer(LOAD, ok(archivedGame({ keptUntil: null, players: both })));
+    await open();
+    expect(text(".game h1")).toBe("keltz against mira");
+    expect(links()).toEqual([
+      ["keltz", "/@/keltz"],
+      ["mira", "/@/mira"],
+    ]);
+    expect(document.activeElement).toBe(document.querySelector(".game h1"));
+  });
+
   // The commitment is the one the players were sent before the game, so a seed chosen after it,
   // even one every roll came from, fails the check.
   it("the dice check holds the seed to the commitment the players were sent", async () => {

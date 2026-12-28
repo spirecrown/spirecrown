@@ -2,16 +2,16 @@
 // makes an account; after sign-up it shows the recovery codes once; signed in, it lists the
 // passkeys, makes new codes, signs out, and deletes the account, and account-standing.ts, loaded
 // then, shows what the moderators have done to it and the player's reports. Signed in, it also
-// lists the player's finished online games, each a link to its page, and loads sync.ts, which
-// says whether the teams and settings on this browser are in the account, and it downloads the
-// account's data and signs out keeping the teams and settings or removing them. Opened by an app
-// shell with `?app=&port=`, it hands the app a one-time code once the player is signed in. It
-// loads no part of the rules engine.
+// links the player's public profile, lists their finished online games, each a link to its page,
+// and loads sync.ts, which says whether the teams and settings on this browser are in the
+// account, and it downloads the account's data and signs out keeping the teams and settings or
+// removing them. Opened by an app shell with `?app=&port=`, it hands the app a one-time code once
+// the player is signed in. It loads no part of the rules engine.
 import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
-import type { GameListing } from "@spirecrown/protocol/archive";
+import { profilePath } from "@spirecrown/protocol/profiles";
 import { nameProblem, RECOVERY_CODES, TOKEN } from "@spirecrown/protocol/sign-up";
 import { dataFileName } from "@spirecrown/protocol/sync";
-import { count, day, gameDay, playerName, SIDE_NAMES } from "@spirecrown/protocol/words";
+import { day } from "@spirecrown/protocol/words";
 import {
   account,
   accountData,
@@ -37,6 +37,7 @@ import { rememberName, showAccountLink, signedInName } from "./account-link";
 import type { Moderated } from "./account-standing";
 import { oneAtATime } from "./api";
 import { announce, beside, download, find, html, setText } from "./dom";
+import { createGameList } from "./game-list";
 import { heldSeats } from "./seats";
 import type { SiteStore } from "./storage";
 import { writeYears } from "./year";
@@ -113,13 +114,7 @@ export async function showAccount(
   const lastNote = find<HTMLElement>(signedIn, ".last-note");
   const made = find<HTMLTimeElement>(signedIn, ".made");
   const unloaded = find<HTMLElement>(signedIn, ".standing-unloaded");
-  const gamesSection = find<HTMLElement>(signedIn, ".games");
-  const gameList = find(gamesSection, ".game-list");
-  const noGames = find<HTMLElement>(gamesSection, ".games-empty");
-  const gamesStatus = find(gamesSection, ".games-status");
-  const olderGames = find<HTMLButtonElement>(gamesSection, ".older-games");
-  const gamesAgain = find<HTMLButtonElement>(gamesSection, ".games-again");
-  const gamesHeading = find<HTMLElement>(gamesSection, "#games-heading");
+  const profileLink = find<HTMLAnchorElement>(signedIn, ".profile-link a");
   const syncStatus = find(signedIn, ".sync-status");
   const dataStatus = find(signedIn, ".data-status");
   const forget = find<HTMLInputElement>(signedIn, "#forget");
@@ -135,11 +130,9 @@ export async function showAccount(
   /** The account as the server last showed it, and the codes on show. */
   let current: AccountView | null = null;
   let codes: string[] = [];
-  /** The cursor of the history's next page, and of the page last asked for: none for the first. */
-  let nextGames: string | null = null;
-  let askedGames: string | undefined;
   /** A request on its way: buttons pressed meanwhile do nothing. */
   const act = oneAtATime();
+  const games = createGameList(doc, find<HTMLElement>(signedIn, ".games"), gamesOf, { act });
 
   function show(next: State): void {
     for (const [each, section] of Object.entries(sections)) section.hidden = each !== next;
@@ -241,6 +234,7 @@ export async function showAccount(
     current = shown;
     remember(shown.name);
     for (const who of doc.querySelectorAll(".who")) setText(who, shown.name);
+    profileLink.href = profilePath(shown.name);
     made.dateTime = new Date(shown.createdAt).toISOString().slice(0, 10);
     setText(made, day(shown.createdAt));
     const removable = shown.passkeys.length > 1;
@@ -261,7 +255,7 @@ export async function showAccount(
     if (told) moderated?.focus();
     if (shown.standing.closed) return;
     await moderated?.showReports();
-    await showGames();
+    await games.show();
   }
 
   /**
@@ -286,46 +280,6 @@ export async function showAccount(
     sync.onStatus((synced) => setText(syncStatus, syncWords(synced)));
     return sync;
   });
-
-  /** "10 December 2026: won against Guest as North", a link to the game, then ", 42 turns". */
-  function gameItem({ id, endedAt, side, opponent, outcome, turns }: GameListing): HTMLLIElement {
-    const words = `${gameDay(endedAt)}: ${outcome} against ${playerName(opponent)} as ${SIDE_NAMES[side]}`;
-    return html(
-      doc,
-      "li",
-      {},
-      html(doc, "a", { href: `/g/${id}` }, words),
-      `, ${count(turns, "turn", "turns")}`,
-    );
-  }
-
-  /**
-   * Lists a page of the player's games: the first in place of the list, or with `before`, the
-   * next after those shown, with focus on its first. A page that can't be read shows why, with
-   * Try again. A button pressed for it that is hidden after passes the focus on: to Try again,
-   * or to the first game shown, or with none to the heading.
-   */
-  async function showGames(before?: string): Promise<void> {
-    const pressed = doc.activeElement;
-    askedGames = before;
-    const read = await gamesOf(before);
-    gamesAgain.hidden = read.ok;
-    olderGames.hidden = !read.ok || read.data.next === null;
-    if (!read.ok) {
-      noGames.hidden = true;
-      if (pressed === olderGames) gamesAgain.focus();
-      return announce(gamesStatus, PROBLEMS[read.problem]);
-    }
-    setText(gamesStatus, "");
-    const items = read.data.games.map(gameItem);
-    if (before === undefined) gameList.replaceChildren(...items);
-    else gameList.append(...items);
-    nextGames = read.data.next;
-    noGames.hidden = gameList.children.length > 0;
-    if (before !== undefined || pressed === gamesAgain) {
-      (items[0]?.querySelector("a") ?? gamesHeading).focus();
-    }
-  }
 
   /**
    * Reads the account again after a sign-in, tells the password manager about it, shows it, and
@@ -529,9 +483,6 @@ export async function showAccount(
     if (!ended.ok) return failed(ended.problem);
     say("You're signed out everywhere else.");
   });
-
-  on(".older-games", () => showGames(nextGames ?? undefined));
-  on(".games-again", () => showGames(askedGames));
 
   on(".delete-account", async () => {
     const name = current?.name ?? "";

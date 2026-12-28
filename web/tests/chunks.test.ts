@@ -118,6 +118,8 @@ const ENTRIES = [
   "play-lesson",
   "game",
   "game-view",
+  "profile",
+  "profile-view",
   "games",
   "keep-game",
   "record-file",
@@ -204,5 +206,19 @@ describe("chunks: what a page loads before it needs it", () => {
       expect(game, name).not.toContain(name);
     }
     expect(reached("web/src/game-view.ts")).toContain("web/src/replay-view");
+  });
+
+  // Profiles plan: "The profile page loads no WebAssembly". It draws no board, and its report
+  // dialog is the one the result dialog's report shares, without the game's. Fitting it to the
+  // budgets: No such player needs none of an open profile's code.
+  it("chunks: a profile loads no engine, its report dialog included, and an open profile's code only once it arrives", () => {
+    const profile = reached("web/src/profile.ts");
+    expect(profile).not.toContain("web/src/profile-view");
+    const view = reached("web/src/profile-view.ts");
+    expect(view).toContain("web/src/report-dialog");
+    for (const modules of [profile, view]) {
+      expect(modules).not.toContain("web/src/report-view");
+      expect(modules).not.toContain("@spirecrown/engine");
+    }
   });
 });

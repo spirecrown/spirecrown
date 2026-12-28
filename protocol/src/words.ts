@@ -18,7 +18,10 @@ export function day(at: number): string {
   return dayFormat().format(new Date(at));
 }
 
-/** "10 December 2026" in UTC: the day an archived game names, the same on its page and its link. */
+/**
+ * "10 December 2026" in UTC: the day an archived game or a profile names, the same on its page and
+ * its link preview.
+ */
 export function gameDay(at: number): string {
   return gameDayFormat().format(new Date(at));
 }

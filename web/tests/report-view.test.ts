@@ -10,6 +10,7 @@ import { ACCOUNT_KEY } from "../src/account-link";
 import { PROBLEMS } from "../src/api";
 import type { OnlineGame } from "../src/online";
 import { createPanel } from "../src/panel";
+import { createNameReport } from "../src/report-dialog";
 import { createReport } from "../src/report-view";
 import { button, isShown, polyfillDialogs, showPage } from "./dom-helpers";
 import { answer, refused, sent, settle, standInServer } from "./fetch-helpers";
@@ -164,6 +165,9 @@ describe("report", () => {
       "They stalled or spoiled the game on purpose",
       "Something else",
     ]);
+    expect(find("#report-note-hint").textContent).toBe(
+      "Optional, and needed for Something else. Up to 500 characters. Only moderators read it.",
+    );
     expect(document.activeElement).toBe(
       radio("Their name is offensive or pretends to be someone else"),
     );
@@ -280,5 +284,120 @@ describe("report", () => {
     table.settle();
     expect(guest.game.match?.state.result).toBeNull();
     expect(report().open).toBe(false);
+  });
+});
+
+// Reporting a name from a profile, from the profiles plan's interface:
+// createNameReport(doc, storage, name, button, said), on profile.html's own Report button, saying
+// its thanks in the profile's status line.
+describe("name report", () => {
+  const INTRO =
+    "Report a name that is offensive or pretends to be someone else. Moderators read every report, and keltz won't learn who sent it. To report how someone played, use Report on that game's result.";
+  const NOTE = "It copies another player's name.";
+
+  /** profile.html with its profile shown, and keltz's name report on its button; mira's device. */
+  function profileOf(signedInAs: string | null = "mira"): HTMLButtonElement {
+    showPage("profile");
+    polyfillDialogs();
+    find(".profile").hidden = false;
+    const storage = fakeStorage();
+    if (signedInAs) storage.setItem(ACCOUNT_KEY, signedInAs);
+    const opener = find<HTMLButtonElement>(".profile-report button");
+    createNameReport(document, storage, "keltz", opener, find(".report-said"));
+    return opener;
+  }
+
+  async function sendName(opener: HTMLButtonElement, reply: Reply): Promise<void> {
+    answer("POST /api/reports", reply);
+    opener.click();
+    find<HTMLTextAreaElement>("#report-note").value = NOTE;
+    button("Send report")?.click();
+    await settle();
+  }
+
+  // Profiles plan, test 43. Only the name is on show on a profile, so the dialog offers no
+  // reasons: the report's reason is always the name.
+  it("a name report from a profile: its words, its body, and its answers", async () => {
+    const opener = profileOf();
+    opener.click();
+    expect(report().open).toBe(true);
+    expect(find("#report-heading").textContent).toBe("Report keltz's name");
+    expect(report().getAttribute("aria-labelledby")).toBe("report-heading");
+    expect(find(".report-intro").textContent).toBe(INTRO);
+    expect(report().querySelector("fieldset")).toBeNull();
+    expect(report().querySelectorAll('input[type="radio"]')).toHaveLength(0);
+    expect(find('label[for="report-note"]').textContent).toBe("Details");
+    expect(find("#report-note-hint").textContent).toBe(
+      "Optional. Up to 500 characters. Only moderators read it.",
+    );
+    button("Cancel")?.click();
+    expect(report().open).toBe(false);
+    expect(document.activeElement).toBe(opener);
+    expect(sent).toEqual([]);
+
+    const refusals: [Reply, string][] = [
+      [
+        refused(409, "reported"),
+        "You've already reported keltz's name. A moderator will look at it.",
+      ],
+      [refused(422, "self"), "You can't report your own name."],
+      [refused(429, "reports-today"), "You've sent 10 reports today. You can send more tomorrow."],
+      [refused(404, "not-found"), "keltz deleted their account, so they can't be reported."],
+      ["offline", PROBLEMS.network],
+    ];
+    for (const [reply, words] of refusals) {
+      await sendName(opener, reply);
+      expect(report().open, words).toBe(true);
+      expect(find(".report-status").textContent?.trim(), words).toBe(words);
+      button("Cancel")?.click();
+    }
+
+    sent.length = 0;
+    await sendName(opener, { status: 201, body: { reportedName: "keltz" } });
+    expect(sent).toEqual([
+      { key: "POST /api/reports", body: { name: "keltz", reason: "name", note: NOTE } },
+    ]);
+    expect(report().open).toBe(false);
+    expect(opener.textContent).toBe("Reported");
+    expect(opener.getAttribute("aria-disabled")).toBe("true");
+    // The thanks is said on the page, in a status line a screen reader announces.
+    const said = [...document.querySelectorAll('[role="status"]')]
+      .filter((line) => isShown(line))
+      .map((line) => line.textContent?.replace(/\s+/g, " ").trim());
+    expect(said).toContain(THANKS);
+    // Pressed again, it does nothing.
+    opener.click();
+    expect(report().open).toBe(false);
+    expect(sent).toHaveLength(1);
+
+    const signedOut = profileOf(null);
+    signedOut.click();
+    expect(report().open).toBe(true);
+    expect(find("#report-heading").textContent).toBe("Report keltz's name");
+    expect(isShown(find(".report-form"))).toBe(false);
+    expect(find(".report-sign-in p").textContent).toBe(
+      "To report a player, sign in or make an account, then come back to this profile. Moderators tell the player who reported what they decided, so a report needs an account.",
+    );
+    const link = find<HTMLAnchorElement>(".report-sign-in a");
+    expect(link.textContent).toBe("Sign in (opens in a new tab)");
+    expect(link.getAttribute("href")).toBe("/account");
+    expect(link.getAttribute("target")).toBe("_blank");
+    button("Close")?.click();
+    expect(report().open).toBe(false);
+    expect(document.activeElement).toBe(signedOut);
+  });
+
+  // With no reason to choose, the dialog opens on the note, the first thing to fill in, and an
+  // empty note sends the report.
+  it("a name report opens with focus on the note, and sends with none", async () => {
+    const opener = profileOf();
+    opener.click();
+    expect(document.activeElement).toBe(find("#report-note"));
+    answer("POST /api/reports", { status: 201, body: { reportedName: "keltz" } });
+    button("Send report")?.click();
+    await settle();
+    expect(sent).toEqual([
+      { key: "POST /api/reports", body: { name: "keltz", reason: "name", note: "" } },
+    ]);
   });
 });

@@ -8,14 +8,17 @@ import type { Command, Placement, Side } from "@spirecrown/engine";
 import { commitTo, newGameId } from "@spirecrown/protocol";
 import type {
   ClientMessage,
+  Glicko,
   LobbyClientMessage,
   LobbyServerMessage,
   Played,
+  RatingChange,
   SeekOptions,
   ServerMessage,
 } from "@spirecrown/protocol";
 import { PROTOCOL_VERSION, versioned } from "@spirecrown/protocol/version";
 import { DUEL, setupOf, TEAM } from "../../protocol/tests/helpers";
+import { viewOf } from "../src/glicko";
 import type { ArchivedRow } from "../src/room";
 import { softPasskey } from "./authenticator";
 import type { SoftPasskey } from "./authenticator";
@@ -405,6 +408,11 @@ export function report(
   return request("/api/reports", { cookie, body: { note: "", ...body } });
 }
 
+/** Posts a report of this player's name, as a profile sends one, and gives the answer. */
+export function reportName(cookie: string | null, name: string, note = ""): Promise<Response> {
+  return request("/api/reports", { cookie, body: { name, reason: "name", note } });
+}
+
 /** The rows a query gives, for the checks of what D1 holds. */
 export async function rows<T = Record<string, unknown>>(sql: string, ...values: unknown[]) {
   const { results } = await env.DB.prepare(sql)
@@ -417,6 +425,23 @@ export async function rows<T = Record<string, unknown>>(sql: string, ...values: 
 export async function idOf(name: string): Promise<string> {
   const [row] = await rows<{ id: string }>("SELECT id FROM accounts WHERE name = ?", name);
   return row?.id ?? "";
+}
+
+/** The rating change D1 holds for this account and game, as a page sees it; null for none. */
+export async function changeIn(game: string, name: string): Promise<RatingChange | null> {
+  const [row] = await rows<Glicko & Record<`${keyof Glicko}_before`, number>>(
+    `SELECT rating_before, deviation_before, volatility_before, rating, deviation, volatility
+     FROM rating_changes WHERE game_id = ? AND account_id = ?`,
+    game,
+    await idOf(name),
+  );
+  if (!row) return null;
+  const before = {
+    rating: row.rating_before,
+    deviation: row.deviation_before,
+    volatility: row.volatility_before,
+  };
+  return { before: viewOf(before), after: viewOf(row) };
 }
 
 export function run(sql: string, ...values: unknown[]) {

@@ -12,9 +12,10 @@ import {
   RULED,
   TERMS,
 } from "./moderation-views";
+import { NAME_MAX } from "./sign-up";
 
-// "Something else" says nothing on its own, so it needs a note.
-const report = z
+// A report of an opponent in a game. "Something else" says nothing on its own, so it needs a note.
+const gameReport = z
   .strictObject({
     room: z.string().regex(ROOM_ID),
     token: z.string().regex(SEAT_TOKEN),
@@ -22,6 +23,13 @@ const report = z
     note: z.string().max(NOTE_MAX),
   })
   .refine(({ reason, note }) => reason !== "other" || note.trim() !== "");
+// A report sent from a profile names an account and no game, and only its name is on show there.
+const nameReport = z.strictObject({
+  name: z.string().max(NAME_MAX),
+  reason: z.literal("name"),
+  note: z.string().max(NOTE_MAX),
+});
+const report = z.union([gameReport, nameReport]);
 export type ReportBody = z.infer<typeof report>;
 
 // Rename, mute, close, and reset-rating rest on a rule; a mute has its days; the others take
@@ -41,7 +49,7 @@ const action = z
   );
 export type ActionBody = z.infer<typeof action>;
 
-/** The body of `POST /api/reports`. */
+/** The body of `POST /api/reports`: a game's report or a name's. */
 export function parseReport(text: string): ReportBody | null {
   return parseWith(report, text);
 }

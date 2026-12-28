@@ -6,6 +6,7 @@ import {
   gameDay,
   gameFacts,
   gameTitle,
+  gameTitleParts,
   isGameId,
   pictureAlt,
   playerName,
@@ -83,6 +84,16 @@ describe("the archive's words", () => {
     expect(gameTitle(archived({ players: { north: { kind: "deleted" }, south: KELTZ } }))).toBe(
       "Deleted player against keltz",
     );
+  });
+
+  // The game's page links each name, in the title's words and order.
+  it("gameTitleParts: each player as the caller gives them, North first", () => {
+    const game = archived({ players: { north: KELTZ, south: { kind: "deleted" } } });
+    expect(gameTitleParts(game, (player) => player.kind)).toEqual([
+      "account",
+      " against ",
+      "deleted",
+    ]);
   });
 
   // Plan, test 13.

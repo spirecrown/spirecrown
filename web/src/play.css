@@ -2,7 +2,7 @@
 @import "./board.css";
 
 :root {
-  /* The game summary's bars, one color in both schemes. */
+  /* A chart's one color in both schemes: the game summary's bars and a profile's rating line. */
   --chart: #a855f7;
 }
 
@@ -56,11 +56,12 @@ body.games {
 }
 
 /*
- * The account page and My games: a screen tall, so that the footer starts below the fold and what
- * the script shows, a moment after the page, moves nothing in view as it arrives (CLS).
+ * The account page, My games, and a profile: a screen tall, so that the footer starts below the
+ * fold and what the script shows, a moment after the page, moves nothing in view as it arrives
+ * (CLS).
  */
 @media (scripting: enabled) {
-  :is(.account-main, .games-main) {
+  :is(.account-main, .games-main, .profile-main) {
     min-height: 100svh;
   }
 }
@@ -75,20 +76,30 @@ body.games {
   gap: 1rem 1.5rem;
 }
 
-/* The pages' main columns, shared with team.css and games.css. */
+/*
+ * The pages' main columns, shared with team.css, games.css, and profile.css, which sets the
+ * profile's narrower width.
+ */
+.play-main,
+.team-main,
+.games-main,
+.profile-main {
+  margin: 0 auto;
+  padding: 1rem 1.25rem 2rem;
+}
+
 .play-main,
 .team-main,
 .games-main {
   max-width: 84rem;
-  margin: 0 auto;
-  padding: 1rem 1.25rem 2rem;
 }
 
 /* On a phone the board and field take the width the padding gave up, for bigger tiles. */
 @media (max-width: 30rem) {
   .play-main,
   .team-main,
-  .games-main {
+  .games-main,
+  .profile-main {
     padding-inline: 0.75rem;
   }
 }
@@ -502,6 +513,7 @@ body.games {
 .games-main button:focus-visible,
 .games-main a:focus-visible,
 .games-main input:focus-visible,
+.profile-main :is(button, a, summary, h1, h2):focus-visible,
 .log:focus-visible,
 .home:focus-visible {
   outline: 3px solid var(--ring);
@@ -884,6 +896,7 @@ body.games {
 .result-team a,
 .find-opponent a,
 .lobby a:not([hidden]),
+.profile-main a,
 .arenas a {
   display: inline-flex;
   align-items: center;

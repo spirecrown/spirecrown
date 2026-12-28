@@ -34,6 +34,7 @@ import {
   act,
   archivedAs,
   archivedGame,
+  changeIn,
   finishedGame,
   guestSeat,
   idOf,
@@ -42,6 +43,7 @@ import {
   newAddress,
   ORIGIN,
   problemOf,
+  ratedAndArchived,
   read,
   request,
   rowOf,
@@ -51,6 +53,7 @@ import {
   startedGame,
 } from "./clients";
 import type { Client } from "./clients";
+import { headOf, metaOf, tagsOf, titleOf } from "./head";
 import { drawToken, HOUR, ID } from "./helpers";
 
 const GUEST: Player = { kind: "guest" };
@@ -545,6 +548,7 @@ describe("an account's history", () => {
         outcome: outcomeFor(side, result),
         turns: row.turns,
         turnTime: row.turnTime,
+        rating: null,
       });
     }
     // A game the account isn't in stays out of its history.
@@ -585,6 +589,29 @@ describe("an account's history", () => {
     const response = await history(keltz.cookie);
     expect(response.status).toBe(200);
     expect((await read<GameHistory>(response)).games.map((game) => game.id)).toEqual([id]);
+  });
+
+  // Profiles plan, test 18. keltz, North, wins the rated game from mira, and then surrenders a
+  // casual one to a guest. Each player's list shows their own change, never the opponent's.
+  it("the history's listings carry the account's own rating change", async () => {
+    const rated = await ratedAndArchived();
+    const [keltz = "", mira = ""] = rated.cookies;
+    const casual = await archivedGame([keltz]);
+    const mine = await changeIn(rated.id, "keltz");
+    const hers = await changeIn(rated.id, "mira");
+    expect(mine).toEqual({
+      before: { rating: 1500, provisional: true },
+      after: { rating: 1742, provisional: true },
+    });
+    expect(hers?.after).toEqual({ rating: 1258, provisional: true });
+
+    const ratings = async (cookie: string) =>
+      (await read<GameHistory>(await history(cookie))).games.map(({ id, rating }) => [id, rating]);
+    expect(await ratings(keltz)).toEqual([
+      [casual.id, null],
+      [rated.id, mine],
+    ]);
+    expect(await ratings(mira)).toEqual([[rated.id, hers]]);
   });
 
   // Plan, test 39. North surrenders a finished game, so keltz lost the first and won the second.
@@ -628,7 +655,8 @@ describe("an account's history", () => {
     expect(Date.parse(games.find((game) => game.id === shared.id)?.endedAt ?? "")).toBe(
       (await storedOne(shared.id)).ended_at,
     );
-    expect(text).not.toContain("ann");
+    // The name as a word: a random passkey id, such as "39FannC6", may hold its letters.
+    expect(text).not.toMatch(/(?<![\w-])ann(?![\w-])/);
     expect(text).not.toMatch(/surrender|"rolls"|"command"|"setup"/);
   });
 });
@@ -636,56 +664,11 @@ describe("an account's history", () => {
 describe("the game's page and picture", () => {
   const PAGE =
     '<html><head><title>x</title><meta name="description" content="x"></head><body></body></html>';
-  const ESCAPES: Record<string, string> = {
-    "&quot;": '"',
-    "&#34;": '"',
-    "&#39;": "'",
-    "&lt;": "<",
-    "&gt;": ">",
-    "&amp;": "&",
-  };
-
-  function unescaped(text: string): string {
-    return text.replace(/&(quot|#34|#39|lt|gt|amp);/g, (escape) => ESCAPES[escape] ?? escape);
-  }
 
   /** The head `withMeta` writes for this game, on spirecrown.com. */
   async function headFor(game: ArchivedGame): Promise<string> {
     const page = new Response(PAGE, { headers: { "Content-Type": "text/html; charset=utf-8" } });
-    const html = await withMeta(page, game, ORIGIN).text();
-    const head = /<head>(.*)<\/head>/s.exec(html)?.[1];
-    if (head === undefined) throw new Error("the page has no head");
-    return head;
-  }
-
-  /**
-   * Each `<meta>` and `<link>` of a head, as its attributes with their escapes read. A quoted
-   * value may hold `>`, which an attribute needn't escape.
-   */
-  function tagsOf(head: string): Record<string, string>[] {
-    const tag = /<(?:meta|link)((?:\s+[\w:-]+(?:="[^"]*")?)*)\s*\/?>/g;
-    return [...head.matchAll(tag)].map(([, attributes = ""]) =>
-      Object.fromEntries(
-        [...attributes.matchAll(/([\w:-]+)="([^"]*)"/g)].map(([, name = "", value = ""]) => [
-          name,
-          unescaped(value),
-        ]),
-      ),
-    );
-  }
-
-  /** The head's title, with its escapes read. */
-  function titleOf(head: string): string {
-    const title = /<title>([^<]*)<\/title>/.exec(head)?.[1];
-    if (title === undefined) throw new Error("the head has no title of text alone");
-    return unescaped(title);
-  }
-
-  /** The content of the one tag with this property or name. */
-  function metaOf(tags: Record<string, string>[], key: string): string | undefined {
-    const found = tags.filter((tag) => tag.property === key || tag.name === key);
-    if (found.length !== 1) throw new Error(`expected exactly one ${key} tag: ${found.length}`);
-    return found[0]?.content;
+    return headOf(await withMeta(page, game, ORIGIN).text());
   }
 
   /** The Worker's answer to the method at the path, from an address of its own. */

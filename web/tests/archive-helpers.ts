@@ -42,7 +42,10 @@ export function archivedGame(over: Partial<ArchivedGame> = {}): ArchivedGame {
   };
 }
 
-/** A game as an account's history lists it: won against a guest as North, on 10 December 2026. */
+/**
+ * A game as an account's history lists it: won against a guest as North, on 10 December 2026, and
+ * so one that changed no rating.
+ */
 export function listing(over: Partial<GameListing> = {}): GameListing {
   return {
     id: GAME,
@@ -52,6 +55,7 @@ export function listing(over: Partial<GameListing> = {}): GameListing {
     outcome: "won",
     turns: 42,
     turnTime: "standard",
+    rating: null,
     ...over,
   };
 }
