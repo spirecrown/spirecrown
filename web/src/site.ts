@@ -57,6 +57,11 @@ export function playPath(name: "room" | "watch", room: string): string {
   return `/play?${name}=${room}`;
 }
 
+/** A finished game's page in the archive. */
+export function gamePath(game: string): string {
+  return `/g/${game}`;
+}
+
 /** The path of the page at `url`, without the `.html` the play page's address once ended in. */
 export function cleanPath(url: URL): string {
   return url.pathname.replace(/\.html$/, "");

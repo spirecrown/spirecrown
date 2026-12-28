@@ -17,6 +17,7 @@ import {
 } from "@spirecrown/protocol";
 import type { AccountView, Ceremony, NameProblem, SignedUp, SignUp } from "@spirecrown/protocol";
 import { claimGames, deleteGamesOf } from "./archive";
+import { sweepDaily } from "./daily";
 import { APP_CODE_MS, MOD_LOG_MS, REPORT_KEEP_MS, SEAT_HASH_MS, TOMBSTONE_MS } from "./limits";
 import { standingOf } from "./moderation";
 import { unacceptable } from "./names";
@@ -577,10 +578,10 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
 
 /**
  * Deletes the expired sessions, challenges, app codes, and guests' games, the guest seats' token
- * hashes and their games' rooms past SEAT_HASH_MS, the reports resolved over REPORT_KEEP_MS ago, the deleted teams past
- * TOMBSTONE_MS, and the log rows past MOD_LOG_MS; the Cron Trigger runs it daily. The log's cut
- * is taken on the database's own clock, as its mod_log_kept trigger takes it, so that the sweep
- * never asks for a row the trigger keeps.
+ * hashes and their games' rooms past SEAT_HASH_MS, the reports resolved over REPORT_KEEP_MS ago,
+ * the deleted teams past TOMBSTONE_MS, the log rows past MOD_LOG_MS, and the daily games' rows no
+ * room holds; the Cron Trigger runs it daily. The log's cut is taken on the database's own clock,
+ * as its mod_log_kept trigger takes it, so that the sweep never asks for a row the trigger keeps.
  */
 export async function sweep(db: D1Database, now: number): Promise<void> {
   await db.batch([
@@ -596,5 +597,6 @@ export async function sweep(db: D1Database, now: number): Promise<void> {
     db.prepare("DELETE FROM reports WHERE resolved_at <= ?").bind(now - REPORT_KEEP_MS),
     db.prepare("DELETE FROM synced WHERE value IS NULL AND at <= ?").bind(now - TOMBSTONE_MS),
     db.prepare("DELETE FROM mod_log WHERE at <= unixepoch() * 1000 - ?").bind(MOD_LOG_MS),
+    sweepDaily(db, now),
   ]);
 }

@@ -3,7 +3,8 @@
 // WebKit ends a subscription whose pushes show nothing.
 import { noticeWords, readNotice, UNREAD } from "@spirecrown/protocol/notices";
 import { pushKey, subscribePush } from "./api";
-import { cleanPath, playPath } from "./site";
+import { byClock } from "./clock";
+import { cleanPath, gamePath, playPath } from "./site";
 
 /** An event the worker may ask the browser to stay awake for. */
 interface Waiting {
@@ -51,12 +52,6 @@ export interface PushScope {
   addEventListener(type: "pushsubscriptionchange", listener: (event: ChangeEvent) => void): void;
 }
 
-/** The time of day as the device writes it, in its own format and time zone. */
-export const deviceClock = new Intl.DateTimeFormat(undefined, {
-  hour: "numeric",
-  minute: "2-digit",
-}).format;
-
 /**
  * The subscription that takes a changed one's place: the browser's own, or else one made with the
  * old subscription's key or, where the event doesn't carry it, the server's; null without a key.
@@ -71,13 +66,17 @@ async function renewed(scope: PushScope, event: ChangeEvent): Promise<Made | nul
 }
 
 /** Shows each push, takes each click to its game, and posts a changed subscription again. */
-export function receivePush(scope: PushScope, clock: (at: number) => string = deviceClock): void {
+export function receivePush(scope: PushScope, clock: (at: number) => string = byClock): void {
   scope.addEventListener("push", (event) => {
     const notice = readNotice(event.data?.text() ?? "");
     const { title, body } = notice ? noticeWords(notice, clock) : UNREAD;
     // A tag puts a game's newer notice in place of its older; `renotify` needs one.
     const tagged = notice ? { tag: notice.room, renotify: true } : {};
-    const path = notice ? playPath("room", notice.room) : "/play";
+    const path = !notice
+      ? "/play"
+      : notice.kind === "over"
+        ? gamePath(notice.game)
+        : playPath("room", notice.room);
     event.waitUntil(
       scope.registration.showNotification(title, {
         body,

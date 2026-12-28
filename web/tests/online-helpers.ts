@@ -134,6 +134,7 @@ export function loneLink<Send = ClientMessage, Hear = ServerMessage>(): Link<Sen
 
 export interface PlayerOptions {
   role: Role;
+  dailyArena?: boolean;
   team?: Placement[];
   storage?: Storage;
   now?: () => number;
@@ -148,6 +149,7 @@ export function playerOn(link: Link, options: PlayerOptions) {
     role: options.role,
     storage,
     connect: link.connect,
+    ...(options.dailyArena && { dailyArena: options.dailyArena }),
     ...(options.now && { now: options.now }),
   });
   return {
@@ -171,6 +173,8 @@ export interface TableOptions {
   delayed?: true;
   /** The two accounts the lobby paired for a rated game, which only they may join. */
   rated?: [string, string];
+  /** A daily room open in the arenas. */
+  listed?: true;
 }
 
 /** Whether the wire is a spectator's, opened with `watch`. */
@@ -188,6 +192,7 @@ export function openTable({
   push = [],
   delayed,
   rated,
+  listed,
 }: TableOptions = {}) {
   const clock = { now: START };
   const wires: Wire[] = [];
@@ -201,7 +206,10 @@ export function openTable({
 
   const room: Room = new Room(
     {
-      ...Room.create(ROOM, options, START, rated && "lobby", rated),
+      ...Room.create(ROOM, options, START, {
+        ...(rated && { from: "lobby" as const, rated }),
+        ...(listed && { listed }),
+      }),
       ...(delayed && { delayed }),
     },
     {
@@ -339,20 +347,45 @@ export const KELTZ: Account = {
 };
 export const MIRA: Account = { id: "b", name: "mira", rating: { rating: 1540, provisional: true } };
 
+/** A page at the table signed in as this account, its socket opened and its hello answered. */
+export function arrive(table: Table, account: Account, role: Role): Player {
+  const player = table.player({ role });
+  player.wire.account = account;
+  player.wire.open();
+  table.settle();
+  return player;
+}
+
 /**
  * A rated game in play, as the lobby pairs one: keltz and mira each arrive signed in and join by
  * themselves, keltz as North and mira as South.
  */
 export function ratedGame(options: TableOptions = {}) {
   const table = openTable({ ...options, rated: [KELTZ.id, MIRA.id] });
-  const arrive = (account: Account) => {
-    const player = table.player({ role: "paired" });
-    player.wire.account = account;
-    player.wire.open();
+  return { table, north: arrive(table, KELTZ, "paired"), south: arrive(table, MIRA, "paired") };
+}
+
+/**
+ * A daily room, with one day a turn unless told otherwise, whose host, keltz, has joined and
+ * waits: an invite room, or one open in the arenas if `listed`.
+ */
+export function dailyHosted(options: TableOptions = {}) {
+  const table = openTable({ turnTime: "day", ...options });
+  return { table, host: arrive(table, KELTZ, "host") };
+}
+
+/**
+ * A daily game in play, keltz North and mira South: mira opened the invite link and joined, or,
+ * at an arena, was seated by Quick game.
+ */
+export function dailyStarted(options: TableOptions = {}) {
+  const { table, host } = dailyHosted(options);
+  const guest = arrive(table, MIRA, options.listed ? "paired" : "guest");
+  if (!options.listed) {
+    guest.game.join();
     table.settle();
-    return player;
-  };
-  return { table, north: arrive(KELTZ), south: arrive(MIRA) };
+  }
+  return { table, host, guest };
 }
 
 /** What the archive's write made of a rated game that keltz, North, won from mira. */

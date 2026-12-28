@@ -6,7 +6,7 @@ import type { CountRow } from "../src/counts";
 import { Lobby } from "../src/lobby";
 import type { LobbyOutgoing, Visitor } from "../src/lobby";
 import { Room } from "../src/room";
-import type { Account, Game, Outgoing, Reply, RoomContext } from "../src/room";
+import type { Account, Game, Made, Outgoing, Reply, RoomContext } from "../src/room";
 
 export const ID = "k7m2q9xr4t";
 export const START = 1_700_000_000_000;
@@ -60,11 +60,13 @@ interface TableOptions {
   teams?: [Placement[], Placement[]];
   /** The services the server can notify through: none by default, as in development. */
   push?: PushSender[];
-  from?: "lobby";
+  /**
+   * How the room was made, as Room.create takes it: by the lobby, for the two accounts it paired
+   * for a rated game, or open in the arenas.
+   */
+  made?: Made;
   /** Spectators see the game a full round behind, as the lobby marks a rated game. */
   delayed?: true;
-  /** The two accounts the lobby paired for a rated game; the room is then the lobby's. */
-  rated?: [string, string];
   /** The signed-in players who join, North first; guests when absent. */
   accounts?: [Account, Account];
 }
@@ -73,7 +75,7 @@ interface TableOptions {
  * A room with an injected clock, random source, set of connected seats, and count of spectators,
  * and nobody in it.
  */
-export function openRoom({ options, random, push = [], from, delayed, rated }: TableOptions = {}) {
+export function openRoom({ options, random, push = [], made, delayed }: TableOptions = {}) {
   const clock = { now: START };
   const online = new Set<Side>();
   const counts: CountRow[] = [];
@@ -88,13 +90,7 @@ export function openRoom({ options, random, push = [], from, delayed, rated }: T
     language: "en-US",
     count: (row) => counts.push(row),
   };
-  const record = Room.create(
-    ID,
-    options ?? { turnTime: "standard" },
-    START,
-    rated ? "lobby" : from,
-    rated,
-  );
+  const record = Room.create(ID, options ?? { turnTime: "standard" }, START, made);
   const room = new Room(delayed ? { ...record, delayed } : record, context);
   return { room, context, clock, online, counts, watching };
 }
@@ -174,16 +170,16 @@ export function start({
   random,
   teams = [TEAM, TEAM],
   push,
+  made,
   delayed,
-  rated,
   accounts,
 }: TableOptions = {}): Table {
   const { room, context, clock, online, counts, watching } = openRoom({
     ...(options && { options }),
     ...(random && { random }),
     ...(push && { push }),
+    ...(made && { made }),
     ...(delayed && { delayed }),
-    ...(rated && { rated }),
   });
   const north = join(room, teams[0], accounts?.[0]);
   online.add("north");

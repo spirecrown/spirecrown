@@ -2,6 +2,7 @@
    page, with its file and its link under the replay. */
 
 .games-main h1,
+.games-list :is(h2, h3),
 .replay > h2 {
   margin: 0.5rem 0;
   font-family: var(--display);
@@ -13,9 +14,14 @@
   font-size: 2rem;
 }
 
+.games-list h2,
 .replay > h2 {
   font-size: 1.6rem;
   letter-spacing: 0.06em;
+}
+
+.games-list h3 {
+  font-size: 1.25rem;
 }
 
 .games-main p {
@@ -101,4 +107,14 @@
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
+}
+
+/* A daily game's link is a sentence, in which only the deadline of the player's own turn is
+   bold. */
+.daily-list li > a {
+  font-weight: 400;
+}
+
+.your-turn time {
+  font-weight: 700;
 }

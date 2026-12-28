@@ -171,6 +171,51 @@ describe("service worker", () => {
     expect(plain.scope.clients.openWindow).not.toHaveBeenCalled();
   });
 
+  // Daily games plan, test 34. A daily game's notices are tagged by its room, as a turn's is, so
+  // that each takes the place of the one before it.
+  it("service worker: a reminder, a joined game, and an end show their words and open their page", async () => {
+    const game = "k7m2q9xr4t";
+    /** What the worker shows for this notice: the title, and the options. */
+    const shownFor = async (notice: object) => {
+      const { scope, dispatch } = worker();
+      await dispatch("push", push(JSON.stringify(notice)));
+      expect(scope.registration.showNotification).toHaveBeenCalledTimes(1);
+      const [title, options] = scope.registration.showNotification.mock.calls[0] ?? [];
+      return { title, options };
+    };
+
+    const hurry = await shownFor({ ...TURN, kind: "hurry" });
+    expect(hurry.title).toBe("Time is almost up against mira");
+    expect(hurry.options).toMatchObject({
+      body: "Give a command by 14:32, or you surrender the game.",
+      tag: ROOM,
+      data: { path: PATH },
+    });
+
+    const begun = await shownFor({ ...TURN, kind: "begun" });
+    expect(begun.title).toBe("mira joined your game");
+    expect(begun.options).toMatchObject({
+      body: "mira moves first. You'll be told when it's your turn.",
+      tag: ROOM,
+      data: { path: PATH },
+    });
+
+    const won = { kind: "over", room: ROOM, opponent: "mira", game, outcome: "won" };
+    const over = await shownFor(won);
+    expect(over.title).toBe("You won against mira");
+    expect(over.options).toMatchObject({
+      body: "Your daily game is over. Open it to see how it ended.",
+      tag: ROOM,
+      data: { path: `/g/${game}` },
+    });
+
+    const { scope, dispatch } = worker([windowAt(`https://spirecrown.com${PATH}`)]);
+    const pressed = click((over.options?.data as { path: string }).path);
+    await dispatch("notificationclick", pressed);
+    expect(pressed.notification.close).toHaveBeenCalledTimes(1);
+    expect(scope.clients.openWindow.mock.calls).toEqual([[`/g/${game}`]]);
+  });
+
   // Plan, test 30.
   it("service worker: a changed subscription is made again and posted", async () => {
     const { scope, made, dispatch } = worker();

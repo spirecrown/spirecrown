@@ -4,6 +4,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DELETIONS_MAX, lessonEnded, lessonStarted, startedCount } from "@spirecrown/protocol";
+import type { AccountData } from "@spirecrown/protocol";
 import { errorReport, REPORTS_PER_VISIT } from "@spirecrown/protocol/report";
 import { BLOBS, languageFor } from "../../server/src/counts";
 import {
@@ -289,7 +290,8 @@ describe("privacy: the policy lists what the code keeps", () => {
       REPORT_LIMIT: "the error reports from your IP address",
       COUNT_LIMIT: "the game counts from your IP address",
       AUTH_LIMIT: "these requests from your IP address",
-      SYNC_LIMIT: "your account's sync requests and its pages' sends of a push subscription",
+      SYNC_LIMIT:
+        "your account's sync requests, its pages' sends of a push subscription, and the daily games it starts",
       ARCHIVE_LIMIT: "these reads from your IP address",
     };
     for (const [name, what] of Object.entries(counted)) {
@@ -303,6 +305,29 @@ describe("privacy: the policy lists what the code keeps", () => {
       expect(line, name).toContain(`Cloudflare keeps that count for the ${period} it covers`);
       expect(line, name).toContain("the game's server keeps none");
     }
+  });
+
+  it("privacy: Your rights names every part of the account's data download", () => {
+    const parts: Record<
+      Exclude<keyof AccountData, "format" | "version" | "exportedAt" | "about">,
+      string
+    > = {
+      account: "your name",
+      passkeys: "passkeys",
+      recoveryCodesLeft: "how many recovery codes you have left",
+      signIns: "sign-ins",
+      notifications: "the browsers you turned notifications on in",
+      teams: "teams",
+      settings: "settings",
+      games: "your games, each with its links and without your opponent's name",
+      daily: "the daily games you're in",
+      rating: "your rating, when a moderator last reset it",
+      ratingChanges: "each rated game's change to it",
+      notices: "the moderators' notices",
+      reportsSent: "the reports you've sent",
+    };
+    const rights = words(section("Your rights")[0]);
+    for (const [part, named] of Object.entries(parts)) expect(rights, part).toContain(named);
   });
 
   it("privacy: a report's year and the moderators' records' three years are limits.ts's REPORT_KEEP_MS and MOD_LOG_MS", () => {

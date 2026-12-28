@@ -49,6 +49,37 @@ export function finder(root: ParentNode): <E extends Element>(selector: string) 
 }
 
 /**
+ * Draws one row an item, in order, keyed by `key`. Rows that stay are kept, so that a focused
+ * control in one keeps the focus, and with `hold`, the focused row stays even once its item has
+ * gone. Whether a row taken away held the focus.
+ */
+export function drawRows<T>(
+  list: HTMLElement,
+  rows: Map<string, HTMLLIElement>,
+  items: T[],
+  key: (item: T) => string,
+  row: (item: T) => HTMLLIElement,
+  hold = false,
+): boolean {
+  const kept = new Set(items.map(key));
+  let focusLost = false;
+  for (const [id, gone] of rows) {
+    const focused = gone.contains(list.ownerDocument.activeElement);
+    if (!kept.has(id) && !(hold && focused)) {
+      focusLost ||= focused;
+      gone.remove();
+      rows.delete(id);
+    }
+  }
+  items.forEach((item, index) => {
+    const each = rows.get(key(item)) ?? row(item);
+    rows.set(key(item), each);
+    if (list.children[index] !== each) list.insertBefore(each, list.children[index] ?? null);
+  });
+  return focusLost;
+}
+
+/**
  * Sets an element's text only when the words change, so that a live region rendered again with
  * the same words isn't read again.
  */

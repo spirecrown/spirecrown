@@ -2,6 +2,7 @@ import { isTile, UNITS } from "@spirecrown/engine";
 import type { Command, GameState, Placement, Side, UnitType } from "@spirecrown/engine";
 import * as z from "zod";
 import { consistent, ENDINGS, LESSON_IDS, LEVELS, MAX_TURNS } from "./counts";
+import { DAILY_TURN_TIMES } from "./daily";
 import type { GameCount } from "./counts";
 import { SEAT_TOKEN } from "./ids";
 import { PHRASES } from "./phrases";
@@ -13,11 +14,26 @@ import type { ErrorReport } from "./report";
 // Parsers are interpreted, never compiled with `Function`, which the site's CSP forbids.
 z.config({ jitless: true });
 
-export const turnTime = z.enum(["standard", "long"]);
+/** The turn times of a game played in one sitting: rules 3.14 to 3.16, and three times as long. */
+export const liveTurnTime = z.enum(["standard", "long"]);
+export type LiveTurnTime = z.infer<typeof liveTurnTime>;
+
+export const dailyTurnTime = z.enum(DAILY_TURN_TIMES);
+export type DailyTurnTime = z.infer<typeof dailyTurnTime>;
+
+export const turnTime = z.enum([...liveTurnTime.options, ...dailyTurnTime.options]);
 export type TurnTime = z.infer<typeof turnTime>;
 
+/** A room's options, as its `room` message carries them, a daily room's included. */
 export const roomOptions = z.strictObject({ turnTime });
 export type RoomOptions = z.infer<typeof roomOptions>;
+
+/** The body of `POST /api/rooms`, which makes live rooms only; `POST /api/daily` makes the rest. */
+const liveRoomOptions = z.strictObject({ turnTime: liveTurnTime });
+
+/** The body of `POST /api/daily`: a daily game with a friend, or in the arenas with `arena`. */
+const dailyRequest = z.strictObject({ turnTime: dailyTurnTime, arena: z.boolean() });
+export type DailyRequest = z.infer<typeof dailyRequest>;
 
 const onBoard = ({ x, y }: { x: number; y: number }) => isTile(x, y);
 
@@ -73,6 +89,8 @@ const clientMessage = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("push"), target: pushTarget.nullable() }),
   // One of the six fixed phrases; there is no free text.
   z.strictObject({ type: z.literal("phrase"), phrase: z.enum(PHRASES) }),
+  // Calls off a daily game that hasn't begun; only its seated player may.
+  z.strictObject({ type: z.literal("cancel") }),
 ]);
 export type ClientMessage = z.infer<typeof clientMessage>;
 
@@ -120,9 +138,14 @@ export function parseClientMessage(text: string): ClientMessage | null {
   return parseWith(clientMessage, text);
 }
 
-/** The body of `POST /api/rooms`, or null for anything that is not exactly RoomOptions. */
+/** The body of `POST /api/rooms`, or null for anything that is not exactly a live room's options. */
 export function parseRoomOptions(text: string): RoomOptions | null {
-  return parseWith(roomOptions, text);
+  return parseWith(liveRoomOptions, text);
+}
+
+/** The body of `POST /api/daily`, or null for anything that is not exactly a DailyRequest. */
+export function parseDailyRequest(text: string): DailyRequest | null {
+  return parseWith(dailyRequest, text);
 }
 
 /** The body of `POST /api/errors`, or null for anything that is not exactly an ErrorReport. */
@@ -172,7 +195,11 @@ export type Refusal =
   /** The room already has as many spectators as it takes. */
   | "crowded"
   /** A join to a rated room from anyone but its two accounts. */
-  | "rated-seat";
+  | "rated-seat"
+  /** A join to a daily room from a guest, or from the account in its other seat. */
+  | "daily-seat"
+  /** A join from an account already in DAILY_GAMES daily games. */
+  | "daily-limit";
 
 export interface SeatView {
   taken: boolean;
@@ -202,6 +229,8 @@ export type ServerMessage =
       delayed: boolean;
       /** The lobby paired this room for a rated game. */
       rated: boolean;
+      /** A daily room open in the arenas. */
+      listed: boolean;
     }
   | {
       type: "sync";
@@ -217,4 +246,6 @@ export type ServerMessage =
   | { type: "reveal"; seed: string }
   | { type: "phrase"; side: Side; phrase: Phrase }
   /** The game is in the archive, at /g/<game>; `ratings` is null for a casual game. */
-  | { type: "archived"; game: string; ratings: RatingOutcome | null };
+  | { type: "archived"; game: string; ratings: RatingOutcome | null }
+  /** The daily game was called off before it began; the room is gone. */
+  | { type: "cancelled" };

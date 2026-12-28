@@ -2,6 +2,7 @@ import { effects, otherSide, SIDES, unitIn, UNITS } from "@spirecrown/engine";
 import type { Direction, Forecast, GameState, Side, UnitState } from "@spirecrown/engine";
 import { GUEST_GAME_DAYS } from "@spirecrown/protocol";
 import { changeSentences } from "@spirecrown/protocol/ratings";
+import { timeLeftText } from "@spirecrown/protocol/words";
 import { tokenBody, turned, unitSwatch } from "./grid";
 import { anyDialogOpen, html, setText, svg, term } from "./dom";
 import type { Match, MatchView, Mode } from "./match";
@@ -21,7 +22,7 @@ import { teamLink } from "./team-code";
 import type { SavedTeam } from "./team-store";
 import type { OnlineGame } from "./online";
 import type { Look } from "./settings";
-import { inApp, siteAddress } from "./site";
+import { gamePath, inApp, siteAddress } from "./site";
 import { unitHref } from "./unit-links";
 import { pointAt, READ_MORE, rulesLink } from "./how-to-play";
 import { createSummary } from "./summary-view";
@@ -112,7 +113,9 @@ function confirmText(tile: string): string {
   return `Move to ${tile}? Choose ${tile} again, or press Move.`;
 }
 
+/** The turn's time left: "59:59" under an hour, and in words from an hour, "1 day 3 hours". */
 function clockText(seconds: number): string {
+  if (seconds >= 60 * 60) return timeLeftText(seconds * 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
@@ -225,10 +228,10 @@ function aside(link: HTMLAnchorElement, app = inApp()): HTMLAnchorElement {
 
 /**
  * The side to move, the timer, the selected unit, the actions, and the result dialog. After an
- * online game the dialog offers `rematch` and checks the dice, and after an arena game it offers
- * `newOpponent` too; after a watched game it offers `watchOthers` in their place. `playAgain`
- * opens a new game, and `openRules` opens How to play at a part. A spectator's panel shows no
- * actions.
+ * online game the dialog offers `rematch`, unless it was a daily game, and checks the dice, and
+ * after an arena game it offers `newOpponent` too; after a watched game it offers `watchOthers` in
+ * their place. `playAgain` opens a new game, and `openRules` opens How to play at a part. A
+ * spectator's panel shows no actions.
  */
 export function createPanel(
   doc: Document,
@@ -504,17 +507,20 @@ export function createPanel(
     const { screen } = online ?? {};
     const over = screen?.kind === "over" ? screen : null;
     const watcher = online?.role === "watcher";
-    for (const part of [dice, archive, asked]) part.hidden = !over;
+    // A daily room keeps no rematch, so it says nothing of one.
+    const daily = online?.daily === true;
+    for (const part of [dice, archive]) part.hidden = !over;
+    asked.hidden = !over || daily;
     rating.hidden = !over || !online?.rated;
-    rematchButton.hidden = !over || watcher;
-    opponentButton.hidden = !over || online?.role !== "paired";
+    rematchButton.hidden = !over || watcher || daily;
+    opponentButton.hidden = !over || watcher || online?.arena !== true;
     othersButton.hidden = !over || !watcher;
     again.textContent = online ? "New game" : "Play again";
     again.classList.toggle("primary", !over);
     if (!online || !over) return;
     setText(dice, diceText(over.diceChecked));
     if (online.archived) {
-      archiveLink.href = siteAddress(`/g/${online.archived}`);
+      archiveLink.href = siteAddress(gamePath(online.archived));
       const { north, south } = online.names;
       const words =
         north || south

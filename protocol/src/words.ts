@@ -54,3 +54,24 @@ export function playerName(player: Player): string {
   if (player.kind === "account") return player.name;
   return player.kind === "guest" ? "Guest" : "Deleted player";
 }
+
+const MINUTE_MS = 60_000;
+
+/**
+ * Time left in words, rounded down to the minute: "2 days 3 hours" at a day or more, "5 hours 12
+ * minutes" at an hour or more, "12 minutes", or "less than a minute".
+ */
+export function timeLeftText(ms: number): string {
+  const minutes = Math.floor(ms / MINUTE_MS);
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  if (days > 0) return withSmaller(count(days, "day", "days"), hours % 24, "hour", "hours");
+  if (hours > 0)
+    return withSmaller(count(hours, "hour", "hours"), minutes % 60, "minute", "minutes");
+  return minutes > 0 ? count(minutes, "minute", "minutes") : "less than a minute";
+}
+
+/** "2 days 3 hours", or "2 days" when there are no hours. */
+function withSmaller(larger: string, n: number, one: string, many: string): string {
+  return n > 0 ? `${larger} ${count(n, one, many)}` : larger;
+}

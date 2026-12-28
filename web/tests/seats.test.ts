@@ -99,8 +99,8 @@ describe("seats: the seat tokens this browser holds", () => {
   });
 
   // What fails: "The browser won't store ... the mute holds as long as the page." Storage that
-  // throws, or a mute with no seat to keep it beside, stores nothing and throws nothing.
-  it("seats: a mute the browser won't keep, or with no seat, is not stored, and nothing throws", () => {
+  // throws stores nothing and throws nothing.
+  it("seats: a mute the browser won't keep is not stored, and nothing throws", () => {
     const blocked = {
       getItem: () => null,
       setItem: () => {
@@ -108,8 +108,17 @@ describe("seats: the seat tokens this browser holds", () => {
       },
     };
     expect(() => saveMuted(blocked, ROOM, true, START)).not.toThrow();
+  });
+
+  // Review: a device that holds a daily seat by its account alone has no token, and its mute was
+  // not kept.
+  it("seats: a mute with no token is kept, pruned after two days, and claims no seat", () => {
     const storage = fakeStorage();
     saveMuted(storage, ROOM, true, START);
+    expect(loadMuted(storage, ROOM)).toBe(true);
+    expect(loadToken(storage, ROOM)).toBeNull();
+    expect(heldSeats(storage)).toEqual([]);
+    saveToken(storage, OTHER_ROOM, "bmV3", START + 2 * DAY + 1);
     expect(loadMuted(storage, ROOM)).toBe(false);
   });
 

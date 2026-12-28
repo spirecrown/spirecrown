@@ -4,17 +4,19 @@
 // (web/src/arenas-view.ts): createArenas(doc, arenas, options) and countsText(counts). The view
 // is over a real Arenas at the table of arenas-helpers.ts, and is drawn again on every change, as
 // play.ts draws it. The tests find things as a reader would: a field by its label, a button by its
-// words, a status or alert by its role.
+// words, a status or alert by its role. `fetch` is the stand-in server of the account page's tests,
+// which the view asks for the daily arenas waiting; unless a test says otherwise, it has no answer.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SeekOptions } from "@spirecrown/protocol";
 import { TEAM } from "../../protocol/tests/helpers";
-import { createArenas, countsText } from "../src/arenas-view";
+import { createArenas, countsText, dailyArenasText } from "../src/arenas-view";
 import { flagTitle } from "../src/dom";
 import { encodeTeam } from "../src/team-code";
 import type { SavedTeam } from "../src/team-store";
 import { lobbyTable, opens, seekOf, signedIn } from "./arenas-helpers";
 import type { LobbyAccount, LobbyTable } from "./arenas-helpers";
-import { button, frame, isShown, polyfillDialogs, showPage, shownText } from "./dom-helpers";
+import { button, frame, isShown, polyfillDialogs, showPage, shownText, text } from "./dom-helpers";
+import { answer, ok, sent, settle, standInServer } from "./fetch-helpers";
 
 const MINE: SavedTeam = { id: "t1", name: "Wall", code: encodeTeam(TEAM) };
 const NEWS_MS = 5000;
@@ -37,6 +39,7 @@ interface Player {
 function viewOf(table: LobbyTable, { account = null, game = STANDARD, app = false }: Player = {}) {
   const player = table.arenas(account);
   const onChoice = vi.fn();
+  const onDaily = vi.fn();
   const waitWithComputer = vi.fn();
   const view = createArenas(
     document,
@@ -46,13 +49,14 @@ function viewOf(table: LobbyTable, { account = null, game = STANDARD, app = fals
       game,
       signedIn: account !== null,
       onChoice,
+      onDaily,
       waitWithComputer,
     },
     app,
   );
   player.arenas.onChange(view.update);
   view.update();
-  return { ...player, view, onChoice, waitWithComputer };
+  return { ...player, view, onChoice, onDaily, waitWithComputer };
 }
 
 /** The same, with its socket open. */
@@ -85,6 +89,7 @@ function sits(): HTMLButtonElement[] {
   return [...document.querySelectorAll<HTMLButtonElement>(".arenas-list button")];
 }
 
+standInServer();
 beforeEach(() => {
   showPage("play");
   polyfillDialogs();
@@ -607,6 +612,8 @@ describe("arenas-view: rated games", () => {
     ["Casual, Standard turns", "standard", STANDARD],
     ["Casual, Long turns, three times as long", "long", LONG],
   ];
+  /** The games only a signed-in player is offered: Rated, and since the daily games plan, daily. */
+  const SIGNED_IN = ["rated", "day", "three-days"];
   const KELTZ = signedIn("keltz", 1500, true);
   const MIRA = signedIn("mira", 1540, true);
 
@@ -624,6 +631,18 @@ describe("arenas-view: rated games", () => {
     );
   }
 
+  /** Whether each game is shown, by its radio's value. */
+  function offered(): Record<string, boolean> {
+    return Object.fromEntries(games().map(({ radio, shown }) => [radio.value, shown]));
+  }
+
+  /** What a guest is offered: the casual live games. */
+  function casualOnly(): Record<string, boolean> {
+    return Object.fromEntries(
+      games().map(({ radio }) => [radio.value, !SIGNED_IN.includes(radio.value)]),
+    );
+  }
+
   /** The words of the game that is chosen. */
   function chosen(): string[] {
     return games()
@@ -637,16 +656,18 @@ describe("arenas-view: rated games", () => {
     return found;
   }
 
-  // Plan, test 45.
-  it("arenas-view: a signed-in player chooses among three games and reads their rating", () => {
+  // Plan, test 45. Since the daily games plan, the two daily games are offered beside them.
+  it("arenas-view: a signed-in player chooses among the games and reads their rating", () => {
     const table = lobbyTable();
     const { onChoice, view, wire } = viewAt(table, { account: KELTZ, game: RATED });
     const group = part(".arenas-start .arenas-game");
     expect(group.tagName).toBe("FIELDSET");
     expect(group.querySelector("legend")?.textContent).toBe("Game");
-    expect(games().map(({ label, radio }) => [label, radio.value])).toEqual(
-      GAMES.map(([label, value]) => [label, value]),
-    );
+    expect(Object.fromEntries(games().map(({ label, radio }) => [radio.value, label]))).toEqual({
+      ...Object.fromEntries(GAMES.map(([label, value]) => [value, label])),
+      day: "Casual, one day a turn",
+      "three-days": "Casual, three days a turn",
+    });
     expect(games().every(({ shown }) => shown)).toBe(true);
     expect(new Set(games().map(({ radio }) => radio.name)).size).toBe(1);
     expect(chosen()).toEqual(["Rated, Standard turns"]);
@@ -674,15 +695,19 @@ describe("arenas-view: rated games", () => {
     opens(table, LONG);
     const { wire } = viewAt(table, { game: RATED });
 
-    expect(games().map(({ label, shown }) => [label, shown])).toEqual([
-      ["Rated, Standard turns", false],
-      ["Casual, Standard turns", true],
-      ["Casual, Long turns, three times as long", true],
-    ]);
+    expect(offered()).toEqual({
+      rated: false,
+      standard: true,
+      long: true,
+      day: false,
+      "three-days": false,
+    });
     expect(chosen()).toEqual(["Casual, Standard turns"]);
     const signIn = part(".arenas-sign-in");
     expect(isShown(signIn)).toBe(true);
-    expect(shownText(signIn)).toBe("Rated games are for signed-in players. Sign in to play them.");
+    expect(shownText(signIn)).toBe(
+      "Rated and daily games are for signed-in players. Sign in to play them.",
+    );
     const link = signIn.querySelector("a");
     expect(link?.textContent).toBe("Sign in");
     expect(link?.getAttribute("href")).toBe("/account");
@@ -699,7 +724,7 @@ describe("arenas-view: rated games", () => {
   // The review: the apps can't sign in yet, so a guest there is offered no way to.
   it("arenas-view: in an app, a guest is offered casual games with no link to sign in", () => {
     const { view } = viewAt(lobbyTable(), { game: RATED, app: true });
-    expect(games().map(({ shown }) => shown)).toEqual([false, true, true]);
+    expect(offered()).toEqual(casualOnly());
     expect(isShown(part(".arenas-sign-in"))).toBe(false);
     expect(view.game()).toEqual(STANDARD);
   });
@@ -775,7 +800,7 @@ describe("arenas-view: rated games", () => {
   it("arenas-view: until the lobby answers, the player is who the device remembers", () => {
     const table = lobbyTable();
     const { wire } = viewOf(table, { account: KELTZ, game: RATED });
-    expect(games().map(({ shown }) => shown)).toEqual([true, true, true]);
+    expect(games().every(({ shown }) => shown)).toBe(true);
     expect(chosen()).toEqual(["Rated, Standard turns"]);
     expect(isShown(part(".arenas-sign-in"))).toBe(false);
     button("Quick game")?.click();
@@ -785,7 +810,93 @@ describe("arenas-view: rated games", () => {
     // A device that remembers no one offers casual games until the lobby says otherwise.
     showPage("play");
     viewOf(lobbyTable(), { game: RATED });
-    expect(games().map(({ shown }) => shown)).toEqual([false, true, true]);
+    expect(offered()).toEqual(casualOnly());
     expect(isShown(part(".arenas-sign-in"))).toBe(true);
+  });
+
+  // Daily games plan, test 44. The plan files it under arenas.test.ts, the controller's tests; it
+  // is here, with the view it is about. The view hands a daily Quick game to play.ts, which starts
+  // it through POST /api/daily; the lobby pairs live games only.
+  it("arenas: daily Quick game starts through /api/daily and says what waits", async () => {
+    const line = () => text(".arenas-daily");
+    answer(
+      "GET /api/daily/arenas",
+      ok({ day: 2, "three-days": 0 }),
+      ok({ day: 0, "three-days": 0 }),
+    );
+    const { wire, onDaily } = viewAt(lobbyTable(), { account: KELTZ });
+    await settle();
+    expect(line()).toBe("Daily arenas waiting: 2 at one day a turn, none at three days a turn.");
+    expect(isShown(part(".arenas-daily"))).toBe(true);
+
+    const before = wire.sent.length;
+    games()
+      .find(({ label }) => label === "Casual, one day a turn")
+      ?.radio.click();
+    expect(chosen()).toEqual(["Casual, one day a turn"]);
+    button("Quick game")?.click();
+    expect(onDaily.mock.calls).toEqual([["day"]]);
+    expect(wire.sent).toHaveLength(before);
+    // The line is read again after each Quick game.
+    await settle();
+    expect(sent.map(({ key }) => key)).toEqual(["GET /api/daily/arenas", "GET /api/daily/arenas"]);
+    expect(line()).toBe("No daily arenas are waiting. Quick game opens yours.");
+
+    expect(dailyArenasText({ day: 2, "three-days": 0 })).toBe(
+      "Daily arenas waiting: 2 at one day a turn, none at three days a turn.",
+    );
+    expect(dailyArenasText({ day: 0, "three-days": 0 })).toBe(
+      "No daily arenas are waiting. Quick game opens yours.",
+    );
+
+    showPage("play");
+    viewAt(lobbyTable());
+    expect(offered()).toEqual(casualOnly());
+    expect(offered()).toMatchObject({ day: false, "three-days": false });
+  });
+
+  // Review: a second press while the first daily Quick game was on its way opened a second game.
+  it("arenas: a daily Quick game can't be pressed again until it answers, and says so", async () => {
+    answer(
+      "GET /api/daily/arenas",
+      ok({ day: 1, "three-days": 0 }),
+      ok({ day: 0, "three-days": 0 }),
+    );
+    const { onDaily } = viewAt(lobbyTable(), { account: KELTZ });
+    await settle();
+    let answered = () => {};
+    onDaily.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          answered = resolve;
+        }),
+    );
+    games()
+      .find(({ label }) => label === "Casual, one day a turn")
+      ?.radio.click();
+    const quick = button("Quick game");
+    quick?.click();
+    expect(quick?.getAttribute("aria-disabled")).toBe("true");
+    expect(text(".arenas-news")).toBe("Starting your daily game…");
+    quick?.click();
+    expect(onDaily).toHaveBeenCalledTimes(1);
+    await settle();
+    // The line is read again once the game has started, not before.
+    expect(sent.map(({ key }) => key)).toEqual(["GET /api/daily/arenas"]);
+
+    answered();
+    await settle();
+    expect(quick?.getAttribute("aria-disabled")).toBe("false");
+    expect(sent.map(({ key }) => key)).toEqual(["GET /api/daily/arenas", "GET /api/daily/arenas"]);
+    expect(text(".arenas-daily")).toBe("No daily arenas are waiting. Quick game opens yours.");
+  });
+
+  // Daily games plan, web/src/arenas-view.ts: "A failed read leaves the line empty."
+  it("arenas: a failed read of the daily arenas leaves the line empty", async () => {
+    answer("GET /api/daily/arenas", "offline");
+    viewAt(lobbyTable(), { account: KELTZ });
+    await settle();
+    expect(text(".arenas-daily")).toBe("");
+    expect(said("alert")).toEqual([]);
   });
 });

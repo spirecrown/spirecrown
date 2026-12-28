@@ -16,6 +16,7 @@ import type {
   PlayerCommand,
   RatingOutcome,
   ServerMessage,
+  TurnTime,
 } from "@spirecrown/protocol";
 import { DUEL, duelRound, lcg, opening, TEAM } from "../../protocol/tests/helpers";
 import { logging } from "../src/log";
@@ -44,6 +45,31 @@ import {
   START,
   toCaller,
 } from "./helpers";
+
+const DAY = 24 * HOUR;
+const NORTH: Account = { id: "a", name: "north" };
+const SOUTH: Account = { id: "b", name: "south" };
+
+/**
+ * A game begun with `first` to move, North signed in and South too unless a guest, and both at the
+ * board.
+ */
+function begun(first: Side, turnTime: TurnTime = "standard", south: Account | null = SOUTH) {
+  for (const byte of [0, 255]) {
+    const table = openRoom({ options: { turnTime }, random: constant(byte) });
+    join(table.room, TEAM, NORTH);
+    table.online.add("north");
+    join(table.room, TEAM, south);
+    table.online.add("south");
+    if (gameOf(table.room).setup.first === first) return table;
+  }
+  throw new Error(`no game began with ${first} to move`);
+}
+
+/** What the browsers are owed now, with the caller in `here`, as the room records that they were. */
+function notices(room: Room, here: Side | null = null) {
+  return room.nudges(here).flatMap(({ browsers }) => browsers ?? []);
+}
 
 describe("seating", () => {
   it("two joins seat North then South and start the game, with the same sync for both", () => {
@@ -393,7 +419,7 @@ describe("expiry", () => {
   });
 
   it("a lobby room nobody fills expires 60 seconds after it was made", () => {
-    const { room, clock } = openRoom({ from: "lobby" });
+    const { room, clock } = openRoom({ made: { from: "lobby" } });
     join(room);
     expect(room.record.from).toBe("lobby");
     expect(room.nextWake()).toBe(START + 60 * SECOND);
@@ -1223,7 +1249,7 @@ describe("moderation", () => {
   it("report gives the opponent's account and the game as it stands", () => {
     const { room, tokens } = signedIn();
     command(room, "north", { type: "surrender" });
-    const reported = room.report(tokens.south);
+    const reported = room.report(tokens.south, ANN);
     if (typeof reported === "string") throw new Error(`refused ${reported}`);
     expect(reported.reporter).toBe("south");
     expect(reported.reported).toEqual(KELTZ);
@@ -1239,24 +1265,26 @@ describe("moderation", () => {
 
   it("report refuses a token with no seat, a guest opponent, and a game not over", () => {
     const { room, tokens } = signedIn();
-    expect(room.report(drawToken())).toBe("no-seat");
-    expect(room.report(tokens.south)).toBe("not-over");
+    expect(room.report(drawToken(), ANN)).toBe("no-seat");
+    // Only a daily seat is found by its account.
+    expect(room.report(null, ANN)).toBe("no-seat");
+    expect(room.report(tokens.south, ANN)).toBe("not-over");
     command(room, "north", { type: "surrender" });
-    expect(room.report(tokens.north)).not.toBe("guest");
+    expect(room.report(tokens.north, KELTZ)).not.toBe("guest");
     // A rematch replaces the game the players saw end.
     room.receive("north", { type: "rematch" });
     room.receive("south", { type: "rematch" });
     expect(gameOf(room).state.result).toBeNull();
-    expect(room.report(tokens.south)).toBe("not-over");
+    expect(room.report(tokens.south, ANN)).toBe("not-over");
 
     const guests = start();
     command(guests.room, gameOf(guests.room).state.toMove, { type: "surrender" });
-    expect(guests.room.report(guests.players.north.token)).toBe("guest");
+    expect(guests.room.report(guests.players.north.token, KELTZ)).toBe("guest");
 
     const waiting = openRoom();
     const token = drawToken();
     waiting.room.receive(null, { type: "join", team: TEAM, token }, KELTZ);
-    expect(waiting.room.report(token)).toBe("not-over");
+    expect(waiting.room.report(token, KELTZ)).toBe("not-over");
   });
 
   it("a muted seat's phrase is refused muted, and the mute ends on time", () => {
@@ -1475,6 +1503,8 @@ describe("rated rooms", () => {
   const MIRA: Account = { id: "b", name: "mira", rating: { rating: 1540, provisional: true } };
   const WREN: Account = { id: "c", name: "wren", rating: { rating: 1500, provisional: true } };
   const PAIRED: [string, string] = [KELTZ.id, MIRA.id];
+  /** A room as the lobby makes one for the two accounts it paired. */
+  const made = { from: "lobby", rated: PAIRED } as const;
   const HELLO: ClientMessage = { type: "hello", token: null };
   const OUTCOME: RatingOutcome = {
     kind: "rated",
@@ -1501,7 +1531,7 @@ describe("rated rooms", () => {
   // Plan, test 24. Without the binding, either player could pass the room's link to someone else
   // to play for them.
   it("a rated room seats only its two accounts, each once", () => {
-    const { room } = openRoom({ rated: PAIRED });
+    const { room } = openRoom({ made });
     /** What a join from a new socket of this player, or of a guest, is refused for. */
     const refused = (account: Account | null) => {
       const reply = room.receive(null, { type: "join", team: TEAM, token: drawToken() }, account);
@@ -1525,7 +1555,7 @@ describe("rated rooms", () => {
   // Plan, test 25. Row 32 built the delay for rated games; the seats' ratings are as they were
   // when the seats were taken.
   it("a rated room is delayed and says so, and shows the seats' ratings; a casual room shows neither", () => {
-    const rated = openRoom({ rated: PAIRED });
+    const rated = openRoom({ made });
     expect(rated.room.record).toMatchObject({ rated: PAIRED, delayed: true, from: "lobby" });
     expect(one(toCaller(rated.room.watch(HELLO, true)), "room")).toMatchObject({
       rated: true,
@@ -1568,7 +1598,7 @@ describe("rated rooms", () => {
 
   // Plan, test 26. The outcome is in the stored game, so a room read back from storage says it too.
   it("archived carries the rating outcome to both seats and the spectators, and to a socket that comes later", () => {
-    const { room, players, context } = start({ rated: PAIRED, accounts: [KELTZ, MIRA] });
+    const { room, players, context } = start({ made, accounts: [KELTZ, MIRA] });
     const id = end(room);
 
     const out = room.archived(id, true, OUTCOME);
@@ -1598,7 +1628,7 @@ describe("rated rooms", () => {
 
   // Plan, test 27. The rematch swaps the seats, and the room's two accounts are the same.
   it("a rematch in a rated room is rated, and the outbox row says so", () => {
-    const { room } = start({ rated: PAIRED, accounts: [KELTZ, MIRA] });
+    const { room } = start({ made, accounts: [KELTZ, MIRA] });
     const first = end(room);
     room.archived(first, true, OUTCOME);
     room.receive("north", { type: "rematch" });
@@ -1609,7 +1639,7 @@ describe("rated rooms", () => {
     expect(ofType(toCaller(room.watch(HELLO, true)), "archived")).toEqual([]);
     const second = end(room);
 
-    const rated = start({ rated: PAIRED, accounts: [KELTZ, MIRA] });
+    const rated = start({ made, accounts: [KELTZ, MIRA] });
     end(rated.room);
     rated.room.receive("north", { type: "rematch" });
     rated.room.receive("south", { type: "rematch" });
@@ -1636,27 +1666,6 @@ describe("rated rooms", () => {
 // whether the player to move is away, whatever began the turn, and owes that player's browsers a
 // notice only then. The Durable Object asks after each event, as the tests do here.
 describe("turn notices in the browser", () => {
-  const NORTH: Account = { id: "a", name: "north" };
-  const SOUTH: Account = { id: "b", name: "south" };
-
-  /** A game begun with `first` to move, each seat signed in unless a guest, and both at the board. */
-  function begun(first: Side, north: Account | null = NORTH, south: Account | null = SOUTH) {
-    for (const byte of [0, 255]) {
-      const table = openRoom({ random: constant(byte) });
-      join(table.room, TEAM, north);
-      table.online.add("north");
-      join(table.room, TEAM, south);
-      table.online.add("south");
-      if (gameOf(table.room).setup.first === first) return table;
-    }
-    throw new Error(`no game began with ${first} to move`);
-  }
-
-  /** What the browsers are owed now, as the room records that they were. */
-  function notices(room: Room) {
-    return room.nudges().flatMap(({ browsers }) => browsers ?? []);
-  }
-
   /** The notice that South's turn began, against North. */
   function southsTurn(room: Room) {
     return {
@@ -1701,7 +1710,7 @@ describe("turn notices in the browser", () => {
     there.online.delete("south");
     expect(notices(there.room)).toEqual([]);
 
-    const guest = begun("north", NORTH, null);
+    const guest = begun("north", "standard", null);
     expect(notices(guest.room)).toEqual([]);
     guest.online.delete("south");
     command(guest.room, "north", { type: "pass" });
@@ -1747,5 +1756,311 @@ describe("turn notices in the browser", () => {
     ]);
     clock.now = gameOf(room).deadline - 30 * SECOND;
     expect(room.nudges()).toMatchObject([{ kind: "hurry", browsers: null }]);
+  });
+});
+
+// The daily games plan's tests 8 to 18, each named by its number. A daily room seats two accounts,
+// and its turn lasts one day or three.
+describe("daily rooms", () => {
+  /** A daily game begun between the two accounts, both at the board. */
+  function daily(turnTime: TurnTime = "day"): Table {
+    return start({ options: { turnTime }, accounts: [NORTH, SOUTH] });
+  }
+
+  /** A daily room with North's account seated and no game. */
+  function waiting() {
+    const table = openRoom({ options: { turnTime: "day" } });
+    join(table.room, TEAM, NORTH);
+    return table;
+  }
+
+  /** What a seat's account is told about the turn in play, against the other's. */
+  function told(room: Room, kind: "turn" | "begun" | "hurry", to: Account) {
+    const opponent = to === NORTH ? SOUTH : NORTH;
+    return {
+      account: to.id,
+      notice: { kind, room: ID, opponent: opponent.name, deadline: gameOf(room).deadline },
+    };
+  }
+
+  // Plan, test 8. The rules' limit counts the units (rules 3.14 to 3.16); a daily turn doesn't.
+  it("a daily turn lasts one day or three days, whatever the units, under the time scale", () => {
+    const { room, clock } = daily();
+    expect(gameOf(room).deadline).toBe(START + DAY);
+    const first = gameOf(room).state.toMove;
+    clock.now = START + 5 * HOUR;
+    command(room, first, opening(first));
+    command(room, first, { type: "pass" });
+    expect(gameOf(room).state.toMove).toBe(otherSide(first));
+    expect(gameOf(room).deadline).toBe(clock.now + DAY);
+
+    const long = start({
+      options: { turnTime: "three-days" },
+      teams: [DUEL, DUEL],
+      accounts: [NORTH, SOUTH],
+    });
+    expect(gameOf(long.room).deadline).toBe(START + 3 * DAY);
+
+    const { room: unscaled, context } = openRoom({ options: { turnTime: "day" } });
+    const scaled = new Room(unscaled.record, { ...context, timeScale: 30 });
+    join(scaled, TEAM, NORTH);
+    join(scaled, TEAM, SOUTH);
+    expect(gameOf(scaled).deadline).toBe(START + DAY / 30);
+
+    const live = start({ accounts: [NORTH, SOUTH] });
+    const { state, deadline } = gameOf(live.room);
+    expect(deadline).toBe(START + turnTimeLimit(state) * SECOND);
+  });
+
+  // Plan, test 9. The grace is 1 second, as in a live game.
+  it("rule 3.17 in a daily game: a turn with a command ends at the deadline, one without surrenders", () => {
+    const { room, clock } = begun("north", "day");
+    command(room, "north", opening("north"));
+    clock.now = gameOf(room).deadline + SECOND;
+    room.wake();
+    expect(gameOf(room).state).toMatchObject({ toMove: "south", result: null });
+
+    clock.now = gameOf(room).deadline + SECOND;
+    room.wake();
+    expect(room.phase).toBe("over");
+    expect(gameOf(room).state.result).toEqual({ kind: "win", winner: "north", by: "surrender" });
+    expect(room.record.unarchived?.map((row) => row.turnTime)).toEqual(["day"]);
+  });
+
+  // Plan, test 10.
+  it("a daily room seats accounts only, each once", () => {
+    const { room } = openRoom({ options: { turnTime: "day" } });
+    const guest = room.receive(null, { type: "join", team: TEAM, token: drawToken() });
+    expect(refusal(guest)).toMatchObject({ reason: "daily-seat" });
+    expect(room.record.seats.north).toBeUndefined();
+
+    expect(join(room, TEAM, NORTH).player.side).toBe("north");
+    const before = structuredClone(room.record);
+    const again = room.receive(null, { type: "join", team: OTHER_TEAM, token: drawToken() }, NORTH);
+    expect(refusal(again)).toBeUndefined();
+    expect(again.seat).toBe("north");
+    expect(one(toCaller(again), "room")).toMatchObject({ you: "north" });
+    expect(room.record).toEqual(before);
+
+    expect(join(room, TEAM, SOUTH).player.side).toBe("south");
+    expect(room.record.game).not.toBeNull();
+  });
+
+  // Plan, test 11.
+  it("a daily seat is taken back by its account from any device, and a live one is not", () => {
+    const { room } = daily();
+    const back = room.connect(null, null, NORTH);
+    expect(back.seat).toBe("north");
+    expect(one(toCaller(back), "room").you).toBe("north");
+    expect(one(toCaller(back), "sync").record).toEqual(gameOf(room).record);
+
+    const live = start({ accounts: [NORTH, SOUTH] });
+    const stranger = live.room.connect(null, null, NORTH);
+    expect(stranger.seat).toBeNull();
+    expect(one(toCaller(stranger), "room").you).toBeNull();
+    expect(ofType(toCaller(stranger), "sync")).toEqual([]);
+  });
+
+  // Plan, test 12. The first call settles the game's first turn, which is test 13's.
+  it("a daily game tells the mover at every turn, even with a page open", () => {
+    const { room, online } = begun("north", "day");
+    notices(room, "south");
+    expect(SIDES.every((side) => online.has(side))).toBe(true);
+
+    command(room, "north", { type: "pass" });
+    expect(notices(room, "north")).toEqual([told(room, "turn", SOUTH)]);
+    expect(notices(room, "north")).toEqual([]);
+
+    command(room, "south", { type: "pass" });
+    expect(notices(room, "south")).toEqual([told(room, "turn", NORTH)]);
+  });
+
+  // Plan, test 13. South joined last, so its socket is the one that began the game.
+  it("a daily game's first turn tells the host that it began, or that it is their turn", () => {
+    const theirs = begun("south", "day");
+    theirs.online.delete("north");
+    expect(notices(theirs.room, "south")).toEqual([told(theirs.room, "begun", NORTH)]);
+    expect(notices(theirs.room, "south")).toEqual([]);
+
+    const hosts = begun("north", "day");
+    hosts.online.delete("north");
+    expect(notices(hosts.room, "south")).toEqual([told(hosts.room, "turn", NORTH)]);
+
+    const there = begun("south", "day");
+    expect(notices(there.room, "south")).toEqual([]);
+  });
+
+  // Plan, test 14. Four fifths of a one-day turn have passed a fifth of a day before its deadline.
+  it("a daily turn's reminder goes once, at four fifths, and not after a command", () => {
+    const idle = begun("south", "day");
+    notices(idle.room, "south");
+    const { deadline } = gameOf(idle.room);
+    expect(idle.room.nextWake()).toBe(deadline - DAY / 5);
+    idle.clock.now = deadline - DAY / 5;
+    expect(idle.room.wake()).toEqual({ out: [], expired: false });
+    expect(notices(idle.room)).toEqual([told(idle.room, "hurry", SOUTH)]);
+    expect(notices(idle.room)).toEqual([]);
+    expect(idle.room.nextWake()).toBe(deadline + SECOND);
+
+    const busy = begun("south", "day");
+    notices(busy.room, "south");
+    busy.clock.now = START + HOUR;
+    command(busy.room, "south", opening("south"));
+    const due = gameOf(busy.room).deadline;
+    expect(busy.room.nextWake()).toBe(due + SECOND);
+    busy.clock.now = due - DAY / 5;
+    busy.room.wake();
+    expect(notices(busy.room)).toEqual([]);
+  });
+
+  // Plan, test 15. Rule 8.4 draws a game after three passes by each player.
+  it("a daily game's end is told to the players away, once", () => {
+    const won = begun("north", "day");
+    won.online.delete("north");
+    command(won.room, "south", { type: "surrender" });
+    const { id } = gameOf(won.room);
+    if (!id) throw new Error("the game has no id");
+    const over = { kind: "over", room: ID, game: id };
+    expect(won.room.overNotices(id)).toEqual([
+      { account: NORTH.id, notice: { ...over, opponent: "south", outcome: "won" } },
+    ]);
+    expect(won.room.overNotices(id)).toEqual([]);
+
+    const drawn = begun("north", "day");
+    for (let passes = 0; passes < 6; passes++) {
+      command(drawn.room, gameOf(drawn.room).state.toMove, { type: "pass" });
+    }
+    const game = gameOf(drawn.room);
+    expect(game.state.result).toMatchObject({ kind: "draw" });
+    if (!game.id) throw new Error("the game has no id");
+    drawn.online.clear();
+    const notices = drawn.room.overNotices(game.id);
+    const drew = { kind: "over", room: ID, game: game.id, outcome: "drew" };
+    expect(notices).toHaveLength(2);
+    expect(notices).toEqual(
+      expect.arrayContaining([
+        { account: NORTH.id, notice: { ...drew, opponent: "south" } },
+        { account: SOUTH.id, notice: { ...drew, opponent: "north" } },
+      ]),
+    );
+  });
+
+  // Plan, test 16.
+  it("a waiting daily room can be called off by its player, and nothing else can", () => {
+    const { room, clock } = waiting();
+    const stranger = room.receive(null, { type: "cancel" });
+    expect(refusal(stranger)).toMatchObject({ reason: "not-seated" });
+    expect(room.wake().expired).toBe(false);
+
+    clock.now = START + HOUR;
+    const reply = room.receive("north", { type: "cancel" }, NORTH);
+    expect(heard(reply, "north")).toEqual([{ type: "cancelled" }]);
+    expect(heardByWatchers(reply.out)).toEqual([{ type: "cancelled" }]);
+    expect(room.wake().expired).toBe(true);
+    expect(room.nextWake()).toBe(clock.now);
+
+    const playing = daily();
+    const late = playing.room.receive("north", { type: "cancel" }, NORTH);
+    expect(refusal(late)).toMatchObject({ reason: "stale" });
+    expect(playing.room.phase).toBe("playing");
+
+    const live = openRoom();
+    join(live.room, TEAM, NORTH);
+    const wrong = live.room.receive("north", { type: "cancel" }, NORTH);
+    expect(refusal(wrong)).toMatchObject({ reason: "stale" });
+    expect(live.room.wake().expired).toBe(false);
+  });
+
+  // Plan, test 17.
+  it("a daily room waits 14 days, keeps no rematch, and says nothing when a player leaves", () => {
+    const { room, clock } = waiting();
+    expect(room.nextWake()).toBe(START + 14 * DAY);
+    clock.now = START + 14 * DAY - 1;
+    expect(room.wake().expired).toBe(false);
+    clock.now = START + 14 * DAY;
+    expect(room.wake().expired).toBe(true);
+
+    const played = daily();
+    const before = structuredClone(played.room.record);
+    played.online.delete("south");
+    expect(played.room.disconnect("south")).toEqual([]);
+    expect(played.room.record).toEqual(before);
+    played.online.add("south");
+
+    command(played.room, gameOf(played.room).state.toMove, { type: "surrender" });
+    const ended = gameOf(played.room).id;
+    for (const side of SIDES) {
+      const asked = played.room.receive(side, { type: "rematch" });
+      expect(refusal(asked), side).toMatchObject({ reason: "stale" });
+    }
+    expect(gameOf(played.room).id).toBe(ended);
+  });
+
+  // Plan, test 18.
+  it("the index rows name each account's opponent, whose turn it is, and until when", () => {
+    expect(waiting().room.index).toEqual([
+      {
+        account: NORTH.id,
+        opponent: null,
+        arena: false,
+        begun: false,
+        toMove: false,
+        deadline: null,
+      },
+    ]);
+    const listed = openRoom({ options: { turnTime: "day" }, made: { listed: true } });
+    join(listed.room, TEAM, NORTH);
+    expect(listed.room.index).toMatchObject([{ account: NORTH.id, arena: true }]);
+
+    const { room } = begun("south", "day");
+    const { deadline } = gameOf(room);
+    const rows = room.index ?? [];
+    expect(rows).toHaveLength(2);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        {
+          account: NORTH.id,
+          opponent: SOUTH.id,
+          arena: false,
+          begun: true,
+          toMove: false,
+          deadline,
+        },
+        {
+          account: SOUTH.id,
+          opponent: NORTH.id,
+          arena: false,
+          begun: true,
+          toMove: true,
+          deadline,
+        },
+      ]),
+    );
+
+    command(room, "north", { type: "surrender" });
+    expect(room.index).toBeNull();
+
+    expect(start({ accounts: [NORTH, SOUTH] }).room.index).toBeNull();
+  });
+
+  // Review: a daily seat comes back by its account from any device, with no token.
+  it("a daily seat's account reports by its account, and comes back as it is now", () => {
+    const { room } = begun("south", "day");
+    // A moderator muted North, and North renamed, after the game began.
+    const now = { ...NORTH, name: "renamed", mutedUntil: START + DAY };
+    const back = room.receive(null, { type: "hello", token: null }, now);
+    expect(back.seat).toBe("north");
+    expect(room.record.seats.north?.account).toEqual(now);
+    expect(one(toCaller(back), "room").seats.north.name).toBe("renamed");
+    const said = room.receive("north", { type: "phrase", phrase: "good-game" });
+    expect(refusal(said)).toMatchObject({ reason: "muted" });
+
+    // A report waits for the game's end, as every report does.
+    expect(room.report(null, SOUTH)).toBe("not-over");
+    command(room, "south", { type: "surrender" });
+    const reported = room.report(null, SOUTH);
+    if (typeof reported === "string") throw new Error(`refused ${reported}`);
+    expect(reported).toMatchObject({ reporter: "south", reported: { id: NORTH.id } });
+    expect(room.report(null, { id: "nobody", name: "nobody" })).toBe("no-seat");
   });
 });

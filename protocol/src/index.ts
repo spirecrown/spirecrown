@@ -38,6 +38,8 @@ export {
   startedCount,
 } from "./counts";
 export type { Ending, GameCount, GameMode, LessonId } from "./counts";
+export { DAILY_GAMES, isDaily } from "./daily";
+export type { DailyArenas, DailyGames, DailyListing, DailyStart } from "./daily";
 export { checkDice, commitTo, newSeed, rollAt } from "./dice";
 export {
   base64url,
@@ -54,6 +56,7 @@ export {
 } from "./ids";
 export {
   parseClientMessage,
+  parseDailyRequest,
   parseErrorReport,
   parseGameCount,
   parseRoomOptions,
@@ -61,6 +64,9 @@ export {
 } from "./messages";
 export type {
   ClientMessage,
+  DailyRequest,
+  DailyTurnTime,
+  LiveTurnTime,
   Phase,
   Played,
   PlayerCommand,
@@ -155,5 +161,5 @@ export { turnLimit } from "./turns";
 export { REPORT_BYTES, withoutQueries } from "./report";
 export type { ErrorReport } from "./report";
 export { PROTOCOL_VERSION } from "./version";
-export { count, day, dayAndTime, gameDay, playerName, SIDE_NAMES } from "./words";
+export { count, day, dayAndTime, gameDay, playerName, SIDE_NAMES, timeLeftText } from "./words";
 export type { Player } from "./words";

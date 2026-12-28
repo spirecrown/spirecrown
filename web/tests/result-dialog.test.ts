@@ -17,6 +17,7 @@ import { decodeTeam, readLink, teamLink } from "../src/team-code";
 import { button, isShown, polyfillDialogs, shownText } from "./dom-helpers";
 import { arena, CHANGES, HITS, KNIGHT, matchAt, memoryShelf, newMatch, sorted } from "./helpers";
 import {
+  dailyStarted,
   home,
   loneLink,
   matchOf,
@@ -29,6 +30,7 @@ import {
   stepUp,
   strike,
 } from "./online-helpers";
+import type { TableOptions } from "./online-helpers";
 
 const CHECKED = "Dice checked: every roll came from the seed the server fixed before the game.";
 
@@ -65,6 +67,13 @@ function archiveLine() {
     words: (line.textContent ?? "").replace(/\s+/g, " ").trim(),
     link: [link?.textContent, link?.getAttribute("href")],
   };
+}
+
+/** The words on the result dialog's buttons that are shown, first to last. */
+function actions(): (string | null)[] {
+  return [...document.querySelectorAll(".result-actions button")]
+    .filter((each) => !each.closest("[hidden]"))
+    .map((each) => each.textContent);
 }
 
 /** A game at a table that South has surrendered. */
@@ -130,12 +139,47 @@ describe("result dialog: an online game", () => {
     matchOf(south).surrender();
     table.settle();
     const { newOpponent } = dialogFor(matchOf(north), north.game);
-    const shown = [...document.querySelectorAll(".result-actions button")].filter(
-      (each) => !each.closest("[hidden]"),
-    );
-    expect(shown.map((each) => each.textContent)).toEqual(["Rematch", "New opponent", "New game"]);
+    expect(actions()).toEqual(["Rematch", "New opponent", "New game"]);
     button("New opponent")?.click();
     expect(newOpponent).toHaveBeenCalledOnce();
+  });
+
+  // Daily games plan, test 43. A daily room keeps no rematch; the player Quick game seated at an
+  // arena is offered a new opponent, as after a live arena game.
+  it("result: a daily game offers no rematch", () => {
+    /** What the dialog offers this player after a daily game that mira, South, surrendered. */
+    const offered = (options: TableOptions, who: "host" | "guest") => {
+      const seats = dailyStarted(options);
+      matchOf(seats.guest).surrender();
+      seats.table.settle();
+      const { newOpponent } = dialogFor(matchOf(seats[who]), seats[who].game);
+      expect(shownText()).toContain("North wins");
+      return { actions: actions(), newOpponent };
+    };
+
+    const sitter = offered({ listed: true }, "guest");
+    expect(sitter.actions).toEqual(["New opponent", "New game"]);
+    button("New opponent")?.click();
+    expect(sitter.newOpponent).toHaveBeenCalledOnce();
+    expect(offered({ listed: true }, "host").actions).not.toContain("Rematch");
+
+    for (const who of ["host", "guest"] as const) {
+      expect(offered({}, who).actions, who).toEqual(["New game"]);
+    }
+
+    // Review: the opponent is away at the end, as a daily player usually is, and the dialog said a
+    // rematch waited for them.
+    const away = dailyStarted();
+    away.guest.wire.drop();
+    away.host.wire.drop();
+    away.host.wire.open();
+    away.table.settle();
+    expect(away.host.game.status.opponentConnected).toBe(false);
+    matchOf(away.host).surrender();
+    away.table.settle();
+    dialogFor(matchOf(away.host), away.host.game);
+    expect(shownText()).toContain("South wins");
+    expect(shownText()).not.toMatch(/rematch/i);
   });
 
   // Game archive plan, test 57: the link shows once the server says the game is written, under
@@ -250,6 +294,7 @@ describe("result dialog: an online game", () => {
       watchers: 0,
       delayed: false,
       rated: false,
+      listed: false,
     });
     link.wire.deliver({ type: "sync", setup, commitment, record, state, timeLeftMs: 0 });
     link.wire.deliver({ type: "reveal", seed: "00".repeat(32) });

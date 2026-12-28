@@ -1,7 +1,7 @@
 import { DEFAULT_TEAM } from "@spirecrown/engine";
 import type { Command, GameState, Level, Placement, Side } from "@spirecrown/engine";
 import { isRoomId, LESSON_IDS } from "@spirecrown/protocol";
-import type { SeekOptions } from "@spirecrown/protocol";
+import type { DailyTurnTime } from "@spirecrown/protocol";
 import { signedInName } from "./account-link";
 import { opensNewGame, readVisit, setAddress } from "./address";
 import type { Arenas } from "./arenas";
@@ -33,7 +33,7 @@ import {
   resolveSetup,
   saveSetup,
 } from "./setup";
-import type { Setup } from "./setup";
+import type { ArenasGame, Setup } from "./setup";
 import { siteStorage } from "./storage";
 import { findTeam } from "./team-code";
 import { loadTeams } from "./team-store";
@@ -232,7 +232,13 @@ function leaveOnline(): void {
  * Takes a seat in the room: at once as its host or as a paired player, or from the join screen as
  * a guest; or watches it, with no team.
  */
-function enterRoom(code: Online, room: string, team: Placement[], role: Role): void {
+function enterRoom(
+  code: Online,
+  room: string,
+  team: Placement[],
+  role: Role,
+  dailyArena = false,
+): void {
   const { OnlineGame, Connection, createLobby, createPhrases, createReport } = code;
   begun = true;
   opponent = null;
@@ -242,6 +248,7 @@ function enterRoom(code: Online, room: string, team: Placement[], role: Role): v
     room,
     team,
     role,
+    dailyArena,
     storage,
     connect: (options) => new Connection(options),
   });
@@ -292,13 +299,37 @@ function start(setup: Setup, room: string | null): void {
   startLocal(setup);
 }
 
-/** The lobby paired the player: the game on the board, if any, gives way to the room. */
-function onPaired(code: Online, room: string): void {
+/**
+ * The player leaves the arenas for a room, with the team chosen there; `dailyArena` when Quick
+ * game sat them at a daily arena.
+ */
+function leaveForRoom(code: Online, room: string, role: Role, dailyArena = false): void {
   const team = findTeam(arenas?.view.team() ?? "default", offered());
   leaveArenas();
   setAddress({ room, watch: null, arenas: null });
+  enterRoom(code, room, team, role, dailyArena);
+}
+
+/** The lobby paired the player: the game on the board, if any, gives way to the room. */
+function onPaired(code: Online, room: string): void {
   flagTitle(document, "Opponent found");
-  enterRoom(code, room, team, "paired");
+  leaveForRoom(code, room, "paired");
+}
+
+/**
+ * Quick game for a daily game, which the API starts rather than the lobby: the player sits at the
+ * daily arena that has waited longest, or opens one and waits in it. A problem, such as the
+ * limit, is told in the arenas.
+ */
+async function quickDaily(code: Online, turnTime: DailyTurnTime): Promise<void> {
+  const started = await code.startDaily({ turnTime, arena: true });
+  if (!arenas) return;
+  if (started.ok) {
+    const { room, role } = started.data;
+    return leaveForRoom(code, room, role, role === "paired");
+  }
+  arenas.lobby.tell(code.PROBLEMS[started.problem]);
+  render();
 }
 
 /** A computer game while the player's arena waits, with the arenas' team and the stored rest. */
@@ -320,7 +351,7 @@ function waitWithComputer(): void {
  * the game the arenas show for "shown". The team and game chosen there are kept in the stored
  * setup.
  */
-function showArenas(code: Online, seek?: SeekOptions | "shown", notice?: string): void {
+function showArenas(code: Online, seek?: ArenasGame | "shown", notice?: string): void {
   const { Arenas, Connection, createArenas } = code;
   leaveOnline();
   opponent = null;
@@ -347,13 +378,14 @@ function showArenas(code: Online, seek?: SeekOptions | "shown", notice?: string)
         rated,
       });
     },
+    onDaily: (turnTime) => quickDaily(code, turnTime),
     waitWithComputer,
   });
   arenas = { lobby, view };
   document.addEventListener("visibilitychange", tellAway);
   tellAway();
   lobby.onChange(render);
-  if (seek) lobby.quickGame(seek === "shown" ? view.game() : seek);
+  if (seek) void view.quickGame(seek === "shown" ? view.game() : seek);
   if (notice) lobby.tell(notice);
   render();
 }

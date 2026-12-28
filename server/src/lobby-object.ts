@@ -3,8 +3,8 @@ import { newSeatToken, parseLobbyMessage } from "@spirecrown/protocol";
 import type {
   Counts,
   LiveView,
+  LiveTurnTime,
   LobbyServerMessage,
-  RoomOptions,
   SeekOptions,
 } from "@spirecrown/protocol";
 import type { PushNotice } from "@spirecrown/protocol/notices";
@@ -53,7 +53,11 @@ export interface Listing {
  * and a listing stored before ratings has no `rated`.
  */
 type Stored =
-  (Omit<Listing, "options"> & { options: RoomOptions & { rated?: boolean }; began: number }) | true;
+  | (Omit<Listing, "options"> & {
+      options: { turnTime: LiveTurnTime; rated?: boolean };
+      began: number;
+    })
+  | true;
 
 /** A game in play, by its room. */
 interface Playing {
@@ -260,7 +264,7 @@ export class LobbyObject extends DurableObject<Env> {
     const players = socketsOf(view, pairing.visitors);
     for (const ws of players) this.#pairing.add(ws);
     const { options, rated } = pairing;
-    const made = newRoom(this.env, { turnTime: options.turnTime }, "lobby", rated);
+    const made = newRoom(this.env, { turnTime: options.turnTime }, { from: "lobby", rated });
     const room = await made.catch((error: unknown) => {
       logError("lobby", error);
       return null;

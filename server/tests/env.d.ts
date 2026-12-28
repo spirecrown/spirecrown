@@ -1,7 +1,9 @@
-// The binding vitest.config.ts adds for the tests: the migrations to apply to the test database.
+// The bindings vitest.config.ts adds for the tests: the migrations to apply to the test database,
+// and an empty database to apply some of them to.
 declare namespace Cloudflare {
   interface Env {
     TEST_MIGRATIONS: import("cloudflare:test").D1Migration[];
+    MIGRATION_DB: D1Database;
   }
 }
 

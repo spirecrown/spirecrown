@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBoard } from "../src/board-view";
 import { createLobby } from "../src/lobby-view";
 import { loadToken } from "../src/seats";
+import { NOT_SENT } from "../src/online";
 import type { OnlineGame } from "../src/online";
 import type { NotificationState, Phone } from "../src/phone";
 import { offeredTeams } from "../src/setup";
@@ -31,6 +32,8 @@ import {
 } from "./dom-helpers";
 import { fakeStorage, ROOM, sorted, unitOf } from "./helpers";
 import {
+  dailyHosted,
+  dailyStarted,
   hosted,
   loneLink,
   matchOf,
@@ -448,7 +451,8 @@ describe("lobby-view: what the build decided where the plan left a gap", () => {
     expect(sorted(join.mock.calls[0]?.[0] ?? [])).toEqual(sorted(formation));
   });
 
-  // Close code 4000: the seat was taken by a newer connection, as in another tab.
+  // Close code 4000: the seat was taken by a newer connection, as in another tab, or, since a
+  // daily seat is its account's, on another device (daily games plan, online.ts).
   it("lobby-view: when another tab takes the seat, an alert says so, with Reload to take it back here", async () => {
     const { host } = started();
     const reloadLatest = vi.fn(async () => undefined);
@@ -457,7 +461,7 @@ describe("lobby-view: what the build decided where the plan left a gap", () => {
     host.wire.status("replaced");
     lobby.update();
     await frame();
-    expect(alerts()).toContain("This game is open in another tab or window");
+    expect(alerts()).toContain("This game is open in another tab, window, or device");
     expect(alerts()).toContain("Reload to play here instead.");
     // Offline plan, decision 13: Reload, too, reloads onto a new version if one waits.
     button("Reload")?.click();
@@ -499,7 +503,7 @@ describe("lobby-view: what the reviews found", () => {
     expect(alerts()).toBe("");
     expect(document.activeElement).not.toBe(button("Reload"));
     await frame();
-    expect(alerts()).toContain("This game is open in another tab or window");
+    expect(alerts()).toContain("This game is open in another tab, window, or device");
     expect(document.activeElement).toBe(button("Reload"));
   });
 
@@ -1068,5 +1072,116 @@ describe("lobby-view: who plays", () => {
     expect(players()).toBe("Playing against mira");
     page(casual.table.watcher().game);
     expect(players()).toBe("North: mira. South: a guest.");
+  });
+});
+
+// The daily games plan's tests 41 and 42, each named by its number. keltz hosts and mira is the
+// friend, each signed in, as a daily room asks.
+describe("lobby-view: a daily room", () => {
+  const LEAVE =
+    "You don't need to keep this page open: the game is in My games, and if notifications are on, you'll be told when it begins.";
+  const INVITE = `The game starts when they open the link, sign in, and join. You will be North. ${LEAVE}`;
+  const ARENA = `The game starts when someone sits through Quick game, or opens this link. ${LEAVE}`;
+  const LIVE = "The game starts when they open the link and join. You will be North.";
+
+  function heading(): HTMLElement {
+    const found = document.querySelector<HTMLElement>("#lobby-heading");
+    if (!found) throw new Error("play.html's lobby has no heading");
+    return found;
+  }
+
+  // Plan, test 41.
+  it("room: a daily host's waiting screen says it can be left, and calls off", async () => {
+    const { table, host } = dailyHosted();
+    const lobby = page(host.game);
+    expect(words(heading())).toBe("Waiting for your opponent");
+    expect(said(".turn-time")).toEqual(["One day a turn"]);
+    expect(said(".daily-waiting")).toEqual([INVITE]);
+    expect(shownText()).not.toContain(LIVE);
+    const callOff = button("Call off this game");
+    expect(callOff?.closest(".lobby-waiting")).not.toBeNull();
+
+    callOff?.click();
+    expect(host.wire.sent.at(-1)).toEqual({ type: "cancel" });
+    table.settle();
+    lobby.update();
+    expect(host.game.screen).toEqual({ kind: "cancelled" });
+    await frame();
+    expect(alerts()).toContain("This game was called off before it began.");
+    expect(isShown(heading())).toBe(true);
+    expect(document.activeElement).toBe(heading());
+    expect(button("Call off this game")).toBeUndefined();
+  });
+
+  // Plan, test 41, its listed room and its live one.
+  it("room: a daily arena's waiting screen has its own heading and words, and a live room neither", () => {
+    const arena = dailyHosted({ turnTime: "three-days", listed: true });
+    page(arena.host.game);
+    expect(words(heading())).toBe("Your daily arena is open");
+    expect(said(".turn-time")).toEqual(["Three days a turn"]);
+    expect(said(".daily-waiting")).toEqual([ARENA]);
+    expect(button("Call off this game")).toBeDefined();
+
+    showPage("play");
+    page(hosted().host.game);
+    expect(words(heading())).toBe("Waiting for your opponent");
+    expect(said(".daily-waiting")).toEqual([]);
+    expect(shownText()).toContain(LIVE);
+    expect(button("Call off this game")).toBeUndefined();
+  });
+
+  // Plan, "Web", online.ts: `cancel()` gives NOT_SENT while not connected, and the waiting screen
+  // says so until the connection is back.
+  it("room: a call-off that can't be sent says so", async () => {
+    const { table, host } = dailyHosted();
+    const lobby = page(host.game);
+    host.wire.drop();
+    lobby.update();
+    expect(host.game.cancel()).toBe(false);
+    lobby.update();
+    await frame();
+    expect(alerts()).toBe(NOT_SENT);
+    expect(host.wire.sent).not.toContainEqual({ type: "cancel" });
+
+    host.wire.open();
+    table.settle();
+    lobby.update();
+    await frame();
+    expect(alerts()).toBe("");
+    expect(host.game.screen.kind).toBe("waiting");
+  });
+
+  // Plan, test 42. The device remembers no account, and its socket carries none.
+  it("room: a daily invite asks a guest to sign in, and a daily game shows no away line", () => {
+    const { table } = dailyHosted();
+    const visitor = table.player({ role: "guest" });
+    const asked = page(visitor.game);
+    visitor.wire.open();
+    table.settle();
+    asked.update();
+    expect(words(heading())).toBe("Join this game: One day a turn");
+    // Corrected in the build: read by its text, since `said` sets the link apart from the comma
+    // that follows it, as "Sign in , then".
+    const signIn = document.querySelector(".join-sign-in");
+    expect(isShown(signIn)).toBe(true);
+    expect(signIn?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "Daily games are for signed-in players. Sign in, then open this link again.",
+    );
+    const link = document.querySelector(".join-sign-in a");
+    expect([link?.textContent, link?.getAttribute("href")]).toEqual(["Sign in", "/account"]);
+    expect(button("Join")).toBeUndefined();
+    expect(isShown(document.querySelector("#join-team"))).toBe(false);
+
+    /** What South's bar says of the opponent once North, the host, has lost the connection. */
+    const awayLine = ({ host, guest }: ReturnType<typeof started>) => {
+      showPage("play");
+      const lobby = page(guest.game);
+      host.wire.drop();
+      lobby.update();
+      expect(guest.game.screen).toEqual({ kind: "playing" });
+      return document.querySelector("#opponent")?.textContent;
+    };
+    expect(awayLine(dailyStarted())).toBe("");
+    expect(awayLine(started())).toBe("North lost connection. Their turn timer keeps running.");
   });
 });

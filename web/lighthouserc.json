@@ -189,7 +189,7 @@
             "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:other:size": ["error", { "maxNumericValue": 15360 }],
-            "resource-summary:total:size": ["error", { "maxNumericValue": 117760 }]
+            "resource-summary:total:size": ["error", { "maxNumericValue": 133120 }]
           }
         },
         {
@@ -245,7 +245,7 @@
             "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:other:size": ["error", { "maxNumericValue": 15360 }],
-            "resource-summary:total:size": ["error", { "maxNumericValue": 87040 }]
+            "resource-summary:total:size": ["error", { "maxNumericValue": 97280 }]
           }
         }
       ]

@@ -38,6 +38,9 @@ describe("moderation bodies", () => {
     expect(parseReport(report({ reason: "boosting" }))).toBeNull();
     expect(parseReport(report({ room: "K7M2Q9XR4T" }))).toBeNull();
     expect(parseReport(report({ extra: true }))).toBeNull();
+    // Review: a device that holds a daily seat by its account alone has no token to send.
+    expect(parseReport(report({ token: null }))).toMatchObject({ token: null });
+    expect(parseReport(report({ token: "short" }))).toBeNull();
   });
 
   // Profiles plan, test 2. A report sent from a profile names an account and no game, and only

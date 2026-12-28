@@ -297,7 +297,7 @@ describe("mod", () => {
     table.settle();
     matchOf(host).surrender();
     table.settle();
-    const reported = table.room.report(guest.wire.token ?? "");
+    const reported = table.room.report(guest.wire.token, guest.wire.account);
     if (typeof reported === "string") throw new Error(reported);
 
     await open();

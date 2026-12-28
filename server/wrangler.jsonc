@@ -36,8 +36,9 @@
   "r2_buckets": [{ "binding": "DOWNLOADS", "bucket_name": "spirecrown-downloads" }],
   // The accounts, their passkeys, recovery codes, sessions, and retired names
   // (migrations/0001_accounts.sql), the finished online games (migrations/0004_games.sql), and
-  // each sign-in's push subscription (migrations/0008_push.sql). With no database_id, a deploy
-  // binds the database of this name; Going live in the README makes it before the migrations.
+  // each sign-in's push subscription (migrations/0008_push.sql), and the daily games each account
+  // is in (migrations/0009_daily.sql). With no database_id, a deploy binds the database of this
+  // name; Going live in the README makes it before the migrations.
   "d1_databases": [
     { "binding": "DB", "database_name": "spirecrown", "migrations_dir": "migrations" },
   ],

@@ -1,6 +1,6 @@
 import * as z from "zod";
 import { idPattern, newId } from "./ids";
-import { parseWith, turnTime } from "./messages";
+import { liveTurnTime, parseWith } from "./messages";
 import { isRatable } from "./ratings";
 import type { RatedPlayer } from "./ratings";
 
@@ -17,9 +17,12 @@ export function newSeekId(random: (bytes: number) => Uint8Array): string {
   return newId(random, SEEK_LENGTH);
 }
 
-/** An arena's game: its turn time, and whether it is rated, which only isRatable allows. */
+/**
+ * An arena's game: its turn time, and whether it is rated, which only isRatable allows. The lobby
+ * pairs live games only; daily arenas are rooms listed in D1.
+ */
 const seekOptions = z
-  .strictObject({ turnTime, rated: z.boolean() })
+  .strictObject({ turnTime: liveTurnTime, rated: z.boolean() })
   .refine(({ turnTime, rated }) => !rated || isRatable(turnTime));
 export type SeekOptions = z.infer<typeof seekOptions>;
 

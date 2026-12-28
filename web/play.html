@@ -43,6 +43,7 @@
           <a href="/leaderboard">The leaderboard</a> lists the 100 highest-rated players this week.
         </p>
         <p class="arenas-counts"></p>
+        <p class="arenas-daily"></p>
         <p class="connection" role="status"></p>
         <p class="arenas-you"></p>
         <div class="arenas-start">
@@ -50,7 +51,7 @@
           <select id="arenas-team"></select>
           <fieldset class="arenas-game">
             <legend>Game</legend>
-            <label class="rated-choice">
+            <label class="rated-choice signed-in-only">
               <input type="radio" name="arenas-game" value="rated" /> Rated, Standard turns
             </label>
             <label>
@@ -60,9 +61,16 @@
               <input type="radio" name="arenas-game" value="long" /> Casual, Long turns, three times
               as long
             </label>
+            <label class="signed-in-only">
+              <input type="radio" name="arenas-game" value="day" /> Casual, one day a turn
+            </label>
+            <label class="signed-in-only">
+              <input type="radio" name="arenas-game" value="three-days" /> Casual, three days a turn
+            </label>
           </fieldset>
           <p class="arenas-sign-in" hidden>
-            Rated games are for signed-in players. <a href="/account">Sign in</a> to play them.
+            Rated and daily games are for signed-in players. <a href="/account">Sign in</a> to play
+            them.
           </p>
           <button type="button" class="quick primary">Quick game</button>
         </div>
@@ -143,10 +151,12 @@
             <button type="button" class="share" hidden>Share</button>
           </div>
           <p class="copied" role="status"></p>
-          <p>
+          <p class="live-waiting">
             <span class="spinner" aria-hidden="true"></span> The game starts when they open the link
             and join. You will be North.
           </p>
+          <p class="daily-waiting" hidden></p>
+          <button type="button" class="call-off" hidden>Call off this game</button>
         </div>
         <div class="lobby-arriving" hidden>
           <p>
@@ -155,9 +165,15 @@
           </p>
         </div>
         <div class="lobby-join" hidden>
-          <label for="join-team">Your team</label>
-          <select id="join-team"></select>
-          <button type="button" class="join primary">Join</button>
+          <p class="join-sign-in" hidden>
+            Daily games are for signed-in players. <a href="/account">Sign in</a>, then open this
+            link again.
+          </p>
+          <div class="join-choice">
+            <label for="join-team">Your team</label>
+            <select id="join-team"></select>
+            <button type="button" class="join primary">Join</button>
+          </div>
           <p class="join-status" role="status"></p>
         </div>
         <div class="lobby-watch-waiting" hidden>
@@ -248,6 +264,18 @@
           <label>
             <input type="radio" name="turn-time" value="long" /> Long turns, three times as long
           </label>
+          <div data-opponent="online">
+            <span class="signed-in-only">
+              <label><input type="radio" name="turn-time" value="day" /> One day a turn</label>
+              <label>
+                <input type="radio" name="turn-time" value="three-days" /> Three days a turn
+              </label>
+            </span>
+            <p class="daily-sign-in">
+              Daily games, with a day or three days a turn, are for signed-in players.
+              <a href="/account">Sign in</a> to play them.
+            </p>
+          </div>
           <label data-opponent="human computer">
             <input type="radio" name="turn-time" value="off" /> No time limit
           </label>

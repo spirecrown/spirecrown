@@ -1,11 +1,13 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Side } from "@spirecrown/engine";
-import { CLOSE, parseClientMessage } from "@spirecrown/protocol";
+import { CLOSE, isDaily, parseClientMessage } from "@spirecrown/protocol";
 import type { ClientMessage, PushTarget, Refusal, RoomOptions } from "@spirecrown/protocol";
 import { insertGame } from "./archive";
 import type { Archived } from "./archive";
 import { countIn, languageFor } from "./counts";
 import type { CountRow } from "./counts";
+import { release, reserve, writeIndex } from "./daily";
+import type { Reserved } from "./daily";
 import {
   addressOf,
   HEARTBEAT_MS,
@@ -16,12 +18,14 @@ import {
   WATCHERS_PER_ROOM,
 } from "./limits";
 import { lobbyStub } from "./lobby-object";
+import type { Listing } from "./lobby-object";
 import { logError, logging } from "./log";
 import { pushServices, sendNudge } from "./push";
 import type { Nudge } from "./push";
 import { reaches, Room } from "./room";
 import type {
   Account,
+  Made,
   Outgoing,
   Reply,
   Reported,
@@ -46,8 +50,11 @@ import { notify } from "./subscriptions";
 
 const KEY = "room";
 
-/** Whether the lobby last heard that this room's game is in play; absent until it first is. */
+/** What the lobby last heard of this room's game in play; absent until it first heard. */
 const REPORTED = "reported";
+
+/** The rows D1's index last got from this daily room; absent until it first got any. */
+const INDEXED = "indexed";
 
 /** The header in which the Worker, and only the Worker, names a socket's signed-in player. */
 export const ACCOUNT_HEADER = "Spirecrown-Account";
@@ -82,6 +89,23 @@ function refused({ out }: Reply, reasons: Refusal[]): boolean {
     ({ to, message }) =>
       to === "caller" && message.type === "refused" && reasons.includes(message.reason),
   );
+}
+
+/**
+ * What the lobby should know of the room: its arena game in play, or null. A daily room reports
+ * nothing, since its game isn't the lobby's.
+ */
+function listingOf(room: Room): Listing | null {
+  const { options, from, rated } = room.record;
+  const { turnTime } = options;
+  if (isDaily(turnTime) || room.phase !== "playing") return null;
+  return { options: { turnTime, rated: rated !== undefined }, listed: from === "lobby" };
+}
+
+/** Tells a socket that its room is gone, and closes it. */
+function gone(ws: WebSocket): void {
+  send(ws, { type: "refused", reason: "no-room" });
+  shut(ws, 1000, "No such room");
 }
 
 /** Refuses a spectator's socket that said more than its one hello, and closes it. */
@@ -120,14 +144,13 @@ export class RoomObject extends DurableObject<Env> {
    */
   override async fetch(request: Request): Promise<Response> {
     if (request.method === "POST") {
-      const { id, options, from, rated } = await request.json<{
+      const { id, options, made } = await request.json<{
         id: string;
         options: RoomOptions;
-        from?: "lobby";
-        rated?: [string, string] | null;
+        made?: Made;
       }>();
       if (await this.#load(null)) return new Response(null, { status: 409 });
-      const record = Room.create(id, options, Date.now(), from, rated);
+      const record = Room.create(id, options, Date.now(), made);
       await this.#save(this.#room(record, null), null);
       return new Response(null, { status: 201 });
     }
@@ -190,12 +213,58 @@ export class RoomObject extends DurableObject<Env> {
     ws.serializeAttachment(attachment);
 
     const room = await this.#load(ws);
-    if (!room) {
-      send(ws, { type: "refused", reason: "no-room" });
-      return shut(ws, 1000, "No such room");
-    }
+    if (!room) return gone(ws);
     if (swept) this.#unwatched(room.record, ws);
     if (attachment.watching) return this.#watch(room, ws, message, first);
+    const { account } = attachment;
+    let reserved: Reserved | null;
+    try {
+      reserved = await this.#reserve(room, message, account);
+    } catch (error) {
+      // The page connects again and sends its join again.
+      logError("room", error);
+      return shut(ws, 1011, "The seat could not be taken");
+    }
+    if (reserved === "over") return send(ws, { type: "refused", reason: "daily-limit" });
+    // Other messages may have reached the room while D1 answered, so it is read again.
+    const current = reserved ? await this.#load(ws) : room;
+    const seat = current && (await this.#event(current, ws, message, attachment));
+    // A join that took no seat gives back the slot it, or Quick game, took; one a failure leaves,
+    // the daily sweep deletes.
+    if (message.type === "join" && room.daily && account && !seat) {
+      await release(this.env.DB, account.id, room.record.id).catch((error: unknown) =>
+        logError("room", error),
+      );
+    }
+    if (!current) gone(ws);
+  }
+
+  /**
+   * A join to a daily room's open seat first takes the account's slot in D1's index, within
+   * DAILY_GAMES: `over` at the limit. Null for any other message.
+   */
+  async #reserve(
+    room: Room,
+    message: ClientMessage,
+    account: Account | null,
+  ): Promise<Reserved | null> {
+    const { id, options, game } = room.record;
+    const { turnTime } = options;
+    if (message.type !== "join" || !account || !isDaily(turnTime) || game) return null;
+    return reserve(this.env.DB, account.id, id, turnTime, Date.now());
+  }
+
+  /**
+   * Answers a player's message: the room's reply to each socket it reaches, the notifications it
+   * owes, and then the lobby, the archive, and the index; a room called off is deleted at once.
+   * The caller's seat after it.
+   */
+  async #event(
+    room: Room,
+    ws: WebSocket,
+    message: ClientMessage,
+    attachment: Attachment,
+  ): Promise<Side | null> {
     const before = JSON.stringify(room.record);
     const reply = room.receive(seatOf(room, ws), message, attachment.account);
     attachment.token = reply.seat ? (room.record.seats[reply.seat]?.token ?? null) : null;
@@ -203,11 +272,12 @@ export class RoomObject extends DurableObject<Env> {
     if (reply.seat) this.#replace(room, ws, reply.seat);
     await this.#save(room, before);
     this.#deliver(room, reply.out, ws);
-    await this.#nudge(room.record);
+    await this.#nudge(room.record, reply.seat);
 
     if (refused(reply, PARTING) && !reply.seat) shut(ws, 1000, "No seat in this room");
-    await this.#report();
-    await this.#archive();
+    if (room.record.cancelled) await this.#expire();
+    else await this.#relayAll();
+    return reply.seat;
   }
 
   /**
@@ -223,15 +293,20 @@ export class RoomObject extends DurableObject<Env> {
     const out = room.claim(token, account);
     await this.#save(room, before);
     this.#deliver(room, out, null);
-    await this.#report();
-    await this.#archive();
+    await this.#relayAll();
     return out.length > 0 && room.phase !== "over";
   }
 
-  /** What a report from this token's seat names, or "gone" for a room that no longer exists. */
-  async report(token: string): Promise<Reported | "no-seat" | "guest" | "not-over" | "gone"> {
+  /**
+   * What a report from this token's seat, or in a daily room the account's, names, or "gone" for a
+   * room that no longer exists.
+   */
+  async report(
+    token: string | null,
+    account: Account,
+  ): Promise<Reported | "no-seat" | "guest" | "not-over" | "gone"> {
     const room = await this.#load(null);
-    return room ? room.report(token) : "gone";
+    return room ? room.report(token, account) : "gone";
   }
 
   async #close(ws: WebSocket): Promise<void> {
@@ -247,8 +322,7 @@ export class RoomObject extends DurableObject<Env> {
     await this.#save(room, before);
     this.#deliver(room, out, null);
     await this.#nudge(room.record);
-    await this.#report();
-    await this.#archive();
+    await this.#relayAll();
   }
 
   async #alarm(): Promise<void> {
@@ -256,24 +330,25 @@ export class RoomObject extends DurableObject<Env> {
     if (!room) return;
     const before = JSON.stringify(room.record);
     const { out, expired } = room.wake();
-    if (expired) {
-      // The lobby hears first, so that it never counts a game whose room is gone, and the room
-      // stays until the archive holds each of its games.
-      const reported = await this.#report();
-      const archived = await this.#archive();
-      if (!reported || !archived) return;
-      await this.ctx.storage.deleteAlarm();
-      await this.ctx.storage.deleteAll();
-      for (const ws of this.ctx.getWebSockets()) shut(ws, 1000, "The room has expired");
-      return;
-    }
+    if (expired) return this.#expire();
     await this.#store(room, before);
     // The alarm that ran is spent, so the next is set even when nothing changed.
     await this.#wake(room);
     this.#deliver(room, out, null);
     await this.#nudge(room.record);
-    await this.#report();
-    await this.#archive();
+    await this.#relayAll();
+  }
+
+  /**
+   * Deletes a room that expired or was called off. The lobby hears first, so that it never counts
+   * a game whose room is gone, and the room stays until the archive holds each of its games and
+   * the index has none of its rows; a failure is tried again by the alarm.
+   */
+  async #expire(): Promise<void> {
+    if (!(await this.#relayAll(true))) return;
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    for (const ws of this.ctx.getWebSockets()) shut(ws, 1000, "The room has expired");
   }
 
   /**
@@ -324,15 +399,15 @@ export class RoomObject extends DurableObject<Env> {
   }
 
   /**
-   * Sets the alarm for the room's next event, or sooner while the lobby is owed a report or the
-   * archive a game, so that a save after a failed report or write doesn't put its retry off until
-   * the room's next timer.
+   * Sets the alarm for the room's next event, or sooner while the lobby is owed a report, the
+   * archive a game, or D1's index a write, so that a save after a failed one doesn't put its retry
+   * off until the room's next timer.
    */
   async #wake(room: Room): Promise<void> {
     await this.ctx.storage.setAlarm(room.nextWake());
-    const reported = (await this.ctx.storage.get<boolean>(REPORTED)) ?? false;
     const unarchived = (room.record.unarchived?.length ?? 0) > 0;
-    if ((room.phase === "playing") !== reported || unarchived) {
+    const owed = unarchived || (await this.#owed(REPORTED, listingOf(room)));
+    if (owed || (await this.#owed(INDEXED, room.index))) {
       await alarmBy(this.ctx.storage, Date.now() + RETRY_MS);
     }
   }
@@ -351,39 +426,72 @@ export class RoomObject extends DurableObject<Env> {
   }
 
   /**
-   * Tells the lobby whether the game is in play, until what it last heard matches the stored
-   * room. It runs after the players have their replies, so a slow lobby delays no one. Each round
-   * reads both again, so a change made while a report was on its way is sent too. A failed report
-   * is tried again by the alarm, RETRY_MS later. Whether the lobby knows.
+   * Brings the lobby, the archive, and D1's index up to date with the stored room, after the
+   * players have their replies, so a slow write delays no one; `deleting` once the room is about
+   * to go. Whether all three are.
    */
-  async #report(): Promise<boolean> {
+  async #relayAll(deleting = false): Promise<boolean> {
+    const reported = await this.#report();
+    const archived = await this.#archive();
+    const indexed = await this.#indexDaily(deleting);
+    return reported && archived && indexed;
+  }
+
+  /** Tells the lobby the arena game in play, or that none is, until it has what listingOf gives. */
+  #report(): Promise<boolean> {
+    return this.#relay(REPORTED, listingOf, (room, listing) =>
+      lobbyStub(this.env).report(room.record.id, listing),
+    );
+  }
+
+  /** Writes a daily room's rows to D1's index as the room has them; none once it is `deleting`. */
+  #indexDaily(deleting: boolean): Promise<boolean> {
+    return this.#relay(
+      INDEXED,
+      (room) => (deleting ? null : room.index),
+      (room, rows) => writeIndex(this.env.DB, room.record.id, rows),
+    );
+  }
+
+  /**
+   * The transactional outbox's relay to a store outside the room: until what the store last got,
+   * kept under `key`, matches `current` of the stored room, writes it and keeps it. Each round
+   * reads both again, so a change made while a write was on its way is sent too. A failed write is
+   * tried again by the alarm, RETRY_MS later. Whether the store is up to date.
+   */
+  async #relay<T>(
+    key: string,
+    current: (room: Room) => T | null,
+    write: (room: Room, value: T | null) => Promise<void>,
+  ): Promise<boolean> {
     for (;;) {
       const room = await this.#load(null);
-      const playing = room?.phase === "playing";
-      const reported = (await this.ctx.storage.get<boolean>(REPORTED)) ?? false;
-      if (!room || playing === reported) return true;
-      const { id, options, from, rated } = room.record;
-      const listing = {
-        options: { ...options, rated: rated !== undefined },
-        listed: from === "lobby",
-      };
+      if (!room) return true;
+      const value = current(room);
+      if (!(await this.#owed(key, value))) return true;
       try {
-        await lobbyStub(this.env).report(id, playing ? listing : null);
+        await write(room, value);
       } catch (error) {
         logError("room", error);
         await alarmBy(this.ctx.storage, Date.now() + RETRY_MS);
         return false;
       }
-      await this.ctx.storage.put(REPORTED, playing);
+      await this.ctx.storage.put(key, value);
     }
+  }
+
+  /** Whether the store whose last write is kept under `key` has yet to get `value`. */
+  async #owed(key: string, value: unknown): Promise<boolean> {
+    const written = (await this.ctx.storage.get(key)) ?? null;
+    return JSON.stringify(value) !== JSON.stringify(written);
   }
 
   /**
    * Writes each finished game in the outbox to the archive, and tells the room once it is there,
-   * with what its write did to the ratings, the transactional outbox's relay. It runs after the
-   * players have their replies, and reads the room again after each write, so a rematch played
-   * meanwhile is kept. A failed write is tried again by the alarm, RETRY_MS later. Whether the
-   * outbox is empty.
+   * with what its write did to the ratings, the transactional outbox's relay. It keeps a loop of
+   * its own, since it drains a list. It runs after the players have their replies, and reads the
+   * room again after each write, so a rematch played meanwhile is kept. A failed write is tried
+   * again by the alarm, RETRY_MS later. Whether the outbox is empty.
    */
   async #archive(): Promise<boolean> {
     for (;;) {
@@ -401,20 +509,24 @@ export class RoomObject extends DurableObject<Env> {
       if (!room) return true;
       const before = JSON.stringify(room.record);
       const out = room.archived(row.id, archived.held, archived.ratings);
+      // A daily game's end is told once the archive page it links to exists.
+      const told = archived.held ? room.overNotices(row.id) : [];
       await this.#store(room, before);
       this.#deliver(room, out, null);
+      const now = Date.now();
+      await Promise.all(told.map(({ account, notice }) => notify(this.env, account, notice, now)));
     }
   }
 
   /**
    * Sends the notifications the room owes, once it has stored that they were sent, so that none
-   * goes twice. Every open socket counts, the caller's too. They are sent after the response, and
-   * an address its service says is gone is forgotten.
+   * goes twice. Every open socket counts, the caller's too, whose seat is `here`. They are sent
+   * after the response, and an address its service says is gone is forgotten.
    */
-  async #nudge(record: RoomRecord): Promise<void> {
+  async #nudge(record: RoomRecord, here: Side | null = null): Promise<void> {
     const room = this.#room(record, null);
     const before = JSON.stringify(room.record);
-    const owed = room.nudges();
+    const owed = room.nudges(here);
     await this.#save(room, before);
     for (const nudge of owed) this.ctx.waitUntil(this.#send(nudge));
   }
