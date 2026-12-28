@@ -18,6 +18,7 @@ import { reportErrors } from "./reports";
 import { deviceSettings } from "./settings";
 import { wireSettings } from "./settings-dialog";
 import { siteStorage } from "./storage";
+import { followViewport } from "./viewport";
 import { writeYears } from "./year";
 import { wireZoom } from "./zoom";
 
@@ -26,6 +27,8 @@ startOffline(window);
 writeYears(document);
 showAccountLink(document);
 startSync();
+// The dialogs keep clear of the on-screen keyboard.
+followViewport(window);
 
 const settings = deviceSettings();
 const zoom = document.querySelector<HTMLButtonElement>("#zoom-board");

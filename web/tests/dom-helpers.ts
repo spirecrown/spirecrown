@@ -272,3 +272,22 @@ export function keptRoom(css: string, selector: string, drawn: Element): [string
   const kept = rule.exec(css)?.slice(1) ?? [];
   return [kept, drawn.getAttribute("viewBox")?.split(/\s+/).slice(2) ?? []];
 }
+
+/**
+ * Asks for the browser's menu on the target as a finger held on it does, a mouse's right click,
+ * or Shift+F10, and says whether the page let it open.
+ */
+export function askForMenu(target: Element, by: "finger" | "mouse" | "key" = "finger"): boolean {
+  const win = target.ownerDocument.defaultView as Window & typeof globalThis;
+  target.dispatchEvent(
+    by === "key"
+      ? new win.KeyboardEvent("keydown", { bubbles: true, key: "F10", shiftKey: true })
+      : new win.PointerEvent("pointerdown", {
+          bubbles: true,
+          pointerType: by === "finger" ? "touch" : "mouse",
+        }),
+  );
+  return target.dispatchEvent(
+    new win.MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+  );
+}

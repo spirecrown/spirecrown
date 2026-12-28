@@ -5,7 +5,17 @@ import { changeSentences } from "@spirecrown/protocol/ratings";
 import { tournamentPath } from "@spirecrown/protocol/tournament-words";
 import { timeLeftText } from "@spirecrown/protocol/words";
 import { tokenBody, turned, unitSwatch } from "./grid";
-import { anyDialogOpen, html, keepFocus, pressable, setLine, setText, svg, term } from "./dom";
+import {
+  anyDialogOpen,
+  html,
+  keepFocus,
+  noLongPressMenu,
+  pressable,
+  setLine,
+  setText,
+  svg,
+  term,
+} from "./dom";
 import type { Match, MatchView, Mode } from "./match";
 import {
   DIRECTION_NAMES,
@@ -162,6 +172,7 @@ function holdButton(
       }, HOLD_MS);
     }
   };
+  noLongPressMenu(button);
   button.addEventListener("pointerdown", start);
   for (const name of ["pointerup", "pointerleave", "pointercancel", "blur"]) {
     button.addEventListener(name, stop);

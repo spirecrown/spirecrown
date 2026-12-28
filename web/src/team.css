@@ -164,6 +164,16 @@
   touch-action: pinch-zoom;
 }
 
+/* On a phone the field runs to the screen's edges, for tiles that each hold a 24 pixel circle
+   (WCAG 2.5.8) from 383 pixels wide. */
+@media (max-width: 30rem) {
+  .board.field {
+    width: calc(100% + 1.5rem);
+    max-width: none;
+    margin-inline: -0.75rem;
+  }
+}
+
 .field .cell.has-unit {
   cursor: grab;
 }
@@ -231,7 +241,9 @@
 
 /* The roster */
 
+/* Positioned, so that the hidden words in its cells scroll with it rather than widen the page. */
 .roster-scroll {
+  position: relative;
   max-width: 100%;
   overflow-x: auto;
   border: 1px solid var(--line);

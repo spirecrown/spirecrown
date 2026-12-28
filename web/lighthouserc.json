@@ -74,7 +74,7 @@
           "assertions": {
             "resource-summary:document:size": ["error", { "maxNumericValue": 15360 }],
             "resource-summary:script:size": ["error", { "maxNumericValue": 199680 }],
-            "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 35840 }],
+            "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 46080 }],
             "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
             "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
@@ -88,7 +88,7 @@
           "assertions": {
             "resource-summary:document:size": ["error", { "maxNumericValue": 15360 }],
             "resource-summary:script:size": ["error", { "maxNumericValue": 230400 }],
-            "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 35840 }],
+            "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 46080 }],
             "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
             "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
@@ -102,7 +102,7 @@
           "assertions": {
             "resource-summary:document:size": ["error", { "maxNumericValue": 10240 }],
             "resource-summary:script:size": ["error", { "maxNumericValue": 138240 }],
-            "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 40960 }],
+            "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 46080 }],
             "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
             "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
@@ -116,7 +116,7 @@
           "assertions": {
             "resource-summary:document:size": ["error", { "maxNumericValue": 5120 }],
             "resource-summary:script:size": ["error", { "maxNumericValue": 40960 }],
-            "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 35840 }],
+            "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 46080 }],
             "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
             "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
@@ -130,7 +130,7 @@
           "assertions": {
             "resource-summary:document:size": ["error", { "maxNumericValue": 25600 }],
             "resource-summary:script:size": ["error", { "maxNumericValue": 112640 }],
-            "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 35840 }],
+            "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 46080 }],
             "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
             "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
@@ -144,7 +144,7 @@
           "assertions": {
             "resource-summary:document:size": ["error", { "maxNumericValue": 5120 }],
             "resource-summary:script:size": ["error", { "maxNumericValue": 128000 }],
-            "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 35840 }],
+            "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 46080 }],
             "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
             "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],

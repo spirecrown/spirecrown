@@ -1,6 +1,6 @@
 import { effects, UNITS } from "@spirecrown/engine";
 import type { Direction, GameState, Side, Tile, UnitState, UnitType } from "@spirecrown/engine";
-import { fill, svg } from "./dom";
+import { fill, noLongPressMenu, svg } from "./dom";
 import { figureId } from "./figures";
 import sprite from "./figures.svg?raw";
 import { statusMarks, UNIT_NAMES } from "./names";
@@ -568,6 +568,7 @@ export function createGrid(doc: Document, options: GridOptions): Grid {
     // Chrome otherwise gives the svg itself a tab stop before the roving cell.
     tabindex: -1,
   });
+  noLongPressMenu(element);
   for (const { element: cell } of cells.values()) {
     if (cell.parentElement) fill(cell.parentElement, { role: "row" });
     fill(
