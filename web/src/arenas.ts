@@ -4,8 +4,9 @@ import type {
   LobbyClientMessage,
   LobbyRefusal,
   LobbyServerMessage,
-  RoomOptions,
+  RatedPlayer,
   SeekEnd,
+  SeekOptions,
   SeekView,
 } from "@spirecrown/protocol";
 import type { Connection, ConnectionOptions, Status } from "./connection";
@@ -19,7 +20,7 @@ export type LobbyConnection = Connection<LobbyClientMessage, LobbyServerMessage>
 export type ArenasState =
   | { kind: "idle" }
   /** Quick game was pressed; `seek` is the arena's id once the lobby has opened it. */
-  | { kind: "waiting"; options: RoomOptions; seek: string | null }
+  | { kind: "waiting"; options: SeekOptions; seek: string | null }
   /** Paired, or sat: the room is being made. */
   | { kind: "pairing" };
 
@@ -29,6 +30,10 @@ export const OPENS_LATER = "Not connected. Your arena will open once the connect
 export const EXPIRED =
   "Your arena closed after 30 minutes with nobody sitting. Press Quick game to open it again.";
 
+/** The player's rated arena closed because the same account opened another, as in another tab. */
+export const REPLACED =
+  "Your arena closed because you opened a rated arena elsewhere. Press Quick game to open it here again.";
+
 const REFUSALS: Record<LobbyRefusal, string> = {
   gone: "Someone else took that arena. Choose another, or press Quick game.",
   own: "That's your own arena. Wait here for an opponent, or close it.",
@@ -37,6 +42,7 @@ const REFUSALS: Record<LobbyRefusal, string> = {
   pairing: "Your game is being set up. One moment.",
   rate: "Too many requests at once. Wait a moment and try again.",
   malformed: UNREADABLE,
+  "signed-out": "Rated games are for signed-in players. Sign in, or choose a casual game.",
 };
 
 /** The lobby's WebSocket address. */
@@ -51,11 +57,11 @@ export function lobbySocket(): string {
  */
 export class Arenas {
   readonly #connection: LobbyConnection;
-  readonly #onPaired: (room: string, options: RoomOptions) => void;
+  readonly #onPaired: (room: string, options: SeekOptions) => void;
   readonly #listeners: (() => void)[] = [];
   readonly #openedListeners: ((seek: SeekView) => void)[] = [];
   /** The options of the arena the player wants open, from Quick game until it closes. */
-  #wanted: RoomOptions | null = null;
+  #wanted: SeekOptions | null = null;
   #seek: string | null = null;
   /** A sit sent and not yet answered. */
   #sat = false;
@@ -64,6 +70,7 @@ export class Arenas {
   #seeks: SeekView[] = [];
   #counts: Counts | null = null;
   #live: LiveView[] = [];
+  #you: RatedPlayer | null = null;
   #status: { connection: Status; attempt: number } = { connection: "connecting", attempt: 0 };
   #problem: string | null = null;
 
@@ -72,7 +79,7 @@ export class Arenas {
       options: ConnectionOptions<LobbyClientMessage, LobbyServerMessage>,
     ) => LobbyConnection;
     /** The lobby made a room for this player and the arena's opponent. */
-    onPaired: (room: string, options: RoomOptions) => void;
+    onPaired: (room: string, options: SeekOptions) => void;
   }) {
     this.#onPaired = options.onPaired;
     this.#connection = options.connect({
@@ -107,6 +114,11 @@ export class Arenas {
     return this.#live;
   }
 
+  /** The signed-in player as the lobby knows them; null for a guest, and until its first message. */
+  get you(): RatedPlayer | null {
+    return this.#you;
+  }
+
   get status(): { connection: Status; attempt: number } {
     return this.#status;
   }
@@ -117,7 +129,7 @@ export class Arenas {
   }
 
   /** Opens the player's arena or sits at the oldest match; one that can't go now goes on reconnect. */
-  quickGame(options: RoomOptions): void {
+  quickGame(options: SeekOptions): void {
     if (this.#outdated()) return;
     this.#wanted = options;
     this.#seek = null;
@@ -204,6 +216,7 @@ export class Arenas {
         this.#seeks = message.seeks.filter(({ id }) => id !== message.yours);
         this.#counts = message.counts;
         this.#live = message.live;
+        this.#you = message.you;
         break;
       case "seeking":
         this.#seek = message.seek.id;
@@ -233,13 +246,17 @@ export class Arenas {
     this.#changed();
   }
 
-  /** The player's own arena closed: someone sat, or it grew old. */
+  /**
+   * The player's own arena closed: someone sat, it grew old, or the account opened a rated arena
+   * elsewhere. The page's own cancel, seek, or sit forgets the arena before the lobby closes it.
+   */
   #closed(why: SeekEnd): void {
     this.#seek = null;
     if (why === "taken") this.#taken = true;
-    if (why === "expired") {
+    const lost = why === "expired" ? EXPIRED : why === "cancelled" && !this.#sat ? REPLACED : null;
+    if (lost) {
       this.#wanted = null;
-      this.#problem = EXPIRED;
+      this.#problem = lost;
     }
   }
 

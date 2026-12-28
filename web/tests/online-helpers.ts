@@ -6,6 +6,7 @@ import type { Placement, Side, Tile } from "@spirecrown/engine";
 import type {
   ClientMessage,
   PushSender,
+  RatingOutcome,
   RoomOptions,
   ServerMessage,
   TurnTime,
@@ -18,7 +19,7 @@ import type { Connection, ConnectionOptions, Status } from "../src/connection";
 import type { Match } from "../src/match";
 import { OnlineGame } from "../src/online";
 import type { Role } from "../src/online";
-import { fakeStorage, ROOM, START } from "./helpers";
+import { CHANGES, fakeStorage, ROOM, START } from "./helpers";
 
 /** A message as it is after the socket: text, and read back. */
 function overTheWire<T>(message: T): T {
@@ -168,6 +169,8 @@ export interface TableOptions {
   push?: PushSender[];
   /** Spectators see the game a full round behind, as row 37 marks a rated game. */
   delayed?: true;
+  /** The two accounts the lobby paired for a rated game, which only they may join. */
+  rated?: [string, string];
 }
 
 /** Whether the wire is a spectator's, opened with `watch`. */
@@ -184,6 +187,7 @@ export function openTable({
   first = "north",
   push = [],
   delayed,
+  rated,
 }: TableOptions = {}) {
   const clock = { now: START };
   const wires: Wire[] = [];
@@ -196,7 +200,10 @@ export function openTable({
   const others = () => wires.filter((wire) => wire !== caller && wire.isOpen);
 
   const room: Room = new Room(
-    { ...Room.create(ROOM, options, START), ...(delayed && { delayed }) },
+    {
+      ...Room.create(ROOM, options, START, rated && "lobby", rated),
+      ...(delayed && { delayed }),
+    },
     {
       now: () => clock.now,
       // The one-byte draw is who moves first; the rest are tokens and seeds, never the same twice.
@@ -285,9 +292,14 @@ export function openTable({
     wake(): void {
       route(room.wake().out, null);
     },
-    /** The archive has each finished game the room queued, as its Durable Object writes them. */
-    archive(): void {
-      for (const { id } of [...(room.record.unarchived ?? [])]) route(room.archived(id), null);
+    /**
+     * The archive has each finished game the room queued, as its Durable Object writes them, and
+     * this is what the write made of the players' ratings: null for a casual game.
+     */
+    archive(ratings: RatingOutcome | null = null): void {
+      for (const { id } of [...(room.record.unarchived ?? [])]) {
+        route(room.archived(id, true, ratings), null);
+      }
     },
     /** A sign-up claims the seat this token holds, as the Worker asks the room to. */
     claim(token: string, account: Account): void {
@@ -318,6 +330,33 @@ export function started(options: TableOptions = {}) {
   table.settle();
   return { table, host, guest };
 }
+
+/** The players of the rated games: keltz, whose rating is settled, and mira, whose is not yet. */
+export const KELTZ: Account = {
+  id: "a",
+  name: "keltz",
+  rating: { rating: 1612, provisional: false },
+};
+export const MIRA: Account = { id: "b", name: "mira", rating: { rating: 1540, provisional: true } };
+
+/**
+ * A rated game in play, as the lobby pairs one: keltz and mira each arrive signed in and join by
+ * themselves, keltz as North and mira as South.
+ */
+export function ratedGame(options: TableOptions = {}) {
+  const table = openTable({ ...options, rated: [KELTZ.id, MIRA.id] });
+  const arrive = (account: Account) => {
+    const player = table.player({ role: "paired" });
+    player.wire.account = account;
+    player.wire.open();
+    table.settle();
+    return player;
+  };
+  return { table, north: arrive(KELTZ), south: arrive(MIRA) };
+}
+
+/** What the archive's write made of a rated game that keltz, North, won from mira. */
+export const OUTCOME: RatingOutcome = { kind: "rated", changes: CHANGES };
 
 export function matchOf(player: { game: OnlineGame }): Match {
   const { match } = player.game;

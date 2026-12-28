@@ -1,7 +1,8 @@
 import { DEFAULT_TEAM } from "@spirecrown/engine";
 import type { Command, GameState, Level, Placement, Side } from "@spirecrown/engine";
 import { isRoomId, LESSON_IDS } from "@spirecrown/protocol";
-import type { RoomOptions } from "@spirecrown/protocol";
+import type { SeekOptions } from "@spirecrown/protocol";
+import { signedInName } from "./account-link";
 import { opensNewGame, readVisit, setAddress } from "./address";
 import type { Arenas } from "./arenas";
 import { createAwake } from "./awake";
@@ -23,6 +24,7 @@ import { createPanel, seatText, turnText, wireKeys } from "./panel";
 import { phone } from "./phone";
 import { deviceSettings, onSettings } from "./settings";
 import {
+  arenasGame,
   createSetup,
   linkedSetup,
   linkedTeam,
@@ -308,10 +310,11 @@ function waitWithComputer(): void {
 }
 
 /**
- * Shows the arenas in place of any game; with `seek`, presses Quick game with it at once. The
- * team and turn time chosen there are kept in the stored setup.
+ * Shows the arenas in place of any game; with `seek`, presses Quick game with it at once, or with
+ * the game the arenas show for "shown". The team and game chosen there are kept in the stored
+ * setup.
  */
-function showArenas(code: Online, seek?: RoomOptions, notice?: string): void {
+function showArenas(code: Online, seek?: SeekOptions | "shown", notice?: string): void {
   const { Arenas, Connection, createArenas } = code;
   leaveOnline();
   opponent = null;
@@ -327,20 +330,22 @@ function showArenas(code: Online, seek?: RoomOptions, notice?: string): void {
   const saved = loadSetup(storage);
   const view = createArenas(document, lobby, {
     teams: { offered: offered(), chosen: saved.teams[0] },
-    turnTime: saved.turnTimes.online,
-    onChoice: (team, turnTime) => {
+    game: arenasGame(saved),
+    signedIn: signedInName(storage) !== null,
+    onChoice: (team, { turnTime, rated }) => {
       const now = loadSetup(storage);
       saveSetup(storage, {
         ...now,
         teams: [team, now.teams[1]],
         turnTimes: { ...now.turnTimes, online: turnTime },
+        rated,
       });
     },
     waitWithComputer,
   });
   arenas = { lobby, view };
   lobby.onChange(render);
-  if (seek) lobby.quickGame(seek);
+  if (seek) lobby.quickGame(seek === "shown" ? view.game() : seek);
   if (notice) lobby.tell(notice);
   render();
 }
@@ -425,7 +430,7 @@ const panel = createPanel(
   // While the player's arena waits, Play again starts the next computer game at once.
   () => (arenas && arenas.lobby.state.kind !== "idle" ? waitWithComputer() : setup.open(false)),
   () => online?.game.rematch(),
-  () => withOnline((code) => showArenas(code, online?.game.options ?? undefined)),
+  () => withOnline((code) => showArenas(code, online?.game.seek ?? undefined)),
   () => withOnline(showArenas),
   (part) => void howToPlay.open(part),
 );
@@ -471,8 +476,7 @@ function render(): void {
   // A stranger who never arrived: back to the arenas, with the player's arena open again. At once,
   // since the room draws the page again as it closes, and it would show the arenas twice.
   if (online && game?.role === "paired" && screen?.kind === "expired" && !game.match) {
-    const options = game.options ?? { turnTime: loadSetup(storage).turnTimes.online };
-    return showArenas(online.code, options, NO_SHOW);
+    return showArenas(online.code, game.seek ?? "shown", NO_SHOW);
   }
   if (game && game.match !== match) show(game.match);
   if (match && (!screen || ON_THE_BOARD.includes(screen.kind))) draw(match);

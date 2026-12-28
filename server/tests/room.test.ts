@@ -9,7 +9,13 @@ import {
   validateTeam,
 } from "@spirecrown/engine";
 import { commitTo, endedCount, GAME_ID, replay, rollAt, startedCount } from "@spirecrown/protocol";
-import type { ClientMessage, Phrase, PlayerCommand, ServerMessage } from "@spirecrown/protocol";
+import type {
+  ClientMessage,
+  Phrase,
+  PlayerCommand,
+  RatingOutcome,
+  ServerMessage,
+} from "@spirecrown/protocol";
 import { DUEL, duelRound, lcg, opening, TEAM } from "../../protocol/tests/helpers";
 import { logging } from "../src/log";
 import { Room } from "../src/room";
@@ -468,6 +474,7 @@ describe("rematch", () => {
       connected: false,
       rematch: false,
       name: null,
+      rating: null,
     });
     room.receive("south", { type: "rematch" });
     expect(gameOf(room).record).toHaveLength(1);
@@ -1332,6 +1339,7 @@ describe("the archive's outbox", () => {
         turnTime: "standard",
         turns: game.state.turn,
         result: game.state.result,
+        rated: false,
         seats: {
           north: { account: null, token: players.north.token },
           south: { account: null, token: players.south.token },
@@ -1415,7 +1423,7 @@ describe("the archive's outbox", () => {
     const id = idOf(room);
 
     const out = room.archived(id);
-    const message = { type: "archived", game: id };
+    const message = { type: "archived", game: id, ratings: null };
     for (const side of SIDES) expect(heardBy(out, side)).toEqual([message]);
     expect(heardByWatchers(out)).toEqual([message]);
     expect(out.map((each) => each.to).sort()).toEqual(["both", "watchers"]);
@@ -1450,7 +1458,175 @@ describe("the archive's outbox", () => {
       stored.connect(players.south.token),
     ]) {
       expect(heardOn(reply)).toEqual(["room", "sync", "reveal", "archived"]);
-      expect(one(toCaller(reply), "archived")).toEqual({ type: "archived", game: id });
+      expect(one(toCaller(reply), "archived")).toEqual({
+        type: "archived",
+        game: id,
+        ratings: null,
+      });
     }
+  });
+});
+
+// The ratings plan's tests 24 to 27, each named by its number: a rated room is bound to the two
+// accounts the lobby paired, and carries what the archive's write made of their ratings.
+describe("rated rooms", () => {
+  const KELTZ: Account = { id: "a", name: "keltz", rating: { rating: 1612, provisional: false } };
+  const MIRA: Account = { id: "b", name: "mira", rating: { rating: 1540, provisional: true } };
+  const WREN: Account = { id: "c", name: "wren", rating: { rating: 1500, provisional: true } };
+  const PAIRED: [string, string] = [KELTZ.id, MIRA.id];
+  const HELLO: ClientMessage = { type: "hello", token: null };
+  const OUTCOME: RatingOutcome = {
+    kind: "rated",
+    changes: {
+      north: {
+        before: { rating: 1612, provisional: false },
+        after: { rating: 1601, provisional: false },
+      },
+      south: {
+        before: { rating: 1540, provisional: true },
+        after: { rating: 1605, provisional: true },
+      },
+    },
+  };
+
+  /** Ends the game in play by the surrender of the side to move, and gives the game's id. */
+  function end(room: Room): string {
+    command(room, gameOf(room).state.toMove, { type: "surrender" });
+    const { id } = gameOf(room);
+    if (!id) throw new Error("the game has no id");
+    return id;
+  }
+
+  // Plan, test 24. Without the binding, either player could pass the room's link to someone else
+  // to play for them.
+  it("a rated room seats only its two accounts, each once", () => {
+    const { room } = openRoom({ rated: PAIRED });
+    /** What a join from a new socket of this player, or of a guest, is refused for. */
+    const refused = (account: Account | null) => {
+      const reply = room.receive(null, { type: "join", team: TEAM, token: drawToken() }, account);
+      expect(reply.seat).toBeNull();
+      return refusal(reply)?.reason;
+    };
+    for (const stranger of [null, WREN]) expect(refused(stranger)).toBe("rated-seat");
+    expect(room.record.seats).toEqual({});
+
+    expect(join(room, TEAM, MIRA).player.side).toBe("north");
+    for (const second of [MIRA, WREN, null]) expect(refused(second)).toBe("rated-seat");
+    expect(room.record.seats.south).toBeUndefined();
+    expect(room.record.game).toBeNull();
+
+    expect(join(room, OTHER_TEAM, KELTZ).player.side).toBe("south");
+    expect(room.phase).toBe("playing");
+    expect(room.record.seats.north?.account).toEqual(MIRA);
+    expect(room.record.seats.south?.account).toEqual(KELTZ);
+  });
+
+  // Plan, test 25. Row 32 built the delay for rated games; the seats' ratings are as they were
+  // when the seats were taken.
+  it("a rated room is delayed and says so, and shows the seats' ratings; a casual room shows neither", () => {
+    const rated = openRoom({ rated: PAIRED });
+    expect(rated.room.record).toMatchObject({ rated: PAIRED, delayed: true, from: "lobby" });
+    expect(one(toCaller(rated.room.watch(HELLO, true)), "room")).toMatchObject({
+      rated: true,
+      delayed: true,
+      seats: { north: { taken: false, rating: null }, south: { taken: false, rating: null } },
+    });
+    const first = join(rated.room, TEAM, KELTZ);
+    expect(one(toCaller(first.reply), "room").seats.north).toMatchObject({
+      name: "keltz",
+      rating: KELTZ.rating,
+    });
+    const second = join(rated.room, OTHER_TEAM, MIRA);
+    for (const messages of [
+      heard(second.reply, "north"),
+      toCaller(second.reply),
+      heardByWatchers(second.reply.out),
+    ]) {
+      expect(one(messages, "room")).toMatchObject({
+        rated: true,
+        delayed: true,
+        seats: {
+          north: { name: "keltz", rating: KELTZ.rating },
+          south: { name: "mira", rating: MIRA.rating },
+        },
+      });
+    }
+
+    const casual = start({ accounts: [KELTZ, MIRA] });
+    expect(casual.room.record).not.toHaveProperty("rated");
+    expect(casual.room.record).not.toHaveProperty("delayed");
+    expect(one(toCaller(casual.room.watch(HELLO, true)), "room")).toMatchObject({
+      rated: false,
+      delayed: false,
+      seats: { north: { name: "keltz", rating: null }, south: { name: "mira", rating: null } },
+    });
+    // The review: a casual room kept both ratings, which it never shows.
+    expect(casual.room.record.seats.north?.account).toEqual({ id: "a", name: "keltz" });
+    expect(casual.room.record.seats.south?.account).toEqual({ id: "b", name: "mira" });
+  });
+
+  // Plan, test 26. The outcome is in the stored game, so a room read back from storage says it too.
+  it("archived carries the rating outcome to both seats and the spectators, and to a socket that comes later", () => {
+    const { room, players, context } = start({ rated: PAIRED, accounts: [KELTZ, MIRA] });
+    const id = end(room);
+
+    const out = room.archived(id, true, OUTCOME);
+    const message = { type: "archived", game: id, ratings: OUTCOME };
+    for (const side of SIDES) expect(heardBy(out, side)).toEqual([message]);
+    expect(heardByWatchers(out)).toEqual([message]);
+    expect(gameOf(room).ratings).toEqual(OUTCOME);
+
+    const stored = new Room(JSON.parse(JSON.stringify(room.record)), context);
+    for (const reply of [
+      room.connect(players.north.token),
+      room.watch(HELLO, true),
+      stored.connect(players.south.token),
+    ]) {
+      expect(one(toCaller(reply), "archived")).toEqual(message);
+    }
+
+    // A casual game's archived says there are no ratings to tell.
+    const casual = start();
+    const other = end(casual.room);
+    const plain = { type: "archived", game: other, ratings: null };
+    expect(heardBy(casual.room.archived(other), "north")).toEqual([plain]);
+    expect(one(toCaller(casual.room.connect(casual.players.south.token)), "archived")).toEqual(
+      plain,
+    );
+  });
+
+  // Plan, test 27. The rematch swaps the seats, and the room's two accounts are the same.
+  it("a rematch in a rated room is rated, and the outbox row says so", () => {
+    const { room } = start({ rated: PAIRED, accounts: [KELTZ, MIRA] });
+    const first = end(room);
+    room.archived(first, true, OUTCOME);
+    room.receive("north", { type: "rematch" });
+    const again = room.receive("south", { type: "rematch" });
+    expect(one(heard(again, "north"), "room")).toMatchObject({ rated: true, delayed: true });
+    // The new game has no outcome until it too is archived.
+    expect(gameOf(room)).not.toHaveProperty("ratings");
+    expect(ofType(toCaller(room.watch(HELLO, true)), "archived")).toEqual([]);
+    const second = end(room);
+
+    const rated = start({ rated: PAIRED, accounts: [KELTZ, MIRA] });
+    end(rated.room);
+    rated.room.receive("north", { type: "rematch" });
+    rated.room.receive("south", { type: "rematch" });
+    end(rated.room);
+    expect(rated.room.record.unarchived?.map((row) => row.rated)).toEqual([true, true]);
+    expect(room.record.unarchived).toMatchObject([
+      {
+        id: second,
+        rated: true,
+        seats: {
+          north: { account: MIRA.id, token: null },
+          south: { account: KELTZ.id, token: null },
+        },
+      },
+    ]);
+
+    const casual = start({ accounts: [KELTZ, MIRA] });
+    end(casual.room);
+    expect(casual.room.record.unarchived?.map((row) => row.rated)).toEqual([false]);
   });
 });

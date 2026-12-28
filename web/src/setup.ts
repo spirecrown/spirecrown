@@ -1,6 +1,7 @@
 import type { Level, Placement, Side } from "@spirecrown/engine";
 import { LEVELS } from "@spirecrown/protocol";
-import type { TurnTime } from "@spirecrown/protocol";
+import { isRatable } from "@spirecrown/protocol/ratings";
+import type { SeekOptions, TurnTime } from "@spirecrown/protocol";
 import { setAddress } from "./address";
 import { drawTeam, isPrepared, PREPARED_TEAMS } from "./computer-teams";
 import type { PreparedTeam } from "./computer-teams";
@@ -17,10 +18,10 @@ import type { SavedTeam } from "./team-store";
 
 /**
  * The new-game dialog's answers: who plays the other side, how well, the player's side, the two
- * teams by id ("default" for rule 2.7's), the computer's team, and the turn time chosen for each
- * opponent; only the computer and a game at one screen may have none. The first team is North's
- * at one screen and the player's against the computer or online; the second is South's at one
- * screen and is unused otherwise.
+ * teams by id ("default" for rule 2.7's), the computer's team, the turn time chosen for each
+ * opponent, of which only the computer and a game at one screen may have none, and whether the
+ * arenas' game is rated. The first team is North's at one screen and the player's against the
+ * computer or online; the second is South's at one screen and is unused otherwise.
  */
 export interface Setup {
   opponent: "human" | "computer" | "online";
@@ -30,6 +31,7 @@ export interface Setup {
   /** The computer's team by id, or "random", the default, for a prepared team drawn at random. */
   computerTeam: string;
   turnTimes: TurnTimes;
+  rated?: boolean;
 }
 
 /** The turn time remembered for each opponent. */
@@ -56,7 +58,7 @@ export interface Game {
 const KEY = "spirecrown.setup";
 
 /** The radio groups every stored choice has. */
-type Choice = Exclude<keyof Setup, "teams" | "computerTeam" | "turnTimes">;
+type Choice = Exclude<keyof Setup, "teams" | "computerTeam" | "turnTimes" | "rated">;
 
 const CHOICES: { [Name in Choice]: readonly Setup[Name][] } = {
   opponent: ["human", "computer", "online"],
@@ -122,13 +124,13 @@ function toTurnTimes(value: unknown, online?: unknown): TurnTimes {
 
 /**
  * A setup from stored or entered answers: bad teams fall back to the default team on both sides,
- * a missing computer's team, as in a choice stored before there was one, to a team at random, and
- * a bad turn time to the default for its opponent.
+ * a missing computer's team, as in a choice stored before there was one, to a team at random, a
+ * bad turn time to the default for its opponent, and a bad rated choice to none.
  */
 function toSetup(value: unknown): Setup {
   if (!isChoice(value)) return { ...DEFAULT, turnTimes: { ...DEFAULT_TURN_TIMES } };
   const { opponent, level, side } = value;
-  const { teams, computerTeam, turnTimes, turnTime } = value as Record<string, unknown>;
+  const { teams, computerTeam, turnTimes, turnTime, rated } = value as Record<string, unknown>;
   return {
     opponent,
     level,
@@ -136,6 +138,7 @@ function toSetup(value: unknown): Setup {
     teams: isTeams(teams) ? [teams[0], teams[1]] : DEFAULT_TEAMS,
     computerTeam: typeof computerTeam === "string" ? computerTeam : RANDOM,
     turnTimes: toTurnTimes(turnTimes, turnTime),
+    ...(typeof rated === "boolean" && { rated }),
   };
 }
 
@@ -147,6 +150,15 @@ export function loadSetup(storage: Pick<Storage, "getItem">): Setup {
     // A choice that cannot be read is no choice.
     return toSetup(null);
   }
+}
+
+/**
+ * The arenas' game as last chosen: Rated, Standard turns, unless the player chose another. Long
+ * turns, chosen here or in the new-game dialog, are never rated.
+ */
+export function arenasGame({ turnTimes, rated = true }: Setup): SeekOptions {
+  const turnTime = turnTimes.online;
+  return { turnTime, rated: rated && isRatable(turnTime) };
 }
 
 /** Remembers the choice, if the browser lets the page store anything. */
@@ -393,6 +405,8 @@ export function createSetup(
       teams: selects.map((select) => select.value),
       computerTeam: computerSelect.value,
       turnTimes: remembered,
+      // The arenas' choice, which the dialog doesn't show, is kept as it is.
+      rated: loadSetup(storage).rated,
     });
 
   /** This opening's draw for each level the player has looked at. */

@@ -180,9 +180,13 @@ describe("play.html", () => {
     );
     expect(doc.querySelector("#arenas select#arenas-team")).not.toBeNull();
     const group = doc.querySelector("#arenas .arenas-start fieldset");
-    expect(group?.querySelector("legend")?.textContent).toBe("Turn time");
-    const radios = [...(group?.querySelectorAll('input[name="arenas-turn-time"]') ?? [])];
-    expect(radios.map((radio) => radio.getAttribute("value"))).toEqual(["standard", "long"]);
+    expect(group?.querySelector("legend")?.textContent).toBe("Game");
+    const radios = [...(group?.querySelectorAll('input[name="arenas-game"]') ?? [])];
+    expect(radios.map((radio) => radio.getAttribute("value"))).toEqual([
+      "rated",
+      "standard",
+      "long",
+    ]);
     expect(doc.querySelector("#arenas button.quick")?.textContent?.trim()).toBe("Quick game");
     expect(doc.querySelector("#arenas ol.arenas-list")).not.toBeNull();
     expect(attr("#arenas .arenas-news", "role")).toBe("status");
@@ -314,6 +318,12 @@ describe("play.html", () => {
 
   // Found in the browser walk-through: a spectator waiting for the game saw an empty board and
   // the players' controls beside the lobby.
+  // A guest's Rated choice is hidden by its attribute, which a display rule would undo.
+  it("play.css: the arenas' game choices are laid out only while shown", () => {
+    const css = read("src/play.css");
+    expect(css).toMatch(/\.arenas fieldset label:not\(\[hidden\]\)\s*\{[^}]*display:\s*flex/);
+  });
+
   it("play.css: before the game, a spectator's waiting screen and the crowded notice show no board", () => {
     const css = read("src/play.css");
     const noBoard = [...css.matchAll(/\.play-main:is\(([^)]*)\)\s*(?::is\([^)]*\)\s*)?\{/g)]
@@ -620,10 +630,13 @@ describe("play.html: accessibility review", () => {
 });
 
 describe("accounts", () => {
+  // Ratings plan, test 60: the intro says what a rated game does, where it said there were no
+  // ratings.
   it("play.html: the online bar has a players line, and the arenas intro no longer promises no names", () => {
     expect(doc.querySelector("#online #players")).not.toBeNull();
     const intro = doc.querySelector(".arenas-intro")?.textContent?.replace(/\s+/g, " ") ?? "";
-    expect(intro).toContain("with no ratings.");
+    expect(intro).toContain("Rated games change both players' ratings");
+    expect(intro).not.toContain("no ratings");
     expect(intro).not.toContain("no names");
   });
 });

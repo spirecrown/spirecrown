@@ -24,7 +24,8 @@ const report = z
   .refine(({ reason, note }) => reason !== "other" || note.trim() !== "");
 export type ReportBody = z.infer<typeof report>;
 
-// Rename, mute, and close rest on a rule; a mute has its days; the others take neither.
+// Rename, mute, close, and reset-rating rest on a rule; a mute has its days; the others take
+// neither.
 const action = z
   .strictObject({
     account: z.string().regex(idPattern(26)),

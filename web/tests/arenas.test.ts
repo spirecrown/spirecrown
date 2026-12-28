@@ -9,15 +9,16 @@
 //   - Quick game pressed before the first connection has opened says nothing: the connection line
 //     is already saying it is connecting.
 import { PROTOCOL_VERSION } from "@spirecrown/protocol";
-import type { LobbyRefusal, RoomOptions, SeekView } from "@spirecrown/protocol";
+import type { LobbyRefusal, SeekOptions, SeekView } from "@spirecrown/protocol";
 import { describe, expect, it, vi } from "vitest";
-import { EXPIRED, lobbySocket, OPENS_LATER } from "../src/arenas";
+import { EXPIRED, lobbySocket, OPENS_LATER, REPLACED } from "../src/arenas";
 import { NOT_SENT } from "../src/online";
-import { lobbyTable, opens, seated, seekOf } from "./arenas-helpers";
+import { lobbyTable, opens, seated, seekOf, signedIn } from "./arenas-helpers";
 import { START } from "./helpers";
 
-const STANDARD: RoomOptions = { turnTime: "standard" };
-const LONG: RoomOptions = { turnTime: "long" };
+const STANDARD: SeekOptions = { turnTime: "standard", rated: false };
+const LONG: SeekOptions = { turnTime: "long", rated: false };
+const RATED: SeekOptions = { turnTime: "standard", rated: true };
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 
@@ -30,6 +31,9 @@ const REFUSED: Record<LobbyRefusal, string> = {
   pairing: "Your game is being set up. One moment.",
   rate: "Too many requests at once. Wait a moment and try again.",
   malformed: "The server couldn't read that. Reload to carry on.",
+  // Ratings plan, test 44, "arenas: signed-out has its words": a session that ended while the
+  // arenas were open.
+  "signed-out": "Rated games are for signed-in players. Sign in, or choose a casual game.",
 };
 
 describe("arenas: the list", () => {
@@ -45,8 +49,8 @@ describe("arenas: the list", () => {
     const second = opens(table, LONG);
     const viewer = seated(table);
     expect(viewer.arenas.seeks).toEqual([
-      { id: seekOf(first), options: STANDARD },
-      { id: seekOf(second), options: LONG },
+      { id: seekOf(first), options: STANDARD, player: null },
+      { id: seekOf(second), options: LONG, player: null },
     ]);
     expect(viewer.arenas.counts).toEqual({ players: 3, games: 0 });
     expect(viewer.arenas.status).toEqual({ connection: "open", attempt: 0 });
@@ -90,8 +94,8 @@ describe("arenas: the list", () => {
     const id = seekOf(a);
     expect(a.arenas.state).toEqual({ kind: "waiting", options: STANDARD, seek: id });
     expect(a.arenas.seeks).toEqual([]);
-    expect(b.arenas.seeks).toEqual([{ id, options: STANDARD }]);
-    expect(heard).toEqual([{ id, options: STANDARD }]);
+    expect(b.arenas.seeks).toEqual([{ id, options: STANDARD, player: null }]);
+    expect(heard).toEqual([{ id, options: STANDARD, player: null }]);
   });
 
   it("arenas: Close sends cancel and the arena leaves every list", () => {
@@ -118,7 +122,7 @@ describe("arenas: pairing", () => {
     table.settle();
     const [[room, options] = []] = a.paired;
     expect(room).toBeTypeOf("string");
-    expect(options).toEqual({ turnTime: "standard" });
+    expect(options).toEqual(STANDARD);
     expect(b.paired).toEqual(a.paired);
     expect(a.arenas.state).toEqual({ kind: "pairing" });
     expect(a.wire.closed).toBe(true);
@@ -358,5 +362,103 @@ describe("arenas: what the review found", () => {
     a.wire.deliver({ type: "closed", seek: seekOf(a), why: "taken" });
     a.wire.deliver({ type: "refused", reason: "rate" });
     expect(a.arenas.state).toEqual({ kind: "pairing" });
+  });
+});
+
+// The ratings plan's tests 42 and 43, each named by its number.
+describe("arenas: rated games", () => {
+  // Plan, test 42. The lobby knows the socket's account from its session, so the page needs no
+  // request of its own to say whose rating to show.
+  it("arenas: the lobby's first message says who the player is, or null for a guest", () => {
+    const table = lobbyTable();
+    const keltz = table.arenas(signedIn("keltz", 1612));
+    const changed = vi.fn();
+    keltz.arenas.onChange(changed);
+    expect(keltz.arenas.you).toBeNull();
+    keltz.wire.open();
+    table.settle();
+    expect(keltz.arenas.you).toEqual({
+      name: "keltz",
+      rating: { rating: 1612, provisional: false },
+    });
+    expect(changed).toHaveBeenCalled();
+    expect(seated(table).arenas.you).toBeNull();
+
+    // The session ended while the socket was down: the lobby's next first message says so.
+    keltz.wire.deliver({
+      type: "lobby",
+      seeks: [],
+      yours: null,
+      counts: { players: 2, games: 0 },
+      live: [],
+      you: null,
+    });
+    expect(keltz.arenas.you).toBeNull();
+  });
+
+  // Plan, test 43. New opponent seeks with the options the pairing gave, so a rated game's next
+  // game is rated too.
+  it("arenas: Quick game sends the chosen game, rated included, and New opponent keeps it", () => {
+    const table = lobbyTable();
+    const keltz = signedIn("keltz", 1500, true);
+    const a = seated(table, keltz);
+    a.arenas.quickGame(RATED);
+    expect(a.wire.sent.at(-1)).toEqual({ type: "seek", options: RATED });
+    table.settle();
+    expect(a.arenas.state).toEqual({ kind: "waiting", options: RATED, seek: seekOf(a) });
+    expect(seated(table, signedIn("wren", 1700)).arenas.seeks).toEqual([
+      { id: seekOf(a), options: RATED, player: { name: "keltz", rating: keltz.rating } },
+    ]);
+
+    // The arena is asked for again, rated, when the socket comes back.
+    a.wire.drop();
+    a.wire.open();
+    expect(a.wire.sent.at(-1)).toEqual({ type: "seek", options: RATED });
+    table.settle();
+
+    const b = opens(table, RATED, signedIn("mira", 1540, true));
+    expect(a.paired).toEqual([[expect.any(String), RATED]]);
+    expect(b.paired).toEqual(a.paired);
+
+    const [[, game] = []] = a.paired;
+    if (!game) throw new Error("no pairing");
+    const next = seated(table, keltz);
+    next.arenas.quickGame(game);
+    expect(next.wire.sent.at(-1)).toEqual({ type: "seek", options: RATED });
+
+    const guest = seated(table);
+    guest.arenas.quickGame(LONG);
+    expect(guest.wire.sent.at(-1)).toEqual({ type: "seek", options: LONG });
+  });
+});
+
+// The review of the ratings build.
+describe("arenas: what the review of ratings found", () => {
+  // A rated arena opened in another tab closed this tab's, which still said it was open, and on
+  // reconnect sought again and closed the other's.
+  it("arenas: a rated arena closed by the account's arena in another tab says so", () => {
+    const table = lobbyTable();
+    const keltz = signedIn("keltz", 1500, true);
+    const first = opens(table, RATED, keltz);
+    const second = opens(table, RATED, keltz);
+    expect(first.arenas.state).toEqual({ kind: "idle" });
+    expect(first.arenas.problem).toBe(REPLACED);
+    expect(second.arenas.state).toEqual({ kind: "waiting", options: RATED, seek: seekOf(second) });
+
+    first.wire.drop();
+    first.wire.open();
+    table.settle();
+    expect(second.arenas.state).toEqual({ kind: "waiting", options: RATED, seek: seekOf(second) });
+  });
+
+  // The page's own sit closes its arena as cancelled too, and that is no news.
+  it("arenas: sitting while the player's arena waits closes it without a word", () => {
+    const table = lobbyTable();
+    const a = opens(table, STANDARD);
+    const b = opens(table, LONG);
+    a.arenas.sit(seekOf(b));
+    table.settle();
+    expect(a.paired).toEqual([[expect.any(String), LONG]]);
+    expect(a.arenas.problem).toBeNull();
   });
 });

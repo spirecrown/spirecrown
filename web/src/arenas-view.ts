@@ -1,4 +1,5 @@
-import type { Counts, LiveView, RoomOptions, SeekView, TurnTime } from "@spirecrown/protocol";
+import type { Counts, LiveView, SeekOptions, SeekView } from "@spirecrown/protocol";
+import { playerText, ratingText } from "@spirecrown/protocol/ratings";
 import { count } from "@spirecrown/protocol/words";
 import { OPENS_LATER } from "./arenas";
 import type { Arenas, ArenasState } from "./arenas";
@@ -8,11 +9,15 @@ import { reloadLatest } from "./offline";
 import { UNREADABLE, watchLink } from "./online";
 import { outdatedText } from "./rooms";
 import { offerTeams } from "./setup";
-import { shell } from "./site";
+import { inApp, shell } from "./site";
 import type { SavedTeam } from "./team-store";
 
-/** Every arena is unrated until ratings come; then the seek's mode takes this word's place. */
-export const CASUAL = "Casual";
+/** What a row says of a game's mode, after its turn time. */
+export const MODES = { rated: "Rated", casual: "Casual" };
+
+/** How a rated arena is paired, as its waiting panel says. */
+const PAIRING =
+  "Quick game pairs you with the nearest rating waiting, and the range widens the longer you wait.";
 
 /** Said when the player's own arena closes by their choice. */
 export const CLOSED = "Your arena is closed.";
@@ -23,9 +28,23 @@ export const CLOSED = "Your arena is closed.";
  */
 const ARENA_NEWS_MS = 5000;
 
-/** "Standard turns. Casual.": what a row says of a game, after Sit or Watch. */
-function gameText({ turnTime }: RoomOptions): string {
-  return `${TURN_TIMES[turnTime]}. ${CASUAL}.`;
+/** "Standard turns. Rated.", "… Casual.": what a row says of a game, after Sit or Watch. */
+function gameText({ turnTime, rated }: SeekOptions): string {
+  return `${TURN_TIMES[turnTime]}. ${rated ? MODES.rated : MODES.casual}.`;
+}
+
+type Choice = "rated" | "standard" | "long";
+
+/** The Game choice's radios: their values, and the game each offers. */
+const GAMES: Record<Choice, SeekOptions> = {
+  rated: { turnTime: "standard", rated: true },
+  standard: { turnTime: "standard", rated: false },
+  long: { turnTime: "long", rated: false },
+};
+
+/** The Game choice's value for a game. */
+function choiceOf({ turnTime, rated }: SeekOptions): Choice {
+  return rated ? "rated" : turnTime;
 }
 
 /**
@@ -66,36 +85,46 @@ export function countsText({ players, games }: Counts): string {
 
 /**
  * The arenas in play.html, with the arena games in play to watch. `update` draws the state; the
- * start form offers the default team and `teams.offered`, with `teams.chosen` first, and the turn
- * time `turnTime`. `onChoice` hears a change of team or turn time, to keep in the stored setup.
- * `waitWithComputer` is pressed from the waiting panel; `beside(true)` turns the view into the bar
- * above the board, and `leave` unwires it.
+ * start form offers the default team and `teams.offered`, with `teams.chosen` first, and the game
+ * `game`, which falls back to casual Standard turns while the player is a guest. Until the lobby
+ * says who the player is, they count as signed in if `signedIn`, as the device remembers. A guest
+ * is told to sign in for Rated outside the apps, which can't sign in yet. `onChoice` hears a
+ * change of team or game, to keep in the stored setup. `waitWithComputer` is pressed from the
+ * waiting panel; `beside(true)` turns the view into the bar above the board, and `leave` unwires
+ * it.
  */
 export function createArenas(
   doc: Document,
   arenas: Arenas,
   options: {
     teams: { offered: SavedTeam[]; chosen: string };
-    turnTime: TurnTime;
-    onChoice: (team: string, turnTime: TurnTime) => void;
+    game: SeekOptions;
+    signedIn: boolean;
+    onChoice: (team: string, game: SeekOptions) => void;
     waitWithComputer: () => void;
   },
+  app = inApp(),
 ): {
   update(): void;
   beside(board: boolean): void;
   /** The team chosen now, by id. */
   team(): string;
+  /** The game the Game choice shows now, which is casual for a guest. */
+  game(): SeekOptions;
   leave(): void;
 } {
   const section = find<HTMLElement>(doc, "#arenas");
   const heading = find<HTMLElement>(section, "#arenas-heading");
   const intro = find<HTMLElement>(section, ".arenas-intro");
   const other = find<HTMLElement>(section, ".arenas-other");
+  const you = find<HTMLElement>(section, ".arenas-you");
   const counts = find<HTMLElement>(section, ".arenas-counts");
   const line = find<HTMLElement>(section, ".connection");
   const start = find<HTMLElement>(section, ".arenas-start");
   const team = find<HTMLSelectElement>(start, "#arenas-team");
-  const turnTimes = [...start.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+  const games = [...start.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+  const ratedChoice = find<HTMLElement>(start, ".rated-choice");
+  const signIn = find<HTMLElement>(start, ".arenas-sign-in");
   const quick = find<HTMLButtonElement>(start, ".quick");
   const waiting = find<HTMLElement>(section, ".arenas-waiting");
   const waitingHeading = find<HTMLElement>(waiting, "h3");
@@ -114,7 +143,7 @@ export function createArenas(
   const actions = find<HTMLElement>(section, ".notice-actions");
   const reload = find<HTMLButtonElement>(actions, ".reload");
   /** What the bar beside the board leaves out. */
-  const offBoard = [heading, intro, other, counts, listHeading, list, news, computer, warning];
+  const offBoard = [heading, intro, other, you, counts, listHeading, list, news, computer, warning];
 
   // The last visit's arenas and words are not this one's.
   list.replaceChildren();
@@ -122,10 +151,21 @@ export function createArenas(
   news.textContent = "";
   notice.replaceChildren();
   offerTeams(team, options.teams.offered, options.teams.chosen);
-  for (const radio of turnTimes) radio.checked = radio.value === options.turnTime;
+  /** The game the player chose, which a guest is offered only if it is casual. */
+  let wanted = options.game;
 
-  const turnTime = () =>
-    (turnTimes.find(({ checked }) => checked)?.value ?? "standard") as TurnTime;
+  /**
+   * Whether the player is signed in: as the lobby says, once its first message has brought the
+   * counts, and until then as the device remembers.
+   */
+  const signedIn = (): boolean => (arenas.counts ? arenas.you !== null : options.signedIn);
+  const choice = (): SeekOptions =>
+    GAMES[(games.find(({ checked }) => checked)?.value ?? "standard") as Choice];
+  /** Checks the game wanted, or casual Standard turns for a guest who wanted Rated. */
+  function showChoice(): void {
+    const shown = wanted.rated && !signedIn() ? "standard" : choiceOf(wanted);
+    for (const radio of games) radio.checked = radio.value === shown;
+  }
   /** Marked unavailable while the room is made, not disabled, so that the focus stays on it. */
   const pressable = (button: Element) => button.getAttribute("aria-disabled") !== "true";
   const tell = createNotice(doc, notice);
@@ -142,11 +182,19 @@ export function createArenas(
 
   const wiring = new AbortController();
   const { signal } = wiring;
-  start.addEventListener("change", () => options.onChoice(team.value, turnTime()), { signal });
+  // A change of team keeps the game wanted, which a guest's fallback may be standing in for.
+  start.addEventListener(
+    "change",
+    ({ target }) => {
+      if (games.some((radio) => radio === target)) wanted = choice();
+      options.onChoice(team.value, wanted);
+    },
+    { signal },
+  );
   quick.addEventListener(
     "click",
     () => {
-      if (pressable(quick)) arenas.quickGame({ turnTime: turnTime() });
+      if (pressable(quick)) arenas.quickGame(choice());
     },
     { signal },
   );
@@ -178,20 +226,26 @@ export function createArenas(
     opened = [];
     // The board's own announcer speaks beside it, and lobby news would interrupt the game.
     if (besideBoard || !first) return;
-    const time = TURN_TIMES[first.options.turnTime];
-    announce(news, many === 1 ? `An arena opened: ${time}.` : `${many} arenas opened.`);
+    const { turnTime, rated } = first.options;
+    const one = `${rated ? "A rated arena" : "An arena"} opened: ${TURN_TIMES[turnTime]}.`;
+    announce(news, many === 1 ? one : `${many} arenas opened.`);
   }
+  // A guest hears only of the arenas their list shows.
   arenas.onOpened((seek) => {
+    if (seek.options.rated && !signedIn()) return;
     opened.push(seek);
     newsTimer ??= setTimeout(tellNews, ARENA_NEWS_MS);
   });
 
+  /** "Sit: mira, 1540?. Standard turns. Rated.", or "Sit: Standard turns. Casual.". */
   function row(seek: SeekView): HTMLLIElement {
+    const { player } = seek;
+    const who = player ? `${playerText(player)}. ` : "";
     const sit = html(
       doc,
       "button",
       { type: "button", class: "sit" },
-      `Sit: ${gameText(seek.options)}`,
+      `Sit: ${who}${gameText(seek.options)}`,
     );
     sit.addEventListener("click", () => {
       if (pressable(sit)) arenas.sit(seek.id);
@@ -211,14 +265,15 @@ export function createArenas(
   }
 
   /**
-   * One row an arena, oldest first, and one a game in play, newest first. Rows that stay are
-   * kept, so that a pressed Sit or a focused Watch keeps the focus. While the room is made, the
-   * focused arena row stays even once its arena has closed, as a sat-at arena does before the
-   * lobby pairs; when the focused arena row goes, focus goes to Quick game, or to the player's own
-   * arena while it is open, and when a focused game ends, to the Live games heading.
+   * One row an arena, oldest first, and one a game in play, newest first; a guest is shown no
+   * rated arena, at which they could only be refused. Rows that stay are kept, so that a pressed
+   * Sit or a focused Watch keeps the focus. While the room is made, the focused arena row stays
+   * even once its arena has closed, as a sat-at arena does before the lobby pairs; when the
+   * focused arena row goes, focus goes to Quick game, or to the player's own arena while it is
+   * open, and when a focused game ends, to the Live games heading.
    */
-  function showLists(pairing: boolean): void {
-    if (drawRows(list, rows, arenas.seeks, ({ id }) => id, row, pairing)) {
+  function showLists(seeks: SeekView[], pairing: boolean): void {
+    if (drawRows(list, rows, seeks, ({ id }) => id, row, pairing)) {
       (start.hidden ? waitingHeading : quick).focus();
     }
     if (drawRows(liveList, liveRows, arenas.live, ({ room }) => room, liveRow)) liveHeading.focus();
@@ -249,12 +304,22 @@ export function createArenas(
     else if (kind === "idle" && was !== null) quick.focus();
   }
 
+  /** The player's rating and the games they are offered: Rated only when signed in. */
+  function showPlayer(): void {
+    const player = arenas.you;
+    setText(you, player ? `Your rating: ${ratingText(player.rating)}` : "");
+    ratedChoice.hidden = !signedIn();
+    signIn.hidden = signedIn() || app;
+    showChoice();
+  }
+
   function update(): void {
     const { state, status, problem } = arenas;
     // Read before anything is hidden under the focus.
     const focused = section.contains(doc.activeElement);
     waits = state.kind === "waiting" || (state.kind === "pairing" && waits);
     for (const part of offBoard) part.hidden = besideBoard;
+    showPlayer();
     setText(counts, arenas.counts ? countsText(arenas.counts) : "");
     setText(line, connectionText(status.connection, status.attempt));
     // Beside the board, the line shows only while the arena waits for the connection.
@@ -263,16 +328,24 @@ export function createArenas(
     start.hidden = besideBoard ? state.kind !== "idle" : waits;
     waiting.hidden = !waits;
     if (state.kind === "waiting") {
-      const time = TURN_TIMES[state.options.turnTime];
-      setText(waitingHeading, besideBoard ? `Your arena is open: ${time}.` : "Your arena is open");
+      const { turnTime, rated } = state.options;
+      const time = TURN_TIMES[turnTime];
+      const told = `${rated ? "Rated, " : ""}${time}. The game starts as soon as someone sits.`;
+      setText(
+        waitingHeading,
+        besideBoard
+          ? `Your arena is open: ${rated ? "rated, " : ""}${time}.`
+          : "Your arena is open",
+      );
       setText(
         yours,
         besideBoard
           ? "If someone sits, this game ends and yours begins."
-          : `${time}. The game starts as soon as someone sits.`,
+          : `${told}${rated ? ` ${PAIRING}` : ""}`,
       );
     }
-    showLists(state.kind === "pairing");
+    const seeks = signedIn() ? arenas.seeks : arenas.seeks.filter(({ options }) => !options.rated);
+    showLists(seeks, state.kind === "pairing");
     // The empty lines hold only once the lobby is heard on an open socket, and the open arenas'
     // offers Quick game only to an idle player.
     const known = status.connection === "open" && arenas.counts !== null;
@@ -301,6 +374,7 @@ export function createArenas(
       update();
     },
     team: () => team.value,
+    game: choice,
     leave(): void {
       clearTimeout(newsTimer);
       wiring.abort();

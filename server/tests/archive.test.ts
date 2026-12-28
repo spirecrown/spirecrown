@@ -4,14 +4,13 @@
 import { env, exports } from "cloudflare:workers";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apply, createGame, otherSide, RULES_VERSION } from "@spirecrown/engine";
+import { otherSide, RULES_VERSION } from "@spirecrown/engine";
 import type { Result, Side } from "@spirecrown/engine";
 import {
   checkDice,
   commitTo,
   GAME_ID,
   gameFacts,
-  newGameId,
   PICTURE,
   pictureAlt,
   RECOVERY_CODES,
@@ -24,17 +23,19 @@ import type {
   GameListing,
   Player,
 } from "@spirecrown/protocol";
-import { DUEL, duelRound, setupOf } from "../../protocol/tests/helpers";
+import { DUEL, duelRound } from "../../protocol/tests/helpers";
 import { sweep } from "../src/accounts";
 import { insertGame, readGame } from "../src/archive";
 import { withMeta } from "../src/game-page";
 import { DAY_MS, GUEST_GAME_MS, RETRY_MS, SEAT_HASH_MS } from "../src/limits";
 import type { ArchivedRow, RoomRecord } from "../src/room";
 import {
+  accountSeat,
   act,
   archivedAs,
   archivedGame,
   finishedGame,
+  guestSeat,
   idOf,
   MINUTE_LIMITED,
   moderator,
@@ -43,6 +44,7 @@ import {
   problemOf,
   read,
   request,
+  rowOf,
   rows,
   run,
   signUp,
@@ -53,7 +55,6 @@ import { drawToken, HOUR, ID } from "./helpers";
 
 const GUEST: Player = { kind: "guest" };
 const DELETED: Player = { kind: "deleted" };
-const SURRENDER = { type: "surrender", side: "south" } as const;
 
 // D1 keeps its rows from one test to the next in a file: each test starts with no accounts and no
 // games. A guest game names no account, so deleting the accounts leaves it.
@@ -136,37 +137,6 @@ async function heardUntil(client: Client, type: string): Promise<string[]> {
     types.push((JSON.parse(await client.nextText()) as { type: string }).type);
   }
   return types;
-}
-
-function guestSeat() {
-  return { account: null, token: drawToken() };
-}
-
-function accountSeat(account: string) {
-  return { account, token: null };
-}
-
-/** A row as a room queues one: a game of the DUEL that South surrendered at once, between guests. */
-function rowOf(over: Partial<ArchivedRow> = {}): ArchivedRow {
-  const setup = setupOf(DUEL, DUEL);
-  const final = apply(createGame(setup), SURRENDER).state;
-  if (!final.result) throw new Error("the surrender did not end the game");
-  return {
-    id: newGameId((bytes) => crypto.getRandomValues(new Uint8Array(bytes))),
-    room: ID,
-    endedAt: Date.now(),
-    rules: RULES_VERSION,
-    turnTime: "standard",
-    turns: final.turn,
-    result: final.result,
-    seats: { north: guestSeat(), south: guestSeat() },
-    setup,
-    seed: "a".repeat(64),
-    commitment: commitTo("a".repeat(64)),
-    record: [{ by: "south", command: SURRENDER, rolls: [] }],
-    final,
-    ...over,
-  };
 }
 
 function history(cookie: string | null, before?: string): Promise<Response> {
@@ -292,6 +262,7 @@ describe("reading a game", () => {
         result: game.result,
       }),
       result: { kind: "win", winner: "south", by: "surrender" },
+      ratings: null,
     });
     expect(commitTo(game.seed)).toBe(sync.commitment);
     expect((await storedOne(id)).room).toBe(room);

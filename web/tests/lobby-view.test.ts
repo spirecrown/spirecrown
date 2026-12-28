@@ -30,7 +30,17 @@ import {
   shownText,
 } from "./dom-helpers";
 import { fakeStorage, ROOM, sorted, unitOf } from "./helpers";
-import { hosted, loneLink, matchOf, MIDDLE, openTable, playerOn, started } from "./online-helpers";
+import {
+  hosted,
+  loneLink,
+  matchOf,
+  MIDDLE,
+  MIRA,
+  openTable,
+  playerOn,
+  ratedGame,
+  started,
+} from "./online-helpers";
 
 /**
  * play.html with its board in place and the lobby wired to the game, as play.ts would have them;
@@ -1037,5 +1047,26 @@ describe("lobby-view: who plays", () => {
     const watcher = table.watcher();
     page(watcher.game);
     expect(players()).toBe("North: keltz. South: a guest.");
+  });
+
+  // Ratings plan, test 50. keltz's rating is settled and mira's provisional; each seat's rating
+  // is as it was when the seat was taken.
+  it("lobby-view: a rated game's players line has the ratings and says Rated", () => {
+    const { table, north, south } = ratedGame();
+    page(south.game);
+    expect(players()).toBe("Playing against keltz, 1612. Rated.");
+    page(north.game);
+    expect(players()).toBe("Playing against mira, 1540?. Rated.");
+    page(table.watcher().game);
+    expect(players()).toBe("North: keltz, 1612. South: mira, 1540?. Rated.");
+
+    // A casual game's line is as before, whatever its players' ratings.
+    const casual = named(MIRA);
+    casual.south.game.join();
+    casual.table.settle();
+    page(casual.south.game);
+    expect(players()).toBe("Playing against mira");
+    page(casual.table.watcher().game);
+    expect(players()).toBe("North: mira. South: a guest.");
   });
 });

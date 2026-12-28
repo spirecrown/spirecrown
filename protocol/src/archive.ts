@@ -3,6 +3,7 @@
 import { otherSide, UNITS } from "@spirecrown/engine";
 import type { GameState, Result, Side } from "@spirecrown/engine";
 import type { TurnTime } from "./messages";
+import type { RatingChange } from "./ratings";
 import type { GameRecord } from "./record";
 import { count, gameDay, playerName, SIDE_NAMES } from "./words";
 import type { Player } from "./words";
@@ -27,6 +28,11 @@ export interface ArchivedGame extends GameRecord {
   /** The seed's commitment, as the room sent it to both players before the first roll. */
   commitment: string;
   result: Result;
+  /**
+   * Each side's rating change: null for a game that changed no rating, and null for a side whose
+   * account was deleted since.
+   */
+  ratings: Record<Side, RatingChange | null> | null;
 }
 
 /** One of an account's games, as its history lists it. */

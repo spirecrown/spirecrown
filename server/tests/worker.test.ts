@@ -7,7 +7,13 @@ import {
   runInDurableObject,
 } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isRoomId, lessonEnded, lessonStarted, startedCount } from "@spirecrown/protocol";
+import {
+  isRoomId,
+  lessonEnded,
+  lessonStarted,
+  PROTOCOL_VERSION,
+  startedCount,
+} from "@spirecrown/protocol";
 import type { ErrorReport } from "@spirecrown/protocol";
 import { opening, TEAM } from "../../protocol/tests/helpers";
 import { HEARTBEAT_MS } from "../src/limits";
@@ -29,6 +35,7 @@ import {
   storedKeys,
   surrender,
   upgrade,
+  VERSION,
   watchUpgrade,
 } from "./clients";
 import type { Client } from "./clients";
@@ -118,17 +125,17 @@ describe("the Worker", () => {
   it("a page on the Worker's own origin may create and open rooms, on any port", async () => {
     const site = "http://127.0.0.1:4173";
     const created = await exports.default.fetch(
-      pagePost(`${site}/api/rooms?v=1`, ROOM_BODY, { Origin: site }),
+      pagePost(`${site}/api/rooms?v=${VERSION}`, ROOM_BODY, { Origin: site }),
     );
     expect(created.status).toBe(201);
     const { room } = (await created.json()) as { room: string };
-    const socket = await exports.default.fetch(roomAddress(room, "1", site), {
+    const socket = await exports.default.fetch(roomAddress(room, VERSION, site), {
       headers: { Upgrade: "websocket", Origin: site },
     });
     expect(socket.status).toBe(101);
     socket.webSocket?.accept();
     socket.webSocket?.close();
-    const neighbour = await exports.default.fetch(roomAddress(room, "1", site), {
+    const neighbour = await exports.default.fetch(roomAddress(room, VERSION, site), {
       headers: { Upgrade: "websocket", Origin: "http://127.0.0.1:4174" },
     });
     expect(neighbour.status).toBe(403);
@@ -173,8 +180,8 @@ describe("the Worker", () => {
         await exports.default.fetch(pagePost(BASE, ROOM_BODY, { Origin: "https://example.com" })),
         403,
       ],
-      [await exports.default.fetch(pagePost(`${ORIGIN}/api/errors?v=1`, "{}")), 400],
-      [await exports.default.fetch(`${ORIGIN}/api/nothing?v=1`), 404],
+      [await exports.default.fetch(pagePost(`${ORIGIN}/api/errors?v=${VERSION}`, "{}")), 400],
+      [await exports.default.fetch(`${ORIGIN}/api/nothing?v=${VERSION}`), 404],
       [await exports.default.fetch(`${ORIGIN}/download/nothing`), 404],
     ];
     for (const [answer, code] of answers) {
@@ -260,8 +267,13 @@ describe("the Worker, for another version of the protocol", () => {
   it("a room is created only at the protocol's version", async () => {
     const post = (address: string, origin = ORIGIN) =>
       exports.default.fetch(pagePost(address, ROOM_BODY, { Origin: origin }));
-    expect((await post(`${ROOMS}?v=1`)).status).toBe(201);
-    for (const address of [`${ROOMS}?v=0`, `${ROOMS}?v=2`, `${ROOMS}?v=x`, ROOMS]) {
+    expect((await post(`${ROOMS}?v=${VERSION}`)).status).toBe(201);
+    for (const address of [
+      `${ROOMS}?v=0`,
+      `${ROOMS}?v=${PROTOCOL_VERSION + 1}`,
+      `${ROOMS}?v=x`,
+      ROOMS,
+    ]) {
       const refused = await post(address);
       expect(refused.status, address).toBe(410);
       expect(await refused.text()).toBe(OUTDATED);
@@ -444,7 +456,7 @@ describe("error reports", () => {
   const SAFARI =
     "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
 
-  const ERRORS = `${ORIGIN}/api/errors?v=1`;
+  const ERRORS = `${ORIGIN}/api/errors?v=${VERSION}`;
 
   /** A report as Safari on an iPhone posts it, from an address of its own. */
   const reportRequest = (body: string, headers: Record<string, string> = {}, address = ERRORS) =>
@@ -558,7 +570,7 @@ describe("error reports", () => {
 
 describe("game counts", () => {
   const STARTED = startedCount("computer", "easy");
-  const COUNTS = `${ORIGIN}/api/counts?v=1`;
+  const COUNTS = `${ORIGIN}/api/counts?v=${VERSION}`;
 
   /** The Worker's bindings with a recording dataset and a limit of 60 counts a minute. */
   function countingEnv() {
@@ -839,6 +851,7 @@ describe("who is in a room", () => {
       connected: false,
       rematch: false,
       name: null,
+      rating: null,
     });
     const stored = await runInDurableObject(stubOf(room), (_instance, state) =>
       state.storage.get<{ seats: { north: { rematch: boolean } } }>("room"),
@@ -850,7 +863,13 @@ describe("who is in a room", () => {
     const { players } = await startedGame();
     players.north.socket.close(1000);
     const { seats } = await players.south.nextOfType("room");
-    expect(seats.north).toEqual({ taken: true, connected: false, rematch: false, name: null });
+    expect(seats.north).toEqual({
+      taken: true,
+      connected: false,
+      rematch: false,
+      name: null,
+      rating: null,
+    });
   });
 
   it("a refused command leaves the stored room and its alarm alone", async () => {

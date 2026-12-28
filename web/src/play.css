@@ -765,7 +765,7 @@ body.games {
 }
 
 .form-dialog label:not([hidden]),
-.arenas fieldset label {
+.arenas fieldset label:not([hidden]) {
   display: flex;
   align-items: center;
   gap: 0.5rem;

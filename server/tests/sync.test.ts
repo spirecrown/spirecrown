@@ -29,6 +29,7 @@ import {
   newAddress,
   optionsFrom,
   problemOf,
+  ratedAndArchived,
   read,
   REASON,
   report,
@@ -523,6 +524,9 @@ describe("the data download", () => {
           rules: RULES_VERSION,
         },
       ],
+      // Ratings plan: the start's rating, as no rated game has changed it.
+      rating: { rating: 1500, deviation: 500, volatility: 0.09, ratedAt: null },
+      ratingChanges: [],
       notices: [
         {
           at: date,
@@ -632,6 +636,8 @@ describe("the data download", () => {
       "mod_log",
       // Game archive plan, test 40: as a list of the account's games, with their links.
       "games",
+      // Ratings plan, test 41: as the account's own change in each rated game.
+      "rating_changes",
     ];
     const leftOut: Record<string, string> = {
       challenges: "lasts five minutes, holds no data about the player",
@@ -654,6 +660,44 @@ describe("the data download", () => {
       listed.filter((name) => !tables.includes(name)),
       "tables the lists name that D1 no longer has",
     ).toEqual([]);
+  });
+
+  // Ratings plan, test 40: the rating is the account's data, and so is its change in each rated
+  // game. The opponent's change is the opponent's.
+  it("the data download has the rating and each rated game's change", async () => {
+    const { id, cookies } = await ratedAndArchived();
+    const [stored] = await rows<{
+      rating: number;
+      deviation: number;
+      volatility: number;
+      rated_at: number;
+    }>("SELECT rating, deviation, volatility, rated_at FROM accounts WHERE name = 'keltz'");
+    if (!stored) throw new Error("no account");
+    const { rated_at: ratedAt, ...after } = stored;
+    expect(after.rating).toBeCloseTo(1741.62, 1);
+
+    const held = await read<AccountData>(await download(cookies[0] ?? null));
+    expect(held.rating).toEqual({ ...after, ratedAt: expect.stringMatching(DATE) as string });
+    expect(Date.parse(held.rating.ratedAt ?? "")).toBe(ratedAt);
+    expect(held.ratingChanges).toEqual([
+      {
+        game: id,
+        at: held.rating.ratedAt,
+        side: "north",
+        before: { rating: 1500, deviation: 500, volatility: 0.09 },
+        after,
+      },
+    ]);
+
+    const loser = await read<AccountData>(await download(cookies[1] ?? null));
+    expect(loser.ratingChanges).toMatchObject([{ game: id, side: "south" }]);
+    expect(loser.ratingChanges[0]?.after.rating).toBeCloseTo(1258.38, 1);
+
+    // An account that has played no rated game has the start's rating and no changes.
+    const ann = await signUp("ann");
+    const fresh = await read<AccountData>(await download(ann.cookie));
+    expect(fresh.rating).toEqual({ rating: 1500, deviation: 500, volatility: 0.09, ratedAt: null });
+    expect(fresh.ratingChanges).toEqual([]);
   });
 
   // Plan, test 24: the export is sent with Cache-Control: no-store and Content-Disposition:

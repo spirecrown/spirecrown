@@ -41,6 +41,12 @@
           for a year after.
         </li>
         <li>
+          If you play rated games, your account keeps your rating and each rated game's change to
+          it. Players in the arenas see your name and rating while your rated arena is open, your
+          opponent and spectators see them in the game, and anyone with a rated game's link sees
+          both players' changes.
+        </li>
+        <li>
           Anyone with an online game's link can watch it, and the arenas list their games for anyone
           to watch. Nothing is kept about who watches.
         </li>
@@ -84,7 +90,7 @@
             <td>
               Your choices in the new-game dialog: the opponent, the level, your side, the two
               teams, the computer's team, and the turn time for each kind of opponent. The arenas
-              keep your team and your online turn time here too.
+              keep your team, your online turn time, and whether you chose a rated game here too.
             </td>
             <td>Until you clear it</td>
           </tr>
@@ -208,8 +214,10 @@
         account id and name of each player who is signed in, with the end of any mute a moderator
         had put on their quick phrases when they joined, the two teams, each player's browser
         language for the game counts below, the turn time, the secret the dice are drawn from, and
-        every move. It holds no addresses. For each player it also keeps the times of their last few
-        quick phrases, but not which phrases they were, so that no one can say more than 3 in any 10
+        every move. A rated game's room also keeps the two accounts the arenas paired, so that no
+        one else can take their seats, and each player's rating, which the players and spectators
+        see. It holds no addresses. For each player it also keeps the times of their last few quick
+        phrases, but not which phrases they were, so that no one can say more than 3 in any 10
         seconds. In the phone app, if you turn on notifications for your turn, the room also keeps
         your phone's notification address, and sends it only to Apple or Google, to tell your phone
         it's your turn. Anyone with the game's link can watch it. The room stores nothing about who
@@ -262,6 +270,16 @@
         give you the replay and the link you asked for.
       </p>
       <p data-binding="DB">
+        If you play rated games, your account also holds your rating: the number shown beside your
+        name, how sure it is, how much it has varied, and when you last played a rated game, with
+        each rated game's change to it. While your rated arena is open, everyone in the arenas sees
+        your name and rating. Your opponent and the game's spectators see them in the game, and
+        anyone with a rated game's link sees both players' changes on its page. Your rating and its
+        changes are deleted with your account; a rated game against another account then keeps only
+        that player's change. A moderator may reset a rating built by unfair play, which is recorded
+        as below. We keep ratings to give you the rated games you asked for.
+      </p>
+      <p data-binding="DB">
         If you report a player, the server keeps your report: your account, theirs, their name as it
         was in the game, the reason, anything you wrote, and a copy of the game with both players'
         names. Only moderators read it, and the player you report is never told who sent it. If
@@ -281,14 +299,19 @@
       </p>
       <p data-binding="LOBBY">
         When you open the lobby, the server lists the seats players offer: each seat's random id,
-        its turn time, and when it was offered, kept only while the player who offered it stays
-        connected, with the ids of the rooms whose games are being played, and for each its turn
-        time, whether it was started in the arenas, and when it began. It lists the arena games
-        being played, by their room ids and turn times and with no names, to everyone in the lobby,
-        so that anyone can watch them; a game started from an invite link is never listed, though
-        anyone with its link can watch it. While your connection to the lobby is open, the server
-        holds your IP address with it, so that one address can't hold more than 20 connections, and
-        lets go of it when the connection closes.
+        its turn time, whether it is rated, and when it was offered, kept only while the player who
+        offered it stays connected, with the ids of the rooms whose games are being played, and for
+        each its turn time, whether it is rated, whether it was started in the arenas, and when it
+        began. It lists the arena games being played, by their room ids, their turn times, and
+        whether they are rated, and with no names, to everyone in the lobby, so that anyone can
+        watch them; a game started from an invite link is never listed, though anyone with its link
+        can watch it. A rated seat is listed with the name and rating of the player who offered it,
+        to everyone in the lobby. If you're signed in, the server holds your account's id, name, and
+        rating with your connection to the lobby, with a hash of your session's token, so that it
+        can check that you're still signed in and pair you for a rated game, and lets go of them
+        when the connection closes. While your connection to the lobby is open, the server holds
+        your IP address with it, so that one address can't hold more than 20 connections, and lets
+        go of it when the connection closes.
       </p>
       <p data-binding="DOWNLOADS">
         The app downloads on the home page are files kept in Cloudflare's storage. Downloading one,
@@ -427,15 +450,16 @@
         If you have an account, your account page shows what it holds, and deletes it at once. It
         also downloads your account's data as a file you can read or take to another service: your
         name, passkeys, sign-ins, teams, settings, your games, each with its links and without your
-        opponent's name, the moderators' notices, and the reports you've sent. Reports other players
-        made about you, and the moderators' records beyond their notices to you, aren't in it; you
-        may ask for them, as below. Your account page also shows any moderator's decision about your
-        account, and the reports you've sent. Wherever you live, you may ask to see the data we hold
-        about you, to correct it, or to delete it, and you may object to how we use it. Without an
-        account, Spirecrown keeps nothing that says who you are, so we can find your data only if
-        you tell us something that identifies it, such as the link to an online game while its room
-        is kept, or to a finished game's page. Clearing this site's data in your browser removes
-        everything kept on your device.
+        opponent's name, your rating and each rated game's change to it, the moderators' notices,
+        and the reports you've sent. Reports other players made about you, and the moderators'
+        records beyond their notices to you, aren't in it; you may ask for them, as below. Your
+        account page also shows any moderator's decision about your account, and the reports you've
+        sent. Wherever you live, you may ask to see the data we hold about you, to correct it, or to
+        delete it, and you may object to how we use it. Without an account, Spirecrown keeps nothing
+        that says who you are, so we can find your data only if you tell us something that
+        identifies it, such as the link to an online game while its room is kept, or to a finished
+        game's page. Clearing this site's data in your browser removes everything kept on your
+        device.
       </p>
       <p>
         If you are in the European Union or the United Kingdom, you may also complain to your data

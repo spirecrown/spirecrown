@@ -21,7 +21,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import type { Side } from "@spirecrown/engine";
 import { PROTOCOL_VERSION, startedCount } from "@spirecrown/protocol";
-import type { ArchivedGame, RoomOptions } from "@spirecrown/protocol";
+import type { ArchivedGame, SeekOptions } from "@spirecrown/protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DUEL } from "../../protocol/tests/helpers";
 import { fromLog, summarize } from "../../server/scripts/summary";
@@ -555,7 +555,7 @@ describe("pnpm dev: the site and the Worker together", () => {
   describe("dev: strangers in the arenas", () => {
     /** A player in the arenas, and the rooms the lobby paired them into. */
     async function stranger(connect: Awaited<ReturnType<typeof openPage>>["connect"]) {
-      const paired: [string, RoomOptions][] = [];
+      const paired: [string, SeekOptions][] = [];
       const arenas = new Arenas({ connect, onPaired: (...pairing) => void paired.push(pairing) });
       await until(() => arenas.counts !== null, "the lobby's first message");
       return { arenas, paired };
@@ -564,8 +564,8 @@ describe("pnpm dev: the site and the Worker together", () => {
     /** Both paired into one room join it, as play.ts has them, and reach the game. */
     async function play(
       connect: Awaited<ReturnType<typeof openPage>>["connect"],
-      pairs: [string, RoomOptions][][],
-      options: RoomOptions,
+      pairs: [string, SeekOptions][][],
+      options: SeekOptions,
     ) {
       await until(() => pairs.every((paired) => paired.length === 1), "both paired");
       const [[room, heard] = []] = pairs[0] ?? [];
@@ -587,7 +587,7 @@ describe("pnpm dev: the site and the Worker together", () => {
 
     it("dev: two strangers press Quick game and play each other through the dev server", async () => {
       const { connect } = await openPage();
-      const standard: RoomOptions = { turnTime: "standard" };
+      const standard: SeekOptions = { turnTime: "standard", rated: false };
       const a = await stranger(connect);
       a.arenas.quickGame(standard);
       await until(
@@ -595,7 +595,7 @@ describe("pnpm dev: the site and the Worker together", () => {
         "A's arena",
       );
       const b = await stranger(connect);
-      expect(b.arenas.seeks).toContainEqual({ id: seekOf(a), options: standard });
+      expect(b.arenas.seeks).toContainEqual({ id: seekOf(a), options: standard, player: null });
       b.arenas.quickGame(standard);
       const games = await play(connect, [a.paired, b.paired], standard);
 
@@ -608,7 +608,7 @@ describe("pnpm dev: the site and the Worker together", () => {
 
     it("dev: a stranger sits at an open arena and both reach the game", async () => {
       const { connect } = await openPage();
-      const long: RoomOptions = { turnTime: "long" };
+      const long: SeekOptions = { turnTime: "long", rated: false };
       const a = await stranger(connect);
       a.arenas.quickGame(long);
       await until(

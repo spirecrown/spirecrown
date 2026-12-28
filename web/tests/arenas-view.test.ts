@@ -6,40 +6,61 @@
 // play.ts draws it. The tests find things as a reader would: a field by its label, a button by its
 // words, a status or alert by its role.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SeekOptions } from "@spirecrown/protocol";
 import { TEAM } from "../../protocol/tests/helpers";
 import { createArenas, countsText } from "../src/arenas-view";
 import { flagTitle } from "../src/dom";
 import { encodeTeam } from "../src/team-code";
 import type { SavedTeam } from "../src/team-store";
-import { lobbyTable, opens, seekOf } from "./arenas-helpers";
-import type { LobbyTable } from "./arenas-helpers";
+import { lobbyTable, opens, seekOf, signedIn } from "./arenas-helpers";
+import type { LobbyAccount, LobbyTable } from "./arenas-helpers";
 import { button, frame, isShown, polyfillDialogs, showPage, shownText } from "./dom-helpers";
 
 const MINE: SavedTeam = { id: "t1", name: "Wall", code: encodeTeam(TEAM) };
 const NEWS_MS = 5000;
+const STANDARD: SeekOptions = { turnTime: "standard", rated: false };
+const LONG: SeekOptions = { turnTime: "long", rated: false };
+const RATED: SeekOptions = { turnTime: "standard", rated: true };
 
-/** An Arenas at the table with the view over it, drawn on every change, its socket not yet open. */
-function viewOf(table: LobbyTable) {
-  const player = table.arenas();
+/** Who the player is, the game the device remembers they chose, and whether this is an app. */
+interface Player {
+  account?: LobbyAccount | null;
+  game?: SeekOptions;
+  app?: boolean;
+}
+
+/**
+ * An Arenas at the table with the view over it, drawn on every change, its socket not yet open:
+ * a guest's, with casual Standard turns chosen, unless told otherwise. The device remembers the
+ * player as signed in if they are.
+ */
+function viewOf(table: LobbyTable, { account = null, game = STANDARD, app = false }: Player = {}) {
+  const player = table.arenas(account);
   const onChoice = vi.fn();
   const waitWithComputer = vi.fn();
-  const view = createArenas(document, player.arenas, {
-    teams: { offered: [MINE], chosen: "default" },
-    turnTime: "standard",
-    onChoice,
-    waitWithComputer,
-  });
+  const view = createArenas(
+    document,
+    player.arenas,
+    {
+      teams: { offered: [MINE], chosen: "default" },
+      game,
+      signedIn: account !== null,
+      onChoice,
+      waitWithComputer,
+    },
+    app,
+  );
   player.arenas.onChange(view.update);
   view.update();
   return { ...player, view, onChoice, waitWithComputer };
 }
 
 /** The same, with its socket open. */
-function viewAt(table: LobbyTable) {
-  const player = viewOf(table);
-  player.wire.open();
+function viewAt(table: LobbyTable, player: Player = {}) {
+  const opened = viewOf(table, player);
+  opened.wire.open();
   table.settle();
-  return player;
+  return opened;
 }
 
 function section(): HTMLElement {
@@ -85,9 +106,9 @@ describe("arenas-view: the arenas", () => {
     expect(team?.options[0]?.textContent).toBe("Default team (rule 2.7)");
     expect(team?.options[1]?.textContent).toBe("Wall");
     const group = document.querySelector(".arenas-start fieldset");
-    expect(group?.querySelector("legend")?.textContent).toBe("Turn time");
+    expect(group?.querySelector("legend")?.textContent).toBe("Game");
     const checked = group?.querySelector<HTMLInputElement>("input:checked");
-    expect(checked?.closest("label")?.textContent?.trim()).toBe("Standard turns");
+    expect(checked?.closest("label")?.textContent?.trim()).toBe("Casual, Standard turns");
     expect(button("Quick game")).toBeDefined();
   });
 
@@ -110,8 +131,8 @@ describe("arenas-view: the arenas", () => {
   it("arenas-view: each open arena is one button that says its turn time and Casual, oldest first", () => {
     const table = lobbyTable();
     viewAt(table);
-    opens(table, { turnTime: "standard" });
-    opens(table, { turnTime: "long" });
+    opens(table, STANDARD);
+    opens(table, LONG);
     expect(sits().map((sit) => sit.textContent)).toEqual([
       "Sit: Standard turns. Casual.",
       "Sit: Long turns, three times as long. Casual.",
@@ -125,7 +146,7 @@ describe("arenas-view: the arenas", () => {
     const table = lobbyTable();
     const { wire } = viewAt(table);
     button("Quick game")?.click();
-    expect(wire.sent.at(-1)).toEqual({ type: "seek", options: { turnTime: "standard" } });
+    expect(wire.sent.at(-1)).toEqual({ type: "seek", options: STANDARD });
     table.settle();
     expect(document.activeElement?.textContent).toBe("Your arena is open");
     expect(shownText(section())).toContain(
@@ -142,13 +163,13 @@ describe("arenas-view: the arenas", () => {
     team.value = MINE.id;
     team.dispatchEvent(new Event("change", { bubbles: true }));
     const long = document.querySelector<HTMLInputElement>(
-      'input[name="arenas-turn-time"][value="long"]',
+      'input[name="arenas-game"][value="long"]',
     );
     long?.click();
-    expect(onChoice).toHaveBeenLastCalledWith(MINE.id, "long");
+    expect(onChoice).toHaveBeenLastCalledWith(MINE.id, LONG);
     expect(view.team()).toBe(MINE.id);
     button("Quick game")?.click();
-    expect(wire.sent.at(-1)).toEqual({ type: "seek", options: { turnTime: "long" } });
+    expect(wire.sent.at(-1)).toEqual({ type: "seek", options: LONG });
   });
 });
 
@@ -157,7 +178,7 @@ describe("arenas-view: telling the player", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const table = lobbyTable();
     viewAt(table);
-    opens(table, { turnTime: "standard" });
+    opens(table, STANDARD);
     vi.advanceTimersByTime(NEWS_MS - 1);
     expect(news()).toBe("");
     vi.advanceTimersByTime(1);
@@ -165,7 +186,7 @@ describe("arenas-view: telling the player", () => {
     expect(document.querySelector(".arenas-news")?.getAttribute("role")).toBe("status");
 
     // With two turn times, every second seek pairs, so five Long seeks open three arenas.
-    for (let count = 0; count < 5; count++) opens(table, { turnTime: "long" });
+    for (let count = 0; count < 5; count++) opens(table, LONG);
     expect(news()).toBe("An arena opened: Standard turns.");
     vi.advanceTimersByTime(NEWS_MS);
     expect(news()).toBe("3 arenas opened.");
@@ -178,7 +199,7 @@ describe("arenas-view: telling the player", () => {
     button("Quick game")?.click();
     table.settle();
     view.beside(true);
-    opens(table, { turnTime: "long" });
+    opens(table, LONG);
     vi.advanceTimersByTime(NEWS_MS);
     expect(news()).toBe("");
   });
@@ -197,9 +218,9 @@ describe("arenas-view: telling the player", () => {
 
   it("arenas-view: a refusal is an alert, read after it is shown", async () => {
     const table = lobbyTable();
-    const owner = opens(table, { turnTime: "standard" });
+    const owner = opens(table, STANDARD);
     viewAt(table);
-    const thief = opens(table, { turnTime: "long" });
+    const thief = opens(table, LONG);
     thief.arenas.sit(seekOf(owner));
     sits()[0]?.click();
     table.settle();
@@ -212,7 +233,7 @@ describe("arenas-view: telling the player", () => {
 
   it("arenas-view: when the focused arena's button goes, focus moves to Quick game", () => {
     const table = lobbyTable();
-    const owner = opens(table, { turnTime: "standard" });
+    const owner = opens(table, STANDARD);
     viewAt(table);
     sits()[0]?.focus();
     owner.arenas.close();
@@ -258,8 +279,8 @@ describe("arenas-view: telling the player", () => {
 
   it("arenas-view: while the room is being made, Sit and Quick game can't be pressed", () => {
     const table = lobbyTable();
-    opens(table, { turnTime: "long" });
-    opens(table, { turnTime: "standard" });
+    opens(table, LONG);
+    opens(table, STANDARD);
     const { arenas, wire } = viewAt(table);
     sits()[0]?.click();
     expect(arenas.state).toEqual({ kind: "pairing" });
@@ -275,7 +296,7 @@ describe("arenas-view: beside a computer game", () => {
   it("arenas-view: beside the board, only the bar shows, and it warns what happens when someone sits", () => {
     const table = lobbyTable();
     const { view, wire } = viewAt(table);
-    opens(table, { turnTime: "long" });
+    opens(table, LONG);
     button("Quick game")?.click();
     table.settle();
     view.beside(true);
@@ -290,7 +311,7 @@ describe("arenas-view: beside a computer game", () => {
   it("arenas-view: leave hides the arenas, and the next view starts afresh", () => {
     const table = lobbyTable();
     const { view } = viewAt(table);
-    opens(table, { turnTime: "long" });
+    opens(table, LONG);
     view.leave();
     expect(isShown(section())).toBe(false);
     viewAt(lobbyTable());
@@ -359,7 +380,7 @@ describe("arenas-view: what the second review found", () => {
     expect(shownText(section())).not.toContain(EMPTY);
 
     button("Quick game")?.click();
-    expect(wire.sent.at(-1)).toEqual({ type: "seek", options: { turnTime: "standard" } });
+    expect(wire.sent.at(-1)).toEqual({ type: "seek", options: STANDARD });
     table.settle();
     expect(shownText(section())).toBe(BAR);
     expect(document.activeElement?.textContent).toBe("Your arena is open: Standard turns.");
@@ -384,7 +405,7 @@ describe("arenas-view: what the second review found", () => {
   // WCAG 2.4.3: Quick game was hidden while the player's arena was open, so focus fell to the page.
   it("arenas-view: when the focused arena's button goes while the player's arena is open, focus moves to that arena", () => {
     const table = lobbyTable();
-    const owner = opens(table, { turnTime: "long" });
+    const owner = opens(table, LONG);
     viewAt(table);
     button("Quick game")?.click();
     table.settle();
@@ -398,7 +419,7 @@ describe("arenas-view: what the second review found", () => {
   // WCAG 2.4.3: the lobby closes the sat-at arena before it pairs, which took the pressed Sit away.
   it("arenas-view: a pressed Sit keeps the focus while the lobby pairs", () => {
     const table = lobbyTable();
-    opens(table, { turnTime: "standard" });
+    opens(table, STANDARD);
     const { arenas, paired } = viewAt(table);
     const [sit] = sits();
     sit?.focus();
@@ -465,8 +486,9 @@ describe("flagTitle", () => {
 
 // Spectate plan, web/src/arenas-view.ts: the arena games in play, to watch.
 describe("arenas-view: Live games", () => {
-  const GAME = { room: "k7m2q9xr4t", options: { turnTime: "standard" } } as const;
-  const LONG_GAME = { room: "q9xr4tk7m2", options: { turnTime: "long" } } as const;
+  const GAME = { room: "k7m2q9xr4t", options: STANDARD } as const;
+  const LONG_GAME = { room: "q9xr4tk7m2", options: LONG } as const;
+  const RATED_GAME = { room: "r4tk7m2q9x", options: RATED } as const;
 
   /** The watch links, first to last. */
   function watches(): HTMLAnchorElement[] {
@@ -562,5 +584,208 @@ describe("arenas-view: Live games", () => {
     view.leave();
     viewAt(lobbyTable());
     expect(watches()).toEqual([]);
+  });
+
+  // Ratings plan, test 48. Anyone may watch a rated game, a guest too.
+  it("arenas-view: a live rated game says Rated", () => {
+    const table = lobbyTable();
+    table.playing([RATED_GAME, GAME]);
+    viewAt(table);
+    expect(watches().map((each) => each.textContent)).toEqual([
+      "Watch: Standard turns. Rated.",
+      "Watch: Standard turns. Casual.",
+    ]);
+    expect(watches()[0]?.href).toBe(`${location.origin}/play?watch=${RATED_GAME.room}`);
+  });
+});
+
+// The ratings plan's tests 45 to 47 and 49, each named by its number: the choice of game, and
+// what a rated arena says.
+describe("arenas-view: rated games", () => {
+  const GAMES: [label: string, value: string, options: SeekOptions][] = [
+    ["Rated, Standard turns", "rated", RATED],
+    ["Casual, Standard turns", "standard", STANDARD],
+    ["Casual, Long turns, three times as long", "long", LONG],
+  ];
+  const KELTZ = signedIn("keltz", 1500, true);
+  const MIRA = signedIn("mira", 1540, true);
+
+  /** The Game choice's radios, first to last, each with its label's words. */
+  function games(): { radio: HTMLInputElement; label: string; shown: boolean }[] {
+    return [...document.querySelectorAll<HTMLInputElement>(".arenas-game input[type=radio]")].map(
+      (radio) => {
+        const [label] = radio.labels ?? [];
+        return {
+          radio,
+          label: label?.textContent?.replace(/\s+/g, " ").trim() ?? "",
+          shown: isShown(label),
+        };
+      },
+    );
+  }
+
+  /** The words of the game that is chosen. */
+  function chosen(): string[] {
+    return games()
+      .filter(({ radio }) => radio.checked)
+      .map(({ label }) => label);
+  }
+
+  function part(selector: string): HTMLElement {
+    const found = section().querySelector<HTMLElement>(selector);
+    if (!found) throw new Error(`the arenas have no ${selector}`);
+    return found;
+  }
+
+  // Plan, test 45.
+  it("arenas-view: a signed-in player chooses among three games and reads their rating", () => {
+    const table = lobbyTable();
+    const { onChoice, view, wire } = viewAt(table, { account: KELTZ, game: RATED });
+    const group = part(".arenas-start .arenas-game");
+    expect(group.tagName).toBe("FIELDSET");
+    expect(group.querySelector("legend")?.textContent).toBe("Game");
+    expect(games().map(({ label, radio }) => [label, radio.value])).toEqual(
+      GAMES.map(([label, value]) => [label, value]),
+    );
+    expect(games().every(({ shown }) => shown)).toBe(true);
+    expect(new Set(games().map(({ radio }) => radio.name)).size).toBe(1);
+    expect(chosen()).toEqual(["Rated, Standard turns"]);
+    expect(games()[0]?.radio.closest("label")?.classList.contains("rated-choice")).toBe(true);
+
+    expect(part(".arenas-you").textContent).toBe("Your rating: 1500?");
+    expect(isShown(part(".arenas-you"))).toBe(true);
+    expect(isShown(part(".arenas-sign-in"))).toBe(false);
+
+    for (const [label, , options] of [...GAMES].reverse()) {
+      games()
+        .find((game) => game.label === label)
+        ?.radio.click();
+      expect(onChoice, label).toHaveBeenLastCalledWith(view.team(), options);
+      expect(chosen()).toEqual([label]);
+    }
+    button("Quick game")?.click();
+    expect(wire.sent.at(-1)).toEqual({ type: "seek", options: RATED });
+  });
+
+  // Plan, test 46. The stored choice is Rated, as it is for a player who signed out since.
+  it("arenas-view: a guest is offered casual games, a link to sign in, and no rated arenas", () => {
+    const table = lobbyTable();
+    opens(table, RATED, MIRA);
+    opens(table, LONG);
+    const { wire } = viewAt(table, { game: RATED });
+
+    expect(games().map(({ label, shown }) => [label, shown])).toEqual([
+      ["Rated, Standard turns", false],
+      ["Casual, Standard turns", true],
+      ["Casual, Long turns, three times as long", true],
+    ]);
+    expect(chosen()).toEqual(["Casual, Standard turns"]);
+    const signIn = part(".arenas-sign-in");
+    expect(isShown(signIn)).toBe(true);
+    expect(shownText(signIn)).toBe("Rated games are for signed-in players. Sign in to play them.");
+    const link = signIn.querySelector("a");
+    expect(link?.textContent).toBe("Sign in");
+    expect(link?.getAttribute("href")).toBe("/account");
+    expect(part(".arenas-you").textContent).toBe("");
+    expect(shownText(section())).not.toContain("Your rating");
+
+    expect(sits().map((sit) => sit.textContent)).toEqual([
+      "Sit: Long turns, three times as long. Casual.",
+    ]);
+    button("Quick game")?.click();
+    expect(wire.sent.at(-1)).toEqual({ type: "seek", options: STANDARD });
+  });
+
+  // The review: the apps can't sign in yet, so a guest there is offered no way to.
+  it("arenas-view: in an app, a guest is offered casual games with no link to sign in", () => {
+    const { view } = viewAt(lobbyTable(), { game: RATED, app: true });
+    expect(games().map(({ shown }) => shown)).toEqual([false, true, true]);
+    expect(isShown(part(".arenas-sign-in"))).toBe(false);
+    expect(view.game()).toEqual(STANDARD);
+  });
+
+  // Plan, test 47. keltz has not pressed Quick game, so mira's rated seek opens her arena.
+  it("arenas-view: a rated arena's button names its player and rating; a casual one says Casual", () => {
+    const table = lobbyTable();
+    const { wire } = viewAt(table, { account: KELTZ, game: RATED });
+    const mira = opens(table, RATED, MIRA);
+    opens(table, STANDARD, signedIn("wren", 1700));
+    expect(sits().map((sit) => sit.textContent)).toEqual([
+      "Sit: mira, 1540?. Standard turns. Rated.",
+      "Sit: Standard turns. Casual.",
+    ]);
+    sits()[0]?.click();
+    expect(wire.sent.at(-1)).toEqual({ type: "sit", seek: seekOf(mira) });
+  });
+
+  // Plan, test 49. The arena waiting is rated 1540 and the player 1900, a gap too wide to pair
+  // yet, so Quick game opens the player's own.
+  it("arenas-view: a rated arena's waiting panel says how pairing works", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const table = lobbyTable();
+    const { view } = viewAt(table, { account: signedIn("keltz", 1900), game: RATED });
+    opens(table, RATED, MIRA);
+    vi.advanceTimersByTime(NEWS_MS);
+    expect(news()).toBe("A rated arena opened: Standard turns.");
+
+    button("Quick game")?.click();
+    table.settle();
+    expect(document.activeElement?.textContent).toBe("Your arena is open");
+    expect(shownText(section())).toContain(
+      "Rated, Standard turns. The game starts as soon as someone sits. Quick game pairs you with " +
+        "the nearest rating waiting, and the range widens the longer you wait.",
+    );
+    view.beside(true);
+    expect(shownText(section())).toBe(
+      "Your arena is open: rated, Standard turns. If someone sits, this game ends and yours begins. Close your arena",
+    );
+  });
+
+  // The review: the news line told a guest of rated arenas their list leaves out.
+  it("arenas-view: a guest hears only of the arenas they are shown", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const table = lobbyTable();
+    viewAt(table);
+    opens(table, RATED, MIRA);
+    opens(table, LONG);
+    vi.advanceTimersByTime(NEWS_MS);
+    expect(news()).toBe("An arena opened: Long turns, three times as long.");
+  });
+
+  // The review: a guest's change of team saved the casual game shown in place of Rated as their
+  // choice, so Rated was no longer the default once they signed in.
+  it("arenas-view: a guest's change of team keeps their stored Rated choice", () => {
+    const table = lobbyTable();
+    const { onChoice } = viewAt(table, { game: RATED });
+    const team = document.querySelector<HTMLSelectElement>("#arenas-team");
+    if (!team) throw new Error("no team choice");
+    team.value = MINE.id;
+    team.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(onChoice).toHaveBeenLastCalledWith(MINE.id, RATED);
+    expect(chosen()).toEqual(["Casual, Standard turns"]);
+
+    games()
+      .find(({ label }) => label === "Casual, Long turns, three times as long")
+      ?.radio.click();
+    expect(onChoice).toHaveBeenLastCalledWith(MINE.id, LONG);
+  });
+
+  // The review: until the lobby answered, a signed-in player was taken for a guest, told to sign
+  // in, and Quick game sought a casual game.
+  it("arenas-view: until the lobby answers, the player is who the device remembers", () => {
+    const table = lobbyTable();
+    const { wire } = viewOf(table, { account: KELTZ, game: RATED });
+    expect(games().map(({ shown }) => shown)).toEqual([true, true, true]);
+    expect(chosen()).toEqual(["Rated, Standard turns"]);
+    expect(isShown(part(".arenas-sign-in"))).toBe(false);
+    button("Quick game")?.click();
+    wire.open();
+    expect(wire.sent.at(-1)).toEqual({ type: "seek", options: RATED });
+
+    // A device that remembers no one offers casual games until the lobby says otherwise.
+    showPage("play");
+    viewOf(lobbyTable(), { game: RATED });
+    expect(games().map(({ shown }) => shown)).toEqual([false, true, true]);
+    expect(isShown(part(".arenas-sign-in"))).toBe(true);
   });
 });

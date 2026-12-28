@@ -14,8 +14,11 @@ import type {
   Standing,
 } from "@spirecrown/protocol";
 import { confirmOptions, nameTaken, retireName, usedPasskey } from "./accounts";
+import { ratingView, START } from "./glicko";
 import { DAY_MS } from "./limits";
 import { unacceptable } from "./names";
+import { RATING_COLUMNS, ratedOf, RESET } from "./ratings";
+import type { RatingRow } from "./ratings";
 import { randomBytes } from "./rooms";
 import { answer, isModerator, malformed, problem } from "./routes";
 import type { Context, Route } from "./routes";
@@ -31,7 +34,7 @@ const NOTICES = 10;
 const PLACEHOLDER_TRIES = 5;
 
 /** The actions a player reads about on their own account page. */
-const NOTICED = ["rename", "mute", "unmute", "close", "reopen"];
+const NOTICED = ["rename", "mute", "unmute", "close", "reopen", "reset-rating"];
 
 /**
  * What each action needs of the account, as SQL on its `accounts` row (`?2` is now): the state the
@@ -47,6 +50,7 @@ const ACTS: Record<Action, { when: string; resolves: boolean }> = {
     when: "EXISTS (SELECT 1 FROM reports WHERE reported_id = accounts.id AND resolved_at IS NULL)",
     resolves: true,
   },
+  "reset-rating": { when: "rated_at IS NOT NULL", resolves: true },
 };
 
 const LOG_COLUMNS = `id, at, moderator_name AS moderatorName, account_name AS accountName, action,
@@ -130,12 +134,14 @@ async function caseOf(db: D1Database, accountId: string, now: number): Promise<C
   const [account, reports, log] = await Promise.all([
     db
       .prepare(
-        `SELECT id, name, created_at, closed_at, muted_until, rename_due,
+        `SELECT id, name, created_at, closed_at, muted_until, rename_due, ${RATING_COLUMNS},
          (SELECT count(*) FROM reports WHERE reported_id = accounts.id AND resolved_at IS NULL) AS open
          FROM accounts WHERE id = ?`,
       )
       .bind(accountId)
-      .first<ModeratedRow & { id: string; name: string; created_at: number; open: number }>(),
+      .first<
+        ModeratedRow & RatingRow & { id: string; name: string; created_at: number; open: number }
+      >(),
     db
       .prepare(
         `SELECT reports.id, reports.created_at AS at, reporter.name AS reporterName, reason, note,
@@ -157,6 +163,7 @@ async function caseOf(db: D1Database, accountId: string, now: number): Promise<C
       name: account.name,
       createdAt: account.created_at,
       ...moderated(account, now),
+      rating: account.rated_at === null ? null : ratingView(ratedOf(account), now),
     },
     reports: reports.results,
     open: account.open,
@@ -264,6 +271,8 @@ function changesOf(
       return [update("closed_at = NULL")];
     case "dismiss":
       return [];
+    case "reset-rating":
+      return [update(RESET, START.rating, START.deviation, START.volatility)];
   }
 }
 

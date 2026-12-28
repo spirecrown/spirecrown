@@ -169,11 +169,23 @@ async function readable(
 }
 
 /**
+ * The request with its signed-in account in ACCOUNT_HEADER, with its rating and its mute's end
+ * while a moderator has it muted, which only this sets: whatever the client sent there is
+ * replaced, or removed for a guest or when `signedIn` is false. An expired or unknown session, or
+ * a closed account, counts as a guest.
+ */
+async function withAccount(request: Request, env: Env, signedIn: boolean): Promise<Request> {
+  const headers = new Headers(request.headers);
+  const signed = signedIn ? await sessionOf(env.DB, request, Date.now()) : null;
+  if (signed && !signed.closed) headers.set(ACCOUNT_HEADER, JSON.stringify(signed.account));
+  else headers.delete(ACCOUNT_HEADER);
+  return new Request(request, { headers });
+}
+
+/**
  * `GET /api/rooms/:room`: the room's WebSocket, for an allowed Origin only; with `?watch`, a
  * spectator's, or 429 past WATCH_LIMIT. A player's socket carries their signed-in account to the
- * room in ACCOUNT_HEADER, with its mute's end while a moderator has it muted, which only this
- * sets: whatever the client sent there is replaced, or removed for a guest or a spectator. An
- * expired or unknown session, or a closed account, plays as a guest.
+ * room, a spectator's none.
  */
 async function connect(request: Request, env: Env, room: string): Promise<Response> {
   if (!isRoomId(room)) return status(400, "That is not a room id.");
@@ -183,21 +195,20 @@ async function connect(request: Request, env: Env, room: string): Promise<Respon
   if (watching && !(await withinLimit(env.WATCH_LIMIT, request))) {
     return status(429, "Too many spectator connections; try again in a minute.");
   }
-  const headers = new Headers(request.headers);
-  const signed = watching ? null : await sessionOf(env.DB, request, Date.now());
-  if (signed && !signed.closed) headers.set(ACCOUNT_HEADER, JSON.stringify(signed.account));
-  else headers.delete(ACCOUNT_HEADER);
-  return env.ROOMS.getByName(room).fetch(new Request(request, { headers }));
+  return env.ROOMS.getByName(room).fetch(await withAccount(request, env, !watching));
 }
 
-/** `GET /api/lobby`: the lobby's WebSocket, for an allowed Origin, or 429 past LOBBY_LIMIT. */
+/**
+ * `GET /api/lobby`: the lobby's WebSocket, for an allowed Origin, or 429 past LOBBY_LIMIT. It
+ * carries the signed-in account to the lobby, as a player's socket does to a room.
+ */
 async function lobby(request: Request, env: Env): Promise<Response> {
   const refused = refusedSocket(request, env);
   if (refused) return refused;
   if (!(await withinLimit(env.LOBBY_LIMIT, request))) {
     return status(429, "Too many lobby connections; try again in a minute.");
   }
-  return lobbyStub(env).fetch(request);
+  return lobbyStub(env).fetch(await withAccount(request, env, true));
 }
 
 /** The protocol version an API request asks for, `?v=`, or null when it is missing or malformed. */

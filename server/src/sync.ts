@@ -15,6 +15,7 @@ import { gamesData } from "./archive";
 import { SYNC_BYTES } from "./limits";
 import { moderated, noticesOf } from "./moderation";
 import type { ModeratedRow } from "./moderation";
+import { ratingData } from "./ratings";
 import { sentBy } from "./reports";
 import { answer, isModerator, malformed, problem } from "./routes";
 import type { Context, Route } from "./routes";
@@ -85,7 +86,7 @@ const iso = (at: number) => new Date(at).toISOString();
  */
 async function accountData({ db, now, signed }: Context): Promise<Response> {
   const { id } = signed.account;
-  const [account, moderator, passkeys, sessions, codes, items, games, notices, reports] =
+  const [account, moderator, passkeys, sessions, codes, items, games, ratings, notices, reports] =
     await Promise.all([
       db
         .prepare(
@@ -104,6 +105,7 @@ async function accountData({ db, now, signed }: Context): Promise<Response> {
       codesLeft(db, id),
       itemsOf(db, id),
       gamesData(db, id),
+      ratingData(db, id),
       noticesOf(db, id),
       sentBy(db, id),
     ]);
@@ -145,6 +147,7 @@ async function accountData({ db, now, signed }: Context): Promise<Response> {
       ),
     ),
     games,
+    ...ratings,
     notices: notices.map((each) => ({
       ...each,
       at: iso(each.at),

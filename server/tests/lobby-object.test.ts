@@ -9,21 +9,39 @@ import {
 } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isRoomId } from "@spirecrown/protocol";
-import type { LobbyClientMessage, LobbyServerMessage } from "@spirecrown/protocol";
+import type {
+  LobbyClientMessage,
+  LobbyServerMessage,
+  RatedPlayer,
+  SeekOptions,
+} from "@spirecrown/protocol";
+import { TEAM } from "../../protocol/tests/helpers";
 import { COUNTS_MS, HEARTBEAT_MS } from "../src/limits";
 import { lobbyStub } from "../src/lobby-object";
+import { ACCOUNT_HEADER } from "../src/room-object";
 import {
+  act,
+  cookieHeaders,
   createRoom,
+  idOf,
   listen,
   LOBBY,
   MINUTE_LIMITED,
+  moderator,
   newAddress,
+  open,
   openLobby,
   ORIGIN,
+  RATED,
+  ratedGame,
+  ratedPair,
+  request,
+  signUp,
   startedGame,
   storedKeys,
   surrender,
 } from "./clients";
+import { drawToken } from "./helpers";
 
 type Visitor = Awaited<ReturnType<typeof openLobby>>;
 
@@ -73,12 +91,15 @@ async function counts() {
   return (await visit()).snapshot.counts;
 }
 
-/** Two visitors who sought Standard turns and were paired, with the room they were sent. */
+const CASUAL: SeekOptions = { turnTime: "standard", rated: false };
+const LONG: SeekOptions = { turnTime: "long", rated: false };
+
+/** Two visitors who sought casual Standard turns and were paired, with the room they were sent. */
 async function paired() {
   const [a, b] = [await visit(), await visit()];
-  a.send({ type: "seek", options: { turnTime: "standard" } });
+  a.send({ type: "seek", options: CASUAL });
   const { seek } = await a.nextOfType("seeking");
-  b.send({ type: "seek", options: { turnTime: "standard" } });
+  b.send({ type: "seek", options: CASUAL });
   const [toA, toB] = await Promise.all([a.nextOfType("paired"), b.nextOfType("paired")]);
   return { a, b, seek, toA, toB };
 }
@@ -142,7 +163,7 @@ describe("pairing", () => {
   it("two sockets seeking Standard are paired into one room, and both can join it", async () => {
     const { a, b, toA, toB } = await paired();
     expect(toA).toEqual(toB);
-    expect(toA.options).toEqual({ turnTime: "standard" });
+    expect(toA.options).toEqual(CASUAL);
     expect(isRoomId(toA.room)).toBe(true);
     expect(await a.closed).toBe(1000);
     expect(await b.closed).toBe(1000);
@@ -166,16 +187,16 @@ describe("pairing", () => {
     } as unknown as Env["ROOMS"];
     await rebind(lobbyStub(env), { ROOMS });
     const [a, b, c] = [await visit(), await visit(), await visit()];
-    c.send({ type: "seek", options: { turnTime: "long" } });
+    c.send({ type: "seek", options: LONG });
     const { seek } = await c.nextOfType("seeking");
-    a.send({ type: "seek", options: { turnTime: "standard" } });
+    a.send({ type: "seek", options: CASUAL });
     await a.nextOfType("seeking");
-    b.send({ type: "seek", options: { turnTime: "standard" } });
+    b.send({ type: "seek", options: CASUAL });
     // All three hear A's seat taken, and the lobby is waiting for the room.
     await Promise.all([a, b, c].map((visitor) => visitor.nextOfType("closed")));
 
     a.send({ type: "sit", seek: seek.id });
-    b.send({ type: "seek", options: { turnTime: "long" } });
+    b.send({ type: "seek", options: LONG });
     for (const player of [a, b]) {
       expect(await player.nextOfType("refused")).toEqual({ type: "refused", reason: "pairing" });
     }
@@ -205,7 +226,7 @@ describe("pairing", () => {
 
   it("a seat closes when its socket closes", async () => {
     const [a, b] = [await visit(), await visit()];
-    a.send({ type: "seek", options: { turnTime: "long" } });
+    a.send({ type: "seek", options: LONG });
     const { seek } = await b.nextOfType("opened");
     a.socket.close(1000);
     expect(await b.nextOfType("closed")).toEqual({ type: "closed", seek: seek.id, why: "left" });
@@ -213,7 +234,7 @@ describe("pairing", () => {
 
   it("the alarm closes a quiet socket and its seat", async () => {
     const a = await firstVisit();
-    a.send({ type: "seek", options: { turnTime: "long" } });
+    a.send({ type: "seek", options: LONG });
     const { seek } = await a.nextOfType("seeking");
 
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -231,13 +252,13 @@ describe("pairing", () => {
   // same options opened a second seat beside it, and the two never paired.
   it("a message sweeps first: a quiet owner's seat closes, and a seek opens its own", async () => {
     const a = await firstVisit();
-    a.send({ type: "seek", options: { turnTime: "standard" } });
+    a.send({ type: "seek", options: CASUAL });
     const { seek } = await a.nextOfType("seeking");
 
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + HEARTBEAT_MS + 1);
     const b = await visit();
-    b.send({ type: "seek", options: { turnTime: "standard" } });
+    b.send({ type: "seek", options: CASUAL });
     expect(JSON.parse(await b.nextText())).toEqual({ type: "closed", seek: seek.id, why: "left" });
     expect(JSON.parse(await b.nextText())).toMatchObject({ type: "seeking" });
     expect(await a.closed).toBe(1001);
@@ -245,12 +266,12 @@ describe("pairing", () => {
 
   it("after evictDurableObject the lobby keeps its seats and pairs", async () => {
     const a = await visit();
-    a.send({ type: "seek", options: { turnTime: "standard" } });
+    a.send({ type: "seek", options: CASUAL });
     await a.nextOfType("seeking");
     await evictDurableObject(lobbyStub(env), { webSockets: "hibernate" });
 
     const b = await visit();
-    b.send({ type: "seek", options: { turnTime: "standard" } });
+    b.send({ type: "seek", options: CASUAL });
     const [toA, toB] = await Promise.all([a.nextOfType("paired"), b.nextOfType("paired")]);
     expect(toA.room).toBe(toB.room);
   });
@@ -283,9 +304,9 @@ describe("failures", () => {
     } as unknown as Env["ROOMS"];
     await rebind(lobbyStub(env), { ROOMS });
     const [a, b] = [await visit(), await visit()];
-    a.send({ type: "seek", options: { turnTime: "standard" } });
+    a.send({ type: "seek", options: CASUAL });
     await a.nextOfType("seeking");
-    b.send({ type: "seek", options: { turnTime: "standard" } });
+    b.send({ type: "seek", options: CASUAL });
     for (const visitor of [a, b]) {
       expect(await visitor.nextOfType("refused")).toEqual({
         type: "refused",
@@ -293,7 +314,7 @@ describe("failures", () => {
       });
       expect(visitor.socket.readyState).toBe(WebSocket.OPEN);
     }
-    a.send({ type: "seek", options: { turnTime: "long" } });
+    a.send({ type: "seek", options: LONG });
     await a.nextOfType("seeking");
     await rebind(lobbyStub(env), {});
   });
@@ -441,11 +462,14 @@ describe("the counts", () => {
 });
 
 /** An arena game with Standard turns, as its room reports it. */
-const ARENA = { options: { turnTime: "standard" }, listed: true } as const;
+const ARENA = { options: CASUAL, listed: true } as const;
 
-/** The live games a socket opened now hears first, with the counts. */
-async function welcome() {
-  const visitor = await openLobby();
+/**
+ * The live games a socket opened now hears first, with the counts and who the lobby takes it for:
+ * a guest, or the player signed in with this cookie.
+ */
+async function welcome(cookie: string | null = null) {
+  const visitor = await openLobby(undefined, cookie);
   opened.push(visitor);
   return visitor.nextOfType("lobby");
 }
@@ -462,7 +486,7 @@ describe("the live games", () => {
     const { toA } = await paired();
     const { players, syncs } = await startedGame(toA.room);
     const third = await visit();
-    const live = [{ room: toA.room, options: { turnTime: "standard" } }];
+    const live = [{ room: toA.room, options: CASUAL }];
     await vi.waitFor(async () => {
       expect((await welcome()).live).toEqual(live);
     });
@@ -562,7 +586,7 @@ describe("the lobby's limits", () => {
 
   it("a message that tells no one else reads only the caller's socket and those holding a seat", async () => {
     const [a, b] = [await visit(), await visit()];
-    a.send({ type: "seek", options: { turnTime: "long" } });
+    a.send({ type: "seek", options: LONG });
     const { seek } = await b.nextOfType("opened");
     let reads = 0;
     await runInDurableObject(lobbyStub(env), async (_instance, state) => {
@@ -604,5 +628,121 @@ describe("the lobby's limits", () => {
     for (let sent = 0; sent < 21; sent++) busy.send({ type: "cancel" });
     expect(await busy.nextOfType("refused")).toEqual({ type: "refused", reason: "rate" });
     expect(busy.socket.readyState).toBe(WebSocket.OPEN);
+  });
+});
+
+// The ratings plan's tests 21 to 23, each named by its number: the lobby knows who is signed in,
+// makes a rated room for the two accounts it paired, and lists which games in play are rated.
+describe("rated arenas", () => {
+  /** A new account as its rated seat shows it: 1500, and provisional. */
+  const FRESH = { rating: 1500, provisional: true };
+
+  // Plan, test 21. The Worker names the socket's account from its session, as it does for a room,
+  // so a header the client sent itself names no one.
+  it("a signed-in lobby socket hears its own name and rating first; a guest and a closed account hear null", async () => {
+    const keltz = await signUp("keltz");
+    const signedIn = await openLobby(undefined, keltz.cookie);
+    opened.push(signedIn);
+    const you: RatedPlayer = { name: "keltz", rating: FRESH };
+    expect(JSON.parse(await signedIn.nextText())).toMatchObject({ type: "lobby", you });
+
+    expect((await welcome()).you).toBeNull();
+    const forged = listen<LobbyServerMessage, LobbyClientMessage>(
+      await lobbyAt({
+        Upgrade: "websocket",
+        Origin: ORIGIN,
+        [ACCOUNT_HEADER]: JSON.stringify({ id: await idOf("keltz"), ...you }),
+      }),
+    );
+    opened.push(forged);
+    expect((await forged.nextOfType("lobby")).you).toBeNull();
+
+    const mod = await moderator("wren");
+    const closed = await act(mod.cookie, {
+      account: await idOf("keltz"),
+      action: "close",
+      term: "conduct",
+    });
+    expect(closed.status).toBe(200);
+    expect((await welcome(keltz.cookie)).you).toBeNull();
+    expect((await welcome(mod.cookie)).you).toEqual({ name: "wren", rating: FRESH });
+  });
+
+  // Plan, test 22. The strangers come while both seats are free, so that nothing but the room's
+  // two accounts keeps them out.
+  it("two signed-up players seeking Rated are paired into a rated room that takes only them", async () => {
+    const { room, options, cookies } = await ratedPair();
+    expect(options).toEqual(RATED);
+    expect(isRoomId(room)).toBe(true);
+
+    const wren = await signUp("wren");
+    for (const headers of [{ Cookie: wren.cookie }, {}]) {
+      const stranger = await open(room, headers);
+      stranger.send({ type: "hello", token: null });
+      expect(await stranger.nextOfType("room")).toMatchObject({ rated: true, you: null });
+      stranger.send({ type: "join", team: TEAM, token: drawToken() });
+      expect(await stranger.nextOfType("refused")).toEqual({
+        type: "refused",
+        reason: "rated-seat",
+      });
+      stranger.socket.close(1000);
+    }
+
+    const { players, tokens, syncs } = await startedGame(room, cookieHeaders(cookies));
+    expect(syncs[0]).toEqual(syncs[1]);
+    players.north.send({ type: "hello", token: tokens[0] ?? null });
+    expect(await players.north.nextOfType("room")).toMatchObject({
+      phase: "playing",
+      you: "north",
+      rated: true,
+      delayed: true,
+      seats: {
+        north: { taken: true, name: "keltz", rating: FRESH },
+        south: { taken: true, name: "mira", rating: FRESH },
+      },
+    });
+  });
+
+  // The review: the lobby read the account only as the socket opened, so a player who signed out
+  // in another tab could still seek a rated game, which the room then refused.
+  it("a session ended while the socket is open counts at the next seek", async () => {
+    const keltz = await signUp("keltz");
+    const visitor = await openLobby(undefined, keltz.cookie);
+    opened.push(visitor);
+    expect((await visitor.nextOfType("lobby")).you).toEqual({ name: "keltz", rating: FRESH });
+
+    expect((await request("/api/sign-out", { cookie: keltz.cookie })).ok).toBe(true);
+    visitor.send({ type: "seek", options: RATED });
+    expect(await visitor.nextOfType("refused")).toEqual({ type: "refused", reason: "signed-out" });
+    visitor.send({ type: "seek", options: CASUAL });
+    expect((await visitor.nextOfType("seeking")).seek).toMatchObject({ options: CASUAL });
+  });
+
+  // The review: the session is read while the lobby holds every other event, and a read that
+  // threw there would reset the one lobby, closing every socket in it.
+  it("a session that can't be read keeps the account the socket holds", async () => {
+    const keltz = await signUp("keltz");
+    const visitor = await openLobby(undefined, keltz.cookie);
+    opened.push(visitor);
+    await visitor.nextOfType("lobby");
+    const other = await visit();
+
+    await env.DB.exec("ALTER TABLE sessions RENAME TO sessions_away");
+    visitor.send({ type: "seek", options: RATED });
+    expect((await visitor.nextOfType("seeking")).seek).toMatchObject({ options: RATED });
+    expect(other.socket.readyState).toBe(WebSocket.OPEN);
+  });
+
+  // Plan, test 23.
+  it("the live list says which games are rated", async () => {
+    const rated = await ratedGame();
+    const casual = await paired();
+    await startedGame(casual.toA.room);
+    await vi.waitFor(async () => {
+      const { live } = await welcome();
+      expect(live).toHaveLength(2);
+      expect(live).toContainEqual({ room: rated.room, options: RATED });
+      expect(live).toContainEqual({ room: casual.toA.room, options: CASUAL });
+    });
   });
 });

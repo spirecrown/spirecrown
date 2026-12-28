@@ -31,12 +31,13 @@ const ROOM_MESSAGE: ServerMessage = {
   options: { turnTime: "standard" },
   you: null,
   seats: {
-    north: { taken: true, connected: true, rematch: false, name: null },
-    south: { taken: false, connected: false, rematch: false, name: null },
+    north: { taken: true, connected: true, rematch: false, name: null, rating: null },
+    south: { taken: false, connected: false, rematch: false, name: null, rating: null },
   },
   push: [],
   watchers: 0,
   delayed: false,
+  rated: false,
 };
 
 type Listener = (event: Event) => void;
@@ -323,7 +324,10 @@ describe("connection: one WebSocket with hello, heartbeat, and backoff", () => {
   // Arenas plan: "a page that was waiting when its socket dropped opens its arena again on every
   // reconnect."
   it("connection: hello is asked again on every open, so a seek wanted after a drop goes first on the next open", () => {
-    const seek: LobbyClientMessage = { type: "seek", options: { turnTime: "standard" } };
+    const seek: LobbyClientMessage = {
+      type: "seek",
+      options: { turnTime: "standard", rated: false },
+    };
     let wanted: LobbyClientMessage | null = null;
     const { latest, retry } = connect(undefined, { hello: () => wanted });
     latest().accept();

@@ -12,7 +12,7 @@
 //   - The game connects as it is made. A host takes the free seat by itself, with its team; a
 //     guest takes it when `join()` is called.
 //   - The invite link is the page's origin, then /play?room=<id>; the address given to
-//     `connect` ends /api/rooms/<id>?v=1, the protocol's version. Neither carries the seat token.
+//     `connect` ends /api/rooms/<id>?v=<PROTOCOL_VERSION>, the protocol's version. Neither carries the seat token.
 //   - A room with no free seat shows a visitor `full` from the room's first message, with no join
 //     sent; a join the room refuses as `full` shows it too.
 //   - On `expired` and `outdated` the game closes its connection for good.
@@ -34,12 +34,16 @@ import { fakeStorage, ROOM, START, unitOf } from "./helpers";
 import {
   home,
   hosted,
+  KELTZ,
   loneLink,
   matchOf,
   MIDDLE,
+  MIRA,
   openTable,
+  OUTCOME,
   playerOn,
   rematch,
+  ratedGame,
   started,
   stepUp,
   strike,
@@ -47,8 +51,8 @@ import {
 } from "./online-helpers";
 import type { Player, Table } from "./online-helpers";
 
-const TAKEN: SeatView = { taken: true, connected: true, rematch: false, name: null };
-const FREE: SeatView = { taken: false, connected: false, rematch: false, name: null };
+const TAKEN: SeatView = { taken: true, connected: true, rematch: false, name: null, rating: null };
+const FREE: SeatView = { taken: false, connected: false, rematch: false, name: null, rating: null };
 const SECOND = 1000;
 const DAY = 24 * 60 * 60 * SECOND;
 
@@ -110,6 +114,7 @@ function shown(game: Game, record: Played[], live: boolean) {
     push: [],
     watchers: 0,
     delayed: false,
+    rated: false,
   });
   if (live) {
     const state = createGame(setup);
@@ -166,6 +171,17 @@ describe("online: a room the lobby made for two strangers", () => {
     wire.open();
     table.settle();
     expect(game.options).toEqual({ turnTime: "long" });
+  });
+
+  // New opponent seeks the same game again: a rated game's next is rated too.
+  it("online: the game to seek again is the room's turn time, rated if the room is", () => {
+    const table = openTable({ turnTime: "long" });
+    const { game, wire } = table.player({ role: "paired" });
+    expect(game.seek).toBeNull();
+    wire.open();
+    table.settle();
+    expect(game.seek).toEqual({ turnTime: "long", rated: false });
+    expect(ratedGame().north.game.seek).toEqual({ turnTime: "standard", rated: true });
   });
 
   it("online: a paired room that expires before the game shows expired with no match", () => {
@@ -225,7 +241,7 @@ describe("online: taking a seat", () => {
     const address = new URL(host.wire.options.url, location.href);
     expect(address.pathname).toBe(`/api/rooms/${ROOM}`);
     // The app-release plan: every API address carries the protocol's version.
-    expect(address.search).toBe("?v=1");
+    expect(address.search).toBe(`?v=${PROTOCOL_VERSION}`);
     expect(address.hash).toBe("");
 
     const token = table.room.record.seats.north?.token;
@@ -293,6 +309,7 @@ describe("online: taking a seat", () => {
       push: [],
       watchers: 0,
       delayed: false,
+      rated: false,
     });
     expect(visitor.game.screen).toEqual({ kind: "join", turnTime: "standard" });
 
@@ -565,6 +582,7 @@ describe("online: the end of a game", () => {
       push: [],
       watchers: 0,
       delayed: false,
+      rated: false,
     });
     link.wire.deliver({ type: "sync", setup, commitment, record, state, timeLeftMs: 0 });
     expect(late.screen).toEqual({ kind: "over", diceChecked: null });
@@ -638,6 +656,76 @@ describe("online: the end of a game", () => {
     expect(table.game.id).not.toBe(id);
     for (const page of pages) expect(page.game.archived).toBeNull();
   });
+
+  // Ratings plan, test 51: the room says whether the game is rated and each seat's rating, and
+  // archived says what the game made of the ratings; the next game has no outcome yet.
+  it("the room's rated mark, the seats' ratings, and archived's outcome reach the game, and a rematch clears the outcome", () => {
+    const { table, north, south } = ratedGame();
+    const pages = [north, south, table.watcher()];
+    for (const page of pages) {
+      expect(page.game.rated).toBe(true);
+      expect(page.game.ratings).toEqual({ north: KELTZ.rating, south: MIRA.rating });
+      expect(page.game.ratingOutcome).toBeNull();
+    }
+
+    matchOf(south).surrender();
+    table.settle();
+    for (const page of pages) expect(page.game.ratingOutcome).toBeNull();
+    const changed = vi.fn();
+    north.game.onChange(changed);
+    const { id } = table.game;
+    table.archive(OUTCOME);
+    for (const page of pages) {
+      expect(page.game.archived).toBe(id);
+      expect(page.game.ratingOutcome).toEqual(OUTCOME);
+    }
+    expect(changed).toHaveBeenCalled();
+    expect(table.watcher().game.ratingOutcome).toEqual(OUTCOME);
+
+    // The rematch swaps the sides, and is rated too.
+    north.game.rematch();
+    south.game.rematch();
+    table.settle();
+    for (const page of pages) {
+      expect(page.game.ratingOutcome).toBeNull();
+      expect(page.game.rated).toBe(true);
+      expect(page.game.ratings).toEqual({ north: MIRA.rating, south: KELTZ.rating });
+    }
+
+    // A casual game is not rated, shows no rating, and its archived brings no outcome.
+    const casual = finished();
+    casual.table.archive();
+    for (const page of [casual.host, casual.guest, casual.table.watcher()]) {
+      expect(page.game.rated).toBe(false);
+      expect(page.game.ratings).toEqual({ north: null, south: null });
+      expect(page.game.archived).toBe(casual.table.game.id);
+      expect(page.game.ratingOutcome).toBeNull();
+    }
+    const unmoved = { kind: "unrated", why: "unmoved" } as const;
+    const again = ratedGame();
+    matchOf(again.north).surrender();
+    again.table.settle();
+    again.table.archive(unmoved);
+    expect(again.south.game.ratingOutcome).toEqual(unmoved);
+  });
+
+  // Ratings plan, test 52: someone else who opens a rated room's link and tries to join.
+  it("rated-seat has its words", () => {
+    const table = openTable({ rated: [KELTZ.id, MIRA.id] });
+    for (const account of [null, { id: "c", name: "wren" }]) {
+      const stranger = table.player({ role: "guest" });
+      stranger.wire.account = account;
+      stranger.wire.open();
+      table.settle();
+      stranger.game.join();
+      table.settle();
+      expect(stranger.game.problem).toBe(
+        "This rated game is only for the two signed-in players the arenas paired.",
+      );
+      expect(stranger.game.joining).toBe(false);
+    }
+    expect(table.room.record.seats).toEqual({});
+  });
 });
 
 describe("online: createRoom", () => {
@@ -684,13 +772,13 @@ describe("online: in the desktop app", () => {
       vi.stubGlobal("location", new URL(address));
       expect(inviteLink(ROOM)).toBe(`https://spirecrown.com/play?room=${ROOM}`);
       expect(watchLink(ROOM)).toBe(`/play?watch=${ROOM}`);
-      expect(roomSocket(ROOM)).toBe(`wss://spirecrown.com/api/rooms/${ROOM}?v=1`);
+      expect(roomSocket(ROOM)).toBe(`wss://spirecrown.com/api/rooms/${ROOM}?v=${PROTOCOL_VERSION}`);
 
       const fetcher = vi.fn<Fetch>(async () => Response.json({ room: ROOM }, { status: 201 }));
       await expect(createRoom({ turnTime: "standard" }, fetcher)).resolves.toBe(ROOM);
       const [call] = fetcher.mock.calls;
       if (!call) throw new Error("no request");
-      expect(requestOf(call).url).toBe("https://spirecrown.com/api/rooms?v=1");
+      expect(requestOf(call).url).toBe(`https://spirecrown.com/api/rooms?v=${PROTOCOL_VERSION}`);
     },
   );
 });
@@ -772,8 +860,8 @@ describe("online: what the build decided where the plan left a gap", () => {
   });
 
   it.each([
-    ["https:", "wss://spirecrown.com/api/rooms/k7m2q9xr4t?v=1"],
-    ["http:", "ws://spirecrown.com/api/rooms/k7m2q9xr4t?v=1"],
+    ["https:", `wss://spirecrown.com/api/rooms/k7m2q9xr4t?v=${PROTOCOL_VERSION}`],
+    ["http:", `ws://spirecrown.com/api/rooms/k7m2q9xr4t?v=${PROTOCOL_VERSION}`],
   ])("online: on an %s page the room's socket is %s", (protocol, address) => {
     vi.stubGlobal("location", new URL(`${protocol}//spirecrown.com/play.html?room=${ROOM}`));
     expect(roomSocket(ROOM)).toBe(address);
@@ -936,12 +1024,14 @@ describe("online: the protocol's version", () => {
   it("online: every API address carries the protocol version", async () => {
     for (const page of ["https://spirecrown.com/play.html", "tauri://localhost/play.html"]) {
       vi.stubGlobal("location", new URL(page));
-      expect(roomSocket(ROOM).endsWith(`/api/rooms/${ROOM}?v=1`), page).toBe(true);
+      expect(roomSocket(ROOM).endsWith(`/api/rooms/${ROOM}?v=${PROTOCOL_VERSION}`), page).toBe(
+        true,
+      );
       const fetcher = vi.fn<Fetch>(async () => Response.json({ room: ROOM }, { status: 201 }));
       await createRoom({ turnTime: "standard" }, fetcher);
       const [call] = fetcher.mock.calls;
       if (!call) throw new Error("no request");
-      expect(requestOf(call).url).toBe("https://spirecrown.com/api/rooms?v=1");
+      expect(requestOf(call).url).toBe(`https://spirecrown.com/api/rooms?v=${PROTOCOL_VERSION}`);
       expect(new URL(inviteLink(ROOM)).searchParams.has("v")).toBe(false);
     }
   });

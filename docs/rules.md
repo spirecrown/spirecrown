@@ -379,7 +379,7 @@ Sources: U for each unit's wording and its range diagram; R `unitData.js` and `U
 
 ## 10. Outside a game
 
-These are recorded from the original. What Spirecrown does about accounts, ratings, and drops is a later decision.
+These are recorded from the original. Spirecrown rates with Glicko-2 rather than the original's Elo (`server/README.md`, Ratings), and has no drops.
 
 **10.1 Drops.** At unannounced times, about 5 a day, a red chat line names a unit, and the winner of every game then in progress receives one. A player not in a game gets nothing. A win because the opponent left counts. (G support page; A t-1491, t-2130; S 39pl1t8AOxs 01:03, "IF YOU ARE CURRENTLY IN BATTLE, THE WINNER WILL GAIN ONE ENCHANTRESS!!")
 

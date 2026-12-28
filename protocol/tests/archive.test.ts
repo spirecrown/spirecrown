@@ -41,6 +41,7 @@ function archived(over: Partial<ArchivedGame> = {}): ArchivedGame {
     record: [{ by: "south", command: surrender, rolls: [] }],
     final,
     result: final.result,
+    ratings: null,
     ...over,
   };
 }

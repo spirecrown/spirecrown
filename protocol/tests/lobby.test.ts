@@ -5,7 +5,7 @@ import type { LobbyClientMessage } from "../src/index";
 describe("the lobby's messages", () => {
   it("parseLobbyMessage accepts one valid seek, sit, and cancel", () => {
     const messages: LobbyClientMessage[] = [
-      { type: "seek", options: { turnTime: "long" } },
+      { type: "seek", options: { turnTime: "long", rated: false } },
       { type: "sit", seek: "7mq2k9xr" },
       { type: "cancel" },
     ];
@@ -23,6 +23,26 @@ describe("the lobby's messages", () => {
       { type: "sit", seek: "7mq2k9xr4" },
     ].map((message) => JSON.stringify(message));
     for (const text of [...texts, "{"]) expect(parseLobbyMessage(text)).toBeNull();
+  });
+
+  // Ratings plan, test 3: a rated seek is a choice the player makes, and Long turns can't be rated.
+  it("a seek's options say whether it is rated, and only Standard turns can be", () => {
+    const seek = (options: object) => JSON.stringify({ type: "seek", options });
+    for (const options of [
+      { turnTime: "standard", rated: true },
+      { turnTime: "standard", rated: false },
+      { turnTime: "long", rated: false },
+    ]) {
+      expect(parseLobbyMessage(seek(options))).toEqual({ type: "seek", options });
+    }
+    for (const options of [
+      { turnTime: "long", rated: true },
+      { turnTime: "standard" },
+      { turnTime: "standard", rated: "yes" },
+      { rated: true },
+    ]) {
+      expect(parseLobbyMessage(seek(options)), JSON.stringify(options)).toBeNull();
+    }
   });
 
   it("newSeekId gives 8 characters that isSeekId accepts, and newRoomId still gives 10", () => {

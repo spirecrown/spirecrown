@@ -3,6 +3,7 @@ import type { Side } from "@spirecrown/engine";
 import { CLOSE, parseClientMessage } from "@spirecrown/protocol";
 import type { ClientMessage, Refusal, RoomOptions } from "@spirecrown/protocol";
 import { insertGame } from "./archive";
+import type { Archived } from "./archive";
 import { countIn, languageFor } from "./counts";
 import type { CountRow } from "./counts";
 import {
@@ -117,13 +118,15 @@ export class RoomObject extends DurableObject<Env> {
    */
   override async fetch(request: Request): Promise<Response> {
     if (request.method === "POST") {
-      const { id, options, from } = await request.json<{
+      const { id, options, from, rated } = await request.json<{
         id: string;
         options: RoomOptions;
         from?: "lobby";
+        rated?: [string, string] | null;
       }>();
       if (await this.#load(null)) return new Response(null, { status: 409 });
-      await this.#save(this.#room(Room.create(id, options, Date.now(), from), null), null);
+      const record = Room.create(id, options, Date.now(), from, rated);
+      await this.#save(this.#room(record, null), null);
       return new Response(null, { status: 201 });
     }
 
@@ -357,12 +360,13 @@ export class RoomObject extends DurableObject<Env> {
       const playing = room?.phase === "playing";
       const reported = (await this.ctx.storage.get<boolean>(REPORTED)) ?? false;
       if (!room || playing === reported) return true;
-      const { id, options, from } = room.record;
+      const { id, options, from, rated } = room.record;
+      const listing = {
+        options: { ...options, rated: rated !== undefined },
+        listed: from === "lobby",
+      };
       try {
-        await lobbyStub(this.env).report(
-          id,
-          playing ? { options, listed: from === "lobby" } : null,
-        );
+        await lobbyStub(this.env).report(id, playing ? listing : null);
       } catch (error) {
         logError("room", error);
         await alarmBy(this.ctx.storage, Date.now() + RETRY_MS);
@@ -374,17 +378,18 @@ export class RoomObject extends DurableObject<Env> {
 
   /**
    * Writes each finished game in the outbox to the archive, and tells the room once it is there,
-   * the transactional outbox's relay. It runs after the players have their replies, and reads the
-   * room again after each write, so a rematch played meanwhile is kept. A failed write is tried
-   * again by the alarm, RETRY_MS later. Whether the outbox is empty.
+   * with what its write did to the ratings, the transactional outbox's relay. It runs after the
+   * players have their replies, and reads the room again after each write, so a rematch played
+   * meanwhile is kept. A failed write is tried again by the alarm, RETRY_MS later. Whether the
+   * outbox is empty.
    */
   async #archive(): Promise<boolean> {
     for (;;) {
       const row = (await this.#load(null))?.record.unarchived?.[0];
       if (!row) return true;
-      let held: boolean;
+      let archived: Archived;
       try {
-        held = await insertGame(this.env.DB, row);
+        archived = await insertGame(this.env.DB, row);
       } catch (error) {
         logError("room", error);
         await alarmBy(this.ctx.storage, Date.now() + RETRY_MS);
@@ -393,7 +398,7 @@ export class RoomObject extends DurableObject<Env> {
       const room = await this.#load(null);
       if (!room) return true;
       const before = JSON.stringify(room.record);
-      const out = room.archived(row.id, held);
+      const out = room.archived(row.id, archived.held, archived.ratings);
       await this.#store(room, before);
       this.#deliver(room, out, null);
     }

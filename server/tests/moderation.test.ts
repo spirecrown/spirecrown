@@ -18,6 +18,7 @@ import {
   moderator,
   open,
   problemOf,
+  ratedAndArchived,
   read,
   REASON,
   report,
@@ -442,6 +443,75 @@ describe("actions", () => {
       { resolved_at: null },
       { resolved_at: null },
     ]);
+  });
+
+  // Ratings plan, test 38. mira lost the rated game to keltz. The reset is of the rating alone:
+  // the winner keeps theirs.
+  it("reset-rating puts a rated account back to the start, and is logged and noticed", async () => {
+    const mod = await moderator("wren");
+    const { cookies } = await ratedAndArchived();
+    const mira = await idOf("mira");
+    for (const reporter of ["ann", "ben"])
+      await fileReport(mira, await account(reporter), "cheating");
+    const rating = () =>
+      rows("SELECT rating, deviation, volatility, rated_at FROM accounts WHERE id = ?", mira);
+    expect(await rating()).toEqual([
+      expect.objectContaining({ rated_at: expect.any(Number) as number }),
+    ]);
+    const before = await caseOf(await get(`/api/mod/accounts/${mira}`, mod.cookie));
+    expect(before.account.rating).toEqual({ rating: 1258, provisional: true });
+
+    const shown = await caseOf(
+      await act(mod.cookie, { account: mira, action: "reset-rating", term: "fair-play" }),
+    );
+    expect(shown.account.rating).toBeNull();
+    expect(shown.log).toEqual([
+      expect.objectContaining({
+        action: "reset-rating",
+        term: "fair-play",
+        reason: REASON,
+        moderatorName: "wren",
+        accountName: "mira",
+        reports: 2,
+      }),
+    ]);
+    expect(shown.reports.map((each) => each.outcome)).toEqual(["acted", "acted"]);
+    expect(shown.open).toBe(0);
+    expect(await rating()).toEqual([
+      { rating: 1500, deviation: 500, volatility: 0.09, rated_at: null },
+    ]);
+    expect(await rows("SELECT rated_at FROM accounts WHERE name = 'keltz'")).toEqual([
+      { rated_at: expect.any(Number) as number },
+    ]);
+
+    const { standing } = await viewOf(cookies[1] ?? "");
+    expect(standing.closed).toBe(false);
+    expect(standing.notices).toEqual([
+      expect.objectContaining({ action: "reset-rating", term: "fair-play", reason: REASON }),
+    ]);
+  });
+
+  // Ratings plan, test 39. A reset says which rule the rating broke, as a close does.
+  it("reset-rating needs a rated account and a term", async () => {
+    const mod = await moderator("wren");
+    const unrated = await reported(1);
+    expect(
+      await problemOf(
+        await act(mod.cookie, { account: unrated.id, action: "reset-rating", term: "fair-play" }),
+      ),
+    ).toEqual([409, "state"]);
+
+    await ratedAndArchived(["mira", "ann"]);
+    const mira = await idOf("mira");
+    expect(
+      await problemOf(await act(mod.cookie, { account: mira, action: "reset-rating" })),
+    ).toEqual([400, "malformed"]);
+    expect(await rows("SELECT rated_at FROM accounts WHERE id = ?", mira)).toEqual([
+      { rated_at: expect.any(Number) as number },
+    ]);
+    expect(
+      await rows("SELECT action FROM mod_log WHERE account_id IN (?, ?)", mira, unrated.id),
+    ).toEqual([]);
   });
 });
 

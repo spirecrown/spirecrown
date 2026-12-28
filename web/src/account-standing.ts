@@ -54,6 +54,8 @@ function deed(doc: Document, notice: Notice): (Node | string)[] {
     }
     case "rename":
       return [`reset your name, ${notice.oldName},`, ...rule];
+    case "reset-rating":
+      return ["reset your rating to 1500,", ...rule];
     case "reopen":
       return ["reopened your account"];
     case "unmute":

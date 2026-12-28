@@ -2,6 +2,7 @@
 // origin, in the system webview, under the app's CSP, which e2e/tauri.e2e.json points at the local
 // server rather than the site.
 import { readdirSync } from "node:fs";
+import { PROTOCOL_VERSION } from "@spirecrown/protocol/version";
 import { $, browser, expect } from "@wdio/globals";
 import { loaded, path, visit } from "./pages";
 import { ORIGIN, SERVER } from "./server";
@@ -51,14 +52,16 @@ describe("every app", () => {
 
   it("creates a room on a server that allows the app", async () => {
     const result = await browser.execute(async (server) => {
-      const response = await fetch(`${server}/api/rooms?v=1`, {
+      const response = await fetch(`${server}/api/rooms?v=${PROTOCOL_VERSION}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ turnTime: "standard" }),
       });
       const { room } = (await response.json()) as { room: string };
       const opened = await new Promise<boolean>((resolve) => {
-        const socket = new WebSocket(`${server.replace("http", "ws")}/api/rooms/${room}?v=1`);
+        const socket = new WebSocket(
+          `${server.replace("http", "ws")}/api/rooms/${room}?v=${PROTOCOL_VERSION}`,
+        );
         socket.onopen = () => {
           socket.close();
           resolve(true);
