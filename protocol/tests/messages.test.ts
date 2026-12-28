@@ -15,7 +15,7 @@ import {
   PROTOCOL_VERSION,
   PUSH_SERVICES,
 } from "../src/index";
-import type { ClientMessage, ErrorReport, PlayerCommand } from "../src/index";
+import type { ClientMessage, ErrorReport, PlayerCommand, ServerMessage } from "../src/index";
 import { versioned } from "../src/version";
 import { TEAM, TOKEN } from "./helpers";
 
@@ -148,17 +148,18 @@ describe("the messages a client may send", () => {
     }
   });
 
-  it("parseErrorReport cuts queries and control characters a forged report carries", () => {
+  it("parseErrorReport cuts queries, control characters, and a game's id a forged report carries", () => {
     const forged = {
       kind: "error",
       message: "at https://spirecrown.com/play.html?room=k7m2q9xr4t",
       stack: "\u001b]0;title\u0007\u001b[2Jat f",
       build: "b",
-      page: "/",
+      page: "/g/k7m2q9xr4t",
     };
     expect(parseErrorReport(sent(forged))).toMatchObject({
       message: "at https://spirecrown.com/play.html",
       stack: "]0;title[2Jat f",
+      page: "/g/",
     });
   });
 
@@ -197,6 +198,17 @@ describe("the messages a client may send", () => {
   it("PlayerCommand is assignable to the engine's Command", () => {
     expectTypeOf<Exclude<PlayerCommand, { type: "surrender" }>>().toExtend<Command>();
     expectTypeOf<Extract<PlayerCommand, { type: "timeout" }>>().toBeNever();
+  });
+
+  // Game archive plan, test 15: the game is in the archive, at /g/<game>.
+  it("the server's archived message names the game", () => {
+    expectTypeOf<{ type: "archived"; game: string }>().toExtend<ServerMessage>();
+    expectTypeOf<Extract<ServerMessage, { type: "archived" }>>().toEqualTypeOf<{
+      type: "archived";
+      game: string;
+    }>();
+    const archived: ServerMessage = { type: "archived", game: "k7m2q9xr4t" };
+    expect(archived.type).toBe("archived");
   });
 });
 

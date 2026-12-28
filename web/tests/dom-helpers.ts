@@ -6,11 +6,12 @@ import { withPartials } from "../scripts/partials";
 import { vi } from "vitest";
 
 export type Page =
-  "index" | "play" | "team" | "games" | "rules" | "units" | "learn" | "account" | "mod";
+  "index" | "play" | "team" | "game" | "games" | "rules" | "units" | "learn" | "account" | "mod";
 
 /** Every page of web/, each an input of the build. */
 export const PAGES = [
   "account.html",
+  "game.html",
   "games.html",
   "index.html",
   "learn.html",

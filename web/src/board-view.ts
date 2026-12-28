@@ -2,6 +2,7 @@ import { boardTiles, effects, unitIn, UNITS } from "@spirecrown/engine";
 import type { GameState, Side, Tile, UnitState } from "@spirecrown/engine";
 import { svg } from "./dom";
 import { createGrid, goalMark, highlight, tetherLine, unitFigure, viewBoxFor } from "./grid";
+import type { GridOptions } from "./grid";
 import type { Match, MatchView } from "./match";
 import { DIRECTION_NAMES, marking, SIDE_NAMES, statusMarks, unitName } from "./names";
 import { describeForecast } from "./log";
@@ -90,6 +91,18 @@ export function boardSeat(match: Match, orientation: Settings["orientation"]): S
     : match.seat;
 }
 
+const TILES = boardTiles();
+
+/** The board's grid, as the play page and the picture's sprites draw it. */
+export const BOARD: Omit<GridOptions, "onActivate"> = {
+  tiles: TILES,
+  ...viewBoxFor(TILES),
+  label: "Board",
+  className: "board",
+  seat: "south",
+  start: "f6",
+};
+
 /**
  * The isometric board, an ARIA grid of 109 focusable cells, drawn from `seat`, the match's own
  * unless given. `update` marks `goals`, the tiles a lesson's step asks for, and says whether it
@@ -112,17 +125,8 @@ export function createBoard(
   readonly seat: Side;
   idle(): Promise<void>;
 } {
-  const tiles = boardTiles();
   const { pace = () => motionPace(doc), onIdle = () => {} } = options;
-  const grid = createGrid(doc, {
-    tiles,
-    ...viewBoxFor(tiles),
-    label: "Board",
-    className: "board",
-    seat: "south",
-    start: "f6",
-    onActivate,
-  });
+  const grid = createGrid(doc, { ...BOARD, onActivate });
   const { element, cells, focus } = grid;
   const drawnTethers = svg(doc, "g", { class: "tethers" });
   grid.overlay.append(drawnTethers);

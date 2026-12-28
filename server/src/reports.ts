@@ -91,6 +91,6 @@ async function sentReports({ db, signed }: Context): Promise<Response> {
 }
 
 export const REPORT_ROUTES: Record<string, Route> = {
-  "POST /api/reports": { limited: true, needs: "session", handle: sendReport },
+  "POST /api/reports": { limited: "AUTH_LIMIT", needs: "session", handle: sendReport },
   "GET /api/reports": { needs: "session", handle: sentReports },
 };

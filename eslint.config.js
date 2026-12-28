@@ -19,6 +19,7 @@ export default defineConfig(
       "web/playwright-report/",
       "web/.lighthouseci/",
       "web/dist-maps/",
+      "server/wasm/",
     ],
   },
   js.configs.recommended,

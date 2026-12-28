@@ -60,6 +60,7 @@ export default defineConfig({
             "tests/moderation.test.ts",
             "tests/reports.test.ts",
             "tests/sync.test.ts",
+            "tests/archive.test.ts",
           ],
           setupFiles: ["./tests/migrate.ts"],
         },

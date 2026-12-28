@@ -1,8 +1,8 @@
-// The pipeline every API route goes through, the accounts', the reports', the moderators', and
-// the sync's alike, so that none can skip a check: AUTH_LIMIT, the body, the session, what the
-// route needs of it, and SYNC_LIMIT. A problem answers `{ problem }` with its status, but a body
-// that isn't JSON or is too big, and a POST from an origin that isn't allowed, are refused as the
-// Worker's other POSTs are.
+// The pipeline every API route goes through, the accounts', the reports', the moderators', the
+// sync's, and the archive's alike, so that none can skip a check: the route's rate limit, the
+// body, the session, what the route needs of it, and SYNC_LIMIT. A problem answers `{ problem }`
+// with its status, but a body that isn't JSON or is too big, and a POST from an origin that isn't
+// allowed, are refused as the Worker's other POSTs are.
 import type { AccountProblem } from "@spirecrown/protocol";
 import { ACCOUNT_BYTES } from "./limits";
 import { relyingParty } from "./passkeys";
@@ -27,10 +27,11 @@ export interface Context {
 
 export interface Route {
   /**
-   * Counted against AUTH_LIMIT: the ceremonies, the name check, recovery, the app token, a new
-   * name, a report, and the data download.
+   * The limit it is counted against by address: AUTH_LIMIT for the ceremonies, the name check,
+   * recovery, the app token, a new name, a report, and the data download, and ARCHIVE_LIMIT for
+   * reading saved games.
    */
-  limited?: true;
+  limited?: "AUTH_LIMIT" | "ARCHIVE_LIMIT";
   /**
    * A session; a fresh one, which proved itself in the last FRESH_MS; or a moderator's, verified
    * by its user in the last MOD_VERIFIED_MS.
@@ -105,8 +106,8 @@ function keysOf(routes: Record<string, Route>): [string, string, Route][] {
 }
 
 /**
- * Answers one of these routes. Each checks, in order: a ceremony's relying party, AUTH_LIMIT, the
- * content type and size of a `POST`'s body, the session, what the route needs of it, and
+ * Answers one of these routes. Each checks, in order: a ceremony's relying party, its rate limit,
+ * the content type and size of a `POST`'s body, the session, what the route needs of it, and
  * SYNC_LIMIT. Deny by default: a route that needs a session refuses a closed account unless it is
  * marked `forClosed`.
  */
@@ -120,7 +121,9 @@ async function serve(
   const url = new URL(request.url);
   const rp = relyingParty(request, env);
   if (route.ceremony && !rp) return problem(403, "origin");
-  if (route.limited && !(await withinLimit(env.AUTH_LIMIT, request))) return problem(429, "rate");
+  if (route.limited && !(await withinLimit(env[route.limited], request))) {
+    return problem(429, "rate");
+  }
   const body =
     request.method === "POST" ? await jsonBody(request, route.bytes ?? ACCOUNT_BYTES) : "";
   if (body instanceof Response) return body;

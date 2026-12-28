@@ -2,12 +2,12 @@
 // seat back, and whether the opponent's phrases are muted there. They are the only thing online
 // play stores, and they are pruned after two days. Making an account sends them once, so that
 // the games they hold carry the new name.
-import { CLAIM_SEATS } from "@spirecrown/protocol/sign-up";
+import { CLAIM_SEATS, SEAT_KEEP_DAYS } from "@spirecrown/protocol/sign-up";
 
 const KEY = "spirecrown.seats";
 
 /** A token is kept this long after it was saved, longer than any room lasts. */
-export const KEEP_MS = 2 * 24 * 60 * 60 * 1000;
+export const KEEP_MS = SEAT_KEEP_DAYS * 24 * 60 * 60 * 1000;
 
 interface Held {
   token: string;

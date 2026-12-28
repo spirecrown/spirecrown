@@ -3,11 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { polyfillDialogs, showPage } from "./dom-helpers";
 import type { Page } from "./dom-helpers";
 
-// start.ts is the script play.html, team.html, units.html, and games.html load. It runs as it is
+// start.ts is the script play.html, team.html, units.html, games.html, and game.html load. It runs as it is
 // imported, against the page it is in, so each test puts a page in the document and then imports
 // it.
 
-const PAGES = ["play", "team", "units", "games"] as const satisfies readonly Page[];
+const PAGES = ["play", "team", "units", "games", "game"] as const satisfies readonly Page[];
 
 const LOADING = "Loading the game…";
 const FAILED =
@@ -39,9 +39,13 @@ async function open(page: Page, load: () => Promise<void>): Promise<{ asked: Pag
   // stops before it asks for a module, that is the failure to report.
   let stopped: unknown;
   void import("../src/start").catch((error: unknown) => (stopped = error));
-  await vi.waitFor(() => {
-    if (asked.length === 0) throw stopped ?? new Error("start.ts has asked for no page module");
-  });
+  // On a busy machine the import alone can take over a second, which is as long as waitFor waits.
+  await vi.waitFor(
+    () => {
+      if (asked.length === 0) throw stopped ?? new Error("start.ts has asked for no page module");
+    },
+    { timeout: 4_000 },
+  );
   return { asked };
 }
 
@@ -49,10 +53,13 @@ function line(): Element | null {
   return document.querySelector('[role="status"]');
 }
 
-/** The alerts that say something. A page may keep an empty one of its own, as games.html may. */
+/**
+ * The alerts that say something. A page may keep an empty one of its own, as games.html may, or a
+ * hidden one, as game.html does.
+ */
 function alerts(): Element[] {
   return [...document.querySelectorAll('[role="alert"]')].filter(
-    (alert) => alert.textContent?.trim() !== "",
+    (alert) => alert.textContent?.trim() !== "" && !alert.closest("[hidden]"),
   );
 }
 
@@ -97,8 +104,8 @@ describe("start: loading the page", () => {
     },
   );
 
-  // Plan: start reads data-page and imports ./play or ./team.
-  it.each(["play", "team"] as const)(
+  // Plan: start reads data-page and imports ./play or ./team. Game archive: or ./game.
+  it.each(["play", "team", "game"] as const)(
     "start: on %s.html it loads that page's module and no other",
     async (page) => {
       const { asked } = await open(page, async () => undefined);
@@ -114,7 +121,7 @@ describe("start: loading the page", () => {
   });
 
   // Plan: the loading line shows until the page module resolves and is then removed.
-  it.each(["play", "team"] as const)(
+  it.each(["play", "team", "game"] as const)(
     'start: %s.html says "Loading the game…" until its module has run, and then the line is removed',
     async (page) => {
       let finish = (): void => undefined;

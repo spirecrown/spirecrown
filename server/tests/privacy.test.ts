@@ -1,5 +1,5 @@
-// The privacy policy's lists of what a player does that counts against AUTH_LIMIT, and that D1
-// keeps a request for, held to the routes. The rest of the policy is checked in
+// The privacy policy's lists of what a player does that counts against AUTH_LIMIT and
+// ARCHIVE_LIMIT, and that D1 keeps a request for, held to the routes. The rest of the policy is checked in
 // web/tests/privacy.test.ts, which can't load the routes' Worker types.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -41,10 +41,21 @@ const LIMITED: Record<string, string> = {
 
 describe("privacy", () => {
   it("privacy: the requests the policy says AUTH_LIMIT counts are the routes it limits", () => {
-    const limited = Object.entries(ROUTES).filter(([, route]) => route.limited);
+    const limited = Object.entries(ROUTES).filter(([, route]) => route.limited === "AUTH_LIMIT");
     expect(limited.map(([key]) => key).sort()).toEqual(Object.keys(LIMITED).sort());
     const counted = /^When you (.*), Cloudflare counts these requests/.exec(line("AUTH_LIMIT"));
     expect(doings(counted?.[1])).toEqual(new Set(Object.values(LIMITED)));
+  });
+
+  it("privacy: the reads the policy says ARCHIVE_LIMIT counts are the routes it limits", () => {
+    const limited = Object.entries(ROUTES).filter(([, route]) => route.limited === "ARCHIVE_LIMIT");
+    expect(limited.map(([key]) => key).sort()).toEqual([
+      "GET /api/account/games",
+      "GET /api/games/:id",
+    ]);
+    expect(line("ARCHIVE_LIMIT")).toMatch(
+      /^When you open a finished game's page or its picture, or your account page lists your games, Cloudflare counts the reads of finished games/,
+    );
   });
 
   it("privacy: the requests the policy says D1 keeps for five minutes are the ceremonies", () => {

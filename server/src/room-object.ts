@@ -2,13 +2,14 @@ import { DurableObject } from "cloudflare:workers";
 import type { Side } from "@spirecrown/engine";
 import { CLOSE, parseClientMessage } from "@spirecrown/protocol";
 import type { ClientMessage, Refusal, RoomOptions } from "@spirecrown/protocol";
+import { insertGame } from "./archive";
 import { countIn, languageFor } from "./counts";
 import type { CountRow } from "./counts";
 import {
   addressOf,
   HEARTBEAT_MS,
   HELLO_MS,
-  REPORT_RETRY_MS,
+  RETRY_MS,
   SOCKETS_PER_ROOM,
   WATCHERS_PER_ADDRESS,
   WATCHERS_PER_ROOM,
@@ -201,11 +202,14 @@ export class RoomObject extends DurableObject<Env> {
 
     if (refused(reply, PARTING) && !reply.seat) shut(ws, 1000, "No seat in this room");
     await this.#report();
+    await this.#archive();
   }
 
   /**
-   * Puts the account on the seat this token holds, if it has none, and tells the room. Whether it
-   * did: false for a room that is gone, a token with no seat, or a seat with an account.
+   * Puts the account on the seat this token holds, if it has none, and tells the room. Whether a
+   * game not yet over took it: false for a room that is gone, a finished game (which the archive
+   * keeps with the account), a token with no seat, or a seat with an account. Storing the room
+   * resets its alarm, so the lobby and the archive are tried again at once.
    */
   async claim(token: string, account: Account): Promise<boolean> {
     const room = await this.#load(null);
@@ -214,7 +218,9 @@ export class RoomObject extends DurableObject<Env> {
     const out = room.claim(token, account);
     await this.#save(room, before);
     this.#deliver(room, out, null);
-    return out.length > 0;
+    await this.#report();
+    await this.#archive();
+    return out.length > 0 && room.phase !== "over";
   }
 
   /** What a report from this token's seat names, or "gone" for a room that no longer exists. */
@@ -237,6 +243,7 @@ export class RoomObject extends DurableObject<Env> {
     this.#deliver(room, out, null);
     await this.#nudge(room.record);
     await this.#report();
+    await this.#archive();
   }
 
   async #alarm(): Promise<void> {
@@ -245,8 +252,11 @@ export class RoomObject extends DurableObject<Env> {
     const before = JSON.stringify(room.record);
     const { out, expired } = room.wake();
     if (expired) {
-      // The lobby hears first, so that it never counts a game whose room is gone.
-      if (!(await this.#report())) return;
+      // The lobby hears first, so that it never counts a game whose room is gone, and the room
+      // stays until the archive holds each of its games.
+      const reported = await this.#report();
+      const archived = await this.#archive();
+      if (!reported || !archived) return;
       await this.ctx.storage.deleteAlarm();
       await this.ctx.storage.deleteAll();
       for (const ws of this.ctx.getWebSockets()) shut(ws, 1000, "The room has expired");
@@ -258,6 +268,7 @@ export class RoomObject extends DurableObject<Env> {
     this.#deliver(room, out, null);
     await this.#nudge(room.record);
     await this.#report();
+    await this.#archive();
   }
 
   /**
@@ -308,14 +319,16 @@ export class RoomObject extends DurableObject<Env> {
   }
 
   /**
-   * Sets the alarm for the room's next event, or sooner while the lobby is owed a report, so that
-   * a save after a failed report doesn't put its retry off until the room's next timer.
+   * Sets the alarm for the room's next event, or sooner while the lobby is owed a report or the
+   * archive a game, so that a save after a failed report or write doesn't put its retry off until
+   * the room's next timer.
    */
   async #wake(room: Room): Promise<void> {
     await this.ctx.storage.setAlarm(room.nextWake());
     const reported = (await this.ctx.storage.get<boolean>(REPORTED)) ?? false;
-    if ((room.phase === "playing") !== reported) {
-      await alarmBy(this.ctx.storage, Date.now() + REPORT_RETRY_MS);
+    const unarchived = (room.record.unarchived?.length ?? 0) > 0;
+    if ((room.phase === "playing") !== reported || unarchived) {
+      await alarmBy(this.ctx.storage, Date.now() + RETRY_MS);
     }
   }
 
@@ -336,7 +349,7 @@ export class RoomObject extends DurableObject<Env> {
    * Tells the lobby whether the game is in play, until what it last heard matches the stored
    * room. It runs after the players have their replies, so a slow lobby delays no one. Each round
    * reads both again, so a change made while a report was on its way is sent too. A failed report
-   * is tried again by the alarm, REPORT_RETRY_MS later. Whether the lobby knows.
+   * is tried again by the alarm, RETRY_MS later. Whether the lobby knows.
    */
   async #report(): Promise<boolean> {
     for (;;) {
@@ -352,10 +365,37 @@ export class RoomObject extends DurableObject<Env> {
         );
       } catch (error) {
         logError("room", error);
-        await alarmBy(this.ctx.storage, Date.now() + REPORT_RETRY_MS);
+        await alarmBy(this.ctx.storage, Date.now() + RETRY_MS);
         return false;
       }
       await this.ctx.storage.put(REPORTED, playing);
+    }
+  }
+
+  /**
+   * Writes each finished game in the outbox to the archive, and tells the room once it is there,
+   * the transactional outbox's relay. It runs after the players have their replies, and reads the
+   * room again after each write, so a rematch played meanwhile is kept. A failed write is tried
+   * again by the alarm, RETRY_MS later. Whether the outbox is empty.
+   */
+  async #archive(): Promise<boolean> {
+    for (;;) {
+      const row = (await this.#load(null))?.record.unarchived?.[0];
+      if (!row) return true;
+      let held: boolean;
+      try {
+        held = await insertGame(this.env.DB, row);
+      } catch (error) {
+        logError("room", error);
+        await alarmBy(this.ctx.storage, Date.now() + RETRY_MS);
+        return false;
+      }
+      const room = await this.#load(null);
+      if (!room) return true;
+      const before = JSON.stringify(room.record);
+      const out = room.archived(row.id, held);
+      await this.#store(room, before);
+      this.#deliver(room, out, null);
     }
   }
 

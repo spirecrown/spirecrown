@@ -11,6 +11,7 @@ import {
 } from "@spirecrown/protocol";
 import type { AccountData, SyncItem } from "@spirecrown/protocol";
 import { codesLeft, passkeysOf, userIdOf } from "./accounts";
+import { gamesData } from "./archive";
 import { SYNC_BYTES } from "./limits";
 import { moderated, noticesOf } from "./moderation";
 import type { ModeratedRow } from "./moderation";
@@ -84,7 +85,7 @@ const iso = (at: number) => new Date(at).toISOString();
  */
 async function accountData({ db, now, signed }: Context): Promise<Response> {
   const { id } = signed.account;
-  const [account, moderator, passkeys, sessions, codes, items, notices, reports] =
+  const [account, moderator, passkeys, sessions, codes, items, games, notices, reports] =
     await Promise.all([
       db
         .prepare(
@@ -102,6 +103,7 @@ async function accountData({ db, now, signed }: Context): Promise<Response> {
         .all<{ created_at: number; expires_at: number }>(),
       codesLeft(db, id),
       itemsOf(db, id),
+      gamesData(db, id),
       noticesOf(db, id),
       sentBy(db, id),
     ]);
@@ -142,6 +144,7 @@ async function accountData({ db, now, signed }: Context): Promise<Response> {
         kind === "setting" && value !== null ? [[key, value]] : [],
       ),
     ),
+    games,
     notices: notices.map((each) => ({
       ...each,
       at: iso(each.at),
@@ -165,7 +168,7 @@ async function accountData({ db, now, signed }: Context): Promise<Response> {
 export const SYNC_ROUTES: Record<string, Route> = {
   "POST /api/sync": { needs: "session", perAccount: true, bytes: SYNC_BYTES, handle: sync },
   "GET /api/account/data": {
-    limited: true,
+    limited: "AUTH_LIMIT",
     needs: "session",
     forClosed: true,
     handle: accountData,

@@ -3650,6 +3650,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "spirecrown-picture"
+version = "0.1.0"
+dependencies = [
+ "png",
+ "serde",
+ "serde-wasm-bindgen",
+ "serde_json",
+ "spirecrown-engine",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "spirecrown-wasm"
 version = "0.1.0"
 dependencies = [

@@ -289,6 +289,7 @@ describe("privacy: the policy lists what the code keeps", () => {
       COUNT_LIMIT: "the game counts from your IP address",
       AUTH_LIMIT: "these requests from your IP address",
       SYNC_LIMIT: "your account's sync requests",
+      ARCHIVE_LIMIT: "the reads of finished games from your IP address",
     };
     for (const [name, what] of Object.entries(counted)) {
       const { limit, period: seconds } =
@@ -411,6 +412,8 @@ describe("privacy: the policy's error reports are the code's", () => {
 
   it("privacy: what a report holds is what errorReport makes", () => {
     const line = reports();
+    expect(line).toContain("a game's page as /g/ alone, without its id");
+    expect(errorReport("error", new Error("e"), "/g/k7m2q9xr4t", "b").page).toBe("/g/");
     const made = Object.keys(errorReport("error", new Error("e"), "/", "b"));
     expect(made).toHaveLength(5);
     expect(

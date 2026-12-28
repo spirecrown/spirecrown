@@ -5,8 +5,9 @@
 // connections, 20 a minute per address in LOBBY_LIMIT: a pairing closes two of them, so the rooms
 // the lobby makes for one address stay within CREATE_LIMIT's 10. And so are watching sockets, 30
 // a minute per address in WATCH_LIMIT, account requests, 30 a minute per address in AUTH_LIMIT,
-// and syncs, 30 a minute per account in SYNC_LIMIT. The numbers for reports and moderation follow
-// the accounts'.
+// syncs, 30 a minute per account in SYNC_LIMIT, and reads of saved games, 60 a minute per address
+// in ARCHIVE_LIMIT. The numbers for reports and moderation follow the accounts'.
+import { GUEST_GAME_DAYS, SEAT_KEEP_DAYS } from "@spirecrown/protocol";
 
 /** A command is under 200 bytes and a join under 1 KiB; anything larger closes the socket (1009). */
 export const MESSAGE_BYTES = 4 * 1024;
@@ -82,8 +83,8 @@ export const LOBBY_SOCKETS = 10_000;
  */
 export const LOBBY_SOCKETS_PER_ADDRESS = 20;
 
-/** A room whose report to the lobby failed tries again this much later. */
-export const REPORT_RETRY_MS = 10_000;
+/** A failed report to the lobby or write to the archive is tried again this long after. */
+export const RETRY_MS = 10_000;
 
 /** Arena games in play listed for watching, newest first; lichess's current-games page shows 15. */
 export const LIVE_GAMES = 15;
@@ -124,6 +125,18 @@ export const MOD_VERIFIED_MS = 60 * MINUTE;
 
 /** A day: the window REPORTS_PER_DAY counts over, and the unit of a mute. */
 export const DAY_MS = 24 * 60 * MINUTE;
+
+/** A game with no signed-in player is deleted this long after it ends. */
+export const GUEST_GAME_MS = GUEST_GAME_DAYS * DAY_MS;
+
+/**
+ * A guest seat's token hash is kept this long after its game ends, as long as a browser keeps the
+ * token: no sign-up could claim the game with it after.
+ */
+export const SEAT_HASH_MS = SEAT_KEEP_DAYS * DAY_MS;
+
+/** Lichess caches a finished game's thumbnail for 10 days; the picture's max-age, in seconds. */
+export const PICTURE_MAX_AGE = 10 * 24 * 60 * 60;
 
 /** The reports one account may send in a day (a guess: room for several bad opponents). */
 export const REPORTS_PER_DAY = 10;

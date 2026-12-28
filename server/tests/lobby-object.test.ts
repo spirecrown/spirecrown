@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import {
   abortAllDurableObjects,
+  applyD1Migrations,
   evictDurableObject,
   reset,
   runDurableObjectAlarm,
@@ -15,6 +16,7 @@ import {
   createRoom,
   listen,
   LOBBY,
+  MINUTE_LIMITED,
   newAddress,
   openLobby,
   ORIGIN,
@@ -44,6 +46,9 @@ afterEach(async () => {
   await reset();
   // And what the objects keep in memory, such as when the lobby last sent the counts.
   await abortAllDurableObjects();
+  // A finished room writes its game to D1 before it may expire, so the tables reset wiped are
+  // made again.
+  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
 });
 
 function lobbyAt(headers: Record<string, string>): Promise<Response> {
@@ -118,15 +123,19 @@ describe("the lobby's route", () => {
     expect(await plain.text()).toBe("Expected a WebSocket upgrade.");
   });
 
-  it("the 21st lobby connection in a minute from one address gets 429", async () => {
-    const address = newAddress();
-    for (let count = 0; count < 20; count++) await visit(address);
-    const refused = await exports.default.fetch(LOBBY, {
-      headers: { Upgrade: "websocket", Origin: ORIGIN, "cf-connecting-ip": address },
-    });
-    expect(refused.status).toBe(429);
-    expect(await refused.text()).toBe("Too many lobby connections; try again in a minute.");
-  });
+  it(
+    "the 21st lobby connection in a minute from one address gets 429",
+    MINUTE_LIMITED,
+    async () => {
+      const address = newAddress();
+      for (let count = 0; count < 20; count++) await visit(address);
+      const refused = await exports.default.fetch(LOBBY, {
+        headers: { Upgrade: "websocket", Origin: ORIGIN, "cf-connecting-ip": address },
+      });
+      expect(refused.status).toBe(429);
+      expect(await refused.text()).toBe("Too many lobby connections; try again in a minute.");
+    },
+  );
 });
 
 describe("pairing", () => {

@@ -1,0 +1,21 @@
+[package]
+name = "spirecrown-picture"
+version = "0.1.0"
+description = "The picture of a finished game's board that a link to its page shows, as a PNG."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+spirecrown-engine = { path = "../spirecrown-engine" }
+png.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+wasm-bindgen.workspace = true
+serde-wasm-bindgen.workspace = true
+
+[lints]
+workspace = true

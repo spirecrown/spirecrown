@@ -34,6 +34,7 @@ ignore = [
     id = "RUSTSEC-2026-0372",
     reason = "zvariant_derive, through zbus in tauri-plugin-opener (Linux)",
   },
+  { id = "RUSTSEC-2026-0724", reason = "zbus, through tauri-plugin-opener (Linux)" },
 ]
 
 [licenses]
@@ -96,7 +97,10 @@ skip = [
   { crate = "getrandom@0.3.4", reason = "tauri" },
   { crate = "hashbrown@0.12.3", reason = "indexmap 1, through schemars 0.8 in tauri-plugin" },
   { crate = "indexmap@1.9.3", reason = "schemars 0.8, through tauri-plugin" },
-  { crate = "miniz_oxide@0.8.9", reason = "png, through ico in tauri-codegen" },
+  {
+    crate = "miniz_oxide@0.8.9",
+    reason = "png, in the picture crate and through ico in tauri-codegen",
+  },
   { crate = "system-deps@7.0.8", reason = "soup3-sys (Linux)" },
   { crate = "windows-sys@0.61.2", reason = "tao and dbus (Windows)" },
   { crate = "windows-link@0.2.1", reason = "the 0.61 windows-sys line (Windows)" },

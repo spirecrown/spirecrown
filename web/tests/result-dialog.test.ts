@@ -6,6 +6,7 @@
 // shows "Waiting for North to accept" until both have asked.").
 import { COMPUTER_TEAMS } from "@spirecrown/engine";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SITE } from "@spirecrown/protocol/downloads";
 import { setAddress } from "../src/address";
 import { PREPARED_TEAMS } from "../src/computer-teams";
 import type { Match } from "../src/match";
@@ -46,6 +47,22 @@ function dialogFor(match: Match, online: OnlineGame | null) {
   document.body.replaceChildren(panel.element, panel.dialog);
   panel.update(match, online);
   return { panel, playAgain, newOpponent, watchOthers };
+}
+
+const PAGE_LINK = "This game's page (opens in a new tab)";
+
+/** The game's page on the site, where the result dialog links it. */
+const pageOf = (id: string | undefined) => `${location.origin}/g/${id}`;
+
+/** The dialog's line about the game's page, if it says anything: its words and its link. */
+function archiveLine() {
+  const line = document.querySelector(".result-archive");
+  if (!isShown(line) || !line.textContent) return null;
+  const link = line.querySelector("a");
+  return {
+    words: (line.textContent ?? "").replace(/\s+/g, " ").trim(),
+    link: [link?.textContent, link?.getAttribute("href")],
+  };
 }
 
 /** A game at a table that South has surrendered. */
@@ -117,6 +134,92 @@ describe("result dialog: an online game", () => {
     expect(shown.map((each) => each.textContent)).toEqual(["Rematch", "New opponent", "New game"]);
     button("New opponent")?.click();
     expect(newOpponent).toHaveBeenCalledOnce();
+  });
+
+  // Game archive plan, test 57: the link shows once the server says the game is written, under
+  // the dice line, with how long the game is kept.
+  it("the result dialog links the game's page once it is archived, and not before", () => {
+    const { table, host, guest } = ended();
+    const { panel } = dialogFor(matchOf(host), host.game);
+    expect(archiveLine()).toBeNull();
+    expect(shownText()).not.toContain("This game's page");
+
+    const { id } = table.game;
+    table.archive();
+    panel.update(matchOf(host), host.game);
+    expect(archiveLine()).toEqual({
+      words:
+        "This game's page (opens in a new tab), to watch it again or share it. It's kept for 30 days.",
+      link: [PAGE_LINK, pageOf(id)],
+    });
+    // A new tab, as the replay's link, so that the room and its rematch stay open.
+    expect(document.querySelector(".result-archive a")?.getAttribute("target")).toBe("_blank");
+    const dice = document.querySelector(".dice");
+    const line = document.querySelector(".result-archive");
+    expect(line?.tagName).toBe("P");
+    expect(dice && line && dice.compareDocumentPosition(line)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+
+    dialogFor(matchOf(guest), guest.game);
+    expect(archiveLine()?.link).toEqual([PAGE_LINK, pageOf(id)]);
+  });
+
+  // The apps have one window and serve no game's page, so there the link goes to the site, which
+  // the app opens in the browser, and the room stays open in the app.
+  it("in the apps, the result dialog links the game's page on the site, in place", () => {
+    const { table, host } = ended();
+    table.archive();
+    vi.stubGlobal("location", new URL("tauri://localhost/play"));
+    try {
+      dialogFor(matchOf(host), host.game);
+      expect(archiveLine()?.link).toEqual(["This game's page", `${SITE}/g/${table.game.id}`]);
+      expect(document.querySelector(".result-archive a")?.hasAttribute("target")).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // The line comes while the dialog is open, so it is a status region that is there, empty, before
+  // it is filled, and a screen reader reads it as it comes (WCAG 4.1.3).
+  it("the result dialog's line about the game's page is read out as it comes", () => {
+    const { table, host } = ended();
+    const { panel } = dialogFor(matchOf(host), host.game);
+    const line = document.querySelector(".result-archive");
+    expect(line?.getAttribute("role")).toBe("status");
+    expect(isShown(line)).toBe(true);
+    expect(line?.textContent).toBe("");
+
+    table.archive();
+    panel.update(matchOf(host), host.game);
+    expect(document.querySelector(".result-archive")).toBe(line);
+    expect(archiveLine()?.link).toEqual([PAGE_LINK, pageOf(table.game.id)]);
+  });
+
+  // Game archive plan, test 57, with a named seat: both players read the account's line.
+  it("the result dialog says a game with a signed-in player is kept while an account exists", () => {
+    const table = openTable();
+    const host = table.player({ role: "host" });
+    host.wire.account = { id: "a", name: "keltz" };
+    host.wire.open();
+    table.settle();
+    const guest = table.player({ role: "guest" });
+    guest.wire.open();
+    table.settle();
+    guest.game.join();
+    table.settle();
+    matchOf(guest).surrender();
+    table.settle();
+    table.archive();
+
+    for (const player of [host, guest]) {
+      dialogFor(matchOf(player), player.game);
+      expect(archiveLine()).toEqual({
+        words:
+          "This game's page (opens in a new tab), to watch it again or share it. It's kept while a player's account exists.",
+        link: [PAGE_LINK, pageOf(table.game.id)],
+      });
+    }
   });
 
   it("result: after an invite game there is no New opponent", () => {
@@ -394,6 +497,25 @@ describe("result dialog: a watched game", () => {
     expect(button("Watch other games")?.classList.contains("primary")).toBe(true);
     expect(button("New game")?.classList.contains("primary")).toBe(false);
     expect(panel.dialog.querySelector(".result-phrases")?.hasAttribute("hidden")).toBe(true);
+  });
+
+  // Game archive plan, test 57, for a spectator: the same line, whenever they came to watch.
+  it("a spectator's result dialog links the game's page once it is archived", () => {
+    const { table, watcher } = watchedToTheEnd();
+    const { panel } = dialogFor(matchOf(watcher), watcher.game);
+    expect(archiveLine()).toBeNull();
+
+    table.archive();
+    panel.update(matchOf(watcher), watcher.game);
+    const late = table.watcher();
+    for (const each of [watcher, late]) {
+      dialogFor(matchOf(each), each.game);
+      expect(archiveLine()).toEqual({
+        words:
+          "This game's page (opens in a new tab), to watch it again or share it. It's kept for 30 days.",
+        link: [PAGE_LINK, pageOf(table.game.id)],
+      });
+    }
   });
 
   it("result: a spectator reads which player wants a rematch", () => {

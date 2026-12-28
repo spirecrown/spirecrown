@@ -7,6 +7,11 @@ export function status(
   return new Response(text, { status: code, headers });
 }
 
+/** The answer to a read: without its body for a HEAD. */
+export function headed(request: Request, response: Response): Response {
+  return request.method === "HEAD" ? new Response(null, response) : response;
+}
+
 /** The 405 for a method other than GET and HEAD, the two a read-only path answers; null for those. */
 export function methodNotAllowed(request: Request): Response | null {
   if (request.method === "GET" || request.method === "HEAD") return null;

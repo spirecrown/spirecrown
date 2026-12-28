@@ -1,6 +1,7 @@
 import { otherSide, SIDES } from "@spirecrown/engine";
 import type { Side } from "@spirecrown/engine";
 import type { TurnTime } from "@spirecrown/protocol";
+import { count } from "@spirecrown/protocol/words";
 import type { Status } from "./connection";
 import { announce, copyField, createNotice, find, setText } from "./dom";
 import type { Match } from "./match";
@@ -55,11 +56,6 @@ const RELOADED: Screen["kind"][] = ["outdated", "replaced", "crowded"];
 /** What a spectator in a game marked delayed reads in place of the clock. */
 const BEHIND = "You see this game one round behind the players, so that no one can coach them.";
 
-/** "1 spectator", "2 spectators": the count and the word, plural but for one. */
-export function counted(count: number, one: string): string {
-  return `${count} ${one}${count === 1 ? "" : "s"}`;
-}
-
 /**
  * The spectators' line: "2 spectators", and for a player of a delayed game, "2 spectators.
  * Spectators see this game one round behind."; nothing while there are none.
@@ -67,8 +63,8 @@ export function counted(count: number, one: string): string {
 function watchersText(game: OnlineGame): string {
   const { watchers, delayed, side } = game;
   if (watchers === 0) return "";
-  const count = counted(watchers, "spectator");
-  return delayed && side ? `${count}. Spectators see this game one round behind.` : count;
+  const watching = count(watchers, "spectator");
+  return delayed && side ? `${watching}. Spectators see this game one round behind.` : watching;
 }
 
 /**

@@ -39,14 +39,28 @@ const QUERY = new RegExp(
 /** A control character other than a newline or a tab, which a terminal printing the text would act on. */
 const CONTROL = /[^\P{Cc}\n\t]/gu;
 
+/**
+ * A game's page, `/g/<id>`, as a path or in a URL, such as a stack frame of the page's own inline
+ * script; the line and column after it are kept.
+ */
+const GAME_PAGE = new RegExp(
+  String.raw`(${URL_START}[^/\s]+|(?<![^\s("'\`]))\/g\/[^/?#\s:)"'\`]+`,
+  "gi",
+);
+
 /** Cuts the query and the fragment from every URL in the text: they can hold a game's room or a team. */
 export function withoutQueries(text: string): string {
   return text.replace(QUERY, "$1$2");
 }
 
-/** The text as a report keeps it: without control characters, and without queries. */
+/** Cuts the id from every game's page in the text, leaving `/g/`: the id is the game's link. */
+export function withoutGameIds(text: string): string {
+  return text.replace(GAME_PAGE, "$1/g/");
+}
+
+/** The text as a report keeps it: without control characters, queries, and games' ids. */
 export function scrubbed(text: string): string {
-  return withoutQueries(text.replace(CONTROL, ""));
+  return withoutGameIds(withoutQueries(text.replace(CONTROL, "")));
 }
 
 /** The error's stack, or "" for none: it is a string in every browser, but anything can be assigned to it. */
@@ -55,7 +69,7 @@ export function stackOf(error: Error): string {
 }
 
 /**
- * The report of what was thrown, cut to the limits, and scrubbed. It is cut first, so that a huge
+ * The report of what was thrown, cut to the limits, and scrubbed, its page too. It is cut first, so that a huge
  * message costs no more than one at the limit: a URL cut in half still loses its query. `at` is
  * where it was thrown (`file:line:column`) when it has no stack.
  */
@@ -83,6 +97,6 @@ export function errorReport(
     message: scrubbed(message.slice(0, REPORT_LIMITS.message)),
     stack: scrubbed(stack.slice(0, REPORT_LIMITS.stack)),
     build: build.slice(0, REPORT_LIMITS.build),
-    page: page.slice(0, REPORT_LIMITS.page),
+    page: scrubbed(page.slice(0, REPORT_LIMITS.page)),
   };
 }

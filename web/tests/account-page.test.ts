@@ -11,7 +11,7 @@ import {
 } from "@simplewebauthn/browser";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AccountData, Notice, Standing } from "@spirecrown/protocol";
+import type { AccountData, GameHistory, Notice, Standing } from "@spirecrown/protocol";
 import type { AccountView } from "../src/account-api";
 import { PROBLEMS } from "../src/account-api";
 import { ACCOUNT_KEY } from "../src/account-link";
@@ -25,7 +25,16 @@ import type { SiteStore } from "../src/storage";
 import { LEDGER_KEY } from "../src/sync";
 import { loadTeams, saveTeams } from "../src/team-store";
 import type { SavedTeam } from "../src/team-store";
-import { button, CONTACT, isShown, loadSheets, polyfillDialogs, showPage } from "./dom-helpers";
+import { ENDED, listing } from "./archive-helpers";
+import {
+  button,
+  CONTACT,
+  isShown,
+  loadSheets,
+  polyfillDialogs,
+  shownText,
+  showPage,
+} from "./dom-helpers";
 import { answer, ok, refused, sent, settle, standInServer, waiting } from "./fetch-helpers";
 import type { Reply } from "./fetch-helpers";
 import { memory, ROOM, START } from "./helpers";
@@ -41,6 +50,9 @@ const DAY_9 = Date.UTC(2026, 11, 9, 12);
 const DAY_10 = Date.UTC(2026, 11, 10, 12);
 const CODES = Array.from({ length: 10 }, (_v, each) => `7KQ2-MXW9-PD3R-T8BN-4HCA-ZE6${each}`);
 const CHALLENGE = "c".repeat(43);
+const GAMES = "GET /api/account/games";
+const DATA_WORDS =
+  "Download your account's data as a JSON file you can read or take elsewhere: your name, passkeys, sign-ins, teams, settings, your games, the moderators' notices, and the reports you've sent.";
 const OPTIONS = ok({ challenge: CHALLENGE, options: { challenge: "x", rp: { id: "localhost" } } });
 
 function view(passkeys = 1, change: Partial<AccountView> = {}): AccountView {
@@ -148,10 +160,16 @@ function downloads() {
   };
 }
 
-/** Signs up as keltz with the terms ticked, the server claiming `claimed` seats. */
-async function signUp(claimed = 0): Promise<void> {
+/**
+ * Signs up as keltz with the terms ticked, the server claiming `claimed` seats in play and keeping
+ * `kept` finished games.
+ */
+async function signUp(claimed = 0, kept = 0): Promise<void> {
   answer("POST /api/sign-up/options", OPTIONS);
-  answer("POST /api/sign-up", { status: 201, body: { name: "keltz", codes: CODES, claimed } });
+  answer("POST /api/sign-up", {
+    status: 201,
+    body: { name: "keltz", codes: CODES, claimed, kept },
+  });
   vi.mocked(startRegistration).mockResolvedValue({ id: "made" } as never);
   await makeAccount();
 }
@@ -609,8 +627,9 @@ describe("account page", () => {
     document.querySelectorAll<HTMLButtonElement>(".passkey-list button")[1]?.click();
     await settle();
     expect(said).toBe("Confirm it's you with your passkey.");
-    // Corrected for moderation: the page reads the player's reports after the account.
-    expect(sent.map(({ key }) => key).slice(2)).toEqual([
+    // Corrected for moderation and the game archive: the page reads the player's reports and
+    // games after the account.
+    expect(sent.map(({ key }) => key).slice(3)).toEqual([
       "DELETE /api/account/passkeys/p2",
       "POST /api/account/confirm/options",
       "POST /api/account/confirm",
@@ -1204,6 +1223,7 @@ describe("account page: sync", () => {
       recoveryCodesLeft: 10,
       teams: [{ id: "t1", name: "Rush", code: "1AB", changedAt: "2026-12-10T11:00:00.000Z" }],
       settings: { scheme: "dark" },
+      games: [],
       notices: [],
       reportsSent: [],
     };
@@ -1358,15 +1378,16 @@ describe("account page: sync", () => {
     expect(text(".sync-status")).toBe("Everything on this browser is in your account.");
   });
 
-  // Plan, test 53: the dialog's text, and the paragraph above its button.
-  it("account page: the deletion dialog says what is erased and what stays", async () => {
+  // Plan, test 53: the dialog's text, and the paragraph above its button. Game archive plan,
+  // test 63: both now say what happens to the account's games.
+  it("account page: the deletion paragraph and dialog say what happens to games", async () => {
     await open({ signedIn: view() });
     expect(text(".signed-in")).toContain(
-      "Deleting your account erases it at once, with your passkeys, your recovery codes, and the teams and settings kept with it. The teams and settings on this browser stay here, and so do games saved on this device.",
+      "Deleting your account erases it at once, with your passkeys, your recovery codes, and the teams and settings kept with it. Your games leave the archive, except games against another account, which stay for that player with you shown as Deleted player. The teams and settings on this browser stay here, and so do games saved on this device.",
     );
     await press("Delete account…");
     expect(text("#delete-text")).toBe(
-      "This erases your account, your passkeys, your recovery codes, and the teams and settings kept with your account at once. It can't be undone. No one can take the name keltz after you. The teams and settings on this browser stay here. An online game you're playing keeps your name until it ends.",
+      "This erases your account, your passkeys, your recovery codes, and the teams and settings kept with your account at once. Your games leave the archive, except games against another account, which stay for that player with you shown as Deleted player. It can't be undone. No one can take the name keltz after you. The teams and settings on this browser stay here. An online game you're playing keeps your name until it ends.",
     );
     expect(document.querySelector(".delete-dialog")?.getAttribute("aria-describedby")).toBe(
       "delete-text",
@@ -1404,9 +1425,201 @@ describe("account page: sync", () => {
     expect(text(".sync")).toContain(
       "Your saved teams and your settings follow your account to every browser you sign in on. When one changes in two places, the later change is kept.",
     );
-    expect(text(".data")).toContain(
-      "Download your account's data as a JSON file you can read or take elsewhere: your name, passkeys, sign-ins, teams, settings, the moderators' notices, and the reports you've sent.",
-    );
+    expect(text(".data")).toContain(DATA_WORDS);
     expect(button("Download my data")?.type).toBe("button");
+  });
+});
+
+// The game archive plan's tests 59 to 64, each named by its number. The plan names the section's
+// words and not its classes, so the tests find it by its heading, "Your games".
+describe("account page: your games", () => {
+  const INTRO =
+    "Online games you finish while signed in are kept here, newest first. Anyone with a game's link can open it.";
+  const HOUR = 60 * 60 * 1000;
+
+  /** The section named by the heading "Your games". */
+  function games(): Element {
+    const found = [...document.querySelectorAll("section[aria-labelledby]")].find(
+      (section) => text(`#${section.getAttribute("aria-labelledby")}`) === "Your games",
+    );
+    if (!found) throw new Error("no section is named Your games");
+    return found;
+  }
+
+  /** Each game listed: its words, its link's words, and where the link goes. */
+  function listed() {
+    return [...games().querySelectorAll("li")].map((item) => {
+      const link = item.querySelector("a");
+      const words = item.textContent?.replace(/\s+/g, " ").trim();
+      return [words, link?.textContent, link?.getAttribute("href")];
+    });
+  }
+
+  function older(): HTMLButtonElement | undefined {
+    return [...games().querySelectorAll("button")].find(
+      (each) => isShown(each) && each.textContent === "Show older games",
+    );
+  }
+
+  function history(list: GameHistory["games"], next: string | null = null): Reply {
+    return ok({ games: list, next } satisfies GameHistory);
+  }
+
+  // Plan, test 59.
+  it("Your games lists the account's games as links, newest first", async () => {
+    answer(
+      GAMES,
+      history([
+        listing(),
+        listing({
+          id: "a1b2c3d4e5",
+          endedAt: DAY_9,
+          side: "south",
+          opponent: { kind: "account", name: "ann" },
+          outcome: "lost",
+          turns: 7,
+          turnTime: "long",
+        }),
+      ]),
+    );
+    await open({ signedIn: view() });
+    expect(isShown(games())).toBe(true);
+    expect(shownText(games())).toContain(INTRO);
+    expect(listed()).toEqual([
+      [
+        "10 December 2026: won against Guest as North, 42 turns",
+        "10 December 2026: won against Guest as North",
+        `/g/${ROOM}`,
+      ],
+      [
+        "9 December 2026: lost against ann as South, 7 turns",
+        "9 December 2026: lost against ann as South",
+        "/g/a1b2c3d4e5",
+      ],
+    ]);
+    expect(older()).toBeUndefined();
+    expect(shownText(games())).not.toContain("No games yet.");
+  });
+
+  // Plan, test 60. The next page is asked for by the cursor the first answer gave.
+  it("Show older games loads the next page and goes at the end", async () => {
+    const id = (index: number) => `g${String(index).padStart(9, "0")}`;
+    const first = Array.from({ length: 20 }, (_v, index) =>
+      listing({ id: id(index), endedAt: ENDED - index * HOUR }),
+    );
+    const next = `${ENDED - 19 * HOUR}-${id(19)}`;
+    answer(GAMES, history(first, next));
+    answer(`${GAMES}?before=${next}`, history([listing({ id: id(20), endedAt: DAY_9 })]));
+    await open({ signedIn: view() });
+    expect(listed()).toHaveLength(20);
+    expect(older()).toBeDefined();
+
+    older()?.click();
+    await settle();
+    expect(sent.filter(({ key }) => key.startsWith(GAMES)).map(({ key }) => key)).toEqual([
+      GAMES,
+      `${GAMES}?before=${next}`,
+    ]);
+    expect(listed().map(([, , href]) => href)).toEqual(
+      Array.from({ length: 21 }, (_v, index) => `/g/${id(index)}`),
+    );
+    expect(older()).toBeUndefined();
+  });
+
+  // Plan, test 61.
+  it("no games yet, and a failed load", async () => {
+    answer(GAMES, history([]));
+    await open({ signedIn: view() });
+    expect(shownText(games())).toContain(
+      "No games yet. Online games you finish while signed in appear here.",
+    );
+    expect(listed()).toEqual([]);
+    expect(older()).toBeUndefined();
+
+    answer(GAMES, refused(429, "rate"), history([listing()]));
+    await open({ signedIn: view() });
+    expect(shownText(games())).toContain(PROBLEMS.rate);
+    expect(PROBLEMS.rate).toBe("Too many tries from your network. Wait a minute and try again.");
+    expect(shownText(games())).not.toContain("No games yet.");
+    expect(listed()).toEqual([]);
+    const again = [...games().querySelectorAll("button")].find(
+      (each) => isShown(each) && each.textContent === "Try again",
+    );
+    if (!again) throw new Error("the section has no Try again");
+    again.click();
+    await settle();
+    expect(listed()).toHaveLength(1);
+    expect(shownText(games())).not.toContain(PROBLEMS.rate);
+  });
+
+  /** The section's shown button with these words. */
+  function shownButton(words: string): HTMLButtonElement {
+    const found = [...games().querySelectorAll("button")].find(
+      (each) => isShown(each) && each.textContent === words,
+    );
+    if (!found) throw new Error(`the section has no ${words}`);
+    return found;
+  }
+
+  // A pressed button that the answer hides passes the focus on rather than drop it to the page
+  // (WCAG 2.4.3): Show older games to Try again, and Try again to the first game it shows.
+  it("Show older games and Try again keep the focus when they are hidden", async () => {
+    const next = `${ENDED}-${ROOM}`;
+    answer(GAMES, history([listing()], next));
+    answer(
+      `${GAMES}?before=${next}`,
+      refused(429, "rate"),
+      history([listing({ id: "a1b2c3d4e5", endedAt: DAY_9 })]),
+    );
+    await open({ signedIn: view() });
+
+    shownButton("Show older games").focus();
+    shownButton("Show older games").click();
+    await settle();
+    expect(document.activeElement).toBe(shownButton("Try again"));
+
+    shownButton("Try again").click();
+    await settle();
+    expect(document.activeElement?.getAttribute("href")).toBe("/g/a1b2c3d4e5");
+
+    answer(GAMES, refused(429, "rate"), history([listing()]));
+    await open({ signedIn: view() });
+    shownButton("Try again").focus();
+    shownButton("Try again").click();
+    await settle();
+    expect(document.activeElement?.getAttribute("href")).toBe(`/g/${ROOM}`);
+  });
+
+  // Plan, test 62. The line about games in play comes first when both apply.
+  it("the sign-up line says how many finished games were kept", async () => {
+    const inPlay = "The online game you're playing here now shows your name.";
+    const two = "Your 2 finished online games from this browser are now kept with your account.";
+    const one = "Your finished online game from this browser is now kept with your account.";
+    const codes = () => shownText(document.querySelector(".codes") ?? undefined);
+
+    await open();
+    await signUp(0, 2);
+    expect(codes()).toContain(two);
+    expect(codes()).not.toContain(inPlay);
+
+    await open();
+    await signUp(0, 1);
+    expect(codes()).toContain(one);
+
+    await open();
+    await signUp(1, 2);
+    expect(codes()).toContain(inPlay);
+    expect(codes().indexOf(two)).toBeGreaterThan(codes().indexOf(inPlay));
+
+    await open();
+    await signUp(1, 0);
+    expect(codes()).toContain(inPlay);
+    expect(codes()).not.toContain("kept with your account");
+  });
+
+  // Plan, test 64.
+  it("the data paragraph names your games", async () => {
+    await open({ signedIn: view() });
+    expect(text(".data")).toContain(DATA_WORDS);
   });
 });

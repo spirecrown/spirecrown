@@ -1,5 +1,6 @@
 import { effects, unitIn, UNITS } from "@spirecrown/engine";
 import type { Direction, Forecast, GameState, Side, UnitState } from "@spirecrown/engine";
+import { GUEST_GAME_DAYS } from "@spirecrown/protocol";
 import { tokenBody, turned, unitSwatch } from "./grid";
 import { anyDialogOpen, html, setText, svg, term } from "./dom";
 import type { Match, MatchView, Mode } from "./match";
@@ -19,7 +20,7 @@ import { teamLink } from "./team-code";
 import type { SavedTeam } from "./team-store";
 import type { OnlineGame } from "./online";
 import type { Look } from "./settings";
-import { inApp } from "./site";
+import { inApp, siteOrigin } from "./site";
 import { unitHref } from "./unit-links";
 import { pointAt, READ_MORE, rulesLink } from "./how-to-play";
 import { createSummary } from "./summary-view";
@@ -28,7 +29,7 @@ import { createSummary } from "./summary-view";
 const HOLD_MS = 1000;
 
 /** The dice check at the end of an online game: null while the seed is on its way. */
-function diceText(checked: boolean | null): string {
+export function diceText(checked: boolean | null): string {
   if (checked === null) return "Checking the dice…";
   return checked
     ? "Dice checked: every roll came from the seed the server fixed before the game."
@@ -188,6 +189,19 @@ function canRematch(online: OnlineGame): boolean {
 }
 
 /**
+ * A link from the result dialog. On the site it opens a new tab, and says so, so that an online
+ * game's room stays open. The apps have one window, so there it opens in place, and a link to
+ * the site opens in the browser.
+ */
+function aside(link: HTMLAnchorElement, app = inApp()): HTMLAnchorElement {
+  if (!app) {
+    link.target = "_blank";
+    link.append(" (opens in a new tab)");
+  }
+  return link;
+}
+
+/**
  * The side to move, the timer, the selected unit, the actions, and the result dialog. After an
  * online game the dialog offers `rematch` and checks the dice, and after an arena game it offers
  * `newOpponent` too; after a watched game it offers `watchOthers` in their place. `playAgain`
@@ -314,6 +328,16 @@ export function createPanel(
   const heading = html(doc, "h2", { id: "result-heading" });
   const ending = html(doc, "p", { id: "result-ending" });
   const dice = html(doc, "p", { class: "dice", role: "status" });
+  const archiveLink = aside(html(doc, "a", {}, "This game's page"));
+  const archiveKept = doc.createTextNode("");
+  const archiveWords = [
+    archiveLink,
+    doc.createTextNode(", to watch it again or share it. "),
+    archiveKept,
+  ];
+  // A status region shown with the dice line and filled once the game is written, so that the
+  // link is read out as it comes (WCAG 4.1.3).
+  const archive = html(doc, "p", { class: "result-archive", role: "status" });
   const asked = html(doc, "p", { class: "rematch-line", role: "status" });
   // Built once and only reworded, so that a redraw doesn't drop the focus on the link.
   const fieldedWords = html(doc, "span");
@@ -350,6 +374,7 @@ export function createPanel(
     ending,
     fieldedLine,
     dice,
+    archive,
     asked,
     // Filled by createPhrases after an online game.
     html(doc, "div", {
@@ -446,14 +471,15 @@ export function createPanel(
   }
 
   /**
-   * The dialog's online parts: the dice check and the rematch, or for a spectator the dice check
-   * and the way to other games, or none after a local game.
+   * The dialog's online parts: the dice check, the game's page once the archive holds it, and the
+   * rematch, or for a spectator the dice check, the page, and the way to other games, or none
+   * after a local game.
    */
   function showOnline(online: OnlineGame | null): void {
     const { screen } = online ?? {};
     const over = screen?.kind === "over" ? screen : null;
     const watcher = online?.role === "watcher";
-    for (const part of [dice, asked]) part.hidden = !over;
+    for (const part of [dice, archive, asked]) part.hidden = !over;
     rematchButton.hidden = !over || watcher;
     opponentButton.hidden = !over || online?.role !== "paired";
     othersButton.hidden = !over || !watcher;
@@ -461,6 +487,19 @@ export function createPanel(
     again.classList.toggle("primary", !over);
     if (!online || !over) return;
     setText(dice, diceText(over.diceChecked));
+    if (online.archived) {
+      archiveLink.href = new URL(`/g/${online.archived}`, siteOrigin()).href;
+      const { north, south } = online.names;
+      const words =
+        north || south
+          ? "It's kept while a player's account exists."
+          : `It's kept for ${GUEST_GAME_DAYS} days.`;
+      // Changed only when it changes, so that the live region doesn't read it again.
+      if (archiveKept.data !== words) archiveKept.data = words;
+      if (!archive.hasChildNodes()) archive.append(...archiveWords);
+    } else {
+      archive.replaceChildren();
+    }
     setText(asked, watcher ? watcherRematchText(online) : rematchText(online));
     rematchButton.setAttribute("aria-disabled", String(!canRematch(online)));
   }
@@ -556,21 +595,13 @@ export function createPanel(
     }
   }
 
-  /**
-   * Says the game was kept, with a link to its replay; or, given null, that it couldn't be. On the
-   * site the link opens a new tab, so that an online game's room stays open. The apps have one
-   * window, so there it opens in place.
-   */
+  /** Says the game was kept, with a link to its replay; or, given null, that it couldn't be. */
   function showKept(id: string | null, app = inApp()): void {
     if (id === null) {
       kept.replaceChildren("This game couldn't be saved in this browser, so it has no replay.");
       return;
     }
-    const link = html(doc, "a", { href: `/games#g=${id}` }, "Watch the replay");
-    if (!app) {
-      link.target = "_blank";
-      link.append(" (opens in a new tab)");
-    }
+    const link = aside(html(doc, "a", { href: `/games#g=${id}` }, "Watch the replay"), app);
     kept.replaceChildren("Saved in My games. ", link);
   }
 

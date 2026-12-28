@@ -13,6 +13,7 @@
     "budgets": "node scripts/budgets.ts",
     "install-images": "node scripts/install-images.ts",
     "share-image": "node scripts/share-image.ts",
+    "sprites": "node scripts/picture-sprites.ts",
     "stack": "node scripts/stack.ts"
   },
   "dependencies": {

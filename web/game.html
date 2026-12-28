@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <!-- head -->
+    <title>A game of Spirecrown</title>
+    <meta name="description" content="A finished game of Spirecrown, move by move." />
+    <meta name="robots" content="noindex" />
+    <link rel="stylesheet" href="/src/play.css" />
+    <link rel="stylesheet" href="/src/replay.css" />
+    <link rel="stylesheet" href="/src/games.css" />
+    <script type="module" src="/src/start.ts"></script>
+  </head>
+  <body class="games" data-page="game">
+    <header class="play-header">
+      <a class="home" href="/">Spirecrown</a>
+      <nav aria-label="Pages">
+        <a href="/play">Play</a>
+        <a href="/learn">Learn</a>
+        <a href="/team">Teams</a>
+        <a href="/games">My games</a>
+        <a href="/play?arenas">Arenas</a>
+        <a href="/rules">How to play</a>
+        <a href="/units">Units</a>
+        <a class="account-link" href="/account">Sign in</a>
+      </nav>
+    </header>
+    <main class="games-main">
+      <noscript><p class="noscript">Spirecrown needs JavaScript to show a game.</p></noscript>
+      <p class="loading" role="status"></p>
+      <article class="game" hidden>
+        <h1 tabindex="-1"></h1>
+        <p class="game-facts"></p>
+        <p class="game-dice"></p>
+        <p class="game-kept"></p>
+        <div class="game-replay"></div>
+      </article>
+      <section class="game-missing" aria-labelledby="missing-heading" hidden>
+        <h1 id="missing-heading" tabindex="-1">Game not found</h1>
+        <p>
+          There's no game at this link. A game with no signed-in player is kept for 30 days after it
+          ends, and a game leaves the archive when its players delete their accounts.
+        </p>
+        <p><a href="/play">Start a new game</a></p>
+      </section>
+      <div class="game-failed games-alert" role="alert" hidden>
+        <p></p>
+        <button type="button">Try again</button>
+      </div>
+    </main>
+    <!-- footer -->
+  </body>
+</html>

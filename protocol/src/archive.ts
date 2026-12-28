@@ -1,0 +1,91 @@
+// The archive of finished online games: what the server answers for a game and for an account's
+// history, and the words a game's page, its link preview, and the play page's log share.
+import { otherSide, UNITS } from "@spirecrown/engine";
+import type { GameState, Result, Side } from "@spirecrown/engine";
+import type { TurnTime } from "./messages";
+import type { GameRecord } from "./record";
+import { count, gameDay, playerName, SIDE_NAMES } from "./words";
+import type { Player } from "./words";
+
+/** The days a game with no signed-in player is kept after it ends: the roadmap's rule. */
+export const GUEST_GAME_DAYS = 30;
+/** The games an account's history lists at a time. A guess no player has complained of. */
+export const HISTORY_PAGE = 20;
+/** The picture of a game's final board, in pixels: Meta's recommended size for a link preview. */
+export const PICTURE = { width: 1200, height: 630 };
+
+/** A finished game as `GET /api/games/<id>` answers it: its record, and what the archive adds. */
+export interface ArchivedGame extends GameRecord {
+  id: string;
+  endedAt: number;
+  /** When a game with no signed-in player is deleted; null while an account in it exists. */
+  keptUntil: number | null;
+  turnTime: TurnTime;
+  turns: number;
+  players: Record<Side, Player>;
+  seed: string;
+  /** The seed's commitment, as the room sent it to both players before the first roll. */
+  commitment: string;
+  result: Result;
+}
+
+/** One of an account's games, as its history lists it. */
+export interface GameListing {
+  id: string;
+  endedAt: number;
+  side: Side;
+  opponent: Player;
+  outcome: "won" | "lost" | "drew";
+  turns: number;
+  turnTime: TurnTime;
+}
+
+/** A page of an account's history; `next` is the cursor `<endedAt>-<id>` of the page after. */
+export interface GameHistory {
+  games: GameListing[];
+  next: string | null;
+}
+
+type Draw = Extract<Result, { kind: "draw" }>["by"];
+
+const DRAWS: Record<Draw, string> = {
+  units: "The game is a draw: neither side has a unit left that can move and fight (rule 8.3).",
+  passes: "The game is a draw: both players passed three turns in a row (rule 8.4).",
+  "no-contact": "The game is a draw: 30 turns passed with no contact (rule 8.5).",
+};
+
+/** "North wins: South surrendered.", or the draw and its rule. */
+export function describeResult(result: Result): string {
+  if (result.kind === "draw") return DRAWS[result.by];
+  const winner = SIDE_NAMES[result.winner];
+  const loser = SIDE_NAMES[otherSide(result.winner)];
+  return result.by === "surrender"
+    ? `${winner} wins: ${loser} surrendered.`
+    : `${winner} wins: every ${loser} unit that could move is destroyed or paralyzed.`;
+}
+
+const TURN_TIMES: Record<TurnTime, string> = { standard: "Standard", long: "Long" };
+
+/** "keltz against Guest", North first. */
+export function gameTitle({ players }: Pick<ArchivedGame, "players">): string {
+  return `${playerName(players.north)} against ${playerName(players.south)}`;
+}
+
+/** "North wins: South surrendered. Played on 10 December 2026 over 42 turns, with Standard turns." */
+export function gameFacts(
+  game: Pick<ArchivedGame, "result" | "endedAt" | "turns" | "turnTime">,
+): string {
+  const turns = count(game.turns, "turn", "turns");
+  return `${describeResult(game.result)} Played on ${gameDay(game.endedAt)} over ${turns}, with ${TURN_TIMES[game.turnTime]} turns.`;
+}
+
+/** The picture's description: the units each side has left, counting those with no hit points. */
+export function pictureAlt(final: GameState): string {
+  const left = (side: Side) => {
+    const units = final.units.filter(
+      (unit) => unit.side === side && (unit.hp > 0 || UNITS[unit.type].hp === 0),
+    );
+    return count(units.length, `${SIDE_NAMES[side]} unit`, `${SIDE_NAMES[side]} units`);
+  };
+  return `The board at the end of the game, with ${left("north")} and ${left("south")} left.`;
+}

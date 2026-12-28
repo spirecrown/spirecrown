@@ -74,6 +74,7 @@ export const PROBLEMS: Record<Problem | Noticed, string> = {
   "not-found": "That player or report no longer exists.",
   state: "The account changed since you opened it. Here it is now.",
   "teams-full": "Your account can keep 100 teams.",
+  "no-game": "There's no game at this link.",
   // The page never sends these: the server's answer to a request it didn't expect.
   malformed: "Something went wrong. Reload the page and try again.",
   origin: "Something went wrong. Reload the page and try again.",

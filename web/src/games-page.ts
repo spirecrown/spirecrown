@@ -2,6 +2,7 @@
 // of one, with its file and its link. The fragment names the view: none for the list, `#g=<id>`
 // for a kept game, and `#r=…` for the game a link carries, which is kept only when asked.
 import type { GameRecord } from "@spirecrown/protocol";
+import { count } from "@spirecrown/protocol/words";
 import { announce, copyField, finder, html, setText } from "./dom";
 import { describeGame, importedGame } from "./game-store";
 import type { KeptGame, Shelf } from "./game-store";
@@ -34,8 +35,7 @@ function headingOf(game: GameRecord): string {
 
 /** "84 turns.", or "1 turn." */
 function turnsText(game: GameRecord): string {
-  const { turn } = game.final;
-  return `${turn} ${turn === 1 ? "turn" : "turns"}.`;
+  return `${count(game.final.turn, "turn")}.`;
 }
 
 /** "10 December 2026 at 14:05", in the browser's language. */

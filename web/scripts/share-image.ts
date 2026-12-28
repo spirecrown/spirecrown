@@ -2,11 +2,8 @@
 // the mark, the name, and the tagline beside the home page's picture of the board, drawn in
 // Chrome from the site's own CSS and fonts. Run it after the picture is redrawn.
 import { readFile, writeFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
-import { chromium } from "@playwright/test";
+import { drawInChrome, WEB } from "./chrome.ts";
 
-const WEB = new URL("../", import.meta.url);
-const ORIGIN = "https://card.spirecrown.test";
 const OUT = "public/spirecrown-share.png";
 
 const showcase = await readFile(new URL("src/showcase.html", WEB), "utf8");
@@ -65,29 +62,9 @@ const card = `<!doctype html>
   </body>
 </html>`;
 
-console.log("Opening Chrome.");
-const browser = await chromium.launch({ channel: "chrome" });
-try {
-  const page = await browser.newPage({
-    viewport: { width: 1200, height: 630 },
-    deviceScaleFactor: 1,
-    colorScheme: "dark",
-  });
-
+const png = await drawInChrome(card, { width: 1200, height: 630 }, (page) => {
   console.log("Drawing the card.");
-  // The card page, the stylesheets from src, and everything else from public, as the site serves them.
-  await page.route(`${ORIGIN}/**`, (route) => {
-    const { pathname } = new URL(route.request().url());
-    if (pathname === "/") return route.fulfill({ contentType: "text/html", body: card });
-    const folder = pathname.startsWith("/src/") ? "." : "public";
-    return route.fulfill({ path: fileURLToPath(new URL(`${folder}${pathname}`, WEB)) });
-  });
-  await page.goto(`${ORIGIN}/`);
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
-
-  const png = await page.screenshot();
-  await writeFile(new URL(OUT, WEB), png);
-  console.log(`Wrote ${OUT}, 1200 by 630, ${Math.round(png.length / 1024)} KB.`);
-} finally {
-  await browser.close();
-}
+  return page.screenshot();
+});
+await writeFile(new URL(OUT, WEB), png);
+console.log(`Wrote ${OUT}, 1200 by 630, ${Math.round(png.length / 1024)} KB.`);

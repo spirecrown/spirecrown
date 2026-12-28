@@ -4,11 +4,11 @@ import type {
   Level,
   Placement,
   Result,
-  Side,
   UnitState,
   UnitStats,
   UnitType,
 } from "@spirecrown/engine";
+import { SIDE_NAMES } from "@spirecrown/protocol/words";
 import { listOf } from "./lists";
 import type { Look } from "./settings";
 
@@ -86,7 +86,7 @@ export function teamWords(formation: Placement[]): string {
   return listOf(counted);
 }
 
-export const SIDE_NAMES: Record<Side, string> = { north: "North", south: "South" };
+export { SIDE_NAMES };
 
 /** The computer's levels, as the new-game dialog names them. */
 export const LEVEL_NAMES: Record<Level, string> = {

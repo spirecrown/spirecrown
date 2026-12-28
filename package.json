@@ -7,9 +7,9 @@
     "node": ">=24.2"
   },
   "scripts": {
-    "wasm": "pnpm --filter @spirecrown/engine build",
+    "wasm": "pnpm --filter @spirecrown/engine build && pnpm --filter @spirecrown/server wasm",
     "dev": "pnpm wasm && pnpm --filter @spirecrown/server migrate:local && pnpm --filter @spirecrown/web dev",
-    "build": "pnpm -r build",
+    "build": "pnpm wasm && pnpm -r build",
     "test": "pnpm wasm && pnpm -r test",
     "typecheck": "pnpm wasm && pnpm -r typecheck",
     "lint": "eslint .",
@@ -30,6 +30,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "binaryen": "^132.0.0",
     "eslint": "^10.12.0",
     "globals": "^17.13.0",
     "prettier": "^3.9.9",
