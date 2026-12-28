@@ -5,9 +5,15 @@
 // connections, 20 a minute per address in LOBBY_LIMIT: a pairing closes two of them, so the rooms
 // the lobby makes for one address stay within CREATE_LIMIT's 10. And so are watching sockets, 30
 // a minute per address in WATCH_LIMIT, account requests, 30 a minute per address in AUTH_LIMIT,
-// syncs, 30 a minute per account in SYNC_LIMIT, and reads of saved games, 60 a minute per address
-// in ARCHIVE_LIMIT. The numbers for reports and moderation follow the accounts'.
-import { GUEST_GAME_DAYS, SEAT_KEEP_DAYS } from "@spirecrown/protocol";
+// syncs, 30 a minute per account in SYNC_LIMIT, and reads of saved games, profiles, and the
+// leaderboard, 60 a minute per address in ARCHIVE_LIMIT. The numbers for reports and moderation
+// follow the accounts'.
+import {
+  GUEST_GAME_DAYS,
+  LISTED_DAYS,
+  REFRESH_MINUTES,
+  SEAT_KEEP_DAYS,
+} from "@spirecrown/protocol";
 
 /** A command is under 200 bytes and a join under 1 KiB; anything larger closes the socket (1009). */
 export const MESSAGE_BYTES = 4 * 1024;
@@ -161,6 +167,13 @@ export const SYNC_BYTES = 64 * 1024;
  * guess).
  */
 export const TOMBSTONE_MS = 365 * DAY_MS;
+
+/** The leaderboard lists an account while its last rated game ended less than this long ago. */
+export const LISTED_MS = LISTED_DAYS * DAY_MS;
+
+// The Cron Triggers, as wrangler.jsonc lists them; a test holds the two equal.
+export const SWEEP_CRON = "0 4 * * *";
+export const LEADERBOARD_CRON = `*/${REFRESH_MINUTES} * * * *`;
 
 /** A rated arena's wait bonus a step: lichess's pool score, lila `MatchMaking.scala`. */
 export const WAIT_BONUS = 12;

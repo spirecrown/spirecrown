@@ -121,6 +121,8 @@ export {
 } from "./sign-up";
 export type { NameProblem } from "./sign-up";
 export { PHRASES } from "./phrases";
+export { LEADERBOARD_SIZE, LISTED_DAYS, REFRESH_MINUTES } from "./leaderboard";
+export type { Leader, Leaderboard } from "./leaderboard";
 export { INDEXED_GAMES, profileName, profilePath, UNITS_SHOWN } from "./profiles";
 export type { Profile, RatingPoint, Totals, UnitCount } from "./profiles";
 export { changeSentences, changeText, isRatable, playerText, ratingText } from "./ratings";
@@ -149,5 +151,5 @@ export { turnLimit } from "./turns";
 export { REPORT_BYTES, withoutQueries } from "./report";
 export type { ErrorReport } from "./report";
 export { PROTOCOL_VERSION } from "./version";
-export { count, day, gameDay, playerName, SIDE_NAMES } from "./words";
+export { count, day, dayAndTime, gameDay, playerName, SIDE_NAMES } from "./words";
 export type { Player } from "./words";

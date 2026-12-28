@@ -15,7 +15,7 @@ import { showGame } from "../src/game-page";
 import { diceText } from "../src/panel";
 import { createSettings } from "../src/settings";
 import { archivedGame, GAME } from "./archive-helpers";
-import { button, isShown, shownText, showPage } from "./dom-helpers";
+import { button, shown, shownText, showPage, text } from "./dom-helpers";
 import { memory } from "./helpers";
 import { answer, ok, refused, sent, settle, standInServer } from "./fetch-helpers";
 import { CHANGES } from "./helpers";
@@ -28,14 +28,6 @@ const MISSING =
   "There's no game at this link. A game with no signed-in player is kept for 30 days after it ends, and a game leaves the archive when its players delete their accounts.";
 
 standInServer();
-
-function text(selector: string): string {
-  return document.querySelector(selector)?.textContent?.replace(/\s+/g, " ").trim() ?? "";
-}
-
-function shown(selector: string): boolean {
-  return isShown(document.querySelector(selector));
-}
 
 /** Which of the page's three states are shown: the game, "Game not found", and the failed load. */
 function states(): boolean[] {

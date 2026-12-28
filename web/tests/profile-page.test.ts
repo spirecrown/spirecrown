@@ -14,7 +14,16 @@ import { ACCOUNT_KEY } from "../src/account-link";
 import { PROBLEMS } from "../src/api";
 import { showProfile } from "../src/profile-page";
 import { ENDED, GAME, listing } from "./archive-helpers";
-import { button, isShown, polyfillDialogs, read, shownText, showPage } from "./dom-helpers";
+import {
+  button,
+  each,
+  polyfillDialogs,
+  read,
+  shown,
+  shownText,
+  showPage,
+  text,
+} from "./dom-helpers";
 import { answer, ok, refused, sent, settle, standInServer } from "./fetch-helpers";
 import type { Reply } from "./fetch-helpers";
 import { fakeStorage } from "./helpers";
@@ -66,21 +75,6 @@ function profile(over: Partial<Open> = {}): Open {
 
 function history(games: GameHistory["games"] = [], next: string | null = null): Reply {
   return ok({ games, next } satisfies GameHistory);
-}
-
-function text(selector: string): string {
-  return document.querySelector(selector)?.textContent?.replace(/\s+/g, " ").trim() ?? "";
-}
-
-function shown(selector: string): boolean {
-  return isShown(document.querySelector(selector));
-}
-
-/** The words of each element found, as they read. */
-function each(selector: string): string[] {
-  return [...document.querySelectorAll(selector)].map(
-    (found) => found.textContent?.replace(/\s+/g, " ").trim() ?? "",
-  );
 }
 
 /** Which of the page's three states are shown: the profile, No such player, and the failed load. */
@@ -396,12 +390,20 @@ describe("profile page", () => {
 // The column's margin and padding are play.css's alone, so that its phone rule narrows the
 // profile's whichever sheet a build puts first.
 describe("profile.css", () => {
-  it("profile.css: the profile's column takes its padding from play.css, phone width included", () => {
-    expect(read("src/profile.css")).not.toMatch(/\.profile-main\s*\{[^}]*(margin|padding)/);
+  // Leaderboard plan: the leaderboard takes the profile's column, so both pages' rules are
+  // play.css's alone.
+  it("profile.css: the profile's and the leaderboard's column take their padding from play.css, phone width included", () => {
+    for (const sheet of ["src/profile.css", "src/leaderboard.css"]) {
+      const rules = read(sheet).replace(/\/\*[^]*?\*\//g, "");
+      expect(rules, sheet).not.toMatch(/\.(profile|leaderboard)-main\b/);
+    }
     const play = read("src/play.css");
-    expect(play).toMatch(/\.profile-main\s*\{[^}]*padding: 1rem 1\.25rem 2rem/);
     expect(play).toMatch(
-      /@media \(max-width: 30rem\)\s*\{[^}]*\.profile-main\s*\{\s*padding-inline: 0\.75rem/,
+      /\.profile-main,\s*\.leaderboard-main\s*\{[^}]*padding: 1rem 1\.25rem 2rem/,
+    );
+    expect(play).toMatch(/\.profile-main,\s*\.leaderboard-main\s*\{[^}]*max-width: 44rem/);
+    expect(play).toMatch(
+      /@media \(max-width: 30rem\)\s*\{[^}]*\.profile-main,\s*\.leaderboard-main\s*\{\s*padding-inline: 0\.75rem/,
     );
   });
 });

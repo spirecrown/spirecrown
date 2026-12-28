@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { versioned } from "@spirecrown/protocol/version";
 import { TEAM } from "../../protocol/tests/helpers";
 import { ACCOUNT_ROUTES } from "../src/accounts";
+import { SWEEP_CRON } from "../src/limits";
 import worker from "../src/worker";
 import { softPasskey } from "./authenticator";
 import type { SoftPasskey } from "./authenticator";
@@ -630,6 +631,8 @@ describe("guarding the routes", () => {
     }
   });
 
+  // Leaderboard plan, test 13: a scheduled run picks its job by its expression, so the run is the
+  // daily trigger's, by SWEEP_CRON.
   it("the daily sweep deletes expired sessions, challenges, and app codes, and nothing else", async () => {
     const { cookie } = await signUp("keltz");
     await signIn((await signUp("other")).passkey);
@@ -648,7 +651,7 @@ describe("guarding the routes", () => {
       ["sessions", "challenges", "app_codes"].map((table) => rows(`SELECT * FROM ${table}`)),
     );
 
-    await worker.scheduled(createScheduledController({ cron: "0 4 * * *" }), env);
+    await worker.scheduled(createScheduledController({ cron: SWEEP_CRON }), env);
 
     for (const [index, table] of ["sessions", "challenges", "app_codes"].entries()) {
       const left = await rows<{ expires_at: number }>(`SELECT * FROM ${table}`);

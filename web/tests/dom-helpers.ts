@@ -16,7 +16,8 @@ export type Page =
   | "learn"
   | "account"
   | "mod"
-  | "profile";
+  | "profile"
+  | "leaderboard";
 
 /** Every page of web/, each an input of the build. */
 export const PAGES = [
@@ -24,6 +25,7 @@ export const PAGES = [
   "game.html",
   "games.html",
   "index.html",
+  "leaderboard.html",
   "learn.html",
   "mod.html",
   "play.html",
@@ -172,6 +174,21 @@ export function isShown(element: Element | null | undefined): element is Element
  */
 export function frame(): Promise<void> {
   return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+}
+
+/** Whether the element this selector finds is shown. */
+export function shown(selector: string): boolean {
+  return isShown(document.querySelector(selector));
+}
+
+/** The words of the element this selector finds, as they read, shown or not; none if there is none. */
+export function text(selector: string): string {
+  return words(document.querySelector(selector));
+}
+
+/** The words of each element this selector finds, as they read. */
+export function each(selector: string): string[] {
+  return [...document.querySelectorAll(selector)].map(words);
 }
 
 /** The shown button with these words on it. */

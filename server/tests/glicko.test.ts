@@ -2,7 +2,9 @@
 // decay, and a hand-run of the algorithm. Each test names the test of the ratings plan it is.
 import { describe, expect, it } from "vitest";
 import type { Result, Side } from "@spirecrown/engine";
+import { INDEXED_GAMES } from "@spirecrown/protocol";
 import {
+  bounded,
   grown,
   MAX_DEVIATION,
   MAX_VOLATILITY,
@@ -13,6 +15,7 @@ import {
   ratePeriod,
   ratingView,
   START,
+  viewOf,
 } from "../src/glicko";
 import type { Glicko } from "@spirecrown/protocol";
 import type { Rated } from "../src/glicko";
@@ -183,5 +186,19 @@ describe("Glicko-2", () => {
       rating: 1500,
       provisional: true,
     });
+  });
+
+  // The leaderboard lists only settled ratings, and search engines may read it, while a profile
+  // with fewer than INDEXED_GAMES games is kept from them. A game adds at most 1/4 to 1/φ² on the
+  // Glicko-2 scale (g ≤ 1, E(1 − E) ≤ 1/4), and from the start's 500 a deviation of 110 needs
+  // about 2.37 more, so no one is listed before their tenth rated game. The fastest way down,
+  // equal ratings against the narrowest deviation there is, is still provisional after ten.
+  it("a rating settles only after INDEXED_GAMES rated games", () => {
+    let player = START;
+    for (let game = 1; game <= INDEXED_GAMES; game++) {
+      const opponent = { rating: player.rating, deviation: MIN_DEVIATION };
+      player = bounded(ratePeriod(player, [{ opponent, score: game % 2 === 1 ? 1 : 0 }]));
+      expect(viewOf(player).provisional, `after game ${game}`).toBe(true);
+    }
   });
 });

@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { polyfillDialogs, showPage } from "./dom-helpers";
 import type { Page } from "./dom-helpers";
 
-// start.ts is the script play.html, team.html, units.html, games.html, game.html, and profile.html
-// load. It runs as it is imported, against the page it is in, so each test puts a page in the
-// document and then imports it.
+// start.ts is the script play.html, team.html, units.html, games.html, game.html, profile.html, and
+// leaderboard.html load. It runs as it is imported, against the page it is in, so each test puts a
+// page in the document and then imports it.
 
 const PAGES = [
   "play",
@@ -14,6 +14,7 @@ const PAGES = [
   "games",
   "game",
   "profile",
+  "leaderboard",
 ] as const satisfies readonly Page[];
 
 const LOADING = "Loading the game…";
@@ -31,6 +32,10 @@ const GAMES_FAILED =
 const PROFILE_LOADING = "Loading the profile…";
 const PROFILE_FAILED =
   "The profile couldn't load. Reload to try again; if it keeps happening, check your connection.";
+
+const LEADERBOARD_LOADING = "Loading the leaderboard…";
+const LEADERBOARD_FAILED =
+  "The leaderboard couldn't load. Reload to try again; if it keeps happening, check your connection.";
 
 /**
  * Opens the page and runs start.ts on it. Every page module is stood in for: `load` is how the
@@ -81,11 +86,12 @@ afterEach(() => {
 describe("start: loading the page", () => {
   // The unit guide: the units page has its own loading line and failure alert. The replays row
   // gives My games its own as well, and the profiles row a profile, whose heading is empty until
-  // the profile arrives.
+  // the profile arrives. The leaderboard's are its own too.
   it.each([
     ["units", UNITS_LOADING, UNITS_FAILED, "Units"],
     ["games", GAMES_LOADING, GAMES_FAILED, "My games"],
     ["profile", PROFILE_LOADING, PROFILE_FAILED, ""],
+    ["leaderboard", LEADERBOARD_LOADING, LEADERBOARD_FAILED, "Leaderboard"],
   ] as const)(
     "start: %s.html says its own loading words, and if it can't load, its own alert with Reload",
     async (page, loadingWords, failedWords, heading) => {
@@ -114,8 +120,8 @@ describe("start: loading the page", () => {
   );
 
   // Plan: start reads data-page and imports ./play or ./team. Game archive: or ./game. Profiles:
-  // or ./profile.
-  it.each(["play", "team", "game", "profile"] as const)(
+  // or ./profile. Leaderboard: or ./leaderboard.
+  it.each(["play", "team", "game", "profile", "leaderboard"] as const)(
     "start: on %s.html it loads that page's module and no other",
     async (page) => {
       const { asked } = await open(page, async () => undefined);

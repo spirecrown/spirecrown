@@ -3,6 +3,7 @@ import { apply, createGame, UNITS } from "@spirecrown/engine";
 import type { GameState, Result, UnitState } from "@spirecrown/engine";
 import {
   commitTo,
+  dayAndTime,
   gameDay,
   gameFacts,
   gameTitle,
@@ -131,10 +132,17 @@ describe("the archive's words", () => {
       const evening = Date.UTC(2026, 11, 11, 5);
       expect(words.day(evening)).toBe("10 December 2026");
       expect(words.gameDay(evening)).toBe("11 December 2026");
+      expect(words.dayAndTime(evening)).toBe("11 December 2026 at 05:00 UTC");
     } finally {
       if (zone === undefined) delete process.env.TZ;
       else process.env.TZ = zone;
     }
+  });
+
+  // Leaderboard plan: the time of a refresh, on a 24-hour clock in UTC, as the zone it names.
+  it("dayAndTime: the day and the time in UTC, on a 24-hour clock", () => {
+    expect(dayAndTime(Date.UTC(2026, 11, 10, 14, 30))).toBe("10 December 2026 at 14:30 UTC");
+    expect(dayAndTime(Date.UTC(2026, 11, 10, 0, 5))).toBe("10 December 2026 at 00:05 UTC");
   });
 
   // Plan, test 14. A shrub is the type with no hit points.

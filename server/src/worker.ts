@@ -15,7 +15,8 @@ import { browserOf } from "./browser";
 import { countIn, languageFor } from "./counts";
 import { serveDownload } from "./downloads";
 import { serveGame } from "./game-page";
-import { BODY_BYTES } from "./limits";
+import { refreshLeaderboard } from "./leaderboard";
+import { BODY_BYTES, LEADERBOARD_CRON, SWEEP_CRON } from "./limits";
 import { lobbyStub } from "./lobby-object";
 import { logError, logReport } from "./log";
 import { serveProfile } from "./profile-page";
@@ -34,6 +35,12 @@ export { RoomObject } from "./room-object";
 const ROOM_PATH = /^\/api\/rooms\/([^/]+)$/;
 /** A game's page, /g/<id>, and its picture, /g/<id>.png. */
 const GAME_PATH = /^\/g\/([^/.]+)(\.png)?$/;
+
+/** Each Cron Trigger's job, by the expression that fired. */
+const JOBS: Record<string, (db: D1Database, now: number) => Promise<unknown>> = {
+  [SWEEP_CRON]: sweep,
+  [LEADERBOARD_CRON]: refreshLeaderboard,
+};
 
 /** The headers every answer of the Worker carries; `_headers` gives the site's files theirs. */
 const WORKER_HEADERS = {
@@ -290,10 +297,11 @@ export default {
   },
 
   /**
-   * The daily Cron Trigger: expired sessions, challenges, app codes, and guests' games are
-   * deleted, and old resolved reports, deleted teams, and log rows.
+   * The Cron Triggers, each picked by its expression. Daily, expired sessions, challenges, app
+   * codes, and guests' games are deleted, and old resolved reports, deleted teams, and log rows;
+   * every 10 minutes the leaderboard is remade. Any other expression does nothing.
    */
-  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
-    await sweep(env.DB, Date.now());
+  async scheduled(controller: ScheduledController, env: Env): Promise<void> {
+    await JOBS[controller.cron]?.(env.DB, Date.now());
   },
 } satisfies ExportedHandler<Env>;

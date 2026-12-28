@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CaseView, LogEntry, QueueEntry, ReportView } from "@spirecrown/protocol";
 import { PROBLEMS } from "../src/api";
 import { showModeration } from "../src/mod-page";
-import { button, isShown, polyfillDialogs, showPage, shownText } from "./dom-helpers";
+import { button, isShown, polyfillDialogs, shown, showPage, shownText } from "./dom-helpers";
 import { answer, ok, refused, sent, settle, standInServer } from "./fetch-helpers";
 import { memory } from "./helpers";
 import { matchOf, openTable } from "./online-helpers";
@@ -112,10 +112,6 @@ function text(selector: string): string {
 
 function status(): string {
   return text(".mod-status");
-}
-
-function shown(selector: string): boolean {
-  return isShown(document.querySelector(selector));
 }
 
 function cells(row: Element): string[] {

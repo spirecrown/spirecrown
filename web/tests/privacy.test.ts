@@ -289,7 +289,7 @@ describe("privacy: the policy lists what the code keeps", () => {
       COUNT_LIMIT: "the game counts from your IP address",
       AUTH_LIMIT: "these requests from your IP address",
       SYNC_LIMIT: "your account's sync requests",
-      ARCHIVE_LIMIT: "the reads of finished games from your IP address",
+      ARCHIVE_LIMIT: "these reads from your IP address",
     };
     for (const [name, what] of Object.entries(counted)) {
       const { limit, period: seconds } =

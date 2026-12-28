@@ -645,6 +645,9 @@ describe("the data download", () => {
       app_codes: "lasts one minute, a secret",
       retired_names: "names no account",
       game_units: "names no account; the listed games' records hold their teams",
+      // Leaderboard plan, Decisions: the list is derived from the rating and its changes.
+      leaderboard: "derived from the rating and its changes, which the download has",
+      leaderboard_refreshed: "names no account",
     };
     const listed = [...exported, ...Object.keys(leftOut)];
     const found = await rows<{ name: string }>(

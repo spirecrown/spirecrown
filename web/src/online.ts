@@ -20,7 +20,7 @@ import { apiAddress } from "./address";
 import type { Connection, ConnectionOptions, Status } from "./connection";
 import { Match } from "./match";
 import { loadMuted, loadToken, saveMuted, saveToken } from "./seats";
-import { onPhone, siteOrigin } from "./site";
+import { onPhone, siteAddress } from "./site";
 
 /**
  * Who the player is in the room: the host who made it and sends its link, a guest who opened the
@@ -119,7 +119,7 @@ function playPath(name: "room" | "watch", room: string): string {
  * it. It never carries the seat token.
  */
 export function inviteLink(room: string): string {
-  return new URL(playPath("room", room), siteOrigin()).href;
+  return siteAddress(playPath("room", room));
 }
 
 /**

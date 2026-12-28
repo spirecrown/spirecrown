@@ -84,6 +84,7 @@ export default defineConfig(({ command, isPreview }) => ({
             game: page("game.html"),
             games: page("games.html"),
             index: page("index.html"),
+            leaderboard: page("leaderboard.html"),
             learn: page("learn.html"),
             mod: page("mod.html"),
             play: page("play.html"),

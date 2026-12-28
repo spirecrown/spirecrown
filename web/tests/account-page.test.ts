@@ -32,8 +32,10 @@ import {
   isShown,
   loadSheets,
   polyfillDialogs,
+  shown,
   shownText,
   showPage,
+  text,
 } from "./dom-helpers";
 import { answer, ok, refused, sent, settle, standInServer, waiting } from "./fetch-helpers";
 import type { Reply } from "./fetch-helpers";
@@ -99,10 +101,6 @@ function field(selector: string): HTMLInputElement {
   return found;
 }
 
-function text(selector: string): string {
-  return document.querySelector(selector)?.textContent?.replace(/\s+/g, " ").trim() ?? "";
-}
-
 function status(): string {
   return text(".account-status");
 }
@@ -114,10 +112,6 @@ function errorOf(selector: string): string {
     .map((id) => text(`#${id}`))
     .join(" ")
     .trim();
-}
-
-function shown(selector: string): boolean {
-  return isShown(document.querySelector(selector));
 }
 
 function heading(selector: string): Element | null {

@@ -21,7 +21,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import type { Side } from "@spirecrown/engine";
 import { PROTOCOL_VERSION, startedCount } from "@spirecrown/protocol";
-import type { ArchivedGame, SeekOptions } from "@spirecrown/protocol";
+import type { ArchivedGame, Leaderboard, SeekOptions } from "@spirecrown/protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DUEL } from "../../protocol/tests/helpers";
 import { fromLog, summarize } from "../../server/scripts/summary";
@@ -504,6 +504,25 @@ describe("pnpm dev: the site and the Worker together", () => {
     });
     for (const { game } of both) game.leave();
   }, 90_000);
+
+  // Leaderboard plan, test 22: `vite dev` runs no Cron Trigger by itself, and the Cloudflare
+  // plugin runs one when asked at this address, as server/README.md's curl does. The run is the
+  // Worker's own `scheduled`, picked by the expression in the query.
+  it("dev: the leaderboard is made by its Cron Trigger and read through the dev server", async () => {
+    const started = Date.now();
+    const run = await fetch(`${dev.origin}/cdn-cgi/local/scheduled?cron=*/10+*+*+*+*`);
+    expect(run.status).toBe(200);
+
+    const answered = await fetch(`${dev.origin}/api/leaderboard?v=${PROTOCOL_VERSION}`);
+    expect(answered.status).toBe(200);
+    const { refreshedAt } = (await answered.json()) as Leaderboard;
+    expect(refreshedAt).toEqual(expect.any(Number));
+    expect(refreshedAt).toBeGreaterThanOrEqual(started);
+
+    const page = await fetch(`${dev.origin}/leaderboard`);
+    expect(page.status).toBe(200);
+    expect(/<title>([^<]*)<\/title>/.exec(await page.text())?.[1]).toBe("Leaderboard | Spirecrown");
+  });
 
   // Quick-phrases plan: "two pages through the real Worker".
   it("dev: a phrase said by one player reaches the other through the dev server, and one off the list is refused", async () => {

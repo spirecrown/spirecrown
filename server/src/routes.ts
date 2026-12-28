@@ -29,7 +29,7 @@ export interface Route {
   /**
    * The limit it is counted against by address: AUTH_LIMIT for the ceremonies, the name check,
    * recovery, the app token, a new name, a report, and the data download, and ARCHIVE_LIMIT for
-   * reading saved games.
+   * reading saved games and the leaderboard.
    */
   limited?: "AUTH_LIMIT" | "ARCHIVE_LIMIT";
   /**

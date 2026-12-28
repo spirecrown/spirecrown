@@ -53,6 +53,7 @@ function legalPage({ file, title, description, canonical, h1 }: Legal): Document
   expect(links(nav?.querySelectorAll("a") ?? [])).toEqual([
     ["Play", "/play"],
     ["Teams", "/team"],
+    ["Leaderboard", "/leaderboard"],
     ["Sign in", "/account"],
   ]);
 

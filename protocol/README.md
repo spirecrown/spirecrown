@@ -58,13 +58,17 @@ What the server answers: `SentReport` (a player's own report, and whether a mode
 
 `archive.ts` holds what the server answers for archived games. A game's id is drawn as a room's is (`isGameId`, `newGameId`, in `ids.ts`). `ArchivedGame` is `GET /api/games/:id`'s answer: a `GameRecord` (Record, below), with the end time, `keptUntil` (null while an account in the game exists, else `GUEST_GAME_DAYS`, 30, after the end), turn time, turns, each seat's `Player`, the seed and its commitment, the result, and the `ratings`, each side's change for a rated game (null for a side whose account is gone), or null. `GameListing` and `GameHistory` are a page of an account's games, `HISTORY_PAGE` (20) at a time, with `next`, the cursor `<endedAt>-<id>` of the page after; each listing carries the account's own `RatingChange` in a game that changed it, or null. `gameTitle` ("keltz against Guest", whose parts `gameTitleParts` gives with each name as the caller draws it, a link on the game's page), `gameFacts` (the result, the day, the turns, and the turn time), and `pictureAlt` (the units each side has left) are the words the game's page and its link preview share, and `describeResult` ("North wins: South surrendered.") the words they and the play page's log give a result. `PICTURE` is the size of the picture a link preview shows.
 
-`words.ts`, which loads no engine, so the account page can import it (`@spirecrown/protocol/words`), holds the words the server and the pages both write: `SIDE_NAMES`, `day` ("10 December 2026", in UTC), `count` ("1 turn", "42 turns"), and `playerName` for a `Player` (an account's name, "Guest", or "Deleted player").
+`words.ts`, which loads no engine, so the account page can import it (`@spirecrown/protocol/words`), holds the words the server and the pages both write: `SIDE_NAMES`, `day` ("10 December 2026", in UTC), `count` ("1 turn", "42 turns"), `dayAndTime` ("10 December 2026 at 14:30 UTC"), and `playerName` for a `Player` (an account's name, "Guest", or "Deleted player").
 
 `AccountProblem` gains `no-game`, a sign-up answers `SignedUp` with `kept`, the finished guest games it kept, and `AccountData` gains `games`.
 
 ## Profiles
 
 `profiles.ts`, which imports no Zod and only the engine's types, so the profile page can import it (`@spirecrown/protocol/profiles`), holds what `GET /api/players/<name>` answers. A `Profile` is `open`, with the name, when the account was made, its rating (a `RatingView` with its deviation, rounded up so that it is above 110 exactly when the rating is provisional, and its count of rated games, or null while it is not rated), its `RatingPoint`s (one a UTC day, the rating after that day's last rated game), its `Totals` (games, won, lost, drew), and its `UnitCount`s (in how many of its games it fielded each unit type, at most `UNITS_SHOWN`, 5); or `closed`, with the name alone. `INDEXED_GAMES` (10) is the games a profile needs before search engines may list it, `profilePath(name)` its address, `/@/<name>`, and `profileName(path)` the name an address gives, which the Worker routes by and the page reads.
+
+## Leaderboard
+
+`leaderboard.ts`, which imports no Zod and no engine code, so the leaderboard page can import it (`@spirecrown/protocol/leaderboard`), holds what `GET /api/leaderboard` answers. A `Leaderboard` is `players`, the listed players highest first, each a `Leader` with the name as spelled now and the rating the list holds, and `refreshedAt`, when the list was made, null before the first refresh. `LEADERBOARD_SIZE` (100) is the most it lists, `LISTED_DAYS` (7) how recent a player's last rated game must be, and `REFRESH_MINUTES` (10) how often it is made again.
 
 ## Dice
 

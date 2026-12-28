@@ -120,6 +120,7 @@ const ENTRIES = [
   "game-view",
   "profile",
   "profile-view",
+  "leaderboard",
   "games",
   "keep-game",
   "record-file",
@@ -220,5 +221,13 @@ describe("chunks: what a page loads before it needs it", () => {
       expect(modules).not.toContain("web/src/report-view");
       expect(modules).not.toContain("@spirecrown/engine");
     }
+  });
+
+  // Leaderboard plan: the page "loads no WebAssembly, like the profile page", and only the
+  // protocol's modules that load no Zod.
+  it("chunks: the leaderboard loads no engine and no Zod", () => {
+    const leaderboard = reached("web/src/leaderboard.ts");
+    expect(leaderboard).toContain("web/src/leaderboard-page");
+    for (const name of ["@spirecrown/engine", "zod"]) expect(leaderboard, name).not.toContain(name);
   });
 });
