@@ -12,6 +12,7 @@ import {
   applyPlayed,
   commitTo,
   endedCount,
+  isDaily,
   newGameId,
   newSeed,
   rollAt,
@@ -40,7 +41,13 @@ import type {
 } from "@spirecrown/protocol";
 import type { PushNotice } from "@spirecrown/protocol/notices";
 import type { CountRow } from "./counts";
-import { ARRIVAL_MS, PHRASE_WINDOW_MS, PHRASES_PER_WINDOW } from "./limits";
+import {
+  ARRIVAL_MS,
+  DAILY_WAITING_MS,
+  HURRY_SHARE,
+  PHRASE_WINDOW_MS,
+  PHRASES_PER_WINDOW,
+} from "./limits";
 import { logError } from "./log";
 import { senderOf } from "./push";
 import type { Nudge } from "./push";
@@ -126,6 +133,8 @@ export interface Game {
   archived?: true;
   /** Set once the archive holds a rated game: what its write did to the ratings. */
   ratings?: RatingOutcome;
+  /** The game's end has been told to the players away. */
+  told?: true;
 }
 
 /**
@@ -171,6 +180,35 @@ export interface RoomRecord {
   delayed?: true;
   /** The outbox: finished games the archive has yet to hold. */
   unarchived?: ArchivedRow[];
+  /** A daily room open in the arenas. */
+  listed?: true;
+  /** Its player called the daily game off; the room is deleted at once. */
+  cancelled?: true;
+}
+
+/** How a room was made: by the lobby, for the two accounts it paired, or open in the arenas. */
+export interface Made {
+  from?: "lobby";
+  rated?: [string, string] | null;
+  listed?: true;
+}
+
+/** A daily room's row in D1's index for one seat's account. */
+export interface IndexRow {
+  account: string;
+  /** The other seat's account, null while it is empty. */
+  opponent: string | null;
+  /** Open in the arenas. */
+  arena: boolean;
+  begun: boolean;
+  toMove: boolean;
+  deadline: number | null;
+}
+
+/** An account to tell, and what. */
+export interface Told {
+  account: string;
+  notice: PushNotice;
 }
 
 export interface RoomContext {
@@ -193,13 +231,13 @@ export interface RoomContext {
   count(row: CountRow): void;
 }
 
-/** A notification the room owes a seat that is away on its turn. */
+/** A notification the room owes a seat: on its turn while it is away, or that its daily game began. */
 export interface SeatNudge extends Nudge {
   side: Side;
   /** The seat's phone app, when the server can send to its service. */
   target: PushTarget | null;
-  /** The seat's account, whose browsers are told the turn has begun, and what they are told. */
-  browsers: { account: string; notice: PushNotice } | null;
+  /** The account whose browsers are told, and what they are told. */
+  browsers: Told | null;
 }
 
 /** A message for the sockets in one seat, in both seats, the sender's, or the spectators'. */
@@ -232,6 +270,8 @@ function toWatchers(out: Outgoing[]): Outgoing[] {
   return out.map(({ message }) => ({ to: "watchers", message }));
 }
 
+const CANCELLED: ServerMessage = { type: "cancelled" };
+
 /** One game room: two seats and the game between them, with no Cloudflare API. */
 export class Room {
   readonly #record: RoomRecord;
@@ -242,8 +282,7 @@ export class Room {
     id: string,
     options: RoomOptions,
     now: number,
-    from?: "lobby",
-    rated?: [string, string] | null,
+    { from, rated, listed }: Made = {},
   ): RoomRecord {
     return {
       id,
@@ -253,6 +292,7 @@ export class Room {
       game: null,
       ...(from && { from }),
       ...(rated && { rated, delayed: true }),
+      ...(listed && { listed }),
     };
   }
 
@@ -263,6 +303,10 @@ export class Room {
 
   get record(): RoomRecord {
     return this.#record;
+  }
+
+  get daily(): boolean {
+    return isDaily(this.#record.options.turnTime);
   }
 
   get phase(): Phase {
@@ -278,17 +322,29 @@ export class Room {
     );
   }
 
+  /** In a daily room, the seat whose account this is, else null. */
+  #seatOfAccount(account: Account | null): Side | null {
+    if (!account || !this.daily) return null;
+    return SIDES.find((side) => this.#record.seats[side]?.account?.id === account.id) ?? null;
+  }
+
   /**
-   * Answers hello from a socket in seat `from`: a token that matches a seat takes it back, and
-   * a seated socket that names no seat of its own leaves the one it held.
+   * Answers hello from a socket in seat `from`: a token that matches a seat takes it back, as does
+   * in a daily room the seat's account from any device, and a seated socket that names no seat of
+   * its own leaves the one it held.
    */
-  connect(token: string | null, from: Side | null = null): Reply {
-    const seat = this.seatOf(token);
+  connect(token: string | null, from: Side | null = null, account: Account | null = null): Reply {
+    const seat = this.seatOf(token) ?? this.#seatOfAccount(account);
     // The seat's games are counted as its newest socket's browser asks, the end of this one too.
     if (seat) this.#seat(seat).language = this.#context.language;
     // A player coming back during the grace meets the timeout first, as a command would. The
     // caller gets the whole game below, so only the other seat and the spectators are sent it.
     const timeout = this.#timeoutIfDue();
+    // A daily game lasts days, so its seat takes the account's name and mute as they are now.
+    const held = seat && this.#record.seats[seat];
+    if (held && account && account.id === held.account?.id && this.daily) {
+      held.account = this.#kept(account);
+    }
     const out = seat
       ? timeout.map((each): Outgoing =>
           each.to === "both" ? { ...each, to: otherSide(seat) } : each,
@@ -319,9 +375,11 @@ export class Room {
   }
 
   #receive(seat: Side | null, message: ClientMessage, account: Account | null): Reply {
+    // A message that reaches a room called off while it is being deleted hears so, and nothing more.
+    if (this.#record.cancelled) return { seat, out: [{ to: "caller", message: CANCELLED }] };
     switch (message.type) {
       case "hello":
-        return this.connect(message.token, seat);
+        return this.connect(message.token, seat, account);
       case "join":
         return this.#join(seat, message.team, message.token, account);
       case "command":
@@ -334,6 +392,8 @@ export class Room {
         return { seat, out: [] };
       case "phrase":
         return this.#phrase(seat, message.phrase);
+      case "cancel":
+        return this.#cancel(seat);
     }
   }
 
@@ -358,12 +418,13 @@ export class Room {
   }
 
   /**
-   * What a report from the seat this token holds names: the opponent's account and a copy of the
-   * game, with both seats' names. A token with no seat or a guest opponent can't report, and
-   * neither can a game not over: one not begun, or a rematch begun since the game the player saw.
+   * What a report from the seat this token holds, or in a daily room the reporter's account holds,
+   * names: the opponent's account and a copy of the game, with both seats' names. A token with no
+   * seat or a guest opponent can't report, and neither can a game not over: one not begun, or a
+   * rematch begun since the game the player saw.
    */
-  report(token: string): Reported | "no-seat" | "guest" | "not-over" {
-    const reporter = this.seatOf(token);
+  report(token: string | null, account: Account): Reported | "no-seat" | "guest" | "not-over" {
+    const reporter = this.seatOf(token) ?? this.#seatOfAccount(account);
     if (!reporter) return "no-seat";
     const { game, options, seats } = this.#record;
     if (!game || game.state.result === null) return "not-over";
@@ -431,10 +492,11 @@ export class Room {
   /**
    * A socket in this seat closed. Rule 8.8 is applied by the turn timer, so a seat left with no
    * socket only tells the other seat, and takes back its ask for a rematch: a rematch starts only
-   * between two players who are there.
+   * between two players who are there. In a daily room, whose players come and go over days, it
+   * changes nothing.
    */
   disconnect(seat: Side): Outgoing[] {
-    if (this.#context.connected(seat)) return [];
+    if (this.daily || this.#context.connected(seat)) return [];
     const left = this.#record.seats[seat];
     if (left) left.rematch = false;
     return this.#everyone(null, seat);
@@ -448,23 +510,34 @@ export class Room {
   }
 
   nextWake(): number {
-    const { game, createdAt, from } = this.#record;
-    if (!game) return createdAt + (from === "lobby" ? ARRIVAL_MS : WAITING_LIFE);
+    const { game, createdAt, cancelled } = this.#record;
+    if (cancelled) return this.#context.now();
+    if (!game) return createdAt + this.#waitingLife();
     if (game.endedAt !== null) return game.endedAt + FINISHED_LIFE;
     const hurry = this.#hurryAt(game);
     return hurry !== null && hurry > this.#context.now() ? hurry : game.deadline + GRACE;
   }
 
+  /** How long a room waits for its second player: a lobby room ARRIVAL_MS, a daily room 14 days. */
+  #waitingLife(): number {
+    if (this.daily) return DAILY_WAITING_MS;
+    return this.#record.from === "lobby" ? ARRIVAL_MS : WAITING_LIFE;
+  }
+
   /**
-   * The notifications owed now, each recorded so that it goes once. While the game is played, the
-   * side to move, if it isn't connected and has a target the server can send to, is told once a
-   * turn that its turn has come; from 30 seconds before the deadline, if it has given no command
-   * this turn, it is told instead that time is running out. A signed-in side's browsers are told
-   * only of a turn that began while it was away, so that a page closed or reloaded during its own
-   * turn sets off no notification on the player's other devices; a turn seen to begin with the
-   * side there is recorded for that.
+   * The notifications owed now, each recorded so that it goes once; the caller's seat is `here`.
+   * While the game is played, the side to move, if it is away and has a target the server can send
+   * to, is told once a turn that its turn has come; once its hurry is due, if it has given no
+   * command this turn, it is told instead that time is running out. A signed-in side's browsers
+   * are told only of a turn that began while it was away, so that a page closed or reloaded during
+   * its own turn sets off no notification on the player's other devices; a turn seen to begin with
+   * the side there is recorded for that. In a live game, a side is away while no socket holds its
+   * seat. In a daily game, whose players come and go over days and whose open page may hold a seat
+   * with no one looking, a side is away unless it is the caller, its browsers are hurried too, and
+   * when the game's first turn begins with its mover there, the other side's browsers hear that the
+   * game began, unless a socket holds that seat.
    */
-  nudges(): SeatNudge[] {
+  nudges(here: Side | null = null): SeatNudge[] {
     const { game, id: room, seats } = this.#record;
     if (!game || game.state.result) return [];
     const side = game.state.toMove;
@@ -474,9 +547,10 @@ export class Room {
     const { turn } = game.state;
     const { deadline } = game;
     const sent = game.nudged?.turn === turn ? game.nudged.sent : null;
-    if (this.#context.connected(side)) {
-      if (!sent) game.nudged = { turn, sent: [] };
-      return [];
+    if (this.daily ? side === here : this.#context.connected(side)) {
+      if (sent) return [];
+      game.nudged = { turn, sent: [] };
+      return this.#begun(game);
     }
     const hurry = this.#hurryAt(game);
     const kind =
@@ -485,15 +559,81 @@ export class Room {
         : sent?.includes("turn")
           ? null
           : "turn";
-    const opponent = seats[otherSide(side)]?.account?.name ?? null;
-    const browsers =
-      account && !sent
-        ? { account: account.id, notice: { kind: "turn" as const, room, opponent, deadline } }
-        : null;
+    const told = this.daily && kind === "hurry" ? "hurry" : sent ? null : "turn";
+    const browsers = account && told ? this.#browsers(account, game, side, told) : null;
     if (!kind || (!target && !browsers)) return [];
     // A hurry says the turn has come too, so a seat that left late gets the one notification.
     game.nudged = { turn, sent: kind === "hurry" ? ["turn", "hurry"] : ["turn"] };
     return [{ side, target, browsers, kind, room, deadline }];
+  }
+
+  /**
+   * In a daily game whose first turn has just begun with its mover there, tells the other side's
+   * browsers that the game began, unless a socket holds that seat.
+   */
+  #begun(game: Game): SeatNudge[] {
+    const side = otherSide(game.state.toMove);
+    const account = this.#record.seats[side]?.account;
+    if (!this.daily || game.record.length > 0 || !account || this.#context.connected(side)) {
+      return [];
+    }
+    const browsers = this.#browsers(account, game, side, "begun");
+    const { id: room } = this.#record;
+    return [{ side, target: null, browsers, kind: "turn", room, deadline: game.deadline }];
+  }
+
+  /** What the browsers of the account in `side` are told of the turn in play. */
+  #browsers(account: Account, game: Game, side: Side, kind: "turn" | "begun" | "hurry"): Told {
+    const opponent = this.#record.seats[otherSide(side)]?.account?.name ?? null;
+    const notice = { kind, room: this.#record.id, opponent, deadline: game.deadline };
+    return { account: account.id, notice };
+  }
+
+  /**
+   * Once the daily game with this id is over, and only once, the accounts in its seats that no
+   * socket holds, each with how the game ended for them.
+   */
+  overNotices(id: string): Told[] {
+    const { game, seats } = this.#record;
+    const result = game?.state.result;
+    if (!this.daily || !game || game.id !== id || !result || game.told) return [];
+    game.told = true;
+    return SIDES.flatMap((side) => {
+      const account = seats[side]?.account;
+      if (!account || this.#context.connected(side)) return [];
+      const outcome = result.kind === "draw" ? "drew" : result.winner === side ? "won" : "lost";
+      const notice: PushNotice = {
+        kind: "over",
+        room: this.#record.id,
+        opponent: seats[otherSide(side)]?.account?.name ?? null,
+        game: id,
+        outcome,
+      };
+      return [{ account: account.id, notice }];
+    });
+  }
+
+  /**
+   * A daily room's rows in D1's index, one a seat with an account; null for a live room, one
+   * called off, and a game that is over, whose rows are deleted.
+   */
+  get index(): IndexRow[] | null {
+    const { game, seats, cancelled } = this.#record;
+    if (!this.daily || cancelled || game?.state.result) return null;
+    return SIDES.flatMap((side) => {
+      const account = seats[side]?.account;
+      if (!account) return [];
+      return [
+        {
+          account: account.id,
+          opponent: seats[otherSide(side)]?.account?.id ?? null,
+          arena: this.#record.listed === true,
+          begun: game !== null,
+          toMove: game?.state.toMove === side,
+          deadline: game?.deadline ?? null,
+        },
+      ];
+    });
   }
 
   /** Clears the seat's target if it is still this one, which its service said is gone. */
@@ -511,25 +651,36 @@ export class Room {
   }
 
   /**
-   * When the side to move is to be hurried, while that is still owed: it has a target the server
-   * sends to, hasn't been hurried this turn, and has given no command.
+   * When the side to move is to be hurried, while that is still owed: it hasn't been hurried this
+   * turn and has given no command, and in a live game it has a target the server sends to. A daily
+   * game's hurry comes once HURRY_SHARE of the turn has passed, counted forward from the turn's
+   * start so that the time stays whole; a live game's HURRY_BEFORE its deadline.
    */
   #hurryAt(game: Game): number | null {
     const { state, nudged, deadline } = game;
     const hurried = nudged?.turn === state.turn && nudged.sent.includes("hurry");
-    if (hurried || state.acted || !this.#target(state.toMove)) return null;
+    if (hurried || state.acted) return null;
+    if (this.daily) {
+      const limit = this.#limit(state);
+      return deadline - limit + HURRY_SHARE * limit;
+    }
+    if (!this.#target(state.toMove)) return null;
     return deadline - HURRY_BEFORE / this.#context.timeScale;
   }
 
   /**
    * Seats the player under the token they drew, with their account if they are signed in. A join
    * sent again, as after its answer was lost with the socket, finds the seat that token took, as a
-   * hello with it would, and leaves its account as it is. A rated room seats only its two
-   * accounts, each once.
+   * hello with it would, and leaves its account as it is; in a daily room, so does a join from the
+   * account in a seat. A rated room seats only its two accounts, and a daily room only accounts,
+   * each once.
    */
   #join(seat: Side | null, team: Placement[], token: string, account: Account | null): Reply {
-    if (this.seatOf(token)) return this.connect(token, seat);
-    if (!this.#admits(account)) return this.#refuse(seat, [], "rated-seat");
+    if (this.seatOf(token) || this.#seatOfAccount(account)) {
+      return this.connect(token, seat, account);
+    }
+    const barred = this.#barred(account);
+    if (barred) return this.#refuse(seat, [], barred);
     if (seat || this.#record.game) return this.#refuse(seat, [], "full");
     const rules = validateTeam(team);
     if (rules.length > 0) return this.#refuse(seat, [], "team", rules);
@@ -553,12 +704,30 @@ export class Room {
     return { id, name, ...(mutedUntil !== undefined && { mutedUntil }) };
   }
 
-  /** Whether a join from this account may take a seat: any, unless the room is rated. */
-  #admits(account: Account | null): boolean {
+  /**
+   * Why a join from this account may not take a seat, if it may not: a rated room takes only its
+   * two accounts, and a daily room any account, each in one seat.
+   */
+  #barred(account: Account | null): Refusal | null {
     const { rated, seats } = this.#record;
-    if (!rated) return true;
-    if (!account || !rated.includes(account.id)) return false;
-    return SIDES.every((side) => seats[side]?.account?.id !== account.id);
+    if (!rated && !this.daily) return null;
+    const reason = rated ? "rated-seat" : "daily-seat";
+    if (!account || (rated && !rated.includes(account.id))) return reason;
+    return SIDES.some((side) => seats[side]?.account?.id === account.id) ? reason : null;
+  }
+
+  /** Calls off a daily game that hasn't begun, from its seated player; everyone hears so. */
+  #cancel(seat: Side | null): Reply {
+    if (!seat) return this.#refuse(seat, [], "not-seated");
+    if (!this.daily || this.#record.game) return this.#refuse(seat, [], "stale");
+    this.#record.cancelled = true;
+    return {
+      seat,
+      out: [
+        { to: "both", message: CANCELLED },
+        { to: "watchers", message: CANCELLED },
+      ],
+    };
   }
 
   #command(seat: Side | null, sent: PlayerCommand, at: number): Reply {
@@ -595,10 +764,13 @@ export class Room {
     }
   }
 
-  /** Both players asked: a new game with the same teams, sides swapped, and a new seed. */
+  /**
+   * Both players asked: a new game with the same teams, sides swapped, and a new seed. A daily
+   * game has none, since its players are rarely there at once.
+   */
   #rematch(seat: Side | null): Reply {
     if (!seat) return this.#refuse(seat, [], "not-seated");
-    if (!this.#record.game?.state.result) return this.#refuse(seat, [], "stale");
+    if (this.daily || !this.#record.game?.state.result) return this.#refuse(seat, [], "stale");
     this.#seat(seat).rematch = true;
     const { north, south } = this.#record.seats;
     if (!north?.rematch || !south?.rematch) return { seat, out: this.#announce(seat) };
@@ -719,11 +891,13 @@ export class Room {
     return this.#play(game, "clock", { type: "timeout" });
   }
 
-  /** Rules 3.14 to 3.16, times three on Long turns. */
   #deadline(state: GameState): number {
-    const limit =
-      (turnLimit(state, this.#record.options.turnTime) * SECOND) / this.#context.timeScale;
-    return this.#context.now() + limit;
+    return this.#context.now() + this.#limit(state);
+  }
+
+  /** A turn's limit, as turnLimit gives it, in the room's time. */
+  #limit(state: GameState): number {
+    return (turnLimit(state, this.#record.options.turnTime) * SECOND) / this.#context.timeScale;
   }
 
   /** Counts the game once for each seat whose browser doesn't object. */
@@ -767,6 +941,7 @@ export class Room {
       watchers: this.#context.watchers() + (watching ? 1 : 0),
       delayed: this.#record.delayed ?? false,
       rated: rated !== undefined,
+      listed: this.#record.listed ?? false,
     };
   }
 

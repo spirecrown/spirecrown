@@ -5,7 +5,7 @@
 import { base64url, parsePushSubscription } from "@spirecrown/protocol";
 import type { AccountData } from "@spirecrown/protocol";
 import type { PushNotice } from "@spirecrown/protocol/notices";
-import { ARRIVAL_MS, PUSH_DEVICES, PUSH_TIMEOUT_MS } from "./limits";
+import { ARRIVAL_MS, OVER_TTL_S, PUSH_DEVICES, PUSH_TIMEOUT_MS } from "./limits";
 import { logError } from "./log";
 import { deliver } from "./push";
 import { answer, done, problem } from "./routes";
@@ -83,11 +83,25 @@ export const PUSH_ROUTES: Record<string, Route> = {
 };
 
 /**
- * Sends the notice to the account's devices, at once, each encrypted for its browser. A turn
- * notice is held for an offline device until its deadline, an arena notice for ARRIVAL_MS. A push
- * service that says a subscription is gone (404 or 410) has it deleted; any other failure, or no
- * answer within PUSH_TIMEOUT_MS, is logged by `deliver`, and nothing is tried again. It does
- * nothing without a VAPID key, and never throws.
+ * How long a push service holds the notice for an offline device, in seconds: a turn's notices
+ * until its deadline, an arena's for ARRIVAL_MS, and a game's end for OVER_TTL_S.
+ */
+function ttlOf(notice: PushNotice, now: number): number {
+  switch (notice.kind) {
+    case "sat":
+      return ARRIVAL_MS / 1000;
+    case "over":
+      return OVER_TTL_S;
+    default:
+      return Math.max(1, Math.ceil((notice.deadline - now) / 1000));
+  }
+}
+
+/**
+ * Sends the notice to the account's devices, at once, each encrypted for its browser, held for an
+ * offline device as long as ttlOf says. A push service that says a subscription is gone (404 or
+ * 410) has it deleted; any other failure, or no answer within PUSH_TIMEOUT_MS, is logged by
+ * `deliver`, and nothing is tried again. It does nothing without a VAPID key, and never throws.
  */
 export async function notify(
   env: Env,
@@ -97,11 +111,13 @@ export async function notify(
 ): Promise<void> {
   const jwk = vapidKey(env);
   if (!jwk) return;
-  const ttl =
-    notice.kind === "turn"
-      ? Math.max(1, Math.ceil((notice.deadline - now) / 1000))
-      : ARRIVAL_MS / 1000;
-  const options = { ttl, topic: notice.room, jwk, subject: env.VAPID_SUBJECT, now };
+  const options = {
+    ttl: ttlOf(notice, now),
+    topic: notice.room,
+    jwk,
+    subject: env.VAPID_SUBJECT,
+    now,
+  };
   const payload = JSON.stringify(notice);
 
   async function send(subscription: Subscription): Promise<void> {

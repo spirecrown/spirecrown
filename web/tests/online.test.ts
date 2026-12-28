@@ -115,6 +115,7 @@ function shown(game: Game, record: Played[], live: boolean) {
     watchers: 0,
     delayed: false,
     rated: false,
+    listed: false,
   });
   if (live) {
     const state = createGame(setup);
@@ -191,6 +192,18 @@ describe("online: a room the lobby made for two strangers", () => {
     link.wire.deliver({ type: "refused", reason: "no-room" });
     expect(game.screen).toEqual({ kind: "expired" });
     expect(game.match).toBeNull();
+  });
+
+  // Review: a daily arena gone before its sitter came showed the live no-show, and the arenas
+  // pressed Quick game again by themselves. Daily games plan: "the sitter's page shows 'This game
+  // was called off before it began.'"
+  it("online: a daily arena gone before its sitter came was called off", () => {
+    const link = loneLink();
+    const { game } = playerOn(link, { role: "paired", dailyArena: true });
+    link.wire.open();
+    link.wire.deliver({ type: "refused", reason: "no-room" });
+    expect(game.screen).toEqual({ kind: "cancelled" });
+    expect(link.wire.closed).toBe(true);
   });
 });
 
@@ -310,6 +323,7 @@ describe("online: taking a seat", () => {
       watchers: 0,
       delayed: false,
       rated: false,
+      listed: false,
     });
     expect(visitor.game.screen).toEqual({ kind: "join", turnTime: "standard" });
 
@@ -583,6 +597,7 @@ describe("online: the end of a game", () => {
       watchers: 0,
       delayed: false,
       rated: false,
+      listed: false,
     });
     link.wire.deliver({ type: "sync", setup, commitment, record, state, timeLeftMs: 0 });
     expect(late.screen).toEqual({ kind: "over", diceChecked: null });

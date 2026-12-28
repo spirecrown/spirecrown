@@ -1,12 +1,13 @@
 import { otherSide, SIDES } from "@spirecrown/engine";
 import type { Side } from "@spirecrown/engine";
+import { isDaily } from "@spirecrown/protocol";
 import { playerText } from "@spirecrown/protocol/ratings";
 import type { TurnTime } from "@spirecrown/protocol";
 import { count } from "@spirecrown/protocol/words";
 import type { Status } from "./connection";
 import { announce, copyField, createNotice, find, setText } from "./dom";
 import type { Match } from "./match";
-import { SIDE_NAMES } from "./names";
+import { SIDE_NAMES, TURN_TIMES } from "./names";
 import { reloadLatest } from "./offline";
 import { watchLink } from "./online";
 import type { OnlineGame, Screen } from "./online";
@@ -21,17 +22,14 @@ import type { SiteStore } from "./storage";
 import { findTeam } from "./team-code";
 import type { SavedTeam } from "./team-store";
 
-export const TURN_TIMES: Record<TurnTime, string> = {
-  standard: "Standard turns",
-  long: "Long turns, three times as long",
-};
-
-const HEADINGS: Partial<Record<Screen["kind"], (turnTime: TurnTime) => string>> = {
+const HEADINGS: Partial<Record<Screen["kind"], (turnTime: TurnTime, arena: boolean) => string>> = {
   connecting: () => "Connecting to the game",
-  waiting: () => "Waiting for your opponent",
+  waiting: (turnTime, arena) =>
+    isDaily(turnTime) && arena ? "Your daily arena is open" : "Waiting for your opponent",
   arriving: (turnTime) => `Opponent found: ${TURN_TIMES[turnTime]}`,
   join: (turnTime) => `Join this game: ${TURN_TIMES[turnTime]}`,
   "watch-waiting": () => "This game hasn't begun",
+  cancelled: () => "Game called off",
 };
 
 type Notices = Partial<Record<Screen["kind"], string>>;
@@ -41,7 +39,18 @@ const NOTICES: Notices = {
   expired: "This game link has expired. Start a new game.",
   outdated: "Spirecrown was updated during your game. Update to carry on.",
   replaced:
-    "This game is open in another tab or window, which now has your seat. Reload to play here instead.",
+    "This game is open in another tab, window, or device, which now has your seat. Reload to play here instead.",
+  cancelled: "This game was called off before it began.",
+};
+
+/** What a daily host's waiting panel adds: the game needn't keep the page open. */
+const LEAVE =
+  "You don't need to keep this page open: the game is in My games, and if notifications are on, you'll be told when it begins.";
+
+/** How a daily room's game starts, as its host's waiting panel says: an invite, or an arena. */
+const DAILY_WAITING = {
+  invite: `The game starts when they open the link, sign in, and join. You will be North. ${LEAVE}`,
+  arena: `The game starts when someone sits through Quick game, or opens this link. ${LEAVE}`,
 };
 
 /** A spectator's notices. */
@@ -86,12 +95,14 @@ function playersText(game: OnlineGame, board: boolean): string {
   return [...both, ...(rated ? ["Rated."] : [])].join(" ");
 }
 
-/** The line about the players away: the opponent for a player, either side for a spectator. */
+/**
+ * The line about the players away: the opponent for a player, either side for a spectator. A daily
+ * game is played away, so it has none.
+ */
 function awayText(game: OnlineGame): string {
   const { side, screen, status } = game;
-  if (status.connection !== "open" || (screen.kind !== "playing" && screen.kind !== "over")) {
-    return "";
-  }
+  const board = screen.kind === "playing" || screen.kind === "over";
+  if (status.connection !== "open" || !board || game.daily) return "";
   const lost = game.away
     .filter((each) => each !== side)
     .map((each) => `${SIDE_NAMES[each]} lost connection.`)
@@ -167,6 +178,11 @@ export function createLobby(
     "watch-waiting": find<HTMLElement>(lobby, ".lobby-watch-waiting"),
   };
   const turnTime = find(lobby, ".turn-time");
+  const liveWaiting = find<HTMLElement>(lobby, ".live-waiting");
+  const dailyWaiting = find<HTMLElement>(lobby, ".daily-waiting");
+  const callOff = find<HTMLButtonElement>(lobby, ".call-off");
+  const joinSignIn = find<HTMLElement>(lobby, ".join-sign-in");
+  const joinChoice = find<HTMLElement>(lobby, ".join-choice");
   const invite = find<HTMLInputElement>(lobby, "#invite");
   const copy = find<HTMLButtonElement>(lobby, ".copy");
   const share = find<HTMLButtonElement>(lobby, ".share");
@@ -221,6 +237,7 @@ export function createLobby(
     },
     { signal },
   );
+  callOff.addEventListener("click", () => void game.cancel(), { signal });
   reload.addEventListener("click", () => void latest(), { signal });
 
   let shown: Screen["kind"] | null = null;
@@ -281,7 +298,9 @@ export function createLobby(
     const { kind } = screen;
     const board = kind === "playing" || kind === "over";
     const note = notices[kind];
-    const refused = (kind === "join" || kind === "connecting") && problem ? problem : "";
+    // The waiting screen's problem is a call-off that couldn't be sent.
+    const refused =
+      (kind === "join" || kind === "connecting" || kind === "waiting") && problem ? problem : "";
     main.dataset["screen"] = kind;
 
     bar.hidden = note !== undefined;
@@ -301,7 +320,7 @@ export function createLobby(
     const title = HEADINGS[kind];
     const time = "turnTime" in screen ? screen.turnTime : "standard";
     heading.hidden = !title;
-    setText(heading, title?.(time) ?? "");
+    setText(heading, title?.(time, game.arena) ?? "");
     panels.connecting.hidden = kind !== "connecting";
     panels.waiting.hidden = kind !== "waiting";
     panels.arriving.hidden = kind !== "arriving";
@@ -309,6 +328,15 @@ export function createLobby(
     panels["watch-waiting"].hidden = kind !== "watch-waiting";
     if (screen.kind === "waiting") invite.value = screen.link;
     setText(turnTime, TURN_TIMES[time]);
+    const { daily } = game;
+    liveWaiting.hidden = daily;
+    dailyWaiting.hidden = !daily;
+    setText(dailyWaiting, daily ? DAILY_WAITING[game.arena ? "arena" : "invite"] : "");
+    callOff.hidden = !daily;
+    // A daily seat is an account's, so a guest is asked to sign in instead of joining.
+    const signIn = daily && !game.signedIn;
+    joinSignIn.hidden = !signIn;
+    joinChoice.hidden = signIn;
     join.setAttribute("aria-disabled", String(game.joining));
     setText(joinStatus, joinText());
     // A host refused on the way to its seat can only start again.

@@ -5,6 +5,7 @@
 // quotes against the engine.
 import { apply, damage, hitChance } from "@spirecrown/engine";
 import type { GameState, Side } from "@spirecrown/engine";
+import { turnLimit } from "@spirecrown/protocol";
 import axe from "axe-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { position, unitAt } from "../src/diagram";
@@ -285,6 +286,16 @@ describe("rules.html", () => {
       [hit.state, northEnds.state, southEnds.state].map((each) =>
         Number(modifierOn(each).toFixed(1)),
       ),
+    );
+  });
+
+  it("rules.html: the turn timer's Long turns and daily games are the protocol's", () => {
+    const state = position(PAIR);
+    const day = 24 * 60 * 60;
+    expect(turnLimit(state, "long")).toBe(3 * turnLimit(state, "standard"));
+    expect([turnLimit(state, "day"), turnLimit(state, "three-days")]).toEqual([day, 3 * day]);
+    expect(words(doc.getElementById("timer")?.nextElementSibling?.nextElementSibling)).toContain(
+      "With Long turns, every limit is three times as long, and in a daily game every turn has one day or three days.",
     );
   });
 

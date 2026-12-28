@@ -72,7 +72,12 @@ export function describeResult(result: Result): string {
     : `${winner} wins: every ${loser} unit that could move is destroyed or paralyzed.`;
 }
 
-const TURN_TIMES: Record<TurnTime, string> = { standard: "Standard", long: "Long" };
+const TURN_TIMES: Record<TurnTime, string> = {
+  standard: "Standard",
+  long: "Long",
+  day: "One-day",
+  "three-days": "Three-day",
+};
 
 /**
  * The parts of "keltz against Guest", North first: each player as `name` gives them, such as a

@@ -4,6 +4,7 @@
 // body's schema is in accounts.ts.
 import type { Side } from "@spirecrown/engine";
 import type { GameListing } from "./archive";
+import type { DailyTurnTime } from "./messages";
 import type { Notice, ReportReason } from "./moderation-views";
 import type { Glicko } from "./ratings";
 
@@ -224,6 +225,8 @@ export interface AccountData {
   }[];
   /** Each browser that turned on notifications: its push service's address for it. */
   notifications: { endpoint: string; addedAt: string; seenAt: string }[];
+  /** Each daily game the account is in, waiting or in play: `since` is when it took its seat. */
+  daily: { room: string; turnTime: DailyTurnTime; arena: boolean; since: string }[];
 }
 
 /** The data download's file name, `spirecrown-<name>-<YYYY-MM-DD>.json`, by the UTC date. */

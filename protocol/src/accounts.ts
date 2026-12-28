@@ -29,6 +29,8 @@ export type AccountProblem =
   | "self"
   | "guest"
   | "no-seat"
+  /** The account is already in DAILY_GAMES daily games. */
+  | "daily-limit"
   | "gone"
   | "reported"
   | "reports-today"

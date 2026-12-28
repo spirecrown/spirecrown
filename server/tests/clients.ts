@@ -403,7 +403,7 @@ export async function archivedGame(cookies: (string | null)[] = []) {
 /** Posts a report with this session, and gives the answer. */
 export function report(
   cookie: string | null,
-  body: { room: string; token: string; reason: string; note?: string },
+  body: { room: string; token: string | null; reason: string; note?: string },
 ): Promise<Response> {
   return request("/api/reports", { cookie, body: { note: "", ...body } });
 }

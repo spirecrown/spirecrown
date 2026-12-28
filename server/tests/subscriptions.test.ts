@@ -2,10 +2,8 @@
 // subscription, sending a notice to an account's devices, and the room and the lobby deciding who
 // is away. Each test names the test of the notifications plan it is.
 //
-// The push services are stood in: `fetch` is spied on, and a request to fcm.googleapis.com is
-// kept and answered 201, or as a test says; the Worker and its Durable Objects share the tests'
-// globals. What was sent is read as its browser reads it (web-push-helpers.ts). Where the plan
-// leaves a detail open, the tests fix this much:
+// The push services are stood in (push-services.ts). Where the plan leaves a detail open, the
+// tests fix this much:
 //   - A test reads "no key on this server" from bindings with no VAPID_KEY at all.
 //   - The game of test 20 is one South begins: South joined last, so its own socket is the one
 //     that began the game, and a player whose socket does that is at the board.
@@ -14,7 +12,6 @@ import { runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { base64url } from "@spirecrown/protocol";
 import type { AccountData, LobbyServerMessage, SeekOptions } from "@spirecrown/protocol";
-import { readNotice } from "@spirecrown/protocol/notices";
 import type { PushNotice } from "@spirecrown/protocol/notices";
 import { apiRoute } from "../src/api";
 import { PUSH_TIMEOUT_MS } from "../src/limits";
@@ -22,7 +19,7 @@ import { hashOf } from "../src/recovery";
 import type { RoomRecord } from "../src/room";
 import { lobbyStub } from "../src/lobby-object";
 import { notify } from "../src/subscriptions";
-import { publicKeyOf, topicOf } from "../src/web-push";
+import { publicKeyOf } from "../src/web-push";
 import {
   act,
   cookieHeaders,
@@ -42,32 +39,31 @@ import {
 } from "./clients";
 import type { Started } from "./clients";
 import { ID } from "./helpers";
-import { newBrowser, readAsBrowser, subscriptionOf } from "./web-push-helpers";
-import type { Browser } from "./web-push-helpers";
+import {
+  answers,
+  CHROME,
+  device,
+  noticeIn,
+  pushes,
+  sentPushes,
+  standInPushServices,
+  subscribe as post,
+  topic,
+} from "./push-services";
+import { newBrowser, subscriptionOf } from "./web-push-helpers";
 
 const NOW = Date.UTC(2026, 11, 10, 14, 30);
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
-const PUSH_HOST = "fcm.googleapis.com";
-const CHROME = `https://${PUSH_HOST}/fcm/send/`;
 const CASUAL: SeekOptions = { turnTime: "standard", rated: false };
 const TURN: PushNotice = { kind: "turn", room: ID, opponent: "mira", deadline: NOW + 95 * SECOND };
-
-/** A request a push service was sent. */
-interface Push {
-  url: string;
-  headers: Headers;
-  body: Uint8Array<ArrayBuffer>;
-}
-
-/** Each request sent to a push service, and what the service answers by endpoint: 201 if unsaid. */
-const pushes: Push[] = [];
-const answers = new Map<string, (signal?: AbortSignal | null) => Response | Promise<Response>>();
 
 type Visitor = Awaited<ReturnType<typeof openLobby>>;
 
 // Every lobby socket a test opens, closed after it, since all tests share the one lobby.
 const visitors: Visitor[] = [];
+
+standInPushServices();
 
 // D1 keeps its rows from one test to the next in a file: each test starts with no accounts, and
 // so, by their foreign keys, with no sign-ins and no subscriptions.
@@ -77,17 +73,6 @@ beforeEach(async () => {
       env.DB.prepare(`DELETE FROM ${table}`),
     ),
   );
-  const real = globalThis.fetch;
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-    const sent = new Request(input, init);
-    if (new URL(sent.url).hostname !== PUSH_HOST) return real(sent);
-    pushes.push({
-      url: sent.url,
-      headers: sent.headers,
-      body: new Uint8Array(await sent.arrayBuffer()),
-    });
-    return answers.get(sent.url)?.(init?.signal) ?? new Response(null, { status: 201 });
-  });
 });
 
 afterEach(async () => {
@@ -95,16 +80,8 @@ afterEach(async () => {
     if (visitor.socket.readyState === WebSocket.OPEN) visitor.socket.close(1000);
     await visitor.closed;
   }
-  vi.restoreAllMocks();
   vi.useRealTimers();
-  pushes.length = 0;
-  answers.clear();
 });
-
-/** Posts a subscription with this session, and gives the answer. */
-function post(cookie: string | null, body: unknown, headers: Record<string, string> = {}) {
-  return request("/api/push", { cookie, body, headers });
-}
 
 /** The hash D1 keeps this session by. */
 function sessionHash(cookie: string): Promise<string> {
@@ -129,40 +106,11 @@ async function endpoints(): Promise<string[]> {
   return (await kept()).map(({ endpoint }) => endpoint);
 }
 
-interface Device {
-  browser: Browser;
-  endpoint: string;
-}
-
-/** A browser signed in with this session that turned notifications on, at the endpoint named. */
-async function device(cookie: string, name: string | number): Promise<Device> {
-  const browser = await newBrowser();
-  const endpoint = `${CHROME}${name}`;
-  expect((await post(cookie, subscriptionOf(browser, endpoint))).status).toBe(204);
-  return { browser, endpoint };
-}
-
-/** The notice in a push, as the service worker of the browser it was sent to reads it. */
-async function noticeIn(push: Push | undefined, { browser }: Device): Promise<PushNotice | null> {
-  if (!push) throw new Error("no push was sent");
-  return readNotice(await readAsBrowser(push.body, browser));
-}
-
-/** The `Topic` a push about this room carries, with the test server's key. */
-function topic(room: string): Promise<string> {
-  return topicOf(room, JSON.parse(env.VAPID_KEY ?? "") as JsonWebKey);
-}
-
 /** The Worker's bindings on a server whose owner has set no VAPID key. */
 function keyless(): Env {
   const bindings = { ...env };
   delete bindings.VAPID_KEY;
   return bindings;
-}
-
-/** Waits until the push services have been sent this many requests. */
-function sentPushes(count: number): Promise<void> {
-  return vi.waitFor(() => expect(pushes).toHaveLength(count), { timeout: 5 * SECOND });
 }
 
 describe("the push routes", () => {

@@ -8,9 +8,18 @@ import type {
   UnitStats,
   UnitType,
 } from "@spirecrown/engine";
+import type { TurnTime } from "@spirecrown/protocol";
 import { SIDE_NAMES } from "@spirecrown/protocol/words";
 import { listOf } from "./lists";
 import type { Look } from "./settings";
+
+/** Each turn time as the pages name it. */
+export const TURN_TIMES: Record<TurnTime, string> = {
+  standard: "Standard turns",
+  long: "Long turns, three times as long",
+  day: "One day a turn",
+  "three-days": "Three days a turn",
+};
 
 /** Spirecrown's name and two-letter glyph for each of the engine's unit types. */
 export const UNIT_NAMES: Record<UnitType, { name: string; glyph: string }> = {

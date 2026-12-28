@@ -5,9 +5,9 @@
 // connections, 20 a minute per address in LOBBY_LIMIT: a pairing closes two of them, so the rooms
 // the lobby makes for one address stay within CREATE_LIMIT's 10. And so are watching sockets, 30
 // a minute per address in WATCH_LIMIT, account requests, 30 a minute per address in AUTH_LIMIT,
-// syncs and push subscription posts, 30 a minute per account in SYNC_LIMIT, and reads of saved
-// games, profiles, and the leaderboard, 60 a minute per address in ARCHIVE_LIMIT. The numbers for
-// reports and moderation follow the accounts'.
+// syncs, push subscription posts, and daily game starts, 30 a minute per account in SYNC_LIMIT,
+// and reads of saved games, profiles, the leaderboard, and the daily arenas' counts, 60 a minute
+// per address in ARCHIVE_LIMIT. The numbers for reports and moderation follow the accounts'.
 import {
   GUEST_GAME_DAYS,
   LISTED_DAYS,
@@ -205,6 +205,18 @@ export const PUSH_DEVICES = 5;
  * sends the notice isn't held (a guess: the services answer in well under a second).
  */
 export const PUSH_TIMEOUT_MS = 5 * 1000;
+
+/**
+ * A daily room whose second player hasn't come is deleted this long after it was made: lichess's
+ * life for a challenge to a named player.
+ */
+export const DAILY_WAITING_MS = 14 * DAY_MS;
+
+/** A daily turn's reminder goes when this share of it has passed: lichess's CorresAlarm rings at 8/10. */
+export const HURRY_SHARE = 0.8;
+
+/** How long a push service holds a game's end for a device that is offline (a guess: news worth a week). */
+export const OVER_TTL_S = 7 * 24 * 60 * 60;
 
 /** How long a VAPID token is good for; RFC 8292 allows at most 24. */
 export const VAPID_HOURS = 12;

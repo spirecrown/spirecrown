@@ -7,7 +7,7 @@ import { Match } from "../src/match";
 import { resultHeading, STATS, unitName } from "../src/names";
 import { tileName } from "../src/notation";
 import { choose, createPanel, seatText, turnText, wireKeys } from "../src/panel";
-import { aimedVolley, confirming, DEFAULT_TEAM, KNIGHT, newMatch, unitOf } from "./helpers";
+import { aimedVolley, confirming, DEFAULT_TEAM, KNIGHT, newMatch, START, unitOf } from "./helpers";
 import { matchOf, started } from "./online-helpers";
 
 /**
@@ -545,5 +545,36 @@ describe("panel: why", () => {
     expect(plain.defaultPrevented).toBe(true);
     expect(openRules).toHaveBeenCalledWith("damage");
     expect(document.activeElement).toBe(link);
+  });
+});
+
+// The daily games plan's test 33: a turn of a day or more is not told in minutes and seconds.
+describe("panel: a daily game", () => {
+  const SECOND = 1000;
+  const MINUTE = 60 * SECOND;
+  const HOUR = 60 * MINUTE;
+  const DAY = 24 * HOUR;
+
+  /** The clock line of a remote match whose turn has this long left. */
+  function clockWith(timeLeftMs: number): string | null | undefined {
+    const match = Match.replay({ north: KNIGHT, south: KNIGHT, first: "north" }, [], {
+      humans: ["north"],
+      send: () => undefined,
+      timeLeftMs,
+      now: () => START,
+    });
+    const panel = createPanel(
+      document,
+      () => undefined,
+      () => undefined,
+    );
+    panel.update(match);
+    return panel.element.querySelector(".clock")?.textContent;
+  }
+
+  // Plan, test 33.
+  it("panel: a daily clock reads in days and hours", () => {
+    expect(clockWith(DAY + 3 * HOUR)).toBe("Time left 1 day 3 hours");
+    expect(clockWith(59 * MINUTE + 59 * SECOND)).toBe("Time left 59:59");
   });
 });

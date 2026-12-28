@@ -1,6 +1,6 @@
 import { otherSide, SIDES } from "@spirecrown/engine";
 import type { GameState, Placement, Side } from "@spirecrown/engine";
-import { checkDice, newSeatToken, sameState } from "@spirecrown/protocol";
+import { checkDice, isDaily, newSeatToken, sameState } from "@spirecrown/protocol";
 import type {
   Phrase,
   Played,
@@ -11,15 +11,17 @@ import type {
   RatingView,
   Refusal,
   RoomOptions,
-  SeekOptions,
   ServerMessage,
   Setup,
   TurnTime,
 } from "@spirecrown/protocol";
+import { signedInName } from "./account-link";
 import { apiAddress } from "./address";
+import { DAILY_LIMIT_TEXT } from "./api";
 import type { Connection, ConnectionOptions, Status } from "./connection";
 import { Match } from "./match";
 import { loadMuted, loadToken, saveMuted, saveToken } from "./seats";
+import type { ArenasGame } from "./setup";
 import { onPhone, playPath, siteAddress } from "./site";
 
 /**
@@ -46,14 +48,22 @@ export type Screen =
   | { kind: "full" }
   | { kind: "expired" }
   | { kind: "outdated" }
-  /** The seat was taken back by a newer connection, as when the game is open in another tab. */
+  /**
+   * The seat was taken back by a newer connection, as when the game is open in another tab or,
+   * for a daily seat, on another device.
+   */
   | { kind: "replaced" }
+  /**
+   * The host called off a daily game before it began, or the daily arena Quick game sat the
+   * player at was gone by the time they came.
+   */
+  | { kind: "cancelled" }
   /** The room already has as many spectators as it takes. */
   | { kind: "crowded" };
 
 type Notice = Extract<
   Screen,
-  { kind: "full" | "expired" | "outdated" | "replaced" | "crowded" }
+  { kind: "full" | "expired" | "outdated" | "replaced" | "crowded" | "cancelled" }
 >["kind"];
 
 /** The refusals that are screens instead of words. */
@@ -83,6 +93,8 @@ const REFUSALS: Record<Exclude<Refusal, Shown>, string> = {
   muted: "A moderator has muted your phrases. Your account page says why and until when.",
   watching: "Spectators can only watch.",
   "rated-seat": "This rated game is only for the two signed-in players the arenas paired.",
+  "daily-seat": "Daily games are for signed-in players. Sign in, then open this link again.",
+  "daily-limit": DAILY_LIMIT_TEXT,
 };
 
 function refusalText(reason: Exclude<Refusal, Shown>, rules: string[]): string {
@@ -156,6 +168,8 @@ export class OnlineGame {
   readonly #room: string;
   readonly #team: Placement[];
   readonly #role: Role;
+  /** Quick game sat the player at a daily arena. */
+  readonly #dailyArena: boolean;
   readonly #storage: Pick<Storage, "getItem" | "setItem">;
   readonly #now: () => number;
   readonly #random: (bytes: number) => Uint8Array;
@@ -196,6 +210,8 @@ export class OnlineGame {
     room: string;
     team: Placement[];
     role: Role;
+    /** Quick game sat the player at a daily arena. */
+    dailyArena?: boolean;
     storage: Pick<Storage, "getItem" | "setItem">;
     connect: (options: ConnectionOptions) => Connection;
     now?: () => number;
@@ -204,6 +220,7 @@ export class OnlineGame {
     this.#room = options.room;
     this.#team = options.team;
     this.#role = options.role;
+    this.#dailyArena = options.dailyArena ?? false;
     this.#storage = options.storage;
     this.#now = options.now ?? Date.now;
     this.#random = options.random ?? ((bytes) => crypto.getRandomValues(new Uint8Array(bytes)));
@@ -293,9 +310,25 @@ export class OnlineGame {
   }
 
   /** The game to seek again for New opponent: its turn time, rated if it was; null before. */
-  get seek(): SeekOptions | null {
+  get seek(): ArenasGame | null {
     const options = this.options;
     return options && { ...options, rated: this.rated };
+  }
+
+  /** The room has a daily turn time, of a day or three days. */
+  get daily(): boolean {
+    const options = this.options;
+    return options !== null && isDaily(options.turnTime);
+  }
+
+  /** The game came from the arenas: the lobby paired it, or it is a daily room listed there. */
+  get arena(): boolean {
+    return this.#role === "paired" || (this.#seen?.listed ?? false);
+  }
+
+  /** The device remembers a signed-in player, as a daily seat needs. */
+  get signedIn(): boolean {
+    return signedInName(this.#storage) !== null;
   }
 
   /** The lobby paired this room for a rated game. */
@@ -432,6 +465,19 @@ export class OnlineGame {
     if (this.#push !== undefined) this.#connection.send({ type: "push", target: this.#push });
   }
 
+  /**
+   * Calls off a daily game that hasn't begun; false, with nothing sent, while not connected. The
+   * room answers by closing.
+   */
+  cancel(): boolean {
+    const sent = this.#connection.send({ type: "cancel" });
+    if (!sent) {
+      this.#problem = NOT_SENT;
+      this.#changed();
+    }
+    return sent;
+  }
+
   /** Leaves the room for another game; the seat stays the player's until its turns run out. */
   leave(): void {
     this.#connection.close();
@@ -462,6 +508,7 @@ export class OnlineGame {
       this.#pushOwed = true;
       // Connected again, "Not connected" no longer holds; a refusal still stands.
       if (this.#phraseProblem?.words === NOT_SENT) this.#phraseProblem = null;
+      if (this.#problem === NOT_SENT) this.#problem = null;
     }
     this.#changed();
   }
@@ -519,6 +566,9 @@ export class OnlineGame {
         break;
       case "phrase":
         this.#phrase(message.side, message.phrase);
+        break;
+      case "cancelled":
+        this.#stop("cancelled");
         break;
     }
     this.#changed();
@@ -626,7 +676,8 @@ export class OnlineGame {
   }
 
   #refused(reason: Refusal, rules: string[] = []): void {
-    if (reason === "no-room") return this.#stop("expired");
+    // A daily arena that is gone was called off, or waited out its days, before the game began.
+    if (reason === "no-room") return this.#stop(this.#dailyArena ? "cancelled" : "expired");
     if (reason === "full" || reason === "crowded") return this.#stop(reason);
     const words = refusalText(reason, rules);
     if (reason === "phrase-rate" || reason === "muted") return this.#phraseFailed(words);

@@ -46,6 +46,8 @@
 
 ### Added
 
+- Daily games: signed-in players can play with one day or three days a turn, with a friend by link or with anyone through the arenas, without keeping the page open. My games lists them, your turn first; notifications say when it's your turn, when time is almost up, and when a game ends. Up to 20 at once. The offline copy keeps My games' daily list with the page, so its budget rises to 945 KiB.
+- The byte budgets this change outgrew are raised by the README's rule, the measured size plus 10 percent rounded up to 5 KiB: /games to 130 KiB in all, and /privacy and /terms to 95 KiB in all.
 - Notifications in the browser: turn them on for a device from the account page, and Spirecrown tells it when it's your turn in an online game whose page you closed, and when someone sits at your arena while you're elsewhere. Clicking one opens the game. Signing out, or turning them off, stops them.
 - The byte budgets this change outgrew are raised by the README's rule, the measured size plus 10 percent rounded up to 5 KiB: the play page on a first visit to 530 KiB in all, /account's HTML to 15 KiB, /privacy and /terms's HTML to 35 KiB, and /mod's JavaScript to 55 KiB.
 - The leaderboard, at /leaderboard: the 100 highest-rated players who played a rated game in the last 7 days, each linked to their profile, which the desktop and phone apps open in the browser. A rating is listed once it has settled, without its question mark. The list is made again every 10 minutes and says when. Every page's header links it, and so do the home page and the arenas.

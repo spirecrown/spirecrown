@@ -143,6 +143,7 @@ body.games {
   [data-screen="expired"],
   [data-screen="watch-waiting"],
   [data-screen="crowded"],
+  [data-screen="cancelled"],
   [data-screen="arenas"]
 ) {
   grid-template-columns: minmax(0, 1fr);
@@ -159,6 +160,7 @@ body.games {
     [data-screen="expired"],
     [data-screen="watch-waiting"],
     [data-screen="crowded"],
+    [data-screen="cancelled"],
     [data-screen="arenas"]
   )
   :is(.board-wrap, .panel, .log-wrap) {
@@ -913,9 +915,8 @@ body.games {
   margin: 0.25rem 0 0;
 }
 
-.edit-teams a,
+.setup a,
 .result-team a,
-.find-opponent a,
 .lobby a:not([hidden]),
 .profile-main a,
 .leaderboard-main a,
@@ -1103,7 +1104,7 @@ body.games {
   font: inherit;
 }
 
-.lobby .join {
+.lobby :is(.join, .call-off) {
   margin-top: 0.5rem;
 }
 

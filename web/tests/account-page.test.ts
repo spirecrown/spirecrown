@@ -11,7 +11,7 @@ import {
 } from "@simplewebauthn/browser";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AccountData, GameHistory, Notice, Standing } from "@spirecrown/protocol";
+import type { AccountData, GameHistory, Notice, PushNotice, Standing } from "@spirecrown/protocol";
 import type { AccountView } from "../src/account-api";
 import { PROBLEMS } from "../src/account-api";
 import { ACCOUNT_KEY } from "../src/account-link";
@@ -56,7 +56,7 @@ const CODES = Array.from({ length: 10 }, (_v, each) => `7KQ2-MXW9-PD3R-T8BN-4HCA
 const CHALLENGE = "c".repeat(43);
 const GAMES = "GET /api/account/games";
 const DATA_WORDS =
-  "Download your account's data as a JSON file you can read or take elsewhere: your name, passkeys, sign-ins, your notification devices, teams, settings, your games, the moderators' notices, and the reports you've sent.";
+  "Download your account's data as a JSON file you can read or take elsewhere: your name, passkeys, sign-ins, your notification devices, teams, settings, your games, your daily games, the moderators' notices, and the reports you've sent.";
 const OPTIONS = ok({ challenge: CHALLENGE, options: { challenge: "x", rp: { id: "localhost" } } });
 
 function view(passkeys = 1, change: Partial<AccountView> = {}): AccountView {
@@ -1269,6 +1269,7 @@ describe("account page: sync", () => {
       notices: [],
       reportsSent: [],
       notifications: [],
+      daily: [],
     };
     await open({ signedIn: view() });
     expect(text(".data-status")).toBe("");
@@ -1733,7 +1734,15 @@ describe("account page: notifications", () => {
   const TURN_ON = "Turn on notifications on this device";
   const TURN_OFF = "Turn off notifications on this device";
   const INTRO =
-    "Spirecrown can tell this device when it's your turn in an online game whose page you've closed, and when someone sits at your arena while you're on another page or app.";
+    "Spirecrown can tell this device when it's your turn in an online game whose page you've closed, and when someone sits at your arena while you're on another page or app. In a daily game, it tells you at each of your turns, when your time is almost up, when your opponent joins, and when the game ends.";
+  /** The words in INTRO for each notice the server sends. */
+  const TOLD: Record<PushNotice["kind"], string> = {
+    turn: "when it's your turn",
+    sat: "when someone sits at your arena",
+    hurry: "when your time is almost up",
+    begun: "when your opponent joins",
+    over: "when the game ends",
+  };
 
   /** A browser in which this account turned notifications on, with this server key. */
   function turnedOn(key = KEY): BrowserOptions {
@@ -1804,6 +1813,7 @@ describe("account page: notifications", () => {
     expect(isShown(section)).toBe(true);
     expect(text(`h3#${section?.getAttribute("aria-labelledby")}`)).toBe("Notifications");
     expect(text("#notifications p")).toBe(INTRO);
+    for (const told of Object.values(TOLD)) expect(INTRO).toContain(told);
     expect(document.querySelector(".notifications-state")?.getAttribute("role")).toBe("status");
     expect(state()).toBe("Off on this device.");
     expect(flipWords()).toBe(TURN_ON);

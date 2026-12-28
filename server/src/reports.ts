@@ -1,7 +1,7 @@
 // Players' reports: a signed-in player reports the opponent of an online game they played, by the
-// room's seat token, and the report keeps a copy of the game; or reports a player's name from
-// their profile, and the report names no game. Its reporter reads only whether a moderator acted
-// on it.
+// room's seat token or, in a daily game, by their account, and the report keeps a copy of the
+// game; or reports a player's name from their profile, and the report names no game. Its reporter
+// reads only whether a moderator acted on it.
 import { newId, parseReport } from "@spirecrown/protocol";
 import type { GameSnapshot, ReportBody, SentReport } from "@spirecrown/protocol";
 import { accountByName, ID_LENGTH } from "./accounts";
@@ -21,12 +21,15 @@ interface Named {
 }
 
 /** The player and game a report names, or the refusal: by its room's seat, or by name. */
-async function reportedBy({ db, env }: Context, body: ReportBody): Promise<Named | Response> {
+async function reportedBy(
+  { db, env, signed }: Context,
+  body: ReportBody,
+): Promise<Named | Response> {
   if ("name" in body) {
     const reported = await accountByName<Named["reported"]>(db, body.name, "id, name");
     return reported ? { reported, room: null, game: null } : problem(404, "not-found");
   }
-  const named = await env.ROOMS.getByName(body.room).report(body.token);
+  const named = await env.ROOMS.getByName(body.room).report(body.token, signed.account);
   if (named === "gone") return problem(410, "gone");
   if (named === "no-seat") return problem(403, "no-seat");
   if (named === "guest") return problem(422, "guest");

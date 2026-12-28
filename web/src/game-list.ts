@@ -6,6 +6,7 @@ import type { GameHistory, GameListing } from "@spirecrown/protocol";
 import { oneAtATime, PROBLEMS } from "./api";
 import type { Result } from "./api";
 import { announce, find, html, setText } from "./dom";
+import { gamePath } from "./site";
 
 /**
  * "10 December 2026: won against mira as North", a link to the game, then ", 42 turns", and for a
@@ -19,7 +20,7 @@ function gameItem(doc: Document, listing: GameListing): HTMLLIElement {
     doc,
     "li",
     {},
-    html(doc, "a", { href: `/g/${id}` }, words),
+    html(doc, "a", { href: gamePath(id) }, words),
     `, ${count(turns, "turn", "turns")}${rated}`,
   );
 }

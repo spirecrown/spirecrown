@@ -1,14 +1,25 @@
-import type { Counts, LiveView, SeekOptions, SeekView } from "@spirecrown/protocol";
+import { isDaily } from "@spirecrown/protocol";
+import type {
+  Counts,
+  DailyArenas,
+  DailyTurnTime,
+  LiveView,
+  SeekOptions,
+  SeekView,
+} from "@spirecrown/protocol";
 import { playerText, ratingText } from "@spirecrown/protocol/ratings";
 import { count } from "@spirecrown/protocol/words";
+import { dailyArenas } from "./api";
 import { OPENS_LATER } from "./arenas";
 import type { Arenas, ArenasState } from "./arenas";
-import { announce, createNotice, find, html, setText } from "./dom";
-import { connectionText, TURN_TIMES } from "./lobby-view";
+import { announce, createNotice, drawRows, find, html, setText } from "./dom";
+import { connectionText } from "./lobby-view";
+import { TURN_TIMES } from "./names";
 import { reloadLatest } from "./offline";
 import { UNREADABLE, watchLink } from "./online";
 import { outdatedText } from "./rooms";
 import { offerTeams } from "./setup";
+import type { ArenasGame } from "./setup";
 import { inApp, shell } from "./site";
 import type { SavedTeam } from "./team-store";
 
@@ -22,6 +33,9 @@ const PAIRING =
 /** Said when the player's own arena closes by their choice. */
 export const CLOSED = "Your arena is closed.";
 
+/** Said while a daily Quick game waits for its room. */
+export const STARTING = "Starting your daily game…";
+
 /**
  * Arenas opened within this long are told in one line, so that a busy lobby doesn't drown a
  * screen reader (a guess).
@@ -33,49 +47,40 @@ function gameText({ turnTime, rated }: SeekOptions): string {
   return `${TURN_TIMES[turnTime]}. ${rated ? MODES.rated : MODES.casual}.`;
 }
 
-type Choice = "rated" | "standard" | "long";
+type Choice = "rated" | "standard" | "long" | "day" | "three-days";
 
 /** The Game choice's radios: their values, and the game each offers. */
-const GAMES: Record<Choice, SeekOptions> = {
+const GAMES: Record<Choice, ArenasGame> = {
   rated: { turnTime: "standard", rated: true },
   standard: { turnTime: "standard", rated: false },
   long: { turnTime: "long", rated: false },
+  day: { turnTime: "day", rated: false },
+  "three-days": { turnTime: "three-days", rated: false },
 };
 
 /** The Game choice's value for a game. */
-function choiceOf({ turnTime, rated }: SeekOptions): Choice {
+function choiceOf({ turnTime, rated }: ArenasGame): Choice {
   return rated ? "rated" : turnTime;
 }
 
+/** Whether only a signed-in player is offered the game: a rated or a daily one. */
+function signedInOnly({ turnTime, rated }: ArenasGame): boolean {
+  return rated || isDaily(turnTime);
+}
+
 /**
- * Draws one row an item, in order, keyed by `key`. Rows that stay are kept, so that a focused
- * control in one keeps the focus, and with `hold`, the focused row stays even once its item has
- * gone. Whether a row taken away held the focus.
+ * "Daily arenas waiting: 2 at one day a turn, none at three days a turn.", or with none at all,
+ * that Quick game opens the player's.
  */
-function drawRows<T>(
-  list: HTMLElement,
-  rows: Map<string, HTMLLIElement>,
-  items: T[],
-  key: (item: T) => string,
-  row: (item: T) => HTMLLIElement,
-  hold = false,
-): boolean {
-  const kept = new Set(items.map(key));
-  let focusLost = false;
-  for (const [id, gone] of rows) {
-    const focused = gone.contains(list.ownerDocument.activeElement);
-    if (!kept.has(id) && !(hold && focused)) {
-      focusLost ||= focused;
-      gone.remove();
-      rows.delete(id);
-    }
+export function dailyArenasText(waiting: DailyArenas): string {
+  const times = Object.entries(waiting) as [DailyTurnTime, number][];
+  if (times.every(([, count]) => count === 0)) {
+    return "No daily arenas are waiting. Quick game opens yours.";
   }
-  items.forEach((item, index) => {
-    const each = rows.get(key(item)) ?? row(item);
-    rows.set(key(item), each);
-    if (list.children[index] !== each) list.insertBefore(each, list.children[index] ?? null);
-  });
-  return focusLost;
+  const each = times.map(
+    ([turnTime, count]) => `${count || "none"} at ${TURN_TIMES[turnTime].toLowerCase()}`,
+  );
+  return `Daily arenas waiting: ${each.join(", ")}.`;
 }
 
 /** "1 player online, 1 game in play", "12 players online, 3 games in play". */
@@ -86,10 +91,13 @@ export function countsText({ players, games }: Counts): string {
 /**
  * The arenas in play.html, with the arena games in play to watch. `update` draws the state; the
  * start form offers the default team and `teams.offered`, with `teams.chosen` first, and the game
- * `game`, which falls back to casual Standard turns while the player is a guest. Until the lobby
- * says who the player is, they count as signed in if `signedIn`, as the device remembers. A guest
- * is told to sign in for Rated outside the apps, which can't sign in yet. `onChoice` hears a
- * change of team or game, to keep in the stored setup. `waitWithComputer` is pressed from the
+ * `game`, which falls back to casual Standard turns while the player is a guest, who is offered
+ * neither rated nor daily games. Until the lobby says who the player is, they count as signed in
+ * if `signedIn`, as the device remembers. A guest is told to sign in for them outside the apps,
+ * which can't sign in yet. `onChoice` hears a change of team or game, to keep in the stored setup.
+ * Quick game with a daily choice goes to `onDaily`, since the lobby pairs live games only, and
+ * can't be pressed again until it answers; the line of daily arenas waiting is read as the view
+ * opens for a signed-in player and after each Quick game. `waitWithComputer` is pressed from the
  * waiting panel; `beside(true)` turns the view into the bar above the board, and `leave` unwires
  * it.
  */
@@ -98,19 +106,22 @@ export function createArenas(
   arenas: Arenas,
   options: {
     teams: { offered: SavedTeam[]; chosen: string };
-    game: SeekOptions;
+    game: ArenasGame;
     signedIn: boolean;
-    onChoice: (team: string, game: SeekOptions) => void;
+    onChoice: (team: string, game: ArenasGame) => void;
+    onDaily: (turnTime: DailyTurnTime) => Promise<void>;
     waitWithComputer: () => void;
   },
   app = inApp(),
 ): {
   update(): void;
+  /** Presses Quick game with this game, as New opponent does. */
+  quickGame(game: ArenasGame): Promise<void>;
   beside(board: boolean): void;
   /** The team chosen now, by id. */
   team(): string;
   /** The game the Game choice shows now, which is casual for a guest. */
-  game(): SeekOptions;
+  game(): ArenasGame;
   leave(): void;
 } {
   const section = find<HTMLElement>(doc, "#arenas");
@@ -120,11 +131,12 @@ export function createArenas(
   const leaderboard = find<HTMLElement>(section, ".arenas-leaderboard");
   const you = find<HTMLElement>(section, ".arenas-you");
   const counts = find<HTMLElement>(section, ".arenas-counts");
+  const daily = find<HTMLElement>(section, ".arenas-daily");
   const line = find<HTMLElement>(section, ".connection");
   const start = find<HTMLElement>(section, ".arenas-start");
   const team = find<HTMLSelectElement>(start, "#arenas-team");
   const games = [...start.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
-  const ratedChoice = find<HTMLElement>(start, ".rated-choice");
+  const signedInChoices = [...start.querySelectorAll<HTMLElement>(".signed-in-only")];
   const signIn = find<HTMLElement>(start, ".arenas-sign-in");
   const quick = find<HTMLButtonElement>(start, ".quick");
   const waiting = find<HTMLElement>(section, ".arenas-waiting");
@@ -151,6 +163,7 @@ export function createArenas(
     leaderboard,
     you,
     counts,
+    daily,
     listHeading,
     list,
     news,
@@ -162,6 +175,7 @@ export function createArenas(
   list.replaceChildren();
   liveList.replaceChildren();
   news.textContent = "";
+  daily.textContent = "";
   notice.replaceChildren();
   offerTeams(team, options.teams.offered, options.teams.chosen);
   /** The game the player chose, which a guest is offered only if it is casual. */
@@ -172,11 +186,11 @@ export function createArenas(
    * counts, and until then as the device remembers.
    */
   const signedIn = (): boolean => (arenas.counts ? arenas.you !== null : options.signedIn);
-  const choice = (): SeekOptions =>
+  const choice = (): ArenasGame =>
     GAMES[(games.find(({ checked }) => checked)?.value ?? "standard") as Choice];
-  /** Checks the game wanted, or casual Standard turns for a guest who wanted Rated. */
+  /** Checks the game wanted, or casual Standard turns for a guest who wanted Rated or daily. */
   function showChoice(): void {
-    const shown = wanted.rated && !signedIn() ? "standard" : choiceOf(wanted);
+    const shown = signedInOnly(wanted) && !signedIn() ? "standard" : choiceOf(wanted);
     for (const radio of games) radio.checked = radio.value === shown;
   }
   /** Marked unavailable while the room is made, not disabled, so that the focus stays on it. */
@@ -186,6 +200,8 @@ export function createArenas(
   const reloadMends = shell() === "site" ? [UNREADABLE, outdatedText("site")] : [UNREADABLE];
 
   let besideBoard = false;
+  /** Set while a daily Quick game waits for its room. */
+  let starting = false;
   /** The state last drawn, so that focus moves only when it changes. */
   let drawn: ArenasState["kind"] | null = null;
   /** Whether the waiting panel shows; it stays while the player's arena, taken, becomes a room. */
@@ -204,10 +220,33 @@ export function createArenas(
     },
     { signal },
   );
+  /** Reads the daily arenas waiting into their line, which a failed read leaves empty. */
+  function readDaily(): void {
+    void dailyArenas().then((read) => setText(daily, read.ok ? dailyArenasText(read.data) : ""));
+  }
+  /**
+   * Quick game: a live one through the lobby, a daily one through `onDaily`, during which the
+   * buttons are marked unavailable as while the lobby pairs.
+   */
+  async function quickGame({ turnTime, rated }: ArenasGame): Promise<void> {
+    if (isDaily(turnTime)) {
+      starting = true;
+      update();
+      announce(news, STARTING);
+      await options.onDaily(turnTime);
+      starting = false;
+      // A daily game that started has left the arenas, and this view with them.
+      if (signal.aborted) return;
+      update();
+    } else {
+      arenas.quickGame({ turnTime, rated });
+    }
+    if (signedIn()) readDaily();
+  }
   quick.addEventListener(
     "click",
     () => {
-      if (pressable(quick)) arenas.quickGame(choice());
+      if (pressable(quick)) void quickGame(choice());
     },
     { signal },
   );
@@ -321,7 +360,7 @@ export function createArenas(
   function showPlayer(): void {
     const player = arenas.you;
     setText(you, player ? `Your rating: ${ratingText(player.rating)}` : "");
-    ratedChoice.hidden = !signedIn();
+    for (const choice of signedInChoices) choice.hidden = !signedIn();
     signIn.hidden = signedIn() || app;
     showChoice();
   }
@@ -333,6 +372,7 @@ export function createArenas(
     waits = state.kind === "waiting" || (state.kind === "pairing" && waits);
     for (const part of offBoard) part.hidden = besideBoard;
     showPlayer();
+    daily.hidden ||= !signedIn();
     setText(counts, arenas.counts ? countsText(arenas.counts) : "");
     setText(line, connectionText(status.connection, status.attempt));
     // Beside the board, the line shows only while the arena waits for the connection.
@@ -369,7 +409,7 @@ export function createArenas(
     liveList.hidden = !watchable;
     liveEmpty.hidden = !watchable || !known || arenas.live.length > 0;
     for (const button of [quick, computer, close, ...list.querySelectorAll("button")]) {
-      button.setAttribute("aria-disabled", String(state.kind === "pairing"));
+      button.setAttribute("aria-disabled", String(state.kind === "pairing" || starting));
     }
     showNotice(problem);
     moveFocus(state.kind, focused);
@@ -377,9 +417,11 @@ export function createArenas(
 
   section.hidden = false;
   heading.focus();
+  if (options.signedIn) readDaily();
 
   return {
     update,
+    quickGame,
     beside(board: boolean): void {
       besideBoard = board;
       // What the notice said was about the arenas the player has just left for the board.

@@ -10,6 +10,15 @@ const ROOM = "abcdefghjk";
 const DEADLINE = Date.UTC(2026, 11, 10, 14, 32);
 const TURN: PushNotice = { kind: "turn", room: ROOM, opponent: "mira", deadline: DEADLINE };
 const SAT: PushNotice = { kind: "sat", room: ROOM, opponent: "mira", rated: true };
+const GAME = "k7m2q9xr4t";
+const HURRY: PushNotice = { kind: "hurry", room: ROOM, opponent: "mira", deadline: DEADLINE };
+const BEGUN: PushNotice = { kind: "begun", room: ROOM, opponent: "mira", deadline: DEADLINE };
+const OUTCOMES = ["won", "lost", "drew"] as const;
+
+/** The notice that a daily game against mira ended this way. */
+function over(outcome: (typeof OUTCOMES)[number]): PushNotice {
+  return { kind: "over", room: ROOM, opponent: "mira", game: GAME, outcome };
+}
 
 describe("notices", () => {
   // Plan, test 1.
@@ -62,5 +71,52 @@ describe("notices", () => {
       title: "Spirecrown",
       body: "Something happened in one of your games.",
     });
+  });
+});
+
+// The daily games plan's tests 4 and 5, each named by its number: a daily game's three notices.
+describe("a daily game's notices", () => {
+  // Plan, test 4. A daily opponent is always an account, so one with no name was deleted.
+  it("notices: a reminder, a joined game, and an end each have their words", () => {
+    const clock = () => "Fri 14:32";
+    expect(noticeWords(HURRY, clock)).toEqual({
+      title: "Time is almost up against mira",
+      body: "Give a command by Fri 14:32, or you surrender the game.",
+    });
+    expect(noticeWords(BEGUN, clock)).toEqual({
+      title: "mira joined your game",
+      body: "mira moves first. You'll be told when it's your turn.",
+    });
+    const titles = {
+      won: "You won against mira",
+      lost: "You lost against mira",
+      drew: "Your game against mira was a draw",
+    };
+    for (const outcome of OUTCOMES) {
+      expect(noticeWords(over(outcome), clock)).toEqual({
+        title: titles[outcome],
+        body: "Your daily game is over. Open it to see how it ended.",
+      });
+    }
+    for (const notice of [HURRY, BEGUN, over("won")]) {
+      const { title } = noticeWords({ ...notice, opponent: null }, clock);
+      expect(title, notice.kind).toMatch(/a deleted player/i);
+    }
+  });
+
+  // Plan, test 5.
+  it("notices: readNotice takes the new kinds exactly", () => {
+    const notices = [HURRY, BEGUN, ...OUTCOMES.map(over), { ...HURRY, opponent: null }];
+    for (const notice of notices) expect(readNotice(JSON.stringify(notice))).toEqual(notice);
+
+    const refused: [string, unknown][] = [
+      ["an end with an outcome that isn't one", { ...over("lost"), outcome: "lost!" }],
+      ["an end whose game id has 9 characters", { ...over("won"), game: GAME.slice(1) }],
+      ["a reminder with no deadline", { kind: "hurry", room: ROOM, opponent: "mira" }],
+      ["a joined game with an extra key", { ...BEGUN, loud: true }],
+    ];
+    for (const [what, notice] of refused) {
+      expect(readNotice(JSON.stringify(notice)), what).toBeNull();
+    }
   });
 });

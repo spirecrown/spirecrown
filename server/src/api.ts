@@ -2,6 +2,7 @@
 // moderators', the sync's, the archive's, the profiles', and the leaderboard's.
 import { ACCOUNT_ROUTES } from "./accounts";
 import { ARCHIVE_ROUTES } from "./archive";
+import { DAILY_ROUTES } from "./daily";
 import { LEADERBOARD_ROUTES } from "./leaderboard";
 import { MOD_ROUTES } from "./moderation";
 import { PROFILE_ROUTES } from "./profiles";
@@ -20,6 +21,7 @@ export const ROUTES = {
   ...PROFILE_ROUTES,
   ...LEADERBOARD_ROUTES,
   ...PUSH_ROUTES,
+  ...DAILY_ROUTES,
 };
 
 /** The routes that POST, by path, for the Worker's POSTS, which checks their Origin. */

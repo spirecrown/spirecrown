@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./archive": "./src/archive.ts",
     "./counts": "./src/counts.ts",
+    "./daily": "./src/daily.ts",
     "./downloads": "./src/downloads.ts",
     "./ids": "./src/ids.ts",
     "./lazily": "./src/lazily.ts",

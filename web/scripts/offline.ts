@@ -34,12 +34,12 @@ export const NOT_OFFLINE: readonly string[] = [
 ];
 
 /**
- * The most bytes the offline copy may hold: 791,917 measured on 2026-12-11, with the install
- * icons, the lessons, the unit figures, the rules' diagrams, and the account code, × 1.1, rounded
- * up to the next 5 KiB, the rule of the performance budgets (lighthouserc.json). A change that
- * adds sound or art raises it, saying why.
+ * The most bytes the offline copy may hold: 879,183 measured on 2026-12-11, with the install
+ * icons, the lessons, the unit figures, the rules' diagrams, the account code, and My games' daily
+ * games, × 1.1, rounded up to the next 5 KiB, the rule of the performance budgets
+ * (lighthouserc.json). A change that adds sound or art raises it, saying why.
  */
-export const OFFLINE_BUDGET = 875_520;
+export const OFFLINE_BUDGET = 967_680;
 
 /** Why the build stops: an offline copy of `total` bytes over `budget`; null when it fits. */
 export function overBudget(total: number, budget: number): string | null {

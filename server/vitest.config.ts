@@ -48,8 +48,10 @@ export default defineConfig({
           cloudflareTest({
             wrangler: { configPath: "./wrangler.jsonc" },
             // The deployed values, whatever a developer's .dev.vars says, a test APNs key and VAPID
-            // key, and the migrations, which the tests apply to their D1.
+            // key, the migrations, which the tests apply to their D1, and an empty database that
+            // tests/migrate.ts leaves alone, for the test of a migration that rebuilds a table.
             miniflare: {
+              d1Databases: ["MIGRATION_DB"],
               bindings: {
                 ...DEPLOYED_VARS,
                 APNS_KEY,
@@ -76,6 +78,7 @@ export default defineConfig({
             "tests/profiles.test.ts",
             "tests/leaderboard.test.ts",
             "tests/subscriptions.test.ts",
+            "tests/daily.test.ts",
           ],
           setupFiles: ["./tests/migrate.ts", "../protocol/tests/patience.ts"],
           testTimeout: 20_000,

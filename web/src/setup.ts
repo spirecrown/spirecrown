@@ -1,7 +1,9 @@
 import type { Level, Placement, Side } from "@spirecrown/engine";
 import { LEVELS } from "@spirecrown/protocol";
+import { isDaily } from "@spirecrown/protocol/daily";
 import { isRatable } from "@spirecrown/protocol/ratings";
-import type { SeekOptions, TurnTime } from "@spirecrown/protocol";
+import type { TurnTime } from "@spirecrown/protocol";
+import { signedInName } from "./account-link";
 import { setAddress } from "./address";
 import { drawTeam, isPrepared, PREPARED_TEAMS } from "./computer-teams";
 import type { PreparedTeam } from "./computer-teams";
@@ -66,11 +68,14 @@ const CHOICES: { [Name in Choice]: readonly Setup[Name][] } = {
   side: ["north", "south", "random"],
 };
 
-/** The turn times each opponent allows. Online, the room's timer is what stops a stalled player. */
+/**
+ * The turn times each opponent allows. Online, the room's timer is what stops a stalled player,
+ * and a daily game is online only.
+ */
 const TURN_TIMES: { [Opponent in keyof TurnTimes]: readonly TurnTimes[Opponent][] } = {
   computer: ["standard", "long", "off"],
   human: ["standard", "long", "off"],
-  online: ["standard", "long"],
+  online: ["standard", "long", "day", "three-days"],
 };
 
 /** Untimed at this screen, as WCAG 2.2.1 allows, and Standard online. */
@@ -152,11 +157,17 @@ export function loadSetup(storage: Pick<Storage, "getItem">): Setup {
   }
 }
 
+/** A game the arenas offer: its turn time, and whether it is rated. */
+export interface ArenasGame {
+  turnTime: TurnTime;
+  rated: boolean;
+}
+
 /**
- * The arenas' game as last chosen: Rated, Standard turns, unless the player chose another. Long
- * turns, chosen here or in the new-game dialog, are never rated.
+ * The arenas' game as last chosen: Rated, Standard turns, unless the player chose another. Other
+ * turn times, chosen here or in the new-game dialog, are never rated.
  */
-export function arenasGame({ turnTimes, rated = true }: Setup): SeekOptions {
+export function arenasGame({ turnTimes, rated = true }: Setup): ArenasGame {
   const turnTime = turnTimes.online;
   return { turnTime, rated: rated && isRatable(turnTime) };
 }
@@ -324,6 +335,19 @@ export interface SetupOptions {
 }
 
 /**
+ * Makes the room for a game online: a live one through `createRoom`, a daily one through
+ * `startDaily`, whose code loads only then. It rejects with an Error whose message is for the
+ * player.
+ */
+async function makeRoom(turnTime: TurnTime): Promise<string> {
+  if (!isDaily(turnTime)) return createRoom({ turnTime });
+  const { PROBLEMS, startDaily } = await import("./api");
+  const started = await startDaily({ turnTime, arena: false });
+  if (!started.ok) throw new Error(PROBLEMS[started.problem]);
+  return started.data.room;
+}
+
+/**
  * Wires the new-game dialog in play.html. It opens on the stored choice, offering the default team,
  * every legal saved team, the `linked` team, which is the first choice the first time it opens,
  * and the prepared teams; starting a game hands the choice to `start`.
@@ -334,15 +358,16 @@ export interface SetupOptions {
  * level's draw again rather than drawing anew. A game against the computer hands `start` the team
  * drawn, and stores the choice of a team at random. Escape leaves the dialog without a new
  * game, unless a game is `required`, as when the page opens: then it starts the game shown, though
- * never a game online, which only Start begins.
+ * never a game online, which only Start begins. The daily turn times are offered only on a device
+ * signed in; a guest's stored daily choice falls back to Standard turns.
  *
  * Start on "A friend online" keeps the dialog open, saying the game is being created, while it
  * brings the page up to date with `latest`, loads what a game `online` needs, then creates a room
- * with the turn time chosen; then it puts the room in the page's address and hands `start` the
- * room's id too. A new version reloads the page into it, back to the dialog, and on the site so
- * does the server's refusal of an outdated page. If any of it can't be done, or the device is
- * offline, the dialog opens again saying why, and Escape then goes back to the game behind it;
- * `open` takes such a `problem` too.
+ * with the turn time chosen, or for a daily one starts it through the API; then it puts the room
+ * in the page's address and hands `start` the room's id too. A new version reloads the page into
+ * it, back to the dialog, and on the site so does the server's refusal of an outdated page. If any
+ * of it can't be done, or the device is offline, the dialog opens again saying why, and Escape
+ * then goes back to the game behind it; `open` takes such a `problem` too.
  *
  * "Join their game" `go`es to the room a pasted invite link names, on this page's origin, or says
  * under the field that the link isn't one.
@@ -379,6 +404,8 @@ export function createSetup(
   const note = form.querySelector<HTMLElement>(".setup-note");
   const status = form.querySelector(".setup-status");
   const startButton = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+  const daily = form.querySelector<HTMLElement>(".signed-in-only");
+  const dailySignIn = form.querySelector<HTMLElement>(".daily-sign-in");
   const showChoices = () => {
     const opponent = group("opponent").value;
     for (const fieldset of fieldsets) fieldset.disabled = fieldset.dataset["for"] !== opponent;
@@ -432,6 +459,11 @@ export function createSetup(
     const setup = loadSetup(storage);
     for (const name of NAMES) group(name).value = setup[name];
     remembered = setup.turnTimes;
+    const signedIn = signedInName(storage) !== null;
+    if (daily) daily.hidden = !signedIn;
+    // The apps can't sign in yet, so they don't ask.
+    if (dailySignIn) dailySignIn.hidden = signedIn || inApp(view.location);
+    if (!signedIn && isDaily(remembered.online)) remembered = { ...remembered, online: "standard" };
     group(TURN_TIME).value = remembered[setup.opponent];
     if (first && linked) setup.teams = [linked.id, setup.teams[1]];
     first = false;
@@ -497,7 +529,7 @@ export function createSetup(
       setBusy(true);
     }
     online()
-      .then(() => createRoom({ turnTime: setup.turnTimes.online }))
+      .then(() => makeRoom(setup.turnTimes.online))
       .then(
         (room) => {
           if (ticket !== creating) return;

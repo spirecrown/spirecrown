@@ -38,6 +38,7 @@ const ROOM_MESSAGE: ServerMessage = {
   watchers: 0,
   delayed: false,
   rated: false,
+  listed: false,
 };
 
 type Listener = (event: Event) => void;

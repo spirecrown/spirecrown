@@ -109,10 +109,19 @@ describe("play.html", () => {
     expect(question(long)).toBe(question(standard));
   });
 
-  // Settings plan: the turn time is chosen per game, and only at this screen can it be none.
-  it("play.html: the new-game dialog offers the three turn times, No time limit not online", () => {
+  // Settings plan: the turn time is chosen per game, and only at this screen can it be none. The
+  // daily games plan adds its two turn times, online only.
+  it("play.html: the new-game dialog offers the turn times, No time limit not online and the daily ones only online", () => {
     const radios = [...doc.querySelectorAll('dialog#setup input[name="turn-time"]')];
-    expect(radios.map((radio) => radio.getAttribute("value"))).toEqual(["standard", "long", "off"]);
+    expect(radios.map((radio) => radio.getAttribute("value"))).toEqual([
+      "standard",
+      "long",
+      "day",
+      "three-days",
+      "off",
+    ]);
+    const day = doc.querySelector('dialog#setup input[name="turn-time"][value="day"]');
+    expect(day?.closest("[data-opponent]")?.getAttribute("data-opponent")).toBe("online");
     const off = doc.querySelector('dialog#setup input[name="turn-time"][value="off"]');
     expect(off?.closest("label")?.getAttribute("data-opponent")).toBe("human computer");
     expect(off?.closest("label")?.textContent?.trim()).toBe("No time limit");
@@ -183,10 +192,13 @@ describe("play.html", () => {
     const group = doc.querySelector("#arenas .arenas-start fieldset");
     expect(group?.querySelector("legend")?.textContent).toBe("Game");
     const radios = [...(group?.querySelectorAll('input[name="arenas-game"]') ?? [])];
+    // Corrected in the build: the daily games plan adds the two daily games after these.
     expect(radios.map((radio) => radio.getAttribute("value"))).toEqual([
       "rated",
       "standard",
       "long",
+      "day",
+      "three-days",
     ]);
     expect(doc.querySelector("#arenas button.quick")?.textContent?.trim()).toBe("Quick game");
     expect(doc.querySelector("#arenas ol.arenas-list")).not.toBeNull();

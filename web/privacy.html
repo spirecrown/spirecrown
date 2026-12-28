@@ -252,8 +252,10 @@
         holds its IP address with it, so that one address can't watch a game on more than 10
         connections at once, and lets go of it when the connection closes. If a game is shown to its
         watchers a round behind, the room also keeps how far they have seen it. The room is deleted
-        an hour after the game ends, or 24 hours after it was made if the game never began. The
-        server keeps it to run the game you asked for.
+        an hour after the game ends, or 24 hours after it was made if the game never began. A daily
+        game's room also keeps each seat's account, until an hour after the game ends, which can be
+        weeks away; one that never began is deleted after 14 days, or when its player calls it off.
+        The server keeps it to run the game you asked for.
       </p>
       <p data-binding="DB">
         If you make an account, the server keeps your name and the day you made it. For each of your
@@ -297,6 +299,13 @@
         give you the replay and the link you asked for.
       </p>
       <p data-binding="DB">
+        If you play daily games, your account keeps a list of them: each one's room, turn time, and
+        opponent's account, when you sat, whose turn it is and until when, and whether it waits in
+        the arenas and when Quick game last offered it. Other players see only how many wait. An
+        entry is deleted when its game ends, is called off, or expires, or with your account. We
+        keep it to list your daily games in My games and find you opponents, as you asked.
+      </p>
+      <p data-binding="DB">
         If you play rated games, your account also holds your rating: the number shown beside your
         name, how sure it is, how much it has varied, when you last played a rated game, and when a
         moderator last reset it, with each rated game's change to it. While your rated arena is
@@ -336,15 +345,17 @@
         browser's push subscription with its sign-in: the address your browser's push service gave
         it, the browser's public key and secret for encrypting what is sent to it, when it was
         added, and when it was last sent, as your account page sends it again on each visit. It uses
-        them only to tell that browser that it's your turn in an online game whose page you closed,
-        or that someone sat at your arena while its page was hidden. A notification says which it
-        is, the game's room, your opponent's name, and when your turn runs out or whether the game
-        is rated, and it goes to at most the 5 of your browsers that most recently sent their
-        subscriptions. Each is encrypted so that only your browser can read it, and is carried by
-        your browser maker's push service (Google, Mozilla, Apple, or Microsoft), which sees when
-        one is sent to your browser and holds it until your browser is online, at most until your
-        turn runs out or for a minute. The subscription is deleted when you turn notifications off,
-        sign out in that browser or sign out everywhere else, the sign-in ends, you delete your
+        them only to tell that browser that it's your turn, in a daily game or in another online
+        game whose page you closed, or that someone sat at your arena while its page was hidden, and
+        in a daily game, that your time is almost up, someone joined, or the game ended. A
+        notification says which it is, the game's room, your opponent's name, and when your turn
+        runs out, whether the game is rated, or how it ended and its page, and it goes to at most
+        the 5 of your browsers that most recently sent their subscriptions. Each is encrypted so
+        that only your browser can read it, and is carried by your browser maker's push service
+        (Google, Mozilla, Apple, or Microsoft), which sees when one is sent to your browser and
+        holds it until your browser is online, at most until your turn runs out, for a minute, or
+        for the end of a daily game, 7 days. The subscription is deleted when you turn notifications
+        off, sign out in that browser or sign out everywhere else, the sign-in ends, you delete your
         account, or the push service says it has ended. We keep it to send the notifications you
         asked for.
       </p>
@@ -447,9 +458,10 @@
         order to deliver the pages and block attacks.
       </p>
       <p data-binding="CREATE_LIMIT">
-        When you start an online game, Cloudflare counts the games started from your IP address in
-        the last minute, and the server refuses more than 10, so that no one can flood the server.
-        Cloudflare keeps that count for the minute it covers, and the game's server keeps none.
+        When you start an online game other than a daily one, Cloudflare counts the games started
+        from your IP address in the last minute, and the server refuses more than 10, so that no one
+        can flood the server. Cloudflare keeps that count for the minute it covers, and the game's
+        server keeps none.
       </p>
       <p data-binding="AUTH_LIMIT">
         When you make an account, sign in, add a passkey, confirm it's you, choose a new name, send
@@ -458,10 +470,10 @@
         Cloudflare keeps that count for the minute it covers, and the game's server keeps none.
       </p>
       <p data-binding="SYNC_LIMIT">
-        While you're signed in, Cloudflare counts your account's sync requests and its pages' sends
-        of a push subscription in the last minute, and the server refuses more than 30, so that no
-        one account can flood the server. Cloudflare keeps that count for the minute it covers, and
-        the game's server keeps none.
+        While you're signed in, Cloudflare counts your account's sync requests, its pages' sends of
+        a push subscription, and the daily games it starts in the last minute, and the server
+        refuses more than 30, so that no one account can flood the server. Cloudflare keeps that
+        count for the minute it covers, and the game's server keeps none.
       </p>
       <p data-binding="LOBBY_LIMIT">
         When you connect to the lobby, Cloudflare counts the lobby connections from your IP address
@@ -476,10 +488,10 @@
       </p>
       <p data-binding="ARCHIVE_LIMIT">
         When you open a finished game's page or its picture, a player's profile or its games, or the
-        leaderboard, or when your account page lists your games, Cloudflare counts these reads from
-        your IP address in the last minute, and the server refuses more than 60, so that no one can
-        flood the archive. Cloudflare keeps that count for the minute it covers, and the game's
-        server keeps none.
+        leaderboard, or when your account page lists your games or the arenas count the daily games
+        waiting, Cloudflare counts these reads from your IP address in the last minute, and the
+        server refuses more than 60, so that no one can flood the archive. Cloudflare keeps that
+        count for the minute it covers, and the game's server keeps none.
       </p>
       <p data-binding="PICTURES">
         The picture of a finished game's final board is drawn by a part of the server that is given
@@ -523,18 +535,19 @@
       <p>
         If you have an account, your account page shows what it holds, and deletes it at once, with
         your profile; no one can take your name after you. It also downloads your account's data as
-        a file you can read or take to another service: your name, passkeys, sign-ins, the browsers
-        you turned notifications on in, teams, settings, your games, each with its links and without
-        your opponent's name, your rating, when a moderator last reset it, and each rated game's
-        change to it, the moderators' notices, and the reports you've sent. Reports other players
-        made about you, and the moderators' records beyond their notices to you, aren't in it; you
-        may ask for them, as below. Your account page also shows any moderator's decision about your
-        account, and the reports you've sent. Wherever you live, you may ask to see the data we hold
-        about you, to correct it, or to delete it, and you may object to how we use it. Without an
-        account, Spirecrown keeps nothing that says who you are, so we can find your data only if
-        you tell us something that identifies it, such as the link to an online game while its room
-        is kept, or to a finished game's page. Clearing this site's data in your browser removes
-        everything kept on your device.
+        a file you can read or take to another service: your name, passkeys, how many recovery codes
+        you have left, sign-ins, the browsers you turned notifications on in, teams, settings, your
+        games, each with its links and without your opponent's name, the daily games you're in, your
+        rating, when a moderator last reset it, and each rated game's change to it, the moderators'
+        notices, and the reports you've sent. Reports other players made about you, and the
+        moderators' records beyond their notices to you, aren't in it; you may ask for them, as
+        below. Your account page also shows any moderator's decision about your account, and the
+        reports you've sent. Wherever you live, you may ask to see the data we hold about you, to
+        correct it, or to delete it, and you may object to how we use it. Without an account,
+        Spirecrown keeps nothing that says who you are, so we can find your data only if you tell us
+        something that identifies it, such as the link to an online game while its room is kept, or
+        to a finished game's page. Clearing this site's data in your browser removes everything kept
+        on your device.
       </p>
       <p>
         If you are in the European Union or the United Kingdom, you may also complain to your data

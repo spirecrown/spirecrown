@@ -10,7 +10,8 @@ const KEY = "spirecrown.seats";
 export const KEEP_MS = SEAT_KEEP_DAYS * 24 * 60 * 60 * 1000;
 
 interface Held {
-  token: string;
+  /** Absent where a daily seat is held by the account alone, and only the mute is kept. */
+  token?: string;
   /** When it was saved, as `Date.now` counts. */
   at: number;
   /** Whether the opponent's phrases are muted in this room; absent until the player mutes. */
@@ -20,8 +21,8 @@ interface Held {
 function isHeld(value: unknown): value is Held {
   const held = value as Held | null;
   return (
-    typeof held?.token === "string" &&
-    typeof held.at === "number" &&
+    typeof held?.at === "number" &&
+    (held.token === undefined || typeof held.token === "string") &&
     (held.muted === undefined || typeof held.muted === "boolean")
   );
 }
@@ -46,7 +47,7 @@ function keep(
 ): void {
   const seats = held(storage);
   for (const [each, { at }] of seats) if (now - at > KEEP_MS) seats.delete(each);
-  const entry = { ...seats.get(room), ...change };
+  const entry = { at: now, ...seats.get(room), ...change };
   if (isHeld(entry)) seats.set(room, entry);
   try {
     storage.setItem(KEY, JSON.stringify(Object.fromEntries(seats)));
@@ -58,9 +59,10 @@ function keep(
 /** The tokens as stored, newest first, at most CLAIM_SEATS: what a sign-up claims. */
 export function heldSeats(storage: Pick<Storage, "getItem">): { room: string; token: string }[] {
   return [...held(storage)]
-    .sort(([, a], [, b]) => b.at - a.at)
+    .flatMap(([room, { token, at }]) => (token === undefined ? [] : [{ room, token, at }]))
+    .sort((a, b) => b.at - a.at)
     .slice(0, CLAIM_SEATS)
-    .map(([room, { token }]) => ({ room, token }));
+    .map(({ room, token }) => ({ room, token }));
 }
 
 /** The token for the room's seat, or null if this browser holds none. */
@@ -83,7 +85,7 @@ export function loadMuted(storage: Pick<Storage, "getItem">, room: string): bool
   return held(storage).get(room)?.muted ?? false;
 }
 
-/** Keeps whether the opponent's phrases are muted in this room, beside its seat token. */
+/** Keeps whether the opponent's phrases are muted in this room, beside its seat token if any. */
 export function saveMuted(
   storage: Pick<Storage, "getItem" | "setItem">,
   room: string,

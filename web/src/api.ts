@@ -2,7 +2,17 @@
 // neither the rules engine nor SimpleWebAuthn, so the play page's report dialog, the profile
 // page, the leaderboard, and the service worker can use it. Each call answers `{ ok: true, data }`
 // or `{ ok: false, problem }`, and never throws.
-import type { AccountProblem, GameHistory, Leaderboard, Profile } from "@spirecrown/protocol";
+import type {
+  AccountProblem,
+  DailyArenas,
+  DailyGames,
+  DailyRequest,
+  DailyStart,
+  GameHistory,
+  Leaderboard,
+  Profile,
+} from "@spirecrown/protocol";
+import { DAILY_GAMES } from "@spirecrown/protocol/daily";
 import { PUSH_PATH } from "@spirecrown/protocol/notices";
 import { apiAddress } from "./address";
 import { jsonPost } from "./post";
@@ -31,6 +41,9 @@ export type Result<T> =
    * account's ceiling.
    */
   | { ok: false; problem: Problem; id?: string; over?: number };
+
+/** Said when the account is in as many daily games as it may be, as the room's refusal says too. */
+export const DAILY_LIMIT_TEXT = `You're in ${DAILY_GAMES} daily games, the most at once. Finish one, or call off one that hasn't begun, to start another.`;
 
 /** The words for each problem, as the page shows them, beside a field or in the status line. */
 export const PROBLEMS: Record<Problem | Noticed, string> = {
@@ -80,6 +93,7 @@ export const PROBLEMS: Record<Problem | Noticed, string> = {
   "push-off": "Notifications aren't available on Spirecrown yet.",
   "push-service":
     "This browser sends notifications through a service Spirecrown doesn't know, so it can't notify you here.",
+  "daily-limit": DAILY_LIMIT_TEXT,
   // The page never sends these: the server's answer to a request it didn't expect.
   malformed: "Something went wrong. Reload the page and try again.",
   origin: "Something went wrong. Reload the page and try again.",
@@ -170,4 +184,19 @@ export function subscribePush(subscription: PushSubscriptionJSON): Promise<Resul
 /** Forgets the sign-in's push subscription. */
 export function unsubscribePush(): Promise<Result<null>> {
   return api(PUSH_PATH, { method: "DELETE" });
+}
+
+/** Starts a daily game: the room the player opened, or the arena Quick game sat them at. */
+export function startDaily(request: DailyRequest): Promise<Result<DailyStart>> {
+  return api("/api/daily", { body: request });
+}
+
+/** The account's daily games, its turns first, and how many it may be in. */
+export function dailyGames(): Promise<Result<DailyGames>> {
+  return api("/api/daily", { method: "GET" });
+}
+
+/** How many daily arenas wait at each turn time. */
+export function dailyArenas(): Promise<Result<DailyArenas>> {
+  return api("/api/daily/arenas", { method: "GET" });
 }

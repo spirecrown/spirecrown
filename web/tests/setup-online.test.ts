@@ -6,20 +6,29 @@
 // the page's `fetch`, and "opens the room's address" in the page's own address, which the plan
 // has replaced with `history.replaceState`.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { rememberName } from "../src/account-link";
 import { createSetup, loadSetup, NEEDS_CONNECTION, OFFLINE_ONLINE, saveSetup } from "../src/setup";
-import { polyfillDialogs, requestOf, showPage, shownText, words } from "./dom-helpers";
+import type { Store } from "../src/storage";
+import { isShown, polyfillDialogs, requestOf, showPage, shownText, words } from "./dom-helpers";
 import { memory, ROOM } from "./helpers";
 
 type Fetch = (...call: Parameters<typeof fetch>) => Promise<Response>;
 
-/** play.html's new-game dialog, wired and open, with a `fetch` that answers as the server does. */
-function openDialog(go: (address: string) => void = () => undefined) {
+/**
+ * play.html's new-game dialog, wired and open, with a `fetch` that answers as the server does,
+ * on a device that remembers what `storage` holds: no account, unless a test put one there.
+ */
+function openDialog({
+  go = () => undefined,
+  storage = memory(),
+}: { go?: (address: string) => void; storage?: Store } = {}) {
   const fetcher = vi.fn<Fetch>(async () => Response.json({ room: ROOM }, { status: 201 }));
   vi.stubGlobal("fetch", fetcher);
   const dialog = document.querySelector<HTMLDialogElement>("dialog#setup");
   const form = dialog?.querySelector("form");
   if (!dialog || !form) throw new Error("play.html has no setup dialog");
-  createSetup(dialog, memory(), () => undefined, { go }).open(false);
+  const started = vi.fn<Parameters<typeof createSetup>[2]>();
+  createSetup(dialog, storage, started, { go }).open(false);
   // As a browser does for a form with method="dialog": submitting it closes the dialog, unless the
   // page cancelled the submit. Corrected in review: the stand-in closed it even then, and it now
   // listens after the page, so that it sees whether the page did.
@@ -45,7 +54,7 @@ function openDialog(go: (address: string) => void = () => undefined) {
     named.control.click();
   };
   const start = () => form.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
-  return { form, fetcher, choose, start };
+  return { dialog, form, fetcher, choose, start, started };
 }
 
 /** Lets the dialog close and whatever it started run. */
@@ -257,7 +266,7 @@ describe("setup: a friend's invite link", () => {
     "That isn't a Spirecrown invite link. It looks like https://spirecrown.com/play?room=k7m2q9xr4t.";
 
   function pasteField(go: (address: string) => void) {
-    const { form, choose, fetcher } = openDialog(go);
+    const { form, choose, fetcher } = openDialog({ go });
     choose("A friend online");
     const label = [...form.querySelectorAll("label")].find(
       (each) => words(each) === "Their invite link",
@@ -451,5 +460,87 @@ describe("setup: offline and up to date", () => {
     expect(latest.ensureLatest).toHaveBeenCalledOnce();
     expect(latest.applyLatest).not.toHaveBeenCalled();
     expect(fetcher).toHaveBeenCalledOnce();
+  });
+});
+
+// The daily games plan's test 40. The plan files it under setup.test.ts; it is here, beside the
+// other tests of "A friend online", which share the dialog's stand-ins.
+describe("setup: a daily game", () => {
+  const LIMIT =
+    "You're in 20 daily games, the most at once. Finish one, or call off one that hasn't begun, to start another.";
+
+  // Review: the words wrote the limit by hand, apart from DAILY_GAMES.
+  it("setup: the limit's words follow DAILY_GAMES", async () => {
+    vi.resetModules();
+    vi.doMock("@spirecrown/protocol/daily", () => ({ DAILY_GAMES: 5 }));
+    const { DAILY_LIMIT_TEXT } = await import("../src/api");
+    vi.doUnmock("@spirecrown/protocol/daily");
+    // The dialog loads the API's code when it starts a daily game, which must not be this copy.
+    vi.resetModules();
+    expect(DAILY_LIMIT_TEXT).toBe(LIMIT.replace("20", "5"));
+  });
+
+  /** Whether each daily turn time's radio button is shown, One day a turn first. */
+  function dailyShown(form: HTMLFormElement): boolean[] {
+    return ["day", "three-days"].map((value) =>
+      isShown(form.querySelector(`input[name="turn-time"][value="${value}"]`)),
+    );
+  }
+
+  /** The dialog on a device that remembers keltz as signed in, with "A friend online" chosen. */
+  function signedIn(answer: () => Response) {
+    showPage("play");
+    const storage = memory();
+    rememberName(storage, "keltz");
+    const opened = openDialog({ storage });
+    opened.fetcher.mockImplementation(async () => answer());
+    opened.choose("A friend online");
+    return opened;
+  }
+
+  // Plan, test 40.
+  it("new game: daily turn times are for signed-in players and start through /api/daily", async () => {
+    const guest = openDialog();
+    guest.choose("A friend online");
+    expect(dailyShown(guest.form)).toEqual([false, false]);
+    const note = guest.form.querySelector(".daily-sign-in");
+    expect(isShown(note)).toBe(true);
+    expect(shownText(note ?? document.body)).toBe(
+      "Daily games, with a day or three days a turn, are for signed-in players. Sign in to play them.",
+    );
+    expect(note?.querySelector("a")?.getAttribute("href")).toBe("/account");
+
+    const host = signedIn(() => Response.json({ room: ROOM, role: "host" }, { status: 201 }));
+    expect(dailyShown(host.form)).toEqual([true, true]);
+    expect(isShown(host.form.querySelector(".daily-sign-in"))).toBe(false);
+    expect(shownText(host.form)).toContain("Three days a turn");
+    host.choose("One day a turn");
+    host.start();
+    await vi.waitFor(() => expect(host.started).toHaveBeenCalledOnce());
+    expect(host.fetcher).toHaveBeenCalledOnce();
+    const [call] = host.fetcher.mock.calls;
+    if (!call) throw new Error("no request");
+    const request = requestOf(call);
+    expect(request.method).toBe("POST");
+    expect(new URL(request.url).pathname).toBe("/api/daily");
+    expect(JSON.parse(await request.text())).toEqual({ turnTime: "day", arena: false });
+    // The dialog hands the room to play.ts, which enters every room the dialog made as its host.
+    expect(host.started.mock.calls[0]?.[0]).toMatchObject({
+      opponent: "online",
+      turnTimes: { online: "day" },
+    });
+    expect(host.started.mock.calls[0]?.[1]).toBe(ROOM);
+    expect(new URLSearchParams(location.search).get("room")).toBe(ROOM);
+    expect(host.dialog.open).toBe(false);
+
+    history.replaceState(null, "", "/play");
+    const full = signedIn(() => Response.json({ problem: "daily-limit" }, { status: 409 }));
+    full.choose("One day a turn");
+    full.start();
+    await vi.waitFor(() => expect(shownText(full.dialog)).toContain(LIMIT));
+    expect(full.fetcher).toHaveBeenCalledOnce();
+    expect(full.dialog.open).toBe(true);
+    expect(full.started).not.toHaveBeenCalled();
+    expect(location.search).toBe("");
   });
 });

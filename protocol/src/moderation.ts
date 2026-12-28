@@ -18,7 +18,8 @@ import { NAME_MAX } from "./sign-up";
 const gameReport = z
   .strictObject({
     room: z.string().regex(ROOM_ID),
-    token: z.string().regex(SEAT_TOKEN),
+    // None from a device that holds a daily seat by its account alone.
+    token: z.string().regex(SEAT_TOKEN).nullable(),
     reason: z.enum(REPORT_REASONS),
     note: z.string().max(NOTE_MAX),
   })

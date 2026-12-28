@@ -4,11 +4,13 @@ import * as z from "zod";
 import type { Command } from "@spirecrown/engine";
 import {
   CLOSE,
+  isDaily,
   newSeatToken,
   newToken,
   parseAppToken,
   parseClientMessage,
   parseErrorReport,
+  parseLobbyMessage,
   parseRoomOptions,
   parseSignUp,
   PHRASES,
@@ -21,7 +23,9 @@ import type {
   PlayerCommand,
   RatingOutcome,
   ServerMessage,
+  TurnTime,
 } from "../src/index";
+import { roomOptions } from "../src/messages";
 import { versioned } from "../src/version";
 import { TEAM, TOKEN } from "./helpers";
 
@@ -326,5 +330,29 @@ describe("the account bodies", () => {
       verifier,
     });
     expect(parseAppToken(sent({ code: challenge, verifier: verifier.slice(1) }))).toBeNull();
+  });
+});
+
+// The daily games plan's tests 1 and 2, each named by its number.
+describe("daily games", () => {
+  const TURN_TIMES: TurnTime[] = ["standard", "long", "day", "three-days"];
+
+  // Plan, test 1. A room's message carries a daily room's options; POST /api/rooms and the lobby
+  // make live games only.
+  it("messages: daily turn times are room options, but not a room to create or a seek", () => {
+    for (const turnTime of TURN_TIMES) {
+      expect(roomOptions.safeParse({ turnTime }).success, turnTime).toBe(true);
+    }
+    expect(parseRoomOptions(sent({ turnTime: "day" }))).toBeNull();
+    expect(parseRoomOptions(sent({ turnTime: "long" }))).toEqual({ turnTime: "long" });
+    const seek = { type: "seek", options: { turnTime: "day", rated: false } };
+    expect(parseLobbyMessage(sent(seek))).toBeNull();
+    expect(TURN_TIMES.filter(isDaily)).toEqual(["day", "three-days"]);
+  });
+
+  // Plan, test 2.
+  it("messages: cancel is a client message with nothing more", () => {
+    expect(parseClientMessage(sent({ type: "cancel" }))).toEqual({ type: "cancel" });
+    expect(parseClientMessage(sent({ type: "cancel", room: "x" }))).toBeNull();
   });
 });

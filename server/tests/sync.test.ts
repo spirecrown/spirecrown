@@ -509,6 +509,8 @@ describe("the data download", () => {
       ],
       // Notifications plan: no browser of the account has turned notifications on.
       notifications: [],
+      // Daily games plan: the account is in no daily game.
+      daily: [],
       recoveryCodesLeft: 10,
       teams: [{ id: "t1", name: "Rush", code: CODE, changedAt: date }],
       settings: { scheme: "dark" },
@@ -643,6 +645,8 @@ describe("the data download", () => {
       "rating_changes",
       // Notifications plan, test 23: as the notification devices, by endpoint, without their keys.
       "push_subscriptions",
+      // Daily games plan, test 29: as the daily games the account is in.
+      "daily_games",
     ];
     const leftOut: Record<string, string> = {
       challenges: "lasts five minutes, holds no data about the player",

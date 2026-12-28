@@ -1,5 +1,6 @@
 import { newRoomId } from "@spirecrown/protocol";
 import type { RoomOptions } from "@spirecrown/protocol";
+import type { Made } from "./room";
 
 /** Whether a request to a room opens a spectator's socket: one with `watch` in its search. */
 export function isWatching(request: Request): boolean {
@@ -11,23 +12,33 @@ export function randomBytes(bytes: number): Uint8Array {
 }
 
 /**
- * Creates a room, for an invite or for two players the lobby paired, bound to their two accounts
- * for a rated game, and gives its id, or null if it couldn't be made. A new id is drawn in the
- * rare case the first is taken.
+ * Creates a room, for an invite, for two players the lobby paired, bound to their two accounts
+ * for a rated game, or for a daily arena, and gives its id, or null if it couldn't be made. A new
+ * id is drawn in the rare case the first is taken.
  */
 export async function newRoom(
   env: Env,
   options: RoomOptions,
-  from?: "lobby",
-  rated?: [string, string] | null,
+  made: Made = {},
 ): Promise<string | null> {
   for (;;) {
     const room = newRoomId(randomBytes);
-    const made = await env.ROOMS.getByName(room).fetch("https://room/init", {
-      method: "POST",
-      body: JSON.stringify({ id: room, options, from, rated }),
-    });
-    if (made.status === 201) return room;
-    if (made.status !== 409) return null;
+    const status = await initRoom(env, room, options, made);
+    if (status === 201) return room;
+    if (status !== 409) return null;
   }
+}
+
+/** Creates the room with this id: 201 once it is made, and 409 if the id is taken. */
+export async function initRoom(
+  env: Env,
+  room: string,
+  options: RoomOptions,
+  made: Made = {},
+): Promise<number> {
+  const answered = await env.ROOMS.getByName(room).fetch("https://room/init", {
+    method: "POST",
+    body: JSON.stringify({ id: room, options, made }),
+  });
+  return answered.status;
 }
