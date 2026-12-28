@@ -6,7 +6,7 @@ import type { RoomOptions } from "@spirecrown/protocol";
 import { SITE } from "@spirecrown/protocol/downloads";
 import { apiAddress } from "./address";
 import { jsonPost } from "./post";
-import { shell, siteOrigin } from "./site";
+import { cleanPath, shell, siteOrigin } from "./site";
 import type { Shell } from "./site";
 
 /**
@@ -53,7 +53,7 @@ export function roomFromLink(
   const origins = [SITE, siteOrigin(where), where.origin];
   const room = link.searchParams.get("room");
   // Invites sent before the play page's clean address ended in .html.
-  const play = link.pathname.replace(/\.html$/, "") === "/play";
+  const play = cleanPath(link) === "/play";
   return origins.includes(link.origin) && play && room && isRoomId(room) ? room : null;
 }
 

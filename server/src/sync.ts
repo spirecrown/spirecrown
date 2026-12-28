@@ -19,6 +19,7 @@ import { ratingData } from "./ratings";
 import { sentBy } from "./reports";
 import { answer, isModerator, malformed, problem } from "./routes";
 import type { Context, Route } from "./routes";
+import { notificationData } from "./subscriptions";
 
 /** Stores each item of the JSON array `?2` for the account `?1`, as what follows it says. */
 const INSERT = `INSERT INTO synced (account_id, kind, key, value, at)
@@ -86,29 +87,41 @@ const iso = (at: number) => new Date(at).toISOString();
  */
 async function accountData({ db, now, signed }: Context): Promise<Response> {
   const { id } = signed.account;
-  const [account, moderator, passkeys, sessions, codes, items, games, ratings, notices, reports] =
-    await Promise.all([
-      db
-        .prepare(
-          "SELECT name, created_at, closed_at, muted_until, rename_due FROM accounts WHERE id = ?",
-        )
-        .bind(id)
-        .first<ModeratedRow & { name: string; created_at: number }>(),
-      isModerator(db, id),
-      passkeysOf(db, id),
-      db
-        .prepare(
-          "SELECT created_at, expires_at FROM sessions WHERE account_id = ? ORDER BY created_at",
-        )
-        .bind(id)
-        .all<{ created_at: number; expires_at: number }>(),
-      codesLeft(db, id),
-      itemsOf(db, id),
-      gamesData(db, id),
-      ratingData(db, id),
-      noticesOf(db, id),
-      sentBy(db, id),
-    ]);
+  const [
+    account,
+    moderator,
+    passkeys,
+    sessions,
+    codes,
+    items,
+    games,
+    ratings,
+    notices,
+    reports,
+    notifications,
+  ] = await Promise.all([
+    db
+      .prepare(
+        "SELECT name, created_at, closed_at, muted_until, rename_due FROM accounts WHERE id = ?",
+      )
+      .bind(id)
+      .first<ModeratedRow & { name: string; created_at: number }>(),
+    isModerator(db, id),
+    passkeysOf(db, id),
+    db
+      .prepare(
+        "SELECT created_at, expires_at FROM sessions WHERE account_id = ? ORDER BY created_at",
+      )
+      .bind(id)
+      .all<{ created_at: number; expires_at: number }>(),
+    codesLeft(db, id),
+    itemsOf(db, id),
+    gamesData(db, id),
+    ratingData(db, id),
+    noticesOf(db, id),
+    sentBy(db, id),
+    notificationData(db, id),
+  ]);
   const name = account?.name ?? signed.account.name;
   const { closed, mutedUntil, renameDue } = moderated(account, now);
   const data: AccountData = {
@@ -158,6 +171,7 @@ async function accountData({ db, now, signed }: Context): Promise<Response> {
       at: iso(each.at),
       resolvedAt: each.resolvedAt === null ? null : iso(each.resolvedAt),
     })),
+    notifications,
   };
   return new Response(JSON.stringify(data, null, 2), {
     headers: {

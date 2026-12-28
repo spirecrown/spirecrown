@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { CACHE, keptBy, NOT_OFFLINE, offlineFiles } from "../scripts/offline";
+import { CACHE, eventsOf, keptBy, NOT_OFFLINE, offlineFiles } from "../scripts/offline";
 import { noViolations } from "./axe";
 import { OFFERED } from "./setup";
 import { serveCopy } from "./site-copy";
@@ -112,6 +112,21 @@ test("offline: sw.js lists every built file but the skipped ones, each with its 
   for (const name of NOT_OFFLINE.filter((each) => !each.endsWith("/"))) {
     expect(existsSync(join(DIST, name)), name).toBe(true);
   }
+});
+
+// Notifications plan, test 31: one worker keeps the site and shows the notifications.
+test("offline: sw.js is one classic script that also listens for push, clicks, and changed subscriptions", () => {
+  const worker = readFileSync(join(DIST, "sw.js"), "utf8");
+  expect(worker).not.toMatch(/^\s*(?:import|export)\b/m);
+  expect(eventsOf(worker)).toEqual(
+    expect.arrayContaining([
+      "fetch",
+      "install",
+      "notificationclick",
+      "push",
+      "pushsubscriptionchange",
+    ]),
+  );
 });
 
 test.describe("offline: with the site's server stopped", () => {

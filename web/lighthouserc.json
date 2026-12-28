@@ -77,7 +77,7 @@
             "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:media:size": ["error", { "maxNumericValue": 0 }],
             "resource-summary:other:size": ["error", { "maxNumericValue": 240640 }],
-            "resource-summary:total:size": ["error", { "maxNumericValue": 491520 }]
+            "resource-summary:total:size": ["error", { "maxNumericValue": 542720 }]
           }
         },
         {
@@ -154,7 +154,7 @@
           "matchingUrlPattern": "^https?://[^/]+/account$",
           "aggregationMethod": "pessimistic",
           "assertions": {
-            "resource-summary:document:size": ["error", { "maxNumericValue": 10240 }],
+            "resource-summary:document:size": ["error", { "maxNumericValue": 15360 }],
             "resource-summary:script:size": ["error", { "maxNumericValue": 56320 }],
             "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 40960 }],
             "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
@@ -169,7 +169,7 @@
           "aggregationMethod": "pessimistic",
           "assertions": {
             "resource-summary:document:size": ["error", { "maxNumericValue": 10240 }],
-            "resource-summary:script:size": ["error", { "maxNumericValue": 46080 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 56320 }],
             "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 46080 }],
             "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],
             "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
@@ -238,7 +238,7 @@
           "matchingUrlPattern": "^https?://[^/]+/(privacy|terms)$",
           "aggregationMethod": "pessimistic",
           "assertions": {
-            "resource-summary:document:size": ["error", { "maxNumericValue": 30720 }],
+            "resource-summary:document:size": ["error", { "maxNumericValue": 35840 }],
             "resource-summary:script:size": ["error", { "maxNumericValue": 15360 }],
             "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 10240 }],
             "resource-summary:font:size": ["error", { "maxNumericValue": 25600 }],

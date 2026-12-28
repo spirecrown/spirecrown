@@ -112,6 +112,7 @@ const ENTRIES = [
   "rules-diagrams",
   "account",
   "account-standing",
+  "account-push",
   "mod",
   "footer",
   "play-online",
@@ -229,5 +230,19 @@ describe("chunks: what a page loads before it needs it", () => {
     const leaderboard = reached("web/src/leaderboard.ts");
     expect(leaderboard).toContain("web/src/leaderboard-page");
     for (const name of ["@spirecrown/engine", "zod"]) expect(leaderboard, name).not.toContain(name);
+  });
+
+  // Notifications on the site: the account page offers them only to a signed-in player outside the
+  // apps, so it loads the switch, and the subscription code with it, only once it offers them. The
+  // service worker shows a notification without the engine or Zod.
+  it("chunks: the account page loads notifications only when it offers them, and the service worker no engine", () => {
+    const account = reached("web/src/account.ts");
+    for (const name of ["web/src/account-push", "web/src/push"]) {
+      expect(account, name).not.toContain(name);
+    }
+    expect(reached("web/src/account-push.ts")).toContain("web/src/push");
+    const worker = reached("web/src/sw.ts");
+    expect(worker).toContain("web/src/push-worker");
+    for (const name of ["@spirecrown/engine", "zod"]) expect(worker, name).not.toContain(name);
   });
 });

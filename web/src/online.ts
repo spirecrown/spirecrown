@@ -20,7 +20,7 @@ import { apiAddress } from "./address";
 import type { Connection, ConnectionOptions, Status } from "./connection";
 import { Match } from "./match";
 import { loadMuted, loadToken, saveMuted, saveToken } from "./seats";
-import { onPhone, siteAddress } from "./site";
+import { onPhone, playPath, siteAddress } from "./site";
 
 /**
  * Who the player is in the room: the host who made it and sends its link, a guest who opened the
@@ -107,11 +107,6 @@ export function apiSocket(path: string): string {
 /** The room's WebSocket address, or a spectator's, which carries `watch`. */
 export function roomSocket(room: string, watching = false): string {
   return apiSocket(`/api/rooms/${room}${watching ? "?watch" : ""}`);
-}
-
-/** The play page's path, with the room under `name`. */
-function playPath(name: "room" | "watch", room: string): string {
-  return `/play?${name}=${room}`;
 }
 
 /**

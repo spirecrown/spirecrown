@@ -22,9 +22,14 @@ declare namespace Cloudflare {
     APPLE_TEAM_ID: string;
     APNS_KEY_ID: string;
     ANDROID_CERT_SHA256: string;
-    /** Secrets, set with `wrangler secret put`: the APNs key (.p8) and FCM's service account. */
+    VAPID_SUBJECT: string;
+    /**
+     * Secrets, set with `wrangler secret put`: the APNs key (.p8), FCM's service account, and the
+     * VAPID key pair as a private JWK. Unset, nothing is sent through that service.
+     */
     APNS_KEY?: string;
     FCM_SERVICE_ACCOUNT?: string;
+    VAPID_KEY?: string;
   }
   interface GlobalProps {
     mainModule: typeof import("./worker");

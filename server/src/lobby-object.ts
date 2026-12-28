@@ -7,6 +7,7 @@ import type {
   RoomOptions,
   SeekOptions,
 } from "@spirecrown/protocol";
+import type { PushNotice } from "@spirecrown/protocol/notices";
 import {
   addressOf,
   COUNTS_MS,
@@ -24,6 +25,7 @@ import { newRoom, randomBytes } from "./rooms";
 import { sessionByHash, tokenOf } from "./sessions";
 import { accept, admit, alarmBy, answerPings, attachmentOf, isOpen, send, shut } from "./sockets";
 import type { Metered } from "./sockets";
+import { notify } from "./subscriptions";
 
 /** The rooms whose games are in play, one key each: `playing:<room>`. */
 const PLAYING = "playing:";
@@ -72,6 +74,8 @@ interface Attachment extends Metered {
   account: LobbyAccount | null;
   /** The hash of that player's session; null for a guest, or once the session has ended. */
   session: string | null;
+  /** The page holding this signed-in socket said it is hidden; it is told when someone sits. */
+  away: boolean;
 }
 
 /** The lobby as some of its sockets hold it, and the socket of each visitor in it. */
@@ -145,6 +149,7 @@ export class LobbyObject extends DurableObject<Env> {
       heard: now,
       account,
       session: token ? await hashOf(token) : null,
+      away: false,
     };
     const { client, server } = accept<Attachment>(this.ctx, attachment, now, [address]);
     const { lobby } = this.#around(server);
@@ -172,6 +177,12 @@ export class LobbyObject extends DurableObject<Env> {
     const message = admit(ws, data, now, parseLobbyMessage);
     if (!message) return;
     const attachment = { ...attachmentOf<Attachment>(ws), heard: now };
+    // Whether the page is hidden is the socket's own, and answered with nothing. Only a signed-in
+    // player is ever told, so a guest's is never kept.
+    if (message.type === "away") {
+      const away = message.away && attachment.account !== null;
+      return ws.serializeAttachment({ ...attachment, away });
+    }
     // A session that ended, or an account closed or rerated, since the socket opened counts now.
     if (message.type !== "cancel" && attachment.session) {
       attachment.account = await this.#reread(attachment.session, attachment.account);
@@ -257,8 +268,17 @@ export class LobbyObject extends DurableObject<Env> {
     for (const ws of players) this.#pairing.delete(ws);
     if (!room) return this.#deliver(view.lobby.failed(pairing), null, view);
     this.#deliver(view.lobby.paired(pairing, room), null, view);
+    const attachments = players.map((ws) => attachmentOf<Attachment>(ws));
     // A paired player leaves for the game, and opens a new socket to seek again.
     for (const ws of players) shut(ws, 1000, "Paired");
+    // A signed-in player whose page is hidden hears that someone sat, once both have their reply.
+    await Promise.all(
+      attachments.map(({ account, away }, index) => {
+        const opponent = attachments[1 - index]?.account?.name ?? null;
+        const notice: PushNotice = { kind: "sat", room, opponent, rated: rated !== null };
+        return account && away ? notify(this.env, account.id, notice, Date.now()) : null;
+      }),
+    );
   }
 
   /**

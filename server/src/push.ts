@@ -1,6 +1,7 @@
 // Notifications to the phone apps: Apple's push service (APNs) for iPhone and iPad, Firebase Cloud
 // Messaging (FCM) for Android. The room decides when a seat is owed one; this module says what it
-// says and sends it. The Worker signs its own tokens with WebCrypto, so no SDK is needed.
+// says and sends it. The Worker signs its own tokens with WebCrypto, so no SDK is needed. Its
+// signing and its sending serve the browsers' notifications too (web-push.ts, subscriptions.ts).
 import { base64url } from "@spirecrown/protocol";
 import type { PushSender, PushTarget } from "@spirecrown/protocol";
 import { APP_ID } from "@spirecrown/protocol/downloads";
@@ -143,24 +144,26 @@ export function fcmRequest(
   });
 }
 
-/** The DER bytes of a PEM private key, such as an APNs .p8 file or a service account's key. */
-function pemBytes(pem: string): Uint8Array<ArrayBuffer> {
+/** The PKCS #8 key in a PEM, such as an APNs .p8 file or a service account's key, for signing. */
+function pemKey(pem: string, algorithm: RsaHashedImportParams | EcKeyImportParams) {
   const body = pem.replace(/-----[^-]+-----/g, "").replace(/\s/g, "");
-  return Uint8Array.from(atob(body), (char) => char.charCodeAt(0));
+  const der = Uint8Array.from(atob(body), (char) => char.charCodeAt(0));
+  return crypto.subtle.importKey("pkcs8", der, algorithm, false, ["sign"]);
 }
 
-/** A JWT with this header and these claims, signed with the PKCS #8 key in `pem`. */
-async function signedJwt(
+/**
+ * A JWT with this header and these claims, signed with `key`: ES256 for a P-256 ECDSA key, whose
+ * WebCrypto signature is already JWS's 64 bytes, r ‖ s, and RS256 for an RSA one.
+ */
+export async function signedJwt(
   header: Record<string, string>,
   claims: Record<string, string | number>,
-  pem: string,
-  algorithm: RsaHashedImportParams | EcKeyImportParams,
+  key: CryptoKey,
 ): Promise<string> {
   const encode = (part: object) => base64url(new TextEncoder().encode(JSON.stringify(part)));
   const input = `${encode(header)}.${encode(claims)}`;
-  const key = await crypto.subtle.importKey("pkcs8", pemBytes(pem), algorithm, false, ["sign"]);
-  const sign =
-    algorithm.name === "ECDSA" ? { name: "ECDSA", hash: "SHA-256" } : { name: algorithm.name };
+  const { name } = key.algorithm;
+  const sign = name === "ECDSA" ? { name, hash: "SHA-256" } : { name };
   const signature = await crypto.subtle.sign(sign, key, new TextEncoder().encode(input));
   return `${input}.${base64url(new Uint8Array(signature))}`;
 }
@@ -175,7 +178,7 @@ export async function appleJwt(env: PushEnv, now: number): Promise<string> {
   if (appleToken?.key === key && now - appleToken.made < APPLE_TOKEN_LIFE) return appleToken.jwt;
   const iat = Math.floor(now / SECOND);
   const ecdsa = { name: "ECDSA", namedCurve: "P-256" };
-  const jwt = await signedJwt({ alg: "ES256", kid }, { iss, iat }, pem, ecdsa);
+  const jwt = await signedJwt({ alg: "ES256", kid }, { iss, iat }, await pemKey(pem, ecdsa));
   appleToken = { jwt, key, made: now };
   return jwt;
 }
@@ -199,7 +202,8 @@ export async function googleAccessToken(
   const iat = Math.floor(now / SECOND);
   const claims = { iss, scope: FCM_SCOPE, aud: GOOGLE_TOKEN_URL, iat, exp: iat + 3600 };
   const rsa = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
-  const assertion = await signedJwt({ alg: "RS256", typ: "JWT" }, claims, account.private_key, rsa);
+  const key = await pemKey(account.private_key, rsa);
+  const assertion = await signedJwt({ alg: "RS256", typ: "JWT" }, claims, key);
   const response = await fetcher(GOOGLE_TOKEN_URL, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -239,13 +243,36 @@ async function sendTo(
   return fetcher(apnsRequest(target, nudge, await appleJwt(env, now), now));
 }
 
+/** A service a notification goes through: a phone app's, or a browser's push service (`web`). */
+export type Service = PushSender | "web";
+
 /** Whether the service's answer says the address is no longer valid. */
-async function isGone(sender: PushSender, response: Response): Promise<boolean> {
-  if (sender === "fcm") return response.status === 404;
+async function isGone(service: Service, response: Response): Promise<boolean> {
+  if (service === "fcm") return response.status === 404;
+  // RFC 8030 §7.3, and every browser's push service: an expired or unsubscribed address.
+  if (service === "web") return response.status === 404 || response.status === 410;
   if (response.status === 410) return true;
   if (response.status !== 400) return false;
   const body = (await response.json().catch(() => ({}))) as { reason?: string };
   return body.reason === "BadDeviceToken";
+}
+
+/** Sends one notification through the service with `send`, and says what became of it. */
+export async function deliver(service: Service, send: () => Promise<Response>): Promise<Sent> {
+  let response: Response;
+  try {
+    response = await send();
+  } catch (error) {
+    // The service or Google's token endpoint couldn't be reached, or the token was refused.
+    console.warn(
+      `push: ${service} failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return "failed";
+  }
+  if (response.ok) return "sent";
+  if (await isGone(service, response)) return "gone";
+  console.warn(`push: ${service} answered ${response.status}`);
+  return "failed";
 }
 
 /** Sends one notification to one target, and says what became of it. */
@@ -258,18 +285,5 @@ export async function sendNudge(
 ): Promise<Sent> {
   const sender = senderOf(target);
   if (!pushServices(env).includes(sender)) return "off";
-  let response: Response;
-  try {
-    response = await sendTo(env, target, nudge, fetcher, now);
-  } catch (error) {
-    // The service or Google's token endpoint couldn't be reached, or the token was refused.
-    console.warn(
-      `push: ${sender} failed: ${error instanceof Error ? error.message : String(error)}`,
-    );
-    return "failed";
-  }
-  if (response.ok) return "sent";
-  if (await isGone(sender, response)) return "gone";
-  console.warn(`push: ${sender} answered ${response.status}`);
-  return "failed";
+  return deliver(sender, () => sendTo(env, target, nudge, fetcher, now));
 }

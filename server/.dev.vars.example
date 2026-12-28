@@ -5,3 +5,7 @@ LOG_COUNTS=1
 # turn switch stays hidden: the APNs key's .p8, and FCM's service-account JSON on one line.
 APNS_KEY=
 FCM_SERVICE_ACCOUNT=
+# Notifications in the browser need a VAPID key, made by
+# pnpm --silent --filter @spirecrown/server vapid-key and put here in single quotes, and a built
+# site under vite preview, since vite serves no /sw.js.
+VAPID_KEY=

@@ -10,7 +10,7 @@ import type { TurnTimer } from "./match";
 import { teamWords } from "./names";
 import { applyLatest, ensureLatest, reloadLatest } from "./offline";
 import { createRoom, Outdated, roomFromLink } from "./rooms";
-import { inApp } from "./site";
+import { inApp, playPath } from "./site";
 import type { Store } from "./storage";
 import { decodeTeam, encodeTeam, findTeam, playable, readLink } from "./team-code";
 import { cleanName, loadTeams, shownName } from "./team-store";
@@ -574,7 +574,7 @@ function wireJoinLink(form: HTMLFormElement, go: (address: string) => void): voi
   };
   const join = () => {
     const room = roomFromLink(input.value);
-    if (room) return go(new URL(`/play?room=${room}`, location.origin).href);
+    if (room) return go(new URL(playPath("room", room), location.origin).href);
     showError(NOT_AN_INVITE);
     input.focus();
   };

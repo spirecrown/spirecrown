@@ -35,9 +35,9 @@
   // The desktop app's downloads and the updater's manifest, written by publish.yml.
   "r2_buckets": [{ "binding": "DOWNLOADS", "bucket_name": "spirecrown-downloads" }],
   // The accounts, their passkeys, recovery codes, sessions, and retired names
-  // (migrations/0001_accounts.sql), and the finished online games (migrations/0004_games.sql).
-  // With no database_id, a deploy binds the database of this name; Going live in the README makes
-  // it before the migrations.
+  // (migrations/0001_accounts.sql), the finished online games (migrations/0004_games.sql), and
+  // each sign-in's push subscription (migrations/0008_push.sql). With no database_id, a deploy
+  // binds the database of this name; Going live in the README makes it before the migrations.
   "d1_databases": [
     { "binding": "DB", "database_name": "spirecrown", "migrations_dir": "migrations" },
   ],
@@ -81,10 +81,14 @@
     // 1 also prints each count to the console, for development, where Analytics Engine keeps
     // nothing.
     "LOG_COUNTS": "0",
+    // The contact push services see in each browser notification's VAPID token.
+    "VAPID_SUBJECT": "mailto:contact@spirecrown.com",
   },
   // Two secrets, set with `wrangler secret put`, turn on notifications to the phone apps:
   // APNS_KEY, the APNs auth key's .p8, and FCM_SERVICE_ACCOUNT, the JSON key of a service account
   // with only the Firebase Cloud Messaging role. Without them the room offers no notifications.
+  // A third, VAPID_KEY, the VAPID key pair as a private JWK, turns on notifications in browsers
+  // (server/README.md, Notifications); without it the Worker answers push-off and sends nothing.
   // Workers Logs keeps what the Worker logs, error reports and its own errors, for seven days;
   // invocation logs are off, so nothing else of a request is kept.
   // `web/privacy.html` says so.
@@ -129,6 +133,7 @@
       "APNS_KEY_ID": "",
       "ANDROID_CERT_SHA256": "",
       "LOG_COUNTS": "0",
+      "VAPID_SUBJECT": "mailto:contact@spirecrown.com",
     },
   },
 }

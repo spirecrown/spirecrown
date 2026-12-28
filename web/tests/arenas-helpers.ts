@@ -77,6 +77,9 @@ export function lobbyTable() {
     const visitor = visitors.get(wire);
     if (!visitor) return;
     visitor.heard = clock.now;
+    // Whether a page is hidden stays on its socket: the lobby's object keeps it, and the Lobby
+    // never hears it.
+    if (message.type === "away") return;
     const here = lobby();
     const { out, pairing } = here.receive(visitor.id, message);
     deliver(out, wire);

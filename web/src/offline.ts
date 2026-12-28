@@ -40,6 +40,21 @@ function installed(worker: ServiceWorker): Promise<void> {
 }
 
 /**
+ * Registers /sw.js for the whole site: the one worker, which keeps the site offline and shows the
+ * notifications. Null where the browser blocks service workers, by answering with no registration
+ * or by refusing, as some private windows do: the site works online as it is.
+ */
+export async function registerWorker<Registration>(container: {
+  register(url: string, options: RegistrationOptions): Promise<Registration | undefined>;
+}): Promise<Registration | null> {
+  try {
+    return (await container.register("/sw.js", { scope: "/" })) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Registers /sw.js for the whole site once the page has loaded, in a production build on the site
  * and in a browser with service workers, and puts the update bar on the page, empty until needed.
  * A page the worker serves links the web app manifest, so the site offers to install only once it
@@ -131,12 +146,7 @@ export function startOffline(win: Window = window, enabled = import.meta.env.PRO
     if (worker) void installed(worker).then(refresh);
   };
   const register = async () => {
-    try {
-      // Nothing where a browser blocks service workers by answering with no registration.
-      registration = (await container.register("/sw.js", { scope: "/" })) ?? null;
-    } catch {
-      // No service worker here, as in some private windows: the site works online as it is.
-    }
+    registration = await registerWorker(container);
     const found = registration;
     if (!found) return null;
     found.addEventListener("updatefound", () => watch(found.installing));

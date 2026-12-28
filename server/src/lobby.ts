@@ -172,7 +172,8 @@ export class Lobby {
     return { type: "lobby", seeks, yours: seek?.id ?? null, counts, live, you };
   }
 
-  receive(visitor: string, message: LobbyClientMessage): LobbyReply {
+  /** A message from the visitor's socket; the Durable Object keeps `away` on the socket itself. */
+  receive(visitor: string, message: Exclude<LobbyClientMessage, { type: "away" }>): LobbyReply {
     const caller = this.#visitor(visitor);
     switch (message.type) {
       case "seek":
