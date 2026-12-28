@@ -203,8 +203,14 @@ function show(next: Match | null, counted: Counted | null = null): void {
   put(next);
 }
 
+/** Tells the lobby whether the page is hidden, so that someone sitting at the arena is notified. */
+function tellAway(): void {
+  arenas?.lobby.setAway(document.visibilityState === "hidden");
+}
+
 /** Closes the lobby's socket, and with it the player's arena. */
 function leaveArenas(): void {
+  document.removeEventListener("visibilitychange", tellAway);
   // Cleared first: closing the socket reports its status, which draws the page again.
   const left = arenas;
   arenas = null;
@@ -344,6 +350,8 @@ function showArenas(code: Online, seek?: SeekOptions | "shown", notice?: string)
     waitWithComputer,
   });
   arenas = { lobby, view };
+  document.addEventListener("visibilitychange", tellAway);
+  tellAway();
   lobby.onChange(render);
   if (seek) lobby.quickGame(seek === "shown" ? view.game() : seek);
   if (notice) lobby.tell(notice);

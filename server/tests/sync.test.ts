@@ -507,6 +507,8 @@ describe("the data download", () => {
         { startedAt: date, endsAt: date },
         { startedAt: date, endsAt: date },
       ],
+      // Notifications plan: no browser of the account has turned notifications on.
+      notifications: [],
       recoveryCodesLeft: 10,
       teams: [{ id: "t1", name: "Rush", code: CODE, changedAt: date }],
       settings: { scheme: "dark" },
@@ -639,6 +641,8 @@ describe("the data download", () => {
       "games",
       // Ratings plan, test 41: as the account's own change in each rated game.
       "rating_changes",
+      // Notifications plan, test 23: as the notification devices, by endpoint, without their keys.
+      "push_subscriptions",
     ];
     const leftOut: Record<string, string> = {
       challenges: "lasts five minutes, holds no data about the player",

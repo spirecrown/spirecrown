@@ -8,6 +8,7 @@ import {
   turnTimeLimit,
   validateTeam,
 } from "@spirecrown/engine";
+import type { Side } from "@spirecrown/engine";
 import { commitTo, endedCount, GAME_ID, replay, rollAt, startedCount } from "@spirecrown/protocol";
 import type {
   ClientMessage,
@@ -526,7 +527,7 @@ describe("turn notifications", () => {
     clock.now += 15 * SECOND;
     const { deadline } = gameOf(room);
     expect(room.nudges()).toEqual([
-      { side: "south", target: FCM, kind: "turn", room: ID, deadline },
+      { side: "south", target: FCM, browsers: null, kind: "turn", room: ID, deadline },
     ]);
     expect(deadline - clock.now).toBe(turnTimeLimit(gameOf(room).state) * SECOND - 15 * SECOND);
     expect(room.nudges()).toEqual([]);
@@ -562,7 +563,7 @@ describe("turn notifications", () => {
     expect(room.nudges()).toEqual([]);
     clock.now = deadline - HURRY;
     expect(room.nudges()).toEqual([
-      { side: "south", target: FCM, kind: "hurry", room: ID, deadline },
+      { side: "south", target: FCM, browsers: null, kind: "hurry", room: ID, deadline },
     ]);
     expect(room.nudges()).toEqual([]);
     expect(room.nextWake()).toBe(deadline + SECOND);
@@ -1628,5 +1629,123 @@ describe("rated rooms", () => {
     const casual = start({ accounts: [KELTZ, MIRA] });
     end(casual.room);
     expect(casual.room.record.unarchived?.map((row) => row.rated)).toEqual([false]);
+  });
+});
+
+// The notifications plan's tests 24 to 26, each named by its number: the room decides once a turn
+// whether the player to move is away, whatever began the turn, and owes that player's browsers a
+// notice only then. The Durable Object asks after each event, as the tests do here.
+describe("turn notices in the browser", () => {
+  const NORTH: Account = { id: "a", name: "north" };
+  const SOUTH: Account = { id: "b", name: "south" };
+
+  /** A game begun with `first` to move, each seat signed in unless a guest, and both at the board. */
+  function begun(first: Side, north: Account | null = NORTH, south: Account | null = SOUTH) {
+    for (const byte of [0, 255]) {
+      const table = openRoom({ random: constant(byte) });
+      join(table.room, TEAM, north);
+      table.online.add("north");
+      join(table.room, TEAM, south);
+      table.online.add("south");
+      if (gameOf(table.room).setup.first === first) return table;
+    }
+    throw new Error(`no game began with ${first} to move`);
+  }
+
+  /** What the browsers are owed now, as the room records that they were. */
+  function notices(room: Room) {
+    return room.nudges().flatMap(({ browsers }) => browsers ?? []);
+  }
+
+  /** The notice that South's turn began, against North. */
+  function southsTurn(room: Room) {
+    return {
+      account: SOUTH.id,
+      notice: { kind: "turn", room: ID, opponent: "north", deadline: gameOf(room).deadline },
+    };
+  }
+
+  // Plan, test 24.
+  it("a turn that begins for an away seat names its account, the opponent, and the deadline, once", () => {
+    const { room, online, context } = begun("north");
+    // The first turn began for North, who is there.
+    expect(notices(room)).toEqual([]);
+    online.delete("south");
+    command(room, "north", { type: "pass" });
+    expect(gameOf(room).state.toMove).toBe("south");
+
+    expect(room.nudges()).toEqual([
+      {
+        side: "south",
+        target: null,
+        kind: "turn",
+        deadline: gameOf(room).deadline,
+        room: ID,
+        browsers: southsTurn(room),
+      },
+    ]);
+    expect(notices(room)).toEqual([]);
+    // The turn decided is kept in the record, so a room read back from storage doesn't ask again.
+    expect(gameOf(room).nudged).toEqual({ turn: gameOf(room).state.turn, sent: ["turn"] });
+    const stored = new Room(JSON.parse(JSON.stringify(room.record)), context);
+    expect(notices(stored)).toEqual([]);
+  });
+
+  // Plan, test 25.
+  it("nothing for a seat that is there, a guest, or a game over", () => {
+    const there = begun("north");
+    expect(notices(there.room)).toEqual([]);
+    command(there.room, "north", { type: "pass" });
+    expect(notices(there.room)).toEqual([]);
+    // South was there when the turn began, so leaving during it brings no notice.
+    there.online.delete("south");
+    expect(notices(there.room)).toEqual([]);
+
+    const guest = begun("north", NORTH, null);
+    expect(notices(guest.room)).toEqual([]);
+    guest.online.delete("south");
+    command(guest.room, "north", { type: "pass" });
+    expect(gameOf(guest.room).state.toMove).toBe("south");
+    expect(notices(guest.room)).toEqual([]);
+
+    const over = begun("north");
+    expect(notices(over.room)).toEqual([]);
+    over.online.delete("south");
+    command(over.room, "north", { type: "surrender" });
+    expect(over.room.phase).toBe("over");
+    expect(notices(over.room)).toEqual([]);
+  });
+
+  // Plan, test 26.
+  it("the first turn, and a turn the timer begins, notify an away mover", () => {
+    const first = begun("south");
+    first.online.delete("south");
+    expect(notices(first.room)).toEqual([southsTurn(first.room)]);
+    expect(notices(first.room)).toEqual([]);
+
+    // Rule 3.17: a side that gave a command and ran out of time passes its turn.
+    const timed = begun("north");
+    expect(notices(timed.room)).toEqual([]);
+    command(timed.room, "north", opening("north"));
+    expect(notices(timed.room)).toEqual([]);
+    timed.online.delete("south");
+    timed.clock.now = timed.room.nextWake() + 1;
+    timed.room.wake();
+    expect(gameOf(timed.room).state.toMove).toBe("south");
+    expect(notices(timed.room)).toEqual([southsTurn(timed.room)]);
+    expect(notices(timed.room)).toEqual([]);
+  });
+
+  it("an away seat with both a phone app and an account is told once in each, and hurried only in the app", () => {
+    const table = start({ random: constant(255), push: ["fcm"], accounts: [NORTH, SOUTH] });
+    const { room, online, clock } = table;
+    expect(gameOf(room).state.toMove).toBe("south");
+    room.receive("south", { type: "push", target: { service: "fcm", token: "abc" } });
+    online.delete("south");
+    expect(room.nudges()).toMatchObject([
+      { kind: "turn", target: { service: "fcm" }, browsers: southsTurn(room) },
+    ]);
+    clock.now = gameOf(room).deadline - 30 * SECOND;
+    expect(room.nudges()).toMatchObject([{ kind: "hurry", browsers: null }]);
   });
 });

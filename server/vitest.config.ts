@@ -8,6 +8,13 @@ const APNS_KEY = generateKeyPairSync("ec", { namedCurve: "P-256" })
   .privateKey.export({ type: "pkcs8", format: "pem" })
   .toString();
 
+// A VAPID key pair for the tests' Worker, made as each run begins, so that no key is written
+// anywhere: the private JWK the secret VAPID_KEY holds.
+const vapid = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+  "sign",
+]);
+const { kty, crv, x, y, d } = await crypto.subtle.exportKey("jwk", vapid.privateKey);
+
 export default defineConfig({
   test: {
     projects: [
@@ -32,6 +39,7 @@ export default defineConfig({
             "tests/privacy.test.ts",
             "tests/glicko.test.ts",
             "tests/schedule.test.ts",
+            "tests/web-push.test.ts",
           ],
         },
       },
@@ -39,8 +47,8 @@ export default defineConfig({
         plugins: [
           cloudflareTest({
             wrangler: { configPath: "./wrangler.jsonc" },
-            // The deployed values, whatever a developer's .dev.vars says, a test APNs key, and the
-            // migrations, which the tests apply to their D1.
+            // The deployed values, whatever a developer's .dev.vars says, a test APNs key and VAPID
+            // key, and the migrations, which the tests apply to their D1.
             miniflare: {
               bindings: {
                 ...DEPLOYED_VARS,
@@ -49,6 +57,7 @@ export default defineConfig({
                 APPLE_TEAM_ID: "ABCDE12345",
                 FCM_SERVICE_ACCOUNT: "",
                 TEST_MIGRATIONS: await readD1Migrations("./migrations"),
+                VAPID_KEY: JSON.stringify({ kty, crv, x, y, d }),
               },
             },
           }),
@@ -66,6 +75,7 @@ export default defineConfig({
             "tests/ratings.test.ts",
             "tests/profiles.test.ts",
             "tests/leaderboard.test.ts",
+            "tests/subscriptions.test.ts",
           ],
           setupFiles: ["./tests/migrate.ts", "../protocol/tests/patience.ts"],
           testTimeout: 20_000,

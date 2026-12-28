@@ -1,6 +1,7 @@
 // Where the pages run: on the site, or inside the desktop or phone apps, which serve the same pages
 // from their own origin. Online play and shared links always go through the site, which a friend
-// without the app can open.
+// without the app can open. It also gives the play page's address, which invites and
+// notifications open.
 import { SITE } from "@spirecrown/protocol/downloads";
 
 /** A page's address: `location`, or a URL standing in for it. */
@@ -49,6 +50,16 @@ export function inApp(
  */
 export function siteOrigin(where: Where = location): string {
   return inApp(where) ? (import.meta.env.VITE_SITE ?? SITE) : where.origin;
+}
+
+/** The play page's path, with the room under `name`. */
+export function playPath(name: "room" | "watch", room: string): string {
+  return `/play?${name}=${room}`;
+}
+
+/** The path of the page at `url`, without the `.html` the play page's address once ended in. */
+export function cleanPath(url: URL): string {
+  return url.pathname.replace(/\.html$/, "");
 }
 
 /**

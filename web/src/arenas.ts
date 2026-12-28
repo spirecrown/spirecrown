@@ -73,6 +73,8 @@ export class Arenas {
   #you: RatedPlayer | null = null;
   #status: { connection: Status; attempt: number } = { connection: "connecting", attempt: 0 };
   #problem: string | null = null;
+  /** The page is hidden, so the lobby notifies the player when someone sits. */
+  #away = false;
 
   constructor(options: {
     connect: (
@@ -173,6 +175,12 @@ export class Arenas {
     this.#changed();
   }
 
+  /** The page was hidden, or shown again: the lobby hears it while the socket is open. */
+  setAway(away: boolean): void {
+    this.#away = away;
+    this.#connection.send({ type: "away", away });
+  }
+
   onChange(listener: () => void): void {
     this.#listeners.push(listener);
   }
@@ -194,7 +202,7 @@ export class Arenas {
   /**
    * A socket that isn't open holds no arena on the server, and no room being made. A server that
    * no longer serves this page's version closed it for good, with the player's arena, so the page
-   * says how to update.
+   * says how to update. A new socket starts shown, so a hidden page says so after its hello.
    */
   #onStatus(connection: Status, attempt: number): void {
     this.#status = { connection, attempt };
@@ -205,6 +213,7 @@ export class Arenas {
     if (connection === "open") {
       this.#sat = false;
       this.#taken = false;
+      if (this.#away) this.#connection.send({ type: "away", away: true });
     } else this.#seek = null;
     this.#changed();
   }

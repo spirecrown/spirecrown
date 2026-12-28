@@ -46,6 +46,8 @@
 
 ### Added
 
+- Notifications in the browser: turn them on for a device from the account page, and Spirecrown tells it when it's your turn in an online game whose page you closed, and when someone sits at your arena while you're elsewhere. Clicking one opens the game. Signing out, or turning them off, stops them.
+- The byte budgets this change outgrew are raised by the README's rule, the measured size plus 10 percent rounded up to 5 KiB: the play page on a first visit to 530 KiB in all, /account's HTML to 15 KiB, /privacy and /terms's HTML to 35 KiB, and /mod's JavaScript to 55 KiB.
 - The leaderboard, at /leaderboard: the 100 highest-rated players who played a rated game in the last 7 days, each linked to their profile, which the desktop and phone apps open in the browser. A rating is listed once it has settled, without its question mark. The list is made again every 10 minutes and says when. Every page's header links it, and so do the home page and the arenas.
 - The byte budgets this change outgrew are raised by the README's rule, the measured size plus 10 percent rounded up to 5 KiB: /learn to 120 KiB in all.
 - Profiles. Every account has a public page at /@/name with its rating and rating deviation, a chart of the rating by day with its numbers as a table, win, loss, and draw totals, the units played most, and its games. A game's page links each player's profile. A deleted account's profile is gone, and a closed one says so. Signed-in players can report a profile's name. The sign-up form says that a name is public, and an error report from a profile leaves out the name. The privacy policy says what a profile shows to anyone.

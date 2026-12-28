@@ -164,6 +164,7 @@ describe("deploy", () => {
       "archive",
       "profiles",
       "leaderboard",
+      "subscriptions",
     ].flatMap((file) =>
       [...read(`../src/${file}.ts`).matchAll(/^ {2}"(?:GET|POST|DELETE) (\/api\/[^"]+)"/gm)].map(
         ([, path]) => path ?? "",
@@ -173,7 +174,7 @@ describe("deploy", () => {
     for (const name of [...migrations, ...routes]) expect(section, name).toContain(`\`${name}\``);
   });
 
-  it("deploy: previews allow only their own origin, run the timer at full speed, and serve no app links", () => {
+  it("deploy: previews allow only their own origin, run the timer at full speed, serve no app links, and name the same push contact", () => {
     expect(CONFIG.previews.vars).toEqual({
       ORIGINS: "",
       TIME_SCALE: "1",
@@ -181,6 +182,7 @@ describe("deploy", () => {
       APNS_KEY_ID: "",
       ANDROID_CERT_SHA256: "",
       LOG_COUNTS: "0",
+      VAPID_SUBJECT: "mailto:contact@spirecrown.com",
     });
   });
 

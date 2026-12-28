@@ -40,6 +40,8 @@ import {
 import { answer, ok, refused, sent, settle, standInServer, waiting } from "./fetch-helpers";
 import type { Reply } from "./fetch-helpers";
 import { CHANGES, memory, ROOM, START } from "./helpers";
+import { enterBrowser, KEY, OLD_KEY, standInBrowser, SUBSCRIPTION } from "./push-helpers";
+import type { BrowserOptions, StandInBrowser } from "./push-helpers";
 import { account, item, itemsOf, NEST, requests, RUSH, SYNC, WALL } from "./sync-helpers";
 
 vi.mock("@simplewebauthn/browser", () => ({
@@ -54,7 +56,7 @@ const CODES = Array.from({ length: 10 }, (_v, each) => `7KQ2-MXW9-PD3R-T8BN-4HCA
 const CHALLENGE = "c".repeat(43);
 const GAMES = "GET /api/account/games";
 const DATA_WORDS =
-  "Download your account's data as a JSON file you can read or take elsewhere: your name, passkeys, sign-ins, teams, settings, your games, the moderators' notices, and the reports you've sent.";
+  "Download your account's data as a JSON file you can read or take elsewhere: your name, passkeys, sign-ins, your notification devices, teams, settings, your games, the moderators' notices, and the reports you've sent.";
 const OPTIONS = ok({ challenge: CHALLENGE, options: { challenge: "x", rp: { id: "localhost" } } });
 
 function view(passkeys = 1, change: Partial<AccountView> = {}): AccountView {
@@ -1266,6 +1268,7 @@ describe("account page: sync", () => {
       ratingChanges: [],
       notices: [],
       reportsSent: [],
+      notifications: [],
     };
     await open({ signedIn: view() });
     expect(text(".data-status")).toBe("");
@@ -1715,5 +1718,313 @@ describe("account page: your games", () => {
   it("the data paragraph names your games", async () => {
     await open({ signedIn: view() });
     expect(text(".data")).toContain(DATA_WORDS);
+  });
+});
+
+// The notifications plan's tests 37 to 39, each named by its number, in a stand-in browser
+// (push-helpers.ts) that is the window's own: the page reads `navigator`, `Notification`, and
+// `PushManager` when it is shown, and keeps which account turned notifications on in the
+// window's storage, as its sync keeps its ledger.
+describe("account page: notifications", () => {
+  /** Where the device keeps which account turned notifications on: the plan's storage contract. */
+  const PUSH_KEY = "spirecrown.push";
+  const USER = view().userId;
+  const POST = "POST /api/push";
+  const TURN_ON = "Turn on notifications on this device";
+  const TURN_OFF = "Turn off notifications on this device";
+  const INTRO =
+    "Spirecrown can tell this device when it's your turn in an online game whose page you've closed, and when someone sits at your arena while you're on another page or app.";
+
+  /** A browser in which this account turned notifications on, with this server key. */
+  function turnedOn(key = KEY): BrowserOptions {
+    return { subscribed: key, permission: "granted" };
+  }
+
+  /**
+   * account.html for keltz, or the account `signedIn`, signed in, in this browser, once the
+   * section has settled. The server gives its key and keeps a posted subscription unless it
+   * answers otherwise, and `by` is the account that turned notifications on here.
+   */
+  async function openIn(
+    browser: StandInBrowser,
+    {
+      key = ok({ key: KEY }) as Reply,
+      post = { status: 204 } as Reply,
+      by = null as string | null,
+      signedIn = view(),
+    } = {},
+  ): Promise<void> {
+    localStorage.clear();
+    if (by) localStorage.setItem(PUSH_KEY, by);
+    enterBrowser(browser);
+    answer("GET /api/push", key);
+    answer(POST, post);
+    answer("DELETE /api/push", { status: 204 });
+    answer(SYNC, account());
+    await open({ signedIn, storage: localStorage });
+    await settle();
+    await settle();
+  }
+
+  function flip(): HTMLButtonElement {
+    const found = document.querySelector<HTMLButtonElement>(".notifications-switch");
+    if (!found) throw new Error("no .notifications-switch");
+    return found;
+  }
+
+  /** What the button reads, or null while it is hidden. */
+  function flipWords(): string | null {
+    return isShown(flip()) ? text(".notifications-switch") : null;
+  }
+
+  function state(): string {
+    return text(".notifications-state");
+  }
+
+  /** Presses the button as a player does, with the focus on it. */
+  async function pressFlip(): Promise<void> {
+    flip().focus();
+    flip().click();
+    await settle();
+  }
+
+  function posted(): unknown[] {
+    return sent.filter(({ key }) => key === POST).map(({ body }) => body);
+  }
+
+  afterEach(() => {
+    enterBrowser();
+  });
+
+  // Plan, test 37.
+  it("account page: the notifications section says where it stands and turns on and off", async () => {
+    const browser = standInBrowser();
+    await openIn(browser);
+    const section = document.querySelector("section#notifications.notifications");
+    expect(isShown(section)).toBe(true);
+    expect(text(`h3#${section?.getAttribute("aria-labelledby")}`)).toBe("Notifications");
+    expect(text("#notifications p")).toBe(INTRO);
+    expect(document.querySelector(".notifications-state")?.getAttribute("role")).toBe("status");
+    expect(state()).toBe("Off on this device.");
+    expect(flipWords()).toBe(TURN_ON);
+    expect(flip().type).toBe("button");
+    // Nothing is asked of the browser, and nothing posted, before the press.
+    expect(browser.asked).toEqual([]);
+    expect(posted()).toEqual([]);
+
+    await pressFlip();
+    expect(state()).toBe("Notifications are on for this device.");
+    expect(flipWords()).toBe(TURN_OFF);
+    expect(document.activeElement).toBe(flip());
+    expect(browser.subscribed).toBe(true);
+    expect(posted()).toEqual([SUBSCRIPTION]);
+    expect(localStorage.getItem(PUSH_KEY)).toBe(USER);
+
+    await pressFlip();
+    expect(state()).toBe("Notifications are off for this device.");
+    expect(flipWords()).toBe(TURN_ON);
+    expect(document.activeElement).toBe(flip());
+    expect(browser.subscribed).toBe(false);
+    expect(localStorage.getItem(PUSH_KEY)).toBeNull();
+
+    // Each state's words, from the plan's "What the player sees", and whether there is a button.
+    const states: [string, BrowserOptions, Parameters<typeof openIn>[1], string, string | null][] =
+      [
+        [
+          "unsupported",
+          { push: false },
+          {},
+          "This browser can't receive notifications from Spirecrown.",
+          null,
+        ],
+        [
+          "home-screen",
+          { push: false, standalone: false },
+          {},
+          "On iPhone and iPad, Spirecrown can notify you only when it's opened from your Home Screen. In Safari, tap Share, then Add to Home Screen, then open Spirecrown there and turn notifications on.",
+          null,
+        ],
+        [
+          "off-server",
+          {},
+          { key: refused(503, "push-off") },
+          "Notifications aren't available on Spirecrown yet.",
+          null,
+        ],
+        [
+          "denied",
+          { permission: "denied" },
+          {},
+          "Notifications are blocked for Spirecrown in this browser's settings. Allow them there, then reload this page.",
+          null,
+        ],
+        ["off", {}, {}, "Off on this device.", TURN_ON],
+        ["on", turnedOn(), { by: USER }, "On for this device.", TURN_OFF],
+        [
+          "renew",
+          turnedOn(OLD_KEY),
+          { by: USER },
+          "Notifications were turned off when Spirecrown's notification key changed. Turn them on again to keep getting them.",
+          TURN_ON,
+        ],
+      ];
+    for (const [what, options, server, words, action] of states) {
+      await openIn(standInBrowser(options), server);
+      expect(state(), what).toBe(words);
+      expect(flipWords(), what).toBe(action);
+      // jsdom lays nothing out and reads no stylesheet, so colors are checked where the styles are.
+      const { violations } = await axe.run("#notifications", {
+        rules: { "color-contrast": { enabled: false } },
+      });
+      expect(
+        violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)]),
+        what,
+      ).toEqual([]);
+    }
+  });
+
+  // Plan, test 38, corrected in review: the browser's subscription ends once the server has
+  // ended the sign-in or the account, whose cascade already took the server's copy.
+  it("account page: signing out and deleting the account turn notifications off once done", async () => {
+    /** The requests the server had been sent when the browser was unsubscribed. */
+    const before = (browser: StandInBrowser) =>
+      browser.asked.find(({ what }) => what === "unsubscribe")?.requests;
+    const requests = () => sent.map(({ key }) => key);
+
+    // A sign-out that fails, or a deletion whose confirmation is cancelled, leaves them on.
+    const staying = standInBrowser(turnedOn());
+    await openIn(staying, { by: USER });
+    answer("POST /api/sign-out", "offline");
+    await press("Sign out");
+    await settle();
+    expect(shown(".signed-in")).toBe(true);
+    answer("DELETE /api/account", refused(403, "confirm"));
+    answer("POST /api/account/confirm/options", OPTIONS);
+    vi.mocked(startAuthentication).mockRejectedValue(new DOMException("no", "NotAllowedError"));
+    await press("Delete account…");
+    await press("Delete my account");
+    expect(text(".delete-status")).toBe("Sign-in was cancelled or took too long. Try again.");
+    expect(staying.subscribed).toBe(true);
+    expect(state()).toBe("On for this device.");
+    expect(localStorage.getItem(PUSH_KEY)).toBe(USER);
+
+    const leaving = standInBrowser(turnedOn());
+    await openIn(leaving, { by: USER });
+    answer("POST /api/sign-out", { status: 204 });
+    await press("Sign out");
+    await settle();
+    expect(status()).toBe("You're signed out.");
+    expect(leaving.subscribed).toBe(false);
+    expect(before(leaving)).toContain("POST /api/sign-out");
+    expect(localStorage.getItem(PUSH_KEY)).toBeNull();
+
+    const deleting = standInBrowser(turnedOn());
+    await openIn(deleting, { by: USER });
+    answer("DELETE /api/account", { status: 204 });
+    await press("Delete account…");
+    await press("Delete my account");
+    await settle();
+    expect(shown(".signed-out")).toBe(true);
+    expect(deleting.subscribed).toBe(false);
+    expect(before(deleting)).toContain("DELETE /api/account");
+    expect(localStorage.getItem(PUSH_KEY)).toBeNull();
+    expect(requests()).not.toContain("DELETE /api/push");
+
+    // A closed account's page never shows the section, and signing out still ends them.
+    const closed = standInBrowser(turnedOn());
+    const standing = { ...view().standing, closed: true };
+    await openIn(closed, { by: USER, signedIn: view(1, { standing }) });
+    answer("POST /api/sign-out", { status: 204 });
+    await press("Sign out");
+    await settle();
+    expect(closed.subscribed).toBe(false);
+    expect(localStorage.getItem(PUSH_KEY)).toBeNull();
+  });
+
+  // Plan, test 39.
+  it("account page: an account's notifications are posted again on each visit", async () => {
+    await openIn(standInBrowser(turnedOn()), { by: USER });
+    expect(state()).toBe("On for this device.");
+    expect(posted()).toEqual([SUBSCRIPTION]);
+
+    // A browser where they are off, or where another account turned them on, posts nothing.
+    await openIn(standInBrowser());
+    await openIn(standInBrowser(turnedOn()), { by: "bWlyYQ" });
+    expect(state()).toBe("Off on this device.");
+    expect(posted()).toEqual([SUBSCRIPTION]);
+
+    // Review: where the post fails, the section says why and offers to post it again.
+    await openIn(standInBrowser(turnedOn()), { by: USER, post: "offline" });
+    expect(state()).toBe("Spirecrown couldn't be reached. Check your connection and try again.");
+    expect(flipWords()).toBe(TURN_ON);
+    answer(POST, { status: 204 });
+    await pressFlip();
+    expect(state()).toBe("Notifications are on for this device.");
+    expect(flipWords()).toBe(TURN_OFF);
+  });
+
+  // Plan, "What the player sees": what the status line says when a press doesn't turn them on.
+  it("account page: a press that doesn't turn notifications on says why, and the switch stays", async () => {
+    const dismissing = standInBrowser();
+    dismissing.pushManager.subscribe.mockImplementation(() =>
+      Promise.reject(new DOMException("Dismissed", "NotAllowedError")),
+    );
+    await openIn(dismissing);
+    await pressFlip();
+    expect(state()).toBe("Notifications weren't turned on. Press the button to be asked again.");
+    expect(flipWords()).toBe(TURN_ON);
+    expect(document.activeElement).toBe(flip());
+
+    // Review: blocked at the prompt, the switch goes, as the plan's "No button" asks, and the
+    // focus moves to the section's heading.
+    const blocking = standInBrowser();
+    blocking.pushManager.subscribe.mockImplementation(() => {
+      if (blocking.Notification) blocking.Notification.permission = "denied";
+      return Promise.reject(new DOMException("Blocked", "NotAllowedError"));
+    });
+    await openIn(blocking);
+    await pressFlip();
+    expect(state()).toBe(
+      "Notifications are blocked for Spirecrown in this browser's settings. Allow them there, then reload this page.",
+    );
+    expect(flipWords()).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector("#notifications-heading"));
+
+    const unregistered = standInBrowser();
+    unregistered.worker.register.mockImplementation(() => Promise.reject(new TypeError("no")));
+    await openIn(unregistered);
+    await pressFlip();
+    expect(state()).toBe(
+      "Notifications couldn't be set up in this browser. Reload the page to try again.",
+    );
+
+    // Review: a press while the worker still installs says to try again at once, and a press
+    // once it is active turns them on.
+    const installing = standInBrowser({ installing: true });
+    await openIn(installing);
+    await pressFlip();
+    expect(state()).toBe(
+      "This browser is still saving Spirecrown for offline play. Try again in a moment.",
+    );
+    installing.registration.active = {};
+    await pressFlip();
+    expect(state()).toBe("Notifications are on for this device.");
+
+    await openIn(standInBrowser());
+    answer(POST, "offline");
+    await pressFlip();
+    expect(state()).toBe("Spirecrown couldn't be reached. Check your connection and try again.");
+    expect(localStorage.getItem(PUSH_KEY)).toBeNull();
+
+    // The key couldn't be read: the section says why, with no switch.
+    await openIn(standInBrowser(), { key: "offline" });
+    expect(state()).toBe("Spirecrown couldn't be reached. Check your connection and try again.");
+    expect(flipWords()).toBeNull();
+
+    // A session that ended meanwhile signs the page out.
+    await openIn(standInBrowser());
+    answer(POST, refused(401, "signed-out"));
+    await pressFlip();
+    expect(shown(".signed-out")).toBe(true);
   });
 });

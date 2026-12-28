@@ -98,11 +98,11 @@ export interface Kept {
 }
 
 /**
- * The files `worker`, the text of a built sw.js, keeps, as it fetches and stores them when it
- * installs: it runs against a stand-in scope whose fetch answers with what it was asked for. Its
- * list is the build's, while dist/assets may also hold the live build's files a deploy keeps.
+ * Runs `worker`, the text of a built sw.js, as the browser would start it, against a stand-in
+ * scope whose fetch answers with what it was asked for and whose cache keeps what it stores. The
+ * worker's event listeners by type, and what it has stored.
  */
-export async function keptBy(worker: string): Promise<Kept[]> {
+function startWorker(worker: string) {
   const origin = "https://spirecrown.test";
   const handlers = new Map<string, (event: unknown) => void>();
   const kept: Kept[] = [];
@@ -122,10 +122,25 @@ export async function keptBy(worker: string): Promise<Kept[]> {
     fetch: async (path: string, { integrity }: RequestInit) => Response.json({ path, integrity }),
   };
   new Function("self", "globalThis", worker)(scope, scope);
+  return { handlers, kept };
+}
+
+/**
+ * The files `worker`, the text of a built sw.js, keeps, as it fetches and stores them when it
+ * installs. Its list is the build's, while dist/assets may also hold the live build's files a
+ * deploy keeps.
+ */
+export async function keptBy(worker: string): Promise<Kept[]> {
+  const { handlers, kept } = startWorker(worker);
   const installs: Promise<unknown>[] = [];
   handlers.get("install")?.({ waitUntil: (promise: Promise<unknown>) => installs.push(promise) });
   await Promise.all(installs);
   return kept;
+}
+
+/** The events `worker`, the text of a built sw.js, listens for, in order. */
+export function eventsOf(worker: string): string[] {
+  return [...startWorker(worker).handlers.keys()].sort();
 }
 
 const kB = (bytes: number) => Math.round(bytes / 1000);

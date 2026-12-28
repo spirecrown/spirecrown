@@ -31,6 +31,8 @@ const lobbyClientMessage = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("sit"), seek: z.string().regex(SEEK_ID) }),
   // Closes the socket's own seat.
   z.strictObject({ type: z.literal("cancel") }),
+  // The page holding this socket was hidden, or shown again.
+  z.strictObject({ type: z.literal("away"), away: z.boolean() }),
 ]);
 export type LobbyClientMessage = z.infer<typeof lobbyClientMessage>;
 

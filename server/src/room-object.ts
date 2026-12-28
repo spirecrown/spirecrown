@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Side } from "@spirecrown/engine";
 import { CLOSE, parseClientMessage } from "@spirecrown/protocol";
-import type { ClientMessage, Refusal, RoomOptions } from "@spirecrown/protocol";
+import type { ClientMessage, PushTarget, Refusal, RoomOptions } from "@spirecrown/protocol";
 import { insertGame } from "./archive";
 import type { Archived } from "./archive";
 import { countIn, languageFor } from "./counts";
@@ -18,6 +18,7 @@ import {
 import { lobbyStub } from "./lobby-object";
 import { logError, logging } from "./log";
 import { pushServices, sendNudge } from "./push";
+import type { Nudge } from "./push";
 import { reaches, Room } from "./room";
 import type {
   Account,
@@ -41,6 +42,7 @@ import {
   shut,
 } from "./sockets";
 import type { Metered } from "./sockets";
+import { notify } from "./subscriptions";
 
 const KEY = "room";
 
@@ -417,7 +419,15 @@ export class RoomObject extends DurableObject<Env> {
     for (const nudge of owed) this.ctx.waitUntil(this.#send(nudge));
   }
 
-  async #send({ side, target, ...nudge }: SeatNudge): Promise<void> {
+  async #send({ side, target, browsers, ...nudge }: SeatNudge): Promise<void> {
+    await Promise.all([
+      browsers && notify(this.env, browsers.account, browsers.notice, Date.now()),
+      target && this.#sendApp(side, target, nudge),
+    ]);
+  }
+
+  /** Sends a notification to the seat's phone app, and forgets an address its service says is gone. */
+  async #sendApp(side: Side, target: PushTarget, nudge: Nudge): Promise<void> {
     if ((await sendNudge(this.env, target, nudge)) !== "gone") return;
     const room = await this.#load(null);
     if (!room) return;

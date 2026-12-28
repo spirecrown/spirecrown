@@ -57,14 +57,14 @@ export class Wire<Send = ClientMessage, Hear = ServerMessage> {
 
   /**
    * The socket opens, as the first time or after a drop: hello goes first, as Connection sends
-   * it, unless there is none.
+   * it, unless there is none, and then the page hears that the socket is open.
    */
   open(): void {
     this.isOpen = true;
     this.server.opened?.(this);
-    this.options.onStatus("open", 0);
     const hello = this.options.hello();
     if (hello !== null) this.say(hello);
+    this.options.onStatus("open", 0);
   }
 
   /** The socket drops, and the connection starts trying again. */

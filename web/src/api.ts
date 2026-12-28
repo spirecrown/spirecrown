@@ -1,8 +1,9 @@
 // The pages' calls to the API routes, and the words for everything that can go wrong. It loads
 // neither the rules engine nor SimpleWebAuthn, so the play page's report dialog, the profile
-// page, and the leaderboard can use it. Each call answers `{ ok: true, data }` or
-// `{ ok: false, problem }`, and never throws.
+// page, the leaderboard, and the service worker can use it. Each call answers `{ ok: true, data }`
+// or `{ ok: false, problem }`, and never throws.
 import type { AccountProblem, GameHistory, Leaderboard, Profile } from "@spirecrown/protocol";
+import { PUSH_PATH } from "@spirecrown/protocol/notices";
 import { apiAddress } from "./address";
 import { jsonPost } from "./post";
 
@@ -76,6 +77,9 @@ export const PROBLEMS: Record<Problem | Noticed, string> = {
   state: "The account changed since you opened it. Here it is now.",
   "teams-full": "Your account can keep 100 teams.",
   "no-game": "There's no game at this link.",
+  "push-off": "Notifications aren't available on Spirecrown yet.",
+  "push-service":
+    "This browser sends notifications through a service Spirecrown doesn't know, so it can't notify you here.",
   // The page never sends these: the server's answer to a request it didn't expect.
   malformed: "Something went wrong. Reload the page and try again.",
   origin: "Something went wrong. Reload the page and try again.",
@@ -151,4 +155,19 @@ export function leaderboard(): Promise<Result<Leaderboard>> {
 /** A page of the named player's games. */
 export function playerGames(name: string, before?: string): Promise<Result<GameHistory>> {
   return gamesAt(`/api/players/${name}/games`, before);
+}
+
+/** The server's public key for notifications, in base64url; `push-off` on a server with none. */
+export function pushKey(): Promise<Result<{ key: string }>> {
+  return api(PUSH_PATH, { method: "GET" });
+}
+
+/** Keeps this browser's push subscription with the sign-in. */
+export function subscribePush(subscription: PushSubscriptionJSON): Promise<Result<null>> {
+  return api(PUSH_PATH, { body: subscription });
+}
+
+/** Forgets the sign-in's push subscription. */
+export function unsubscribePush(): Promise<Result<null>> {
+  return api(PUSH_PATH, { method: "DELETE" });
 }

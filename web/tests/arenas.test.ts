@@ -462,3 +462,48 @@ describe("arenas: what the review of ratings found", () => {
     expect(a.arenas.problem).toBeNull();
   });
 });
+
+describe("arenas: a hidden page", () => {
+  // Notifications plan, test 40. The lobby keeps whether the page is hidden on the socket, so a
+  // new socket has to be told again, after the arena it asks for.
+  it("arenas: the lobby hears when the page hides and shows, and again after a reconnect while hidden", () => {
+    const table = lobbyTable();
+    const a = opens(table, STANDARD);
+    a.arenas.setAway(true);
+    expect(a.wire.sent.at(-1)).toEqual({ type: "away", away: true });
+    a.arenas.setAway(false);
+    expect(a.wire.sent.at(-1)).toEqual({ type: "away", away: false });
+
+    a.arenas.setAway(true);
+    table.settle();
+    a.wire.drop();
+    const dropped = a.wire.sent.length;
+    // While the socket is closed nothing can be sent, and the page may still hide and show.
+    a.arenas.setAway(false);
+    a.arenas.setAway(true);
+    expect(a.wire.sent).toHaveLength(dropped);
+    a.wire.open();
+    expect(a.wire.sent.slice(dropped)).toEqual([
+      { type: "seek", options: STANDARD },
+      { type: "away", away: true },
+    ]);
+    // The lobby opens the arena again, and says nothing of the away message.
+    table.settle();
+    expect(seekOf(a)).toBeTypeOf("string");
+    expect(a.arenas.problem).toBeNull();
+
+    // A page that is showing when its socket opens says only its hello.
+    a.arenas.setAway(false);
+    a.wire.drop();
+    const shown = a.wire.sent.length;
+    a.wire.open();
+    expect(a.wire.sent.slice(shown)).toEqual([{ type: "seek", options: STANDARD }]);
+
+    // A page hidden before its first socket opens says so once it does.
+    const b = table.arenas();
+    b.arenas.setAway(true);
+    expect(b.wire.sent).toEqual([]);
+    b.wire.open();
+    expect(b.wire.sent).toEqual([{ type: "away", away: true }]);
+  });
+});

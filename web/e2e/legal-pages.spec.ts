@@ -150,8 +150,9 @@ test.describe("with JavaScript off", () => {
     await page.goto("/privacy");
     await expect(page.getByRole("heading", { level: 2 })).toHaveCount(11);
     // Ten rows since the offline copy of the game's files and its service worker joined the table,
-    // eleven since My games, and twelve since the sync of teams and settings.
-    await expect(page.locator("main table tbody tr")).toHaveCount(12);
+    // eleven since My games, twelve since the sync of teams and settings, and thirteen since the
+    // notifications in the browser.
+    await expect(page.locator("main table tbody tr")).toHaveCount(13);
     await expect(page.locator("footer")).toContainText("© 2026 Spirecrown");
     await page.goto("/terms");
     await expect(page.getByRole("heading", { level: 2 })).toHaveCount(10);

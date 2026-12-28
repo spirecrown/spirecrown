@@ -12,6 +12,7 @@
     "./lazily": "./src/lazily.ts",
     "./leaderboard": "./src/leaderboard.ts",
     "./moderation-views": "./src/moderation-views.ts",
+    "./notices": "./src/notices.ts",
     "./profiles": "./src/profiles.ts",
     "./ratings": "./src/ratings.ts",
     "./report": "./src/report.ts",

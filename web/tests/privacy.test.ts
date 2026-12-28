@@ -12,6 +12,7 @@ import {
   REPORT_KEEP_MS,
   SESSION_MS,
   PHRASES_PER_WINDOW,
+  PUSH_DEVICES,
   TOMBSTONE_MS,
   WATCHERS_PER_ADDRESS,
 } from "../../server/src/limits";
@@ -288,7 +289,7 @@ describe("privacy: the policy lists what the code keeps", () => {
       REPORT_LIMIT: "the error reports from your IP address",
       COUNT_LIMIT: "the game counts from your IP address",
       AUTH_LIMIT: "these requests from your IP address",
-      SYNC_LIMIT: "your account's sync requests",
+      SYNC_LIMIT: "your account's sync requests and its pages' sends of a push subscription",
       ARCHIVE_LIMIT: "these reads from your IP address",
     };
     for (const [name, what] of Object.entries(counted)) {
@@ -373,6 +374,20 @@ describe("privacy: the policy lists what the code keeps", () => {
       `no one can say more than ${PHRASES_PER_WINDOW} in any ${PHRASE_WINDOW_MS / 1000} seconds`,
     );
   });
+
+  it("privacy: a notification goes to limits.ts's PUSH_DEVICES browsers that last sent their subscriptions, and a send counts against SYNC_LIMIT", () => {
+    const server = readFileSync(`${import.meta.dirname}/../../server/src/subscriptions.ts`, "utf8");
+    expect(server).toContain("seen_at = excluded.seen_at");
+    expect(server).toContain("ORDER BY p.seen_at DESC LIMIT ?3");
+    expect(server).toContain(`"POST /api/push": { needs: "session", perAccount: true`);
+    const kept = bindingLine("DB");
+    expect(kept).toContain(
+      "when it was last sent, as your account page sends it again on each visit",
+    );
+    expect(kept).toContain(
+      `it goes to at most the ${PUSH_DEVICES} of your browsers that most recently sent their subscriptions`,
+    );
+  });
 });
 
 describe("privacy: the policy's error reports are the code's", () => {
@@ -401,11 +416,16 @@ describe("privacy: the policy's error reports are the code's", () => {
     expect(reports()).toContain("at most 5 reports a visit");
   });
 
-  it("privacy: the service worker reports its errors, as its row and the reports' line say", () => {
+  it("privacy: the service worker reports its errors, and posts a moved subscription, as its row and the reports' line say", () => {
     const worker = readFileSync(`${SRC}/sw.ts`, "utf8");
     expect(worker).toContain("reportErrors(scope)");
+    expect(worker).toContain("receivePush(scope)");
+    const push = readFileSync(`${SRC}/push-worker.ts`, "utf8");
+    expect(push).toMatch(/"pushsubscriptionchange"[^]*subscribePush\(/);
     const [row] = workerRows();
-    expect(row && cell(row, 2)).toContain("it sends only its own error reports");
+    expect(row && cell(row, 2)).toContain(
+      `It sends only its own error reports, as under "Error reports", and, when your browser's push service moves your notifications to a new address, your browser's new push subscription with your sign-in`,
+    );
     expect(reports()).toContain("or in the service worker");
     expect(reports()).toContain("the worker at most 5 each time the browser starts it");
   });

@@ -222,6 +222,8 @@ export interface AccountData {
     outcome: "acted" | "dismissed" | null;
     resolvedAt: string | null;
   }[];
+  /** Each browser that turned on notifications: its push service's address for it. */
+  notifications: { endpoint: string; addedAt: string; seenAt: string }[];
 }
 
 /** The data download's file name, `spirecrown-<name>-<YYYY-MM-DD>.json`, by the UTC date. */

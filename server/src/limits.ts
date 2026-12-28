@@ -5,9 +5,9 @@
 // connections, 20 a minute per address in LOBBY_LIMIT: a pairing closes two of them, so the rooms
 // the lobby makes for one address stay within CREATE_LIMIT's 10. And so are watching sockets, 30
 // a minute per address in WATCH_LIMIT, account requests, 30 a minute per address in AUTH_LIMIT,
-// syncs, 30 a minute per account in SYNC_LIMIT, and reads of saved games, profiles, and the
-// leaderboard, 60 a minute per address in ARCHIVE_LIMIT. The numbers for reports and moderation
-// follow the accounts'.
+// syncs and push subscription posts, 30 a minute per account in SYNC_LIMIT, and reads of saved
+// games, profiles, and the leaderboard, 60 a minute per address in ARCHIVE_LIMIT. The numbers for
+// reports and moderation follow the accounts'.
 import {
   GUEST_GAME_DAYS,
   LISTED_DAYS,
@@ -66,6 +66,13 @@ export const BODY_BYTES = 1024;
  * another tab pings a minute apart; this allows that minute and half a minute of slack.
  */
 export const HEARTBEAT_MS = 90_000;
+
+/**
+ * A room the lobby made whose two players haven't both joined this long after it was made is
+ * deleted, as a game nobody starts is aborted (a guess, in Chess.com's 15 to 60 seconds). The
+ * notice that someone sat at an arena lives as long.
+ */
+export const ARRIVAL_MS = 60 * 1000;
 
 /** A seat nobody takes in this long closes, so a stranger isn't paired with an empty chair. */
 export const SEEK_LIFE_MS = 30 * 60 * 1000;
@@ -189,3 +196,15 @@ export const BOTH_PROVISIONAL = 30;
 
 /** A rated arena's wait counts in sweeps, as lichess's counts in missed waves; a guess. */
 export const WAIT_STEP_MS = SWEEP_MS;
+
+/** A notice goes to this many of an account's devices, the most recently seen; lichess's number. */
+export const PUSH_DEVICES = 5;
+
+/**
+ * A push service that hasn't answered in this long is given up on, so that the room or lobby that
+ * sends the notice isn't held (a guess: the services answer in well under a second).
+ */
+export const PUSH_TIMEOUT_MS = 5 * 1000;
+
+/** How long a VAPID token is good for; RFC 8292 allows at most 24. */
+export const VAPID_HOURS = 12;

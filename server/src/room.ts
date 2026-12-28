@@ -38,8 +38,9 @@ import type {
   Setup,
   TurnTime,
 } from "@spirecrown/protocol";
+import type { PushNotice } from "@spirecrown/protocol/notices";
 import type { CountRow } from "./counts";
-import { PHRASE_WINDOW_MS, PHRASES_PER_WINDOW } from "./limits";
+import { ARRIVAL_MS, PHRASE_WINDOW_MS, PHRASES_PER_WINDOW } from "./limits";
 import { logError } from "./log";
 import { senderOf } from "./push";
 import type { Nudge } from "./push";
@@ -52,12 +53,6 @@ const GRACE = SECOND;
 
 /** A room whose game never began is deleted this long after it was created (a guess). */
 export const WAITING_LIFE = 24 * HOUR;
-
-/**
- * A room the lobby made whose two players haven't both joined this long after it was made is
- * deleted, as a game nobody starts is aborted (a guess, in Chess.com's 15 to 60 seconds).
- */
-const ARRIVAL = 60 * SECOND;
 
 /** A finished game's room is kept this long, to read the end or rematch (a guess). */
 export const FINISHED_LIFE = HOUR;
@@ -201,7 +196,10 @@ export interface RoomContext {
 /** A notification the room owes a seat that is away on its turn. */
 export interface SeatNudge extends Nudge {
   side: Side;
-  target: PushTarget;
+  /** The seat's phone app, when the server can send to its service. */
+  target: PushTarget | null;
+  /** The seat's account, whose browsers are told the turn has begun, and what they are told. */
+  browsers: { account: string; notice: PushNotice } | null;
 }
 
 /** A message for the sockets in one seat, in both seats, the sender's, or the spectators'. */
@@ -451,7 +449,7 @@ export class Room {
 
   nextWake(): number {
     const { game, createdAt, from } = this.#record;
-    if (!game) return createdAt + (from === "lobby" ? ARRIVAL : WAITING_LIFE);
+    if (!game) return createdAt + (from === "lobby" ? ARRIVAL_MS : WAITING_LIFE);
     if (game.endedAt !== null) return game.endedAt + FINISHED_LIFE;
     const hurry = this.#hurryAt(game);
     return hurry !== null && hurry > this.#context.now() ? hurry : game.deadline + GRACE;
@@ -461,27 +459,41 @@ export class Room {
    * The notifications owed now, each recorded so that it goes once. While the game is played, the
    * side to move, if it isn't connected and has a target the server can send to, is told once a
    * turn that its turn has come; from 30 seconds before the deadline, if it has given no command
-   * this turn, it is told instead that time is running out.
+   * this turn, it is told instead that time is running out. A signed-in side's browsers are told
+   * only of a turn that began while it was away, so that a page closed or reloaded during its own
+   * turn sets off no notification on the player's other devices; a turn seen to begin with the
+   * side there is recorded for that.
    */
   nudges(): SeatNudge[] {
-    const { game, id: room } = this.#record;
+    const { game, id: room, seats } = this.#record;
     if (!game || game.state.result) return [];
     const side = game.state.toMove;
     const target = this.#target(side);
-    if (!target || this.#context.connected(side)) return [];
+    const account = seats[side]?.account;
+    if (!target && !account) return [];
     const { turn } = game.state;
-    const sent = game.nudged?.turn === turn ? game.nudged.sent : [];
+    const { deadline } = game;
+    const sent = game.nudged?.turn === turn ? game.nudged.sent : null;
+    if (this.#context.connected(side)) {
+      if (!sent) game.nudged = { turn, sent: [] };
+      return [];
+    }
     const hurry = this.#hurryAt(game);
     const kind =
       hurry !== null && this.#context.now() >= hurry
         ? "hurry"
-        : sent.includes("turn")
+        : sent?.includes("turn")
           ? null
           : "turn";
-    if (!kind) return [];
+    const opponent = seats[otherSide(side)]?.account?.name ?? null;
+    const browsers =
+      account && !sent
+        ? { account: account.id, notice: { kind: "turn" as const, room, opponent, deadline } }
+        : null;
+    if (!kind || (!target && !browsers)) return [];
     // A hurry says the turn has come too, so a seat that left late gets the one notification.
     game.nudged = { turn, sent: kind === "hurry" ? ["turn", "hurry"] : ["turn"] };
-    return [{ side, target, kind, room, deadline: game.deadline }];
+    return [{ side, target, browsers, kind, room, deadline }];
   }
 
   /** Clears the seat's target if it is still this one, which its service said is gone. */

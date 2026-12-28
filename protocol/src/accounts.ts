@@ -38,7 +38,11 @@ export type AccountProblem =
   | "other-account"
   | "teams-full"
   /** No game in the archive has this id. */
-  | "no-game";
+  | "no-game"
+  /** This server has no VAPID key, so it sends no notifications. */
+  | "push-off"
+  /** The subscription's endpoint isn't on a push service the server knows. */
+  | "push-service";
 
 export interface PasskeyView {
   id: string;

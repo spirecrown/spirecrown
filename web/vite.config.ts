@@ -58,8 +58,8 @@ export default defineConfig(({ command, isPreview }) => ({
     minifyPublicScripts(),
     // Keeps the source maps out of the site, for reading error reports.
     sourceMapsAside(build),
-    // Writes /sw.js, which keeps the built site on the device for offline play, after the pages
-    // are built.
+    // Writes /sw.js, which keeps the built site on the device for offline play and shows the
+    // game's notifications, after the pages are built.
     serviceWorker(build),
   ],
   // Under `tauri dev` the app's window loads port 5173, so Vite fails rather than move to another

@@ -4,7 +4,8 @@
 // then, shows what the moderators have done to it and the player's reports. Signed in, it also
 // links the player's public profile, lists their finished online games, each a link to its page,
 // and loads sync.ts, which says whether the teams and settings on this browser are in the
-// account, and it downloads the account's data and signs out keeping the teams and settings or
+// account, and, on the site, account-push.ts, which turns notifications on and off for this
+// device. It downloads the account's data and signs out keeping the teams and settings or
 // removing them. Opened by an app shell with `?app=&port=`, it hands the app a one-time code once
 // the player is signed in. It loads no part of the rules engine.
 import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
@@ -39,6 +40,7 @@ import { oneAtATime } from "./api";
 import { announce, beside, download, find, html, setText } from "./dom";
 import { createGameList } from "./game-list";
 import { heldSeats } from "./seats";
+import { inApp } from "./site";
 import type { SiteStore } from "./storage";
 import { writeYears } from "./year";
 
@@ -82,6 +84,7 @@ export async function showAccount(
   location: Pick<Location, "hostname" | "search">,
   loadStanding = () => import("./account-standing"),
   loadSync = () => import("./sync"),
+  loadPush = () => import("./account-push"),
 ) {
   const rpId = location.hostname;
   const app = appOf(location.search);
@@ -116,6 +119,7 @@ export async function showAccount(
   const unloaded = find<HTMLElement>(signedIn, ".standing-unloaded");
   const profileLink = find<HTMLAnchorElement>(signedIn, ".profile-link a");
   const syncStatus = find(signedIn, ".sync-status");
+  const notifications = find<HTMLElement>(signedIn, "#notifications");
   const dataStatus = find(signedIn, ".data-status");
   const forget = find<HTMLInputElement>(signedIn, "#forget");
   const openApp = find<HTMLAnchorElement>(doc, ".open-app");
@@ -248,6 +252,9 @@ export async function showAccount(
     );
     const moderated = await standingPart();
     const told = moderated?.show(shown.standing) ?? false;
+    // The apps notify through their own push, so the section is the site's.
+    const offered = !shown.standing.closed && !inApp();
+    notifications.hidden = !offered;
     if (app) return handOff(app);
     const arriving = state !== "signed-in";
     show("signed-in");
@@ -256,6 +263,7 @@ export async function showAccount(
     if (shown.standing.closed) return;
     await moderated?.showReports();
     await games.show();
+    if (offered) await (await pushPart())?.show(shown.userId);
   }
 
   /**
@@ -280,6 +288,11 @@ export async function showAccount(
     sync.onStatus((synced) => setText(syncStatus, syncWords(synced)));
     return sync;
   });
+
+  /** Notifications on this device, loaded once the section is offered, or as a sign-in ends. */
+  const pushPart = lazily(loadPush, ({ createNotifications }) =>
+    createNotifications(notifications, { act, failed, storage }),
+  );
 
   /**
    * Reads the account again after a sign-in, tells the password manager about it, shows it, and
@@ -455,14 +468,15 @@ export async function showAccount(
     announce(dataStatus, `Your data is downloaded as ${fileName}.`);
   });
 
-  // The teams and settings come off the browser only once the sign-out has ended, or the session
-  // had ended already.
+  // The teams and settings, and the notifications, come off the browser only once the sign-out
+  // has ended, or the session had ended already.
   on(".sign-out", async () => {
     const sync = await syncPart();
     const remove = forget.checked && sync !== null;
     await sync?.signingOut();
     const ended = await signOut();
     if (!ended.ok && ended.problem !== "signed-out") return failed(ended.problem);
+    await (await pushPart())?.leave();
     const unsent = sync?.signedOut(remove) ?? 0;
     forget.checked = false;
     const stay =
@@ -500,6 +514,8 @@ export async function showAccount(
     if (!deleted.ok && deleted.problem !== "signed-out") {
       return announce(deleteStatus, PROBLEMS[deleted.problem]);
     }
+    // Only once the account or its sign-in is gone: a cancelled confirmation leaves them on.
+    await (await pushPart())?.leave();
     dialog.close();
     if (!deleted.ok) return failed(deleted.problem);
     // The account the ledger synced with is gone; the teams and settings stay on this browser.
