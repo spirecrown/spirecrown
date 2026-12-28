@@ -1,5 +1,6 @@
-// Sockets to the Worker in workerd, and what its objects store, for the tests of rooms and of the
-// lobby, and the account, report, and moderator requests, with a software passkey.
+// Sockets to the Worker in workerd, and what its objects store, for the tests of rooms, of the
+// lobby, and of tournaments, and the account, report, and moderator requests, with a software
+// passkey.
 import { env, exports } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import { expect } from "vitest";
@@ -12,9 +13,12 @@ import type {
   LobbyClientMessage,
   LobbyServerMessage,
   Played,
+  Profile,
   RatingChange,
   SeekOptions,
   ServerMessage,
+  TournamentClientMessage,
+  TournamentServerMessage,
 } from "@spirecrown/protocol";
 import { PROTOCOL_VERSION, versioned } from "@spirecrown/protocol/version";
 import { DUEL, setupOf, TEAM } from "../../protocol/tests/helpers";
@@ -35,6 +39,11 @@ export const LOBBY = `https://spirecrown.com/api/lobby?v=${VERSION}`;
 /** A room's socket address, at the protocol's version unless another is given. */
 export function roomAddress(room: string, version = VERSION, site = ORIGIN): string {
   return `${site}/api/rooms/${room}?v=${version}`;
+}
+
+/** A tournament's socket address, at the protocol's version. */
+export function tournamentAddress(id: string): string {
+  return `https://spirecrown.com/api/tournaments/${id}/socket?v=${VERSION}`;
 }
 
 // Each room and each lobby socket comes from its own address, so the rate limits, which Miniflare
@@ -172,6 +181,19 @@ export async function openLobby(address = newAddress(), cookie: string | null = 
   });
   return listen<LobbyServerMessage, LobbyClientMessage>(response);
 }
+
+/**
+ * An open socket to a tournament, from its own address, and signed in with this session's cookie
+ * if one is given.
+ */
+export async function openTournament(id: string, cookie: string | null = null) {
+  const response = await exports.default.fetch(tournamentAddress(id), {
+    headers: { ...withSession(cookie), Upgrade: "websocket" },
+  });
+  return listen<TournamentServerMessage, TournamentClientMessage>(response);
+}
+
+export type TournamentSocket = Awaited<ReturnType<typeof openTournament>>;
 
 /**
  * Two players in a started game, in this room or a new one: each joined and learned their seat.
@@ -334,6 +356,19 @@ export async function signIn(passkey: SoftPasskey): Promise<string> {
 
 type Assertion = Parameters<SoftPasskey["get"]>[0];
 
+/** Confirms with the passkey, so the session is fresh again. */
+export async function confirm(cookie: string, passkey: SoftPasskey): Promise<void> {
+  const { challenge, options } = await optionsFrom<Assertion>("/api/account/confirm/options", {
+    cookie,
+  });
+  const response = await request("/api/account/confirm", {
+    cookie,
+    body: { challenge, response: await passkey.get(options) },
+  });
+  expect(response.status).toBe(200);
+  expect((await read(response)).fresh).toBe(true);
+}
+
 /** Confirms as a moderator with the passkey, and gives the answer. */
 export async function confirmModerator(cookie: string, passkey: SoftPasskey): Promise<Response> {
   const { challenge, options } = await optionsFrom<Assertion>("/api/mod/confirm/options", {
@@ -411,6 +446,20 @@ export function report(
 /** Posts a report of this player's name, as a profile sends one, and gives the answer. */
 export function reportName(cookie: string | null, name: string, note = ""): Promise<Response> {
   return request("/api/reports", { cookie, body: { name, reason: "name", note } });
+}
+
+/** `GET /api/players/<name>` and what is under it, signed out, as anyone may ask. */
+export function playerAt(name: string, rest = ""): Promise<Response> {
+  return request(`/api/players/${name}${rest}`, { method: "GET" });
+}
+
+/** The profile the API answers for this name, which must be an open account's. */
+export async function profileOf(name: string): Promise<Extract<Profile, { kind: "open" }>> {
+  const response = await playerAt(name);
+  expect(response.status).toBe(200);
+  const profile = await read<Profile>(response);
+  if (profile.kind !== "open") throw new Error(`${name}'s profile is not open`);
+  return profile;
 }
 
 /** The rows a query gives, for the checks of what D1 holds. */

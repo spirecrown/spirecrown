@@ -4,6 +4,7 @@ declare namespace Cloudflare {
     ROOMS: DurableObjectNamespace<import("./room-object").RoomObject>;
     LOBBY: DurableObjectNamespace<import("./lobby-object").LobbyObject>;
     PICTURES: DurableObjectNamespace<import("./picture-object").PictureObject>;
+    TOURNAMENTS: DurableObjectNamespace<import("./tournament-object").TournamentObject>;
     CREATE_LIMIT: RateLimit;
     LOBBY_LIMIT: RateLimit;
     DOWNLOADS: R2Bucket;
@@ -14,6 +15,7 @@ declare namespace Cloudflare {
     AUTH_LIMIT: RateLimit;
     SYNC_LIMIT: RateLimit;
     ARCHIVE_LIMIT: RateLimit;
+    TOURNAMENT_LIMIT: RateLimit;
     DB: D1Database;
     ASSETS: Fetcher;
     ORIGINS: string;
@@ -33,7 +35,7 @@ declare namespace Cloudflare {
   }
   interface GlobalProps {
     mainModule: typeof import("./worker");
-    durableNamespaces: "RoomObject" | "LobbyObject" | "PictureObject";
+    durableNamespaces: "RoomObject" | "LobbyObject" | "PictureObject" | "TournamentObject";
   }
 }
 

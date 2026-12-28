@@ -845,7 +845,11 @@ describe("the migration", () => {
     const before = await kept();
     expect(before.map((table) => table.length)).toEqual([2, 2, 4]);
 
-    await applyD1Migrations(db(), env.TEST_MIGRATIONS);
+    // Through 0009 alone: a later migration may add columns to these rows.
+    await applyD1Migrations(
+      db(),
+      env.TEST_MIGRATIONS.filter(({ name }) => name < "0010"),
+    );
 
     expect(await kept()).toEqual(before);
     const { results: indexes } = await db()

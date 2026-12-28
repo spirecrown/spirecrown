@@ -43,6 +43,9 @@ const placement = z
   .strictObject({ type: z.enum(Object.keys(UNITS) as UnitType[]), x: z.int(), y: z.int() })
   .refine(onBoard);
 
+/** A team as a player sends it. Rule 2.1 allows at most ten units; validateTeam checks the rest. */
+export const team = z.array(placement).max(10);
+
 const unit = z.string().regex(/^[ns]\d{1,2}$/);
 
 /**
@@ -76,12 +79,7 @@ const clientMessage = z.discriminatedUnion("type", [
   // The first message on every socket.
   z.strictObject({ type: z.literal("hello"), token: z.string().nullable() }),
   // Takes the free seat under the player's own token, or finds the seat that token already took.
-  // Rule 2.1 allows at most ten units; validateTeam checks the rest.
-  z.strictObject({
-    type: z.literal("join"),
-    team: z.array(placement).max(10),
-    token: z.string().regex(SEAT_TOKEN),
-  }),
+  z.strictObject({ type: z.literal("join"), team, token: z.string().regex(SEAT_TOKEN) }),
   // `at` is the length of the record the player saw.
   z.strictObject({ type: z.literal("command"), command: playerCommand, at: z.int().nonnegative() }),
   z.strictObject({ type: z.literal("rematch") }),
@@ -231,6 +229,8 @@ export type ServerMessage =
       rated: boolean;
       /** A daily room open in the arenas. */
       listed: boolean;
+      /** The tournament this room's game is part of. */
+      tournament: { id: string; name: string } | null;
     }
   | {
       type: "sync";

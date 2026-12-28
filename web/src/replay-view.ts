@@ -8,7 +8,7 @@ import { sameState } from "@spirecrown/protocol";
 import type { GameRecord } from "@spirecrown/protocol";
 import { createBoard } from "./board-view";
 import { pause } from "./computer";
-import { announce, html, setText } from "./dom";
+import { announce, html, pressable, setText } from "./dom";
 import { Match, WATCHING } from "./match";
 import type { Look } from "./settings";
 import { createSummary } from "./summary-view";
@@ -186,7 +186,7 @@ export function createReplay(
   for (const [control, to] of controls) {
     control.addEventListener("click", () => {
       stop();
-      if (control.getAttribute("aria-disabled") !== "true") show(to(), true);
+      if (pressable(control)) show(to(), true);
     });
   }
   play.addEventListener("click", () => (playing ? stop() : void start()));

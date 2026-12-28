@@ -38,6 +38,7 @@ export function archivedGame(over: Partial<ArchivedGame> = {}): ArchivedGame {
     final,
     result: final.result,
     ratings: null,
+    tournament: null,
     ...over,
   };
 }

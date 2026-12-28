@@ -48,11 +48,13 @@ export {
   GAME_ID,
   isGameId,
   isRoomId,
+  isTournamentId,
   newGameId,
   newId,
   newRoomId,
   newSeatToken,
   newToken,
+  newTournamentId,
 } from "./ids";
 export {
   parseClientMessage,
@@ -129,14 +131,51 @@ export type { NameProblem } from "./sign-up";
 export { PHRASES } from "./phrases";
 export { parsePushSubscription, PUSH_ENDPOINT_CHARS, WEB_PUSH_SERVICES } from "./push";
 export type { PushSubscriptionBody } from "./push";
-export { noticeWords, PUSH_PATH, readNotice, UNREAD } from "./notices";
+export { noticeTopic, noticeWords, PUSH_PATH, readNotice, UNREAD } from "./notices";
 export type { PushNotice } from "./notices";
 export { LEADERBOARD_SIZE, LISTED_DAYS, REFRESH_MINUTES } from "./leaderboard";
 export type { Leader, Leaderboard } from "./leaderboard";
 export { INDEXED_GAMES, profileName, profilePath, UNITS_SHOWN } from "./profiles";
-export type { Profile, RatingPoint, Totals, UnitCount } from "./profiles";
+export type { Profile, RatingPoint, Totals, TournamentResult, UnitCount } from "./profiles";
 export { changeSentences, changeText, isRatable, playerText, ratingText } from "./ratings";
 export type { Glicko, RatedPlayer, RatingChange, RatingOutcome, RatingView } from "./ratings";
+export {
+  endsAt,
+  ordinal,
+  PAIRINGS_CLOSE_MS,
+  parseTournamentMessage,
+  parseTournamentRequest,
+  RESULTS_SHOWN,
+  resultsText,
+  STANDINGS_PAGE,
+  STARTS_IN_MINUTES,
+  STARTS_WITHIN_DAYS,
+  TOURNAMENT_MINUTES,
+  tournamentFacts,
+  tournamentName,
+  tournamentPath,
+  TOURNAMENTS_PER_DAY,
+  tournamentTerms,
+  weekdayAndTime,
+  WEEKLY,
+} from "./tournaments";
+export type {
+  Entry,
+  PlayingView,
+  StandingRow,
+  StandingsPage,
+  TournamentClientMessage,
+  TournamentInfo,
+  TournamentKind,
+  TournamentList,
+  TournamentListing,
+  TournamentPage,
+  TournamentRefusal,
+  TournamentRequest,
+  TournamentServerMessage,
+  TournamentStatus,
+  Winner,
+} from "./tournaments";
 export {
   byCodePoint,
   dataFileName,
@@ -161,5 +200,15 @@ export { turnLimit } from "./turns";
 export { REPORT_BYTES, withoutQueries } from "./report";
 export type { ErrorReport } from "./report";
 export { PROTOCOL_VERSION } from "./version";
-export { count, day, dayAndTime, gameDay, playerName, SIDE_NAMES, timeLeftText } from "./words";
+export {
+  clockTime,
+  count,
+  day,
+  dayAndTime,
+  dayOfYear,
+  gameDay,
+  playerName,
+  SIDE_NAMES,
+  timeLeftText,
+} from "./words";
 export type { Player } from "./words";

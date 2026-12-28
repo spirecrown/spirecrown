@@ -55,6 +55,7 @@ describe("team.html", () => {
       ["Learn", "/learn"],
       ["My games", "/games"],
       ["Arenas", "/play?arenas"],
+      ["Tournaments", "/tournaments"],
       ["How to play", "/rules"],
       ["Units", "/units"],
       ["Leaderboard", "/leaderboard"],

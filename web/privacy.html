@@ -14,7 +14,7 @@
     <!-- header -->
     <main class="policy">
       <h1>Privacy</h1>
-      <p>Last updated <time datetime="2026-12-10">December 10, 2026</time>.</p>
+      <p>Last updated <time datetime="2026-12-12">December 12, 2026</time>.</p>
       <p>
         Spirecrown is a game you play in your browser. You can play without an account. If you make
         one, it holds the name you choose and never your email address or a password. This page
@@ -48,14 +48,19 @@
         </li>
         <li>
           Your account has a public profile with your name, the day you made it, your rating and how
-          it changed, how many games you won, lost, and drew, the units you field most, and your
-          games. Search engines are asked not to list a profile with fewer than 10 games. It goes
-          when you delete your account.
+          it changed, how many games you won, lost, and drew, the units you field most, your games,
+          and your last 10 tournament results. Search engines are asked not to list a profile with
+          fewer than 10 games. It goes when you delete your account.
         </li>
         <li>
           While your rating is settled and you have played a rated game in the last 7 days, your
           name and rating may be listed on the public leaderboard. Deleting your account takes you
           off it at once.
+        </li>
+        <li>
+          If you join a tournament, anyone can see your name, rating, and results in its standings,
+          and its final standings stay on its page and on your profile. Deleting your account leaves
+          your place there as a deleted player.
         </li>
         <li>
           If you turn on notifications in a browser, the server keeps that browser's push address
@@ -255,7 +260,9 @@
         an hour after the game ends, or 24 hours after it was made if the game never began. A daily
         game's room also keeps each seat's account, until an hour after the game ends, which can be
         weeks away; one that never began is deleted after 14 days, or when its player calls it off.
-        The server keeps it to run the game you asked for.
+        A tournament's game keeps the tournament it is part of, and each seat's account, and is
+        deleted a minute after it was made if a player never arrives. The server keeps it to run the
+        game you asked for.
       </p>
       <p data-binding="DB">
         If you make an account, the server keeps your name and the day you made it. For each of your
@@ -320,13 +327,15 @@
         Your account has a public profile at spirecrown.com/@/ followed by your name. Anyone can see
         on it your name, the day you made your account, your rating and how sure it is, a chart of
         your rating by day since a moderator last reset it, how many games you won, lost, and drew,
-        the units you field most, and your games with links to them. The server counts these from
-        your account and your finished games each time the profile is opened, and keeps the unit
-        types each side of a finished game fielded, for as long as the game, to count the units.
-        Search engines are asked not to list a profile with fewer than 10 games, or a closed
-        account's, which says only that it is closed. Your profile goes when you delete your
-        account, and no one can take your name after you. We show profiles because it's in every
-        player's interest to see who they play and how strong they are.
+        the units you field most, your games with links to them, and your last 10 tournament
+        results, each with the tournament, the day it ended, your place, and your points. The server
+        counts these from your account, your finished games, and the tournaments' final standings
+        each time the profile is opened, and keeps the unit types each side of a finished game
+        fielded, for as long as the game, to count the units. Search engines are asked not to list a
+        profile with fewer than 10 games, or a closed account's, which says only that it is closed.
+        Your profile goes when you delete your account, and no one can take your name after you. We
+        show profiles because it's in every player's interest to see who they play and how strong
+        they are.
       </p>
       <p data-binding="DB">
         While your rating is settled, shown without a question mark, and you have played a rated
@@ -354,10 +363,27 @@
         that only your browser can read it, and is carried by your browser maker's push service
         (Google, Mozilla, Apple, or Microsoft), which sees when one is sent to your browser and
         holds it until your browser is online, at most until your turn runs out, for a minute, or
-        for the end of a daily game, 7 days. The subscription is deleted when you turn notifications
-        off, sign out in that browser or sign out everywhere else, the sign-in ends, you delete your
-        account, or the push service says it has ended. We keep it to send the notifications you
-        asked for.
+        for the end of a daily game, 7 days. In a tournament you joined, it also tells you when the
+        tournament begins, if no page of it is open, with its name, kept by the push service until
+        it ends, and when you're paired while its page is hidden, with your opponent's name, for a
+        minute. The subscription is deleted when you turn notifications off, sign out in that
+        browser or sign out everywhere else, the sign-in ends, you delete your account, or the push
+        service says it has ended. We keep it to send the notifications you asked for.
+      </p>
+      <p data-binding="DB">
+        Each tournament's row keeps its kind, the account that created it, when it was made and when
+        it starts, its length and turn time, whether it is rated and listed, how many rated games it
+        asks for, whether it is waiting, running, finished, or cancelled, how many joined, and its
+        winner's account. A player's tournament is named for the name of the account that created
+        it. When a tournament ends, the server keeps its final standings: for each player, their
+        account, place, rating at the end, points, each game's points, whether they ended on a
+        streak, and their performance. These are kept for as long as the tournament, show on its
+        page to anyone, and list the tournament, your place, and your points on your profile. A
+        finished game that was part of a tournament keeps which one. A cancelled tournament's row is
+        deleted a day later, so that it counts toward its creator's limit of tournaments a day until
+        then. When you delete your account, your place in the standings is kept as a deleted player,
+        so that the other players' results stay whole, and a tournament you created keeps no
+        account. We keep these to run the tournaments you join and to show their results.
       </p>
       <p data-binding="DB">
         If you report a player, the server keeps your report: your account, theirs, their name as it
@@ -394,6 +420,23 @@
         server holds your IP address with it, so that one address can't hold more than 20
         connections, and lets go of it when the connection closes.
       </p>
+      <p data-binding="TOURNAMENTS">
+        When you join a tournament, the server keeps your entry while it runs: your account, name,
+        and rating, the team you entered with, when you joined, the times you joined or resumed in
+        the last 10 minutes, each game's points and opponent, whether you are paused, waiting, or
+        playing, and when you last paused or began to wait. If you leave before it starts, your
+        entry goes, but your account and those times are kept until the start, so that joining and
+        leaving in turn can't get past the limit of 30 joins in 10 minutes. It keeps each pairing's
+        room and the two accounts it paired, and the tournament's own row as above. Anyone who opens
+        the tournament's page sees each player's name, rating, results, and points, and the games
+        being played. While its page is open, or the page of a game of yours in it once the game
+        ends or your opponent didn't arrive, the server holds your account's id and name with your
+        connection to the tournament, the page of the standings you look at, and whether the page is
+        hidden, so that it can pair you and tell you of a pairing while you're away, and lets go of
+        them when the connection closes. All this is deleted an hour after the final standings are
+        kept, or at once if the tournament is cancelled. We keep it to run the tournament you
+        joined.
+      </p>
       <p data-binding="DOWNLOADS">
         The app downloads on the home page are files kept in Cloudflare's storage. Downloading one,
         or the desktop app checking for a new version, asks the server for a file, and nothing about
@@ -410,14 +453,15 @@
         or the worker sends the server a short report: the error's message, where in the game's code
         it happened, which version of the game was running, and which page it was, or
         <code>/sw.js</code> for the worker, without anything after a <code>?</code> or
-        <code>#</code> in an address, a game's page as <code>/g/</code> alone, without its id, and a
-        player's profile as <code>/@/</code> alone, without the name. The server adds your browser's
-        name and version and your device's system, such as "Safari 18 on iOS". It keeps the report,
-        with the server's own errors, in Cloudflare's logs for seven days, and then it is deleted. A
-        report holds no IP address, no game link, no team, and nothing you typed, and the logs keep
-        nothing else from your requests. A page sends at most 5 reports a visit, and the worker at
-        most 5 each time the browser starts it. We read them only to find and fix faults, which is
-        our legitimate interest.
+        <code>#</code> in an address, a game's page as <code>/g/</code> alone, without its id, a
+        tournament's page as <code>/t/</code> alone, without its id, and a player's profile as
+        <code>/@/</code> alone, without the name. The server adds your browser's name and version
+        and your device's system, such as "Safari 18 on iOS". It keeps the report, with the server's
+        own errors, in Cloudflare's logs for seven days, and then it is deleted. A report holds no
+        IP address, no game link, no team, and nothing you typed, and the logs keep nothing else
+        from your requests. A page sends at most 5 reports a visit, and the worker at most 5 each
+        time the browser starts it. We read them only to find and fix faults, which is our
+        legitimate interest.
       </p>
       <p data-binding="REPORT_LIMIT">
         When a page or the worker sends a report, Cloudflare counts the error reports from your IP
@@ -471,9 +515,9 @@
       </p>
       <p data-binding="SYNC_LIMIT">
         While you're signed in, Cloudflare counts your account's sync requests, its pages' sends of
-        a push subscription, and the daily games it starts in the last minute, and the server
-        refuses more than 30, so that no one account can flood the server. Cloudflare keeps that
-        count for the minute it covers, and the game's server keeps none.
+        a push subscription, the daily games it starts, and the tournaments it creates in the last
+        minute, and the server refuses more than 30, so that no one account can flood the server.
+        Cloudflare keeps that count for the minute it covers, and the game's server keeps none.
       </p>
       <p data-binding="LOBBY_LIMIT">
         When you connect to the lobby, Cloudflare counts the lobby connections from your IP address
@@ -487,20 +531,28 @@
         keeps none.
       </p>
       <p data-binding="ARCHIVE_LIMIT">
-        When you open a finished game's page or its picture, a player's profile or its games, or the
-        leaderboard, or when your account page lists your games or the arenas count the daily games
-        waiting, Cloudflare counts these reads from your IP address in the last minute, and the
-        server refuses more than 60, so that no one can flood the archive. Cloudflare keeps that
-        count for the minute it covers, and the game's server keeps none.
+        When you open a finished game's page or its picture, a player's profile or its games, the
+        leaderboard, or the tournaments or a tournament's page, or when your account page lists your
+        games or the arenas count the daily games waiting, Cloudflare counts these reads from your
+        IP address in the last minute, and the server refuses more than 60, so that no one can flood
+        the archive. Cloudflare keeps that count for the minute it covers, and the game's server
+        keeps none.
+      </p>
+      <p data-binding="TOURNAMENT_LIMIT">
+        When you open a tournament's page, or your game in one ends, or your opponent in one doesn't
+        arrive, Cloudflare counts the tournament connections from your IP address in the last
+        minute, and the server refuses more than 20, so that no one can flood a tournament.
+        Cloudflare keeps that count for the minute it covers, and the game's server keeps none.
       </p>
       <p data-binding="PICTURES">
         The picture of a finished game's final board is drawn by a part of the server that is given
         the final board alone and keeps nothing.
       </p>
       <p data-binding="ASSETS">
-        A finished game's page and a player's profile are the site's own pages for them, which the
-        server fills in with the game's names and how it ended, or with the player's name, rating,
-        and games, so that a link to it shows them; nothing about the request is kept.
+        A finished game's page, a player's profile, and a tournament's page are the site's own pages
+        for them, which the server fills in with the game's names and how it ended, with the
+        player's name, rating, and games, or with the tournament's name and when it starts, so that
+        a link to it shows them; nothing about the request is kept.
       </p>
       <p>
         Cloudflare's request logs, which would keep each visit's IP address, are turned off for
@@ -538,7 +590,8 @@
         a file you can read or take to another service: your name, passkeys, how many recovery codes
         you have left, sign-ins, the browsers you turned notifications on in, teams, settings, your
         games, each with its links and without your opponent's name, the daily games you're in, your
-        rating, when a moderator last reset it, and each rated game's change to it, the moderators'
+        rating, when a moderator last reset it, and each rated game's change to it, the tournaments
+        you played, with your place and points, and the tournaments you created, the moderators'
         notices, and the reports you've sent. Reports other players made about you, and the
         moderators' records beyond their notices to you, aren't in it; you may ask for them, as
         below. Your account page also shows any moderator's decision about your account, and the

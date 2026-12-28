@@ -44,6 +44,7 @@ function archived(over: Partial<ArchivedGame> = {}): ArchivedGame {
     final,
     result: final.result,
     ratings: null,
+    tournament: null,
     ...over,
   };
 }
@@ -162,5 +163,17 @@ describe("the archive's words", () => {
     expect(pictureAlt(boardWith([["north", {}]]))).toBe(
       "The board at the end of the game, with 1 North unit and 0 South units left.",
     );
+  });
+});
+
+// The tournaments plan's test 43, named by its number.
+describe("a tournament game's words", () => {
+  // Plan, test 43.
+  it("archive words: a tournament game says which tournament", () => {
+    const game = archived({ turns: 42, tournament: { id: "k7m2q9xr", name: "Weekly Arena" } });
+    expect(gameFacts(game)).toBe(
+      "North wins: South surrendered. Played on 10 December 2026 over 42 turns, with Standard turns. Part of Weekly Arena.",
+    );
+    expect(gameFacts(archived({ turns: 42 }))).not.toContain("Part of");
   });
 });

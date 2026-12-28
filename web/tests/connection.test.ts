@@ -39,6 +39,7 @@ const ROOM_MESSAGE: ServerMessage = {
   delayed: false,
   rated: false,
   listed: false,
+  tournament: null,
 };
 
 type Listener = (event: Event) => void;
@@ -680,6 +681,19 @@ describe("connection: one WebSocket with hello, heartbeat, and backoff", () => {
     expect(socket.closes).toBe(0);
     advance(PING_EVERY);
     expect(pings(socket)).toBe(1);
+  });
+
+  // Review: a tournament that is cancelled, gone an hour after its end, or never was closes its
+  // sockets with CLOSE.gone; there is nothing to come back to, so the connection stops.
+  it("connection: when the tournament is gone (close code 4004), it stops for good", () => {
+    const { sockets, advance, latest, status } = connect();
+    latest().accept();
+    latest().drop(CLOSE.gone);
+    expect(status()).toEqual(["closed", 0]);
+    advance(10 * CAP);
+    browser({ online: true });
+    browser({ visible: true });
+    expect(sockets).toHaveLength(1);
   });
 
   it("connection: close() while a retry waits cancels the retry", () => {

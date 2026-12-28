@@ -3,7 +3,7 @@
 import { errorReport } from "@spirecrown/protocol/report";
 import type { ErrorReport } from "@spirecrown/protocol/report";
 
-type Where = "worker" | "room" | "lobby" | "push";
+export type Where = "worker" | "room" | "lobby" | "push" | "tournament";
 
 /** One line in Workers Logs for a page's error report, with the browser it came from. */
 export function logReport(report: ErrorReport, browser: string): void {

@@ -7,11 +7,16 @@ import { Lobby } from "../src/lobby";
 import type { LobbyOutgoing, Visitor } from "../src/lobby";
 import { Room } from "../src/room";
 import type { Account, Game, Made, Outgoing, Reply, RoomContext } from "../src/room";
+import { Tournament } from "../src/tournament";
+import type { Entrant, TournamentRecord } from "../src/tournament";
 
 export const ID = "k7m2q9xr4t";
 export const START = 1_700_000_000_000;
 export const SECOND = 1000;
-export const HOUR = 60 * 60 * SECOND;
+export const MINUTE = 60 * SECOND;
+export const HOUR = 60 * MINUTE;
+/** A tournament's id, as newTournamentId draws one. */
+export const TOURNAMENT = "k7m2q9xr";
 
 /** A second legal team, so that a test can tell the two sides' teams apart. */
 export const OTHER_TEAM: Placement[] = [
@@ -242,4 +247,77 @@ export function heardIn(out: LobbyOutgoing[], visitor: string, caller: string | 
   return out
     .filter(({ to }) => to === visitor || to === "all" || (to === "others" && visitor !== caller))
     .map(({ message }) => message);
+}
+
+/**
+ * A player of tournamentOf: a name, a rating if not 1500, whether a device of theirs holds the
+ * tournament's socket (it does unless `waiting` is false), and whatever else of the entrant differs
+ * from a player who joined at START and has played nobody.
+ */
+export type TournamentPlayer = Partial<Omit<Entrant, "name" | "rating" | "account">> & {
+  name: string;
+  rating?: number;
+  waiting?: boolean;
+};
+
+/**
+ * A tournament with a clock at START, a counting random source, and these players: a Weekly Arena
+ * of an hour that started at START, casual and with no condition, or as `record` says. Each
+ * player's account id is their name in capitals, and `waiting` holds the accounts with a socket.
+ */
+export function tournamentOf({
+  players = [],
+  record,
+}: { players?: TournamentPlayer[]; record?: Partial<TournamentRecord> } = {}) {
+  const clock = { now: START };
+  const waiting = new Set<string>();
+  const entrants = players.map(
+    ({ name, rating = 1500, waiting: waits = true, ...over }): Entrant => {
+      const account = name.toUpperCase();
+      if (waits) waiting.add(account);
+      return {
+        account,
+        name,
+        rating: { rating, provisional: false },
+        team: TEAM,
+        joinedAt: START,
+        sheet: [],
+        opponents: [],
+        last: null,
+        paused: false,
+        absent: false,
+        pauses: 0,
+        pausedAt: null,
+        waitingSince: waits ? START : null,
+        playing: null,
+        joins: [],
+        ...over,
+      };
+    },
+  );
+  const tournament = new Tournament(
+    {
+      id: TOURNAMENT,
+      kind: "weekly",
+      createdBy: null,
+      startsAt: START,
+      minutes: 60,
+      turnTime: "standard",
+      rated: false,
+      listed: true,
+      ratedGames: null,
+      status: "started",
+      paired: false,
+      ...record,
+    },
+    entrants,
+    [],
+    {
+      now: () => clock.now,
+      random: counting(),
+      waiting: (account: string) => waiting.has(account),
+      timeScale: 1,
+    },
+  );
+  return { tournament, clock, waiting };
 }

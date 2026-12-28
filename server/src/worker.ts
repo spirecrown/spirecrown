@@ -1,6 +1,7 @@
 import {
   CLOSE,
   isRoomId,
+  isTournamentId,
   parseErrorReport,
   parseGameCount,
   parseRoomOptions,
@@ -19,27 +20,33 @@ import { refreshLeaderboard } from "./leaderboard";
 import { BODY_BYTES, LEADERBOARD_CRON, SWEEP_CRON } from "./limits";
 import { lobbyStub } from "./lobby-object";
 import { logError, logReport } from "./log";
-import { serveProfile } from "./profile-page";
+import { profilePage } from "./profile-page";
 import { allowedOrigin, jsonBody, withinLimit } from "./requests";
 import type { Origin } from "./requests";
 import { ACCOUNT_HEADER } from "./room-object";
-import { isWatching, newRoom } from "./rooms";
+import { isWatching, newRoom, tournamentStub } from "./rooms";
 import { sessionOf } from "./sessions";
 import { refuseUpgrade } from "./sockets";
-import { status } from "./status";
+import { readOnly, status } from "./status";
+import { tournamentPage } from "./tournament-page";
+import { scheduleWeekly } from "./tournaments";
 
 export { LobbyObject } from "./lobby-object";
 export { PictureObject } from "./picture-object";
 export { RoomObject } from "./room-object";
+export { TournamentObject } from "./tournament-object";
 
 const ROOM_PATH = /^\/api\/rooms\/([^/]+)$/;
 /** A game's page, /g/<id>, and its picture, /g/<id>.png. */
 const GAME_PATH = /^\/g\/([^/.]+)(\.png)?$/;
+/** A tournament's page, /t/<id>, and its socket. */
+const TOURNAMENT_PAGE = /^\/t\/([^/]+)$/;
+const TOURNAMENT_SOCKET = /^\/api\/tournaments\/([^/]+)\/socket$/;
 
 /** Each Cron Trigger's job, by the expression that fired. */
-const JOBS: Record<string, (db: D1Database, now: number) => Promise<unknown>> = {
-  [SWEEP_CRON]: sweep,
-  [LEADERBOARD_CRON]: refreshLeaderboard,
+const JOBS: Record<string, (env: Env, now: number) => Promise<unknown>> = {
+  [SWEEP_CRON]: (env, now) => Promise.all([sweep(env.DB, now), scheduleWeekly(env, now)]),
+  [LEADERBOARD_CRON]: (env, now) => refreshLeaderboard(env.DB, now),
 };
 
 /** The headers every answer of the Worker carries; `_headers` gives the site's files theirs. */
@@ -208,16 +215,32 @@ async function connect(request: Request, env: Env, room: string): Promise<Respon
 }
 
 /**
- * `GET /api/lobby`: the lobby's WebSocket, for an allowed Origin, or 429 past LOBBY_LIMIT. It
- * carries the signed-in account to the lobby, as a player's socket does to a room.
+ * A WebSocket to `stub` that carries the signed-in account, for an allowed Origin, or 429 past
+ * `limit` with `tooMany`: the lobby's, `GET /api/lobby`, past LOBBY_LIMIT, and a tournament's,
+ * `GET /api/tournaments/:id/socket`, past TOURNAMENT_LIMIT.
  */
-async function lobby(request: Request, env: Env): Promise<Response> {
+async function accountSocket(
+  request: Request,
+  env: Env,
+  stub: Fetcher,
+  limit: RateLimit,
+  tooMany: string,
+): Promise<Response> {
   const refused = refusedSocket(request, env);
   if (refused) return refused;
-  if (!(await withinLimit(env.LOBBY_LIMIT, request))) {
-    return status(429, "Too many lobby connections; try again in a minute.");
-  }
-  return lobbyStub(env).fetch(await withAccount(request, env, true));
+  if (!(await withinLimit(limit, request))) return status(429, tooMany);
+  return stub.fetch(await withAccount(request, env, true));
+}
+
+function lobby(request: Request, env: Env): Promise<Response> {
+  const tooMany = "Too many lobby connections; try again in a minute.";
+  return accountSocket(request, env, lobbyStub(env), env.LOBBY_LIMIT, tooMany);
+}
+
+function tournament(request: Request, env: Env, id: string): Promise<Response> | Response {
+  if (!isTournamentId(id)) return status(400, "That is not a tournament id.");
+  const tooMany = "Too many tournament connections; try again in a minute.";
+  return accountSocket(request, env, tournamentStub(env, id), env.TOURNAMENT_LIMIT, tooMany);
 }
 
 /** The protocol version an API request asks for, `?v=`, or null when it is missing or malformed. */
@@ -266,7 +289,9 @@ function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Respo
   const game = GAME_PATH.exec(pathname);
   if (game?.[1] !== undefined) return serveGame(request, env, ctx, game[1], game[2] !== undefined);
   const profile = profileName(pathname);
-  if (profile !== undefined) return serveProfile(request, env, profile);
+  if (profile !== undefined) return readOnly(request, () => profilePage(request, env, profile));
+  const page = TOURNAMENT_PAGE.exec(pathname)?.[1];
+  if (page !== undefined) return readOnly(request, () => tournamentPage(request, env, page));
   // Every API route serves one version of the protocol; a preflight is answered whatever its
   // version, so that the page can read the refusal.
   const api = pathname.startsWith("/api/");
@@ -283,6 +308,8 @@ function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Respo
   if (pathname === "/api/lobby" && request.method === "GET") return lobby(request, env);
   const room = ROOM_PATH.exec(pathname)?.[1];
   if (room !== undefined && request.method === "GET") return connect(request, env, room);
+  const socket = TOURNAMENT_SOCKET.exec(pathname)?.[1];
+  if (socket !== undefined && request.method === "GET") return tournament(request, env, socket);
   return status(404);
 }
 
@@ -298,10 +325,11 @@ export default {
 
   /**
    * The Cron Triggers, each picked by its expression. Daily, expired sessions, challenges, app
-   * codes, and guests' games are deleted, and old resolved reports, deleted teams, and log rows;
-   * every 10 minutes the leaderboard is remade. Any other expression does nothing.
+   * codes, and guests' games are deleted, and old resolved reports, deleted teams, and log rows,
+   * and the next Weekly Arena is made; every 10 minutes the leaderboard is remade. Any other
+   * expression does nothing.
    */
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {
-    await JOBS[controller.cron]?.(env.DB, Date.now());
+    await JOBS[controller.cron]?.(env, Date.now());
   },
 } satisfies ExportedHandler<Env>;

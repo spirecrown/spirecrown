@@ -10,14 +10,22 @@
 //   - The tests share one document, and a page left listening to it would read along with the
 //     next one; what each page adds to the document and the window is taken away after it, and
 //     its timers are cleared.
-import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DailyGames, DailyListing } from "@spirecrown/protocol";
 import { rememberName, signedInName } from "../src/account-link";
 import { dailyGames } from "../src/api";
 import { byClock } from "../src/clock";
 import { createDailyList, DAILY_REFRESH_MS } from "../src/daily-list";
-import { button, each, loadSheets, shown, showPage, text } from "./dom-helpers";
+import {
+  button,
+  each,
+  loadSheets,
+  shown,
+  showPage,
+  text,
+  violations,
+  visibility,
+} from "./dom-helpers";
 import { answer, ok, refused, sent, standInServer, waiting } from "./fetch-helpers";
 import type { Reply } from "./fetch-helpers";
 import { memory } from "./helpers";
@@ -125,21 +133,6 @@ function rows(group: string): string[] {
 function timeIn(link: HTMLAnchorElement | undefined): [number, string | null | undefined] {
   const time = link?.querySelector("time");
   return [new Date(time?.getAttribute("datetime") ?? "").getTime(), time?.textContent];
-}
-
-/** The tab is hidden, or shown again, and the page hears of it. */
-function visibility(state: "hidden" | "visible"): void {
-  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
-  document.dispatchEvent(new Event("visibilitychange"));
-}
-
-/** The page's axe-core violations, each with the elements it names. axe-core keeps its own time. */
-async function violations() {
-  vi.useRealTimers();
-  // jsdom lays nothing out and reads no stylesheet, so colors are checked where the styles are.
-  const found = await axe.run(document, { rules: { "color-contrast": { enabled: false } } });
-  vi.useFakeTimers();
-  return found.violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)]);
 }
 
 standInServer();

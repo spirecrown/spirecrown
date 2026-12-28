@@ -10,6 +10,7 @@ import { REPORT_ROUTES } from "./reports";
 import { methodsOf, postsOf, routeAnswer } from "./routes";
 import { PUSH_ROUTES } from "./subscriptions";
 import { SYNC_ROUTES } from "./sync";
+import { TOURNAMENT_ROUTES } from "./tournaments";
 
 /** Every route, by its method and path pattern. */
 export const ROUTES = {
@@ -22,6 +23,7 @@ export const ROUTES = {
   ...LEADERBOARD_ROUTES,
   ...PUSH_ROUTES,
   ...DAILY_ROUTES,
+  ...TOURNAMENT_ROUTES,
 };
 
 /** The routes that POST, by path, for the Worker's POSTS, which checks their Origin. */

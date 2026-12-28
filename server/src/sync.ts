@@ -13,6 +13,7 @@ import type { AccountData, SyncItem } from "@spirecrown/protocol";
 import { codesLeft, passkeysOf, userIdOf } from "./accounts";
 import { gamesData } from "./archive";
 import { dailyData } from "./daily";
+import { tournamentData } from "./tournaments";
 import { SYNC_BYTES } from "./limits";
 import { moderated, noticesOf } from "./moderation";
 import type { ModeratedRow } from "./moderation";
@@ -101,6 +102,7 @@ async function accountData({ db, now, signed }: Context): Promise<Response> {
     reports,
     notifications,
     daily,
+    tournaments,
   ] = await Promise.all([
     db
       .prepare(
@@ -124,6 +126,7 @@ async function accountData({ db, now, signed }: Context): Promise<Response> {
     sentBy(db, id),
     notificationData(db, id),
     dailyData(db, id),
+    tournamentData(db, id),
   ]);
   const name = account?.name ?? signed.account.name;
   const { closed, mutedUntil, renameDue } = moderated(account, now);
@@ -176,6 +179,11 @@ async function accountData({ db, now, signed }: Context): Promise<Response> {
     })),
     notifications,
     daily,
+    tournaments: tournaments.played.map((each) => ({ ...each, endedAt: iso(each.endedAt) })),
+    tournamentsCreated: tournaments.created.map((each) => ({
+      ...each,
+      startsAt: iso(each.startsAt),
+    })),
   };
   return new Response(JSON.stringify(data, null, 2), {
     headers: {

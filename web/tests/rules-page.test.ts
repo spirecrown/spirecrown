@@ -70,6 +70,7 @@ describe("rules.html", () => {
       ["Teams", "/team"],
       ["My games", "/games"],
       ["Arenas", "/play?arenas"],
+      ["Tournaments", "/tournaments"],
       ["Units", "/units"],
       ["Leaderboard", "/leaderboard"],
       ["Sign in", "/account"],

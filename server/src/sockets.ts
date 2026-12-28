@@ -1,6 +1,11 @@
-// What a room's sockets and the lobby's share: the heartbeat, the message limits of limits.ts,
-// applied alike, and the alarm that comes at the soonest of what each object waits for.
-import type { LobbyServerMessage, ServerMessage } from "@spirecrown/protocol";
+// What the sockets of a room, the lobby, and a tournament share: the heartbeat, the message limits
+// of limits.ts, applied alike, and the alarm that comes at the soonest of what each object waits
+// for.
+import type {
+  LobbyServerMessage,
+  ServerMessage,
+  TournamentServerMessage,
+} from "@spirecrown/protocol";
 import { MESSAGE_BYTES, RATE_CLOSE, RATE_REFUSE, RATE_WINDOW_MS } from "./limits";
 
 export function isOpen(ws: WebSocket): boolean {
@@ -16,7 +21,10 @@ export function shut(ws: WebSocket, code: number, reason: string): void {
   }
 }
 
-export function send(ws: WebSocket, message: ServerMessage | LobbyServerMessage): void {
+export function send(
+  ws: WebSocket,
+  message: ServerMessage | LobbyServerMessage | TournamentServerMessage,
+): void {
   ws.send(JSON.stringify(message));
 }
 

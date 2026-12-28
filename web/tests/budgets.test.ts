@@ -184,9 +184,9 @@ describe("budgets: the room kept for what a script draws", () => {
     );
   });
 
-  it("budgets: the account page, My games, a profile, and the leaderboard keep a screen's room for what their scripts show", () => {
+  it("budgets: the account page, My games, a profile, the leaderboard, the tournaments, and a tournament keep a screen's room for what their scripts show", () => {
     expect(read("src/play.css")).toMatch(
-      /@media \(scripting: enabled\)\s*\{\s*:is\(\.account-main, \.games-main, \.profile-main, \.leaderboard-main\)\s*\{[^}]*min-height:\s*100svh/,
+      /@media \(scripting: enabled\)\s*\{\s*:is\(\s*\.account-main,\s*\.games-main,\s*\.profile-main,\s*\.leaderboard-main,\s*\.tournaments-main,\s*\.tournament-main\s*\)\s*\{[^}]*min-height:\s*100svh/,
     );
   });
 });

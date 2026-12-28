@@ -44,6 +44,7 @@ import {
   sessionOf,
   startSession,
 } from "./sessions";
+import { sweepCancelled } from "./tournaments";
 
 /**
  * An account's or a report's id: 26 Crockford base32 characters; an account's is its WebAuthn user
@@ -579,9 +580,10 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
 /**
  * Deletes the expired sessions, challenges, app codes, and guests' games, the guest seats' token
  * hashes and their games' rooms past SEAT_HASH_MS, the reports resolved over REPORT_KEEP_MS ago,
- * the deleted teams past TOMBSTONE_MS, the log rows past MOD_LOG_MS, and the daily games' rows no
- * room holds; the Cron Trigger runs it daily. The log's cut is taken on the database's own clock,
- * as its mod_log_kept trigger takes it, so that the sweep never asks for a row the trigger keeps.
+ * the deleted teams past TOMBSTONE_MS, the log rows past MOD_LOG_MS, the daily games' rows no room
+ * holds, and the cancelled tournaments' rows a day old; the Cron Trigger runs it daily. The log's
+ * cut is taken on the database's own clock, as its mod_log_kept trigger takes it, so that the
+ * sweep never asks for a row the trigger keeps.
  */
 export async function sweep(db: D1Database, now: number): Promise<void> {
   await db.batch([
@@ -598,5 +600,6 @@ export async function sweep(db: D1Database, now: number): Promise<void> {
     db.prepare("DELETE FROM synced WHERE value IS NULL AND at <= ?").bind(now - TOMBSTONE_MS),
     db.prepare("DELETE FROM mod_log WHERE at <= unixepoch() * 1000 - ?").bind(MOD_LOG_MS),
     sweepDaily(db, now),
+    sweepCancelled(db, now),
   ]);
 }

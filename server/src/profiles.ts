@@ -12,6 +12,7 @@ import { RATING_COLUMNS, ratedOf } from "./ratings";
 import type { RatingRow } from "./ratings";
 import { problem } from "./routes";
 import type { Context, Route } from "./routes";
+import { tournamentResults } from "./tournaments";
 
 type AccountRow = RatingRow & {
   id: string;
@@ -99,6 +100,7 @@ export async function profileOf(
     history: ratingPoints(points),
     totals: { games, won, lost: games - won - drew, drew },
     units: units.results,
+    tournaments: await tournamentResults(db, account.id),
   };
 }
 

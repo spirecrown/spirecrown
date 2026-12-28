@@ -33,6 +33,8 @@ export interface ArchivedGame extends GameRecord {
    * account was deleted since.
    */
   ratings: Record<Side, RatingChange | null> | null;
+  /** The tournament the game was part of; null for none, or one deleted since. */
+  tournament: { id: string; name: string } | null;
 }
 
 /** One of an account's games, as its history lists it. */
@@ -95,12 +97,17 @@ export function gameTitle(game: Pick<ArchivedGame, "players">): string {
   return gameTitleParts(game, playerName).join("");
 }
 
-/** "North wins: South surrendered. Played on 10 December 2026 over 42 turns, with Standard turns." */
+/**
+ * "North wins: South surrendered. Played on 10 December 2026 over 42 turns, with Standard turns.",
+ * and " Part of Weekly Arena." for a tournament's game.
+ */
 export function gameFacts(
-  game: Pick<ArchivedGame, "result" | "endedAt" | "turns" | "turnTime">,
+  game: Pick<ArchivedGame, "result" | "endedAt" | "turns" | "turnTime"> &
+    Partial<Pick<ArchivedGame, "tournament">>,
 ): string {
   const turns = count(game.turns, "turn", "turns");
-  return `${describeResult(game.result)} Played on ${gameDay(game.endedAt)} over ${turns}, with ${TURN_TIMES[game.turnTime]} turns.`;
+  const part = game.tournament ? ` Part of ${game.tournament.name}.` : "";
+  return `${describeResult(game.result)} Played on ${gameDay(game.endedAt)} over ${turns}, with ${TURN_TIMES[game.turnTime]} turns.${part}`;
 }
 
 /** The picture's description: the units each side has left, counting those with no hit points. */

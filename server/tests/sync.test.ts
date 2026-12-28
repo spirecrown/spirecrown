@@ -511,6 +511,9 @@ describe("the data download", () => {
       notifications: [],
       // Daily games plan: the account is in no daily game.
       daily: [],
+      // Tournaments plan: the account played in no tournament, and created none.
+      tournaments: [],
+      tournamentsCreated: [],
       recoveryCodesLeft: 10,
       teams: [{ id: "t1", name: "Rush", code: CODE, changedAt: date }],
       settings: { scheme: "dark" },
@@ -647,6 +650,9 @@ describe("the data download", () => {
       "push_subscriptions",
       // Daily games plan, test 29: as the daily games the account is in.
       "daily_games",
+      // Tournaments plan, test 36: as the account's places, and the tournaments it created.
+      "tournament_players",
+      "tournaments",
     ];
     const leftOut: Record<string, string> = {
       challenges: "lasts five minutes, holds no data about the player",

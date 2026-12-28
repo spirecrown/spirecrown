@@ -9,12 +9,11 @@ import type {
 import { HEARTBEAT_MS } from "../src/limits";
 import { allowed, pairScore } from "../src/lobby";
 import type { Lobby, LobbyReply, Visitor } from "../src/lobby";
-import { heardIn, lobbyOf, SECOND, START } from "./helpers";
+import { heardIn, lobbyOf, MINUTE, SECOND, START } from "./helpers";
 
 const STANDARD: SeekOptions = { turnTime: "standard", rated: false };
 const LONG: SeekOptions = { turnTime: "long", rated: false };
 const RATED: SeekOptions = { turnTime: "standard", rated: true };
-const MINUTE = 60 * SECOND;
 
 function seek(lobby: Lobby, visitor: string, options: SeekOptions = STANDARD): LobbyReply {
   return lobby.receive(visitor, { type: "seek", options });

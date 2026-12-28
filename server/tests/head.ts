@@ -1,4 +1,24 @@
-// Reading the head of a page the Worker serves, for the tests of a game's page and of a profile's.
+// Reading the head of a page the Worker serves, for the tests of a game's page, a profile's, and a
+// tournament's, and the built page those tests give the Worker to write it into.
+
+/**
+ * A stand-in for the Worker's ASSETS that serves `html` as the built page at `path`, and nothing
+ * else. The tests run before the site is built, when the Worker's own ASSETS has no page to give.
+ */
+export function builtAt(path: string, html: string): Fetcher {
+  return {
+    fetch: (asked: Request | URL | string) => {
+      const { pathname } = new URL(asked instanceof Request ? asked.url : String(asked));
+      return Promise.resolve(
+        pathname === path
+          ? new Response(html, {
+              headers: { "Content-Type": "text/html; charset=utf-8", ETag: '"built"' },
+            })
+          : new Response(null, { status: 404 }),
+      );
+    },
+  } as unknown as Fetcher;
+}
 
 const ESCAPES: Record<string, string> = {
   "&quot;": '"',

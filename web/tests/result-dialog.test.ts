@@ -14,8 +14,20 @@ import type { OnlineGame } from "../src/online";
 import { keepGame } from "../src/keep-game";
 import { createPanel } from "../src/panel";
 import { decodeTeam, readLink, teamLink } from "../src/team-code";
-import { button, isShown, polyfillDialogs, shownText } from "./dom-helpers";
-import { arena, CHANGES, HITS, KNIGHT, matchAt, memoryShelf, newMatch, sorted } from "./helpers";
+import { TournamentClient } from "../src/tournament-client";
+import { anchor, button, isShown, polyfillDialogs, shownText, text } from "./dom-helpers";
+import {
+  arena,
+  CHANGES,
+  HITS,
+  KNIGHT,
+  matchAt,
+  memoryShelf,
+  newMatch,
+  ROOM,
+  sorted,
+  TOURNAMENT,
+} from "./helpers";
 import {
   dailyStarted,
   home,
@@ -29,13 +41,22 @@ import {
   started,
   stepUp,
   strike,
+  tournamentGame,
 } from "./online-helpers";
 import type { TableOptions } from "./online-helpers";
+import { entryOf, heard, infoOf, tournamentLink } from "./tournament-helpers";
 
 const CHECKED = "Dice checked: every roll came from the seed the server fixed before the game.";
 
-/** The panel's result dialog in the page, shown for this game; Rematch asks as play.ts has it. */
-function dialogFor(match: Match, online: OnlineGame | null) {
+/**
+ * The panel's result dialog in the page, shown for this game; Rematch asks as play.ts has it. After
+ * a tournament game, `tournament` is the client play.ts opens when the game ends.
+ */
+function dialogFor(
+  match: Match,
+  online: OnlineGame | null,
+  tournament: TournamentClient | null = null,
+) {
   const playAgain = vi.fn();
   const newOpponent = vi.fn();
   // As play.ts has it: the arenas take the place of the watched game in the address.
@@ -49,7 +70,7 @@ function dialogFor(match: Match, online: OnlineGame | null) {
     watchOthers,
   );
   document.body.replaceChildren(panel.element, panel.dialog);
-  panel.update(match, online);
+  panel.update(match, online, match.seat, null, "figures", true, tournament);
   return { panel, playAgain, newOpponent, watchOthers };
 }
 
@@ -295,6 +316,7 @@ describe("result dialog: an online game", () => {
       delayed: false,
       rated: false,
       listed: false,
+      tournament: null,
     });
     link.wire.deliver({ type: "sync", setup, commitment, record, state, timeLeftMs: 0 });
     link.wire.deliver({ type: "reveal", seed: "00".repeat(32) });
@@ -867,5 +889,117 @@ describe("result dialog: a rated game", () => {
       expect(ratingElement()?.textContent ?? "").toBe("");
       expect(shownText(panel.dialog)).not.toMatch(/rating|rated/i);
     }
+  });
+});
+
+// The tournaments plan's test 50, named by its number. The plan has play.ts open a
+// TournamentClient when a tournament game ends and the dialog take its words from it; the tests
+// fix that the panel is given it as `update`'s third argument, beside the game, and that Pause
+// asks through it.
+describe("result dialog: a tournament game", () => {
+  const NEXT =
+    "You're 3rd of 14 with 8 points, on a streak. You'll be paired again as soon as an opponent is free.";
+  const PAUSED = "Paused. Go back to the tournament to resume.";
+  const RUNNING = infoOf({ status: "started", players: 14 });
+  const OVER = infoOf({ status: "finished", players: 14, winner: { name: "mira", points: 24 } });
+
+  /**
+   * The dialog keltz, North, reads after mira surrendered their tournament game, and the socket of
+   * the client opened for it, which has heard nothing yet.
+   */
+  function finished() {
+    const { table, north, south } = tournamentGame();
+    matchOf(south).surrender();
+    table.settle();
+    const link = tournamentLink();
+    const client = new TournamentClient({
+      id: TOURNAMENT,
+      connect: link.connect,
+      onPaired: () => undefined,
+    });
+    link.wire.open();
+    const match = matchOf(north);
+    const { panel } = dialogFor(match, north.game, client);
+    return {
+      wire: link.wire,
+      room: north.game.room,
+      update: () => panel.update(match, north.game, match.seat, null, "figures", true, client),
+    };
+  }
+
+  // Plan, test 50.
+  it("result: a tournament game keeps the player in the tournament", () => {
+    const { wire, update } = finished();
+    expect(shownText()).toContain("North wins");
+    expect(button("Rematch")).toBeUndefined();
+    expect(button("New opponent")).toBeUndefined();
+    // The line is a status region that is there before it is filled, so that it is read as it
+    // comes (WCAG 4.1.3).
+    const line = document.querySelector(".result-tournament");
+    expect([line?.tagName, line?.getAttribute("role")]).toEqual(["P", "status"]);
+    expect(isShown(line)).toBe(true);
+    const back = anchor("Back to the tournament");
+    expect(isShown(back)).toBe(true);
+    expect(back?.getAttribute("href")).toBe(`${location.origin}/t/${TOURNAMENT}`);
+
+    wire.deliver(heard(RUNNING));
+    wire.deliver({
+      type: "you",
+      entry: entryOf({ state: "waiting", rank: 3, points: 8, fire: true }),
+    });
+    update();
+    expect(text(".result-tournament")).toBe(NEXT);
+
+    // Review: Pause goes once pressed, and gives the focus to the way back rather than lose it.
+    button("Pause")?.focus();
+    button("Pause")?.click();
+    expect(wire.sent.at(-1)).toEqual({ type: "pause" });
+    wire.deliver({ type: "you", entry: entryOf({ state: "paused", rank: 3, points: 8 }) });
+    update();
+    expect(text(".result-tournament")).toBe(PAUSED);
+    expect(document.activeElement).toBe(back);
+
+    // Review: a pairing comes with a link to open the game at once, as the tournament page has.
+    const next = finished();
+    next.wire.deliver(heard(RUNNING));
+    next.wire.deliver({ type: "paired", room: ROOM, opponent: "tova" });
+    next.update();
+    expect(text(".result-tournament")).toBe(
+      "Paired against tova. Your game opens in 3 seconds. Open it now",
+    );
+    expect(anchor("Open it now")?.getAttribute("href")).toBe(`/play?room=${ROOM}`);
+
+    // The tournament ended while this game was played, so the game is still the player's room.
+    // The plan writes the winner's name once with a capital and once as the player wrote it, so
+    // the test takes either.
+    const late = finished();
+    late.wire.deliver(heard(OVER));
+    const unfinished = entryOf({ state: "joined", rank: 3, points: 8, room: late.room });
+    late.wire.deliver({ type: "you", entry: unfinished });
+    late.update();
+    expect(text(".result-tournament")).toMatch(
+      /^The tournament ended while you played, so this game doesn't count\. [Mm]ira won with 24 points\.$/,
+    );
+    expect(button("Pause")).toBeUndefined();
+
+    // Review: a game that counted, its dialog still open as the tournament ends, says only that
+    // it is over.
+    const counted = finished();
+    counted.wire.deliver(heard(OVER));
+    counted.wire.deliver({ type: "you", entry: entryOf({ state: "joined", rank: 3, points: 8 }) });
+    counted.update();
+    expect(text(".result-tournament")).toBe("The tournament is over. mira won with 24 points.");
+  });
+
+  // Plan, "Web", panel.ts: the dialog of a game no tournament made shows none of this.
+  it("result: a game outside a tournament says nothing of one", () => {
+    const { host, table } = started();
+    matchOf(host).surrender();
+    table.settle();
+    dialogFor(matchOf(host), host.game);
+    expect(isShown(document.querySelector(".result-tournament"))).toBe(false);
+    expect(isShown(anchor("Back to the tournament"))).toBe(false);
+    expect(button("Pause")).toBeUndefined();
+    expect(button("Rematch")).toBeDefined();
   });
 });

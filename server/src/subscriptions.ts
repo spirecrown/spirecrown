@@ -4,6 +4,7 @@
 // whatever ends the session ends it too (migrations/0008_push.sql).
 import { base64url, parsePushSubscription } from "@spirecrown/protocol";
 import type { AccountData } from "@spirecrown/protocol";
+import { noticeTopic } from "@spirecrown/protocol/notices";
 import type { PushNotice } from "@spirecrown/protocol/notices";
 import { ARRIVAL_MS, OVER_TTL_S, PUSH_DEVICES, PUSH_TIMEOUT_MS } from "./limits";
 import { logError } from "./log";
@@ -82,38 +83,50 @@ export const PUSH_ROUTES: Record<string, Route> = {
   "DELETE /api/push": { needs: "session", forClosed: true, handle: unsubscribe },
 };
 
+/** Seconds from now until `at`, at least one. */
+function secondsUntil(at: number, now: number): number {
+  return Math.max(1, Math.ceil((at - now) / 1000));
+}
+
 /**
  * How long a push service holds the notice for an offline device, in seconds: a turn's notices
- * until its deadline, an arena's for ARRIVAL_MS, and a game's end for OVER_TTL_S.
+ * until its deadline, an arena's and a tournament pairing's for ARRIVAL_MS, a game's end for
+ * OVER_TTL_S, and a tournament's start until `until`, its end.
  */
-function ttlOf(notice: PushNotice, now: number): number {
+function ttlOf(notice: PushNotice, now: number, until: number): number {
   switch (notice.kind) {
     case "sat":
+    case "paired":
       return ARRIVAL_MS / 1000;
     case "over":
       return OVER_TTL_S;
+    case "started":
+      return secondsUntil(until, now);
     default:
-      return Math.max(1, Math.ceil((notice.deadline - now) / 1000));
+      return secondsUntil(notice.deadline, now);
   }
 }
 
 /**
  * Sends the notice to the account's devices, at once, each encrypted for its browser, held for an
- * offline device as long as ttlOf says. A push service that says a subscription is gone (404 or
- * 410) has it deleted; any other failure, or no answer within PUSH_TIMEOUT_MS, is logged by
- * `deliver`, and nothing is tried again. It does nothing without a VAPID key, and never throws.
+ * offline device as long as ttlOf says, a tournament's start until `until`. A push service that
+ * says a subscription is gone (404 or 410) has it deleted; any other failure, or no answer within
+ * PUSH_TIMEOUT_MS, is logged by `deliver`, and nothing is tried again. It does nothing without a
+ * VAPID key, and never throws.
  */
 export async function notify(
   env: Env,
   accountId: string,
   notice: PushNotice,
   now: number,
+  until = now,
 ): Promise<void> {
   const jwk = vapidKey(env);
   if (!jwk) return;
+  // A newer notice of a game or a tournament replaces an unread older one.
   const options = {
-    ttl: ttlOf(notice, now),
-    topic: notice.room,
+    ttl: ttlOf(notice, now, until),
+    topic: noticeTopic(notice),
     jwk,
     subject: env.VAPID_SUBJECT,
     now,

@@ -13,9 +13,9 @@ const WEB = resolve(import.meta.dirname, "..");
 
 /**
  * The built files the service worker doesn't keep, which always come from the server: those no
- * page loads, and the account, moderators', game, profile, and leaderboard pages, which work only
- * with the server and so must be its version, never one kept from an earlier visit. A name ending
- * in `/` is a folder.
+ * page loads, and the account, moderators', game, profile, leaderboard, and tournament pages, which
+ * work only with the server and so must be its version, never one kept from an earlier visit. A
+ * name ending in `/` is a folder.
  */
 export const NOT_OFFLINE: readonly string[] = [
   "account.html",
@@ -23,6 +23,8 @@ export const NOT_OFFLINE: readonly string[] = [
   "leaderboard.html",
   "mod.html",
   "profile.html",
+  "tournament.html",
+  "tournaments.html",
   "_headers",
   ".assetsignore",
   "robots.txt",

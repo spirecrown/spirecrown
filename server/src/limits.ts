@@ -220,3 +220,67 @@ export const OVER_TTL_S = 7 * 24 * 60 * 60;
 
 /** How long a VAPID token is good for; RFC 8292 allows at most 24. */
 export const VAPID_HOURS = 12;
+
+// Arena tournaments, after lichess's arena (lila's `modules/tournament`): the reasons are the
+// tournaments plan's.
+
+/** Waves are checked this often while two or more players wait: lila reaches a large arena every 2 seconds. */
+export const PAIRING_MS = 2_000;
+
+/** Two players who waited this long make a wave due: lila's `WaitingUsers` cap for a long clock. */
+export const WAITED_MS = 50_000;
+
+/** For this long after the start, players are paired in order of rating: lila's `isRecentlyStarted`. */
+export const OPENING_MS = 15_000;
+
+/** Under this many players, a tournament pairs at once when most are waiting: lila's small arena. */
+export const SMALL_TOURNAMENT = 30;
+
+/** A small tournament's wave is due while those not paused are at most this many times those waiting. */
+export const SMALL_RATIO = 1.5;
+
+/** Waiting players are matched in groups of at most this many: lila's `maxGroupSize`. */
+export const GROUP_SIZE = 100;
+
+/** A draw before this turn scores nothing: lila's quick draw, in turns as it counts plies. */
+export const QUICK_DRAW_TURNS = 20;
+
+/** A draw this long scores even after another draw: lila's long game. */
+export const LONG_GAME_TURNS = 60;
+
+/** A game's performance is the opponent's rating plus this for a win, minus it for a loss: lila's. */
+export const PERFORMANCE_STEP = 500;
+
+/** A top player's first pause lasts this long before they may resume: lila's `Pause`. */
+export const PAUSE_FIRST_MS = 10_000;
+
+/** A top player's later pauses last this long: lila's cap, which every Spirecrown game reaches. */
+export const PAUSE_LATER_MS = 120_000;
+
+/** After this long without a pause, the next is a first pause again: lila's `Pause`. */
+export const PAUSE_RESET_MS = 20 * 60_000;
+
+/** Only players this high in the standings wait to resume: lila's `ranking < 7`. */
+export const PAUSE_RANKS = 6;
+
+/** An account may join or resume this many times in JOIN_WINDOW_MS: lila's `tourJoinOrResume`. */
+export const JOINS_PER_WINDOW = 30;
+export const JOIN_WINDOW_MS = 10 * 60_000;
+
+/** A tournament's standings go out at most this often: a table changing faster can't be read (a guess). */
+export const STANDINGS_MS = 2_000;
+
+/**
+ * A tournament reads its players' names again this often while anyone looks, so that a rename or a
+ * deleted account shows within it (a guess: a minute is soon enough for a name).
+ */
+export const NAMES_MS = 60_000;
+
+/** The lobby's reason: a third of Cloudflare's 32,768 sockets an object. */
+export const TOURNAMENT_SOCKETS = 10_000;
+
+/**
+ * A finished tournament's object keeps its sockets this long after D1 holds its results, as a room
+ * keeps a finished game an hour.
+ */
+export const TOURNAMENT_FINISHED_MS = 60 * 60_000;

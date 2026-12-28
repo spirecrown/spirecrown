@@ -3,10 +3,11 @@
 // names as they are now, an account's history, and what deleting, making, and exporting an
 // account does to its games.
 import { otherSide, SIDES } from "@spirecrown/engine";
-import { HISTORY_PAGE, isGameId } from "@spirecrown/protocol";
+import { HISTORY_PAGE, isGameId, tournamentName } from "@spirecrown/protocol";
 import type {
   AccountData,
   ArchivedGame,
+  TournamentKind,
   GameHistory,
   GameListing,
   Player,
@@ -49,8 +50,9 @@ interface GameRow {
 /** The account's own change in a listed game, every value null for a game that changed none. */
 type ListedChange = ChangeValues | Record<keyof ChangeValues, null>;
 
-const COLUMNS = `games.id, ended_at, expires_at, rules, turn_time, turns, result, north_id,
-  south_id, north_signed, south_signed, north.name AS north_name, south.name AS south_name, rated`;
+const COLUMNS = `games.id, ended_at, expires_at, rules, games.turn_time, turns, result, north_id,
+  south_id, north_signed, south_signed, north.name AS north_name, south.name AS south_name,
+  games.rated`;
 const JOINED = `games LEFT JOIN accounts AS north ON north.id = north_id
   LEFT JOIN accounts AS south ON south.id = south_id`;
 
@@ -103,8 +105,9 @@ export interface Archived {
 /**
  * The statement that writes the game, at most once: a game written before is left as it is. Each
  * seat's account is kept only if it still exists, the room only with a guest seat's token hash,
- * for a sign-up's claim, a guest's game expires GUEST_GAME_MS after it ends, and a game whose
- * signed-in players have all deleted their accounts is not written.
+ * for a sign-up's claim, a guest's game expires GUEST_GAME_MS after it ends, a game whose
+ * signed-in players have all deleted their accounts is not written, and a tournament's game names
+ * its tournament while it exists.
  */
 async function gameRow(
   db: D1Database,
@@ -121,10 +124,12 @@ async function gameRow(
          SELECT (SELECT id FROM accounts WHERE id = ?9), (SELECT id FROM accounts WHERE id = ?10)
        )
        INSERT INTO games (id, room, ended_at, expires_at, rules, turn_time, turns, result, north_id,
-         south_id, north_signed, south_signed, north_token, south_token, game, rated)
+         south_id, north_signed, south_signed, north_token, south_token, game, rated,
+         tournament_id)
        SELECT ?1, CASE WHEN coalesce(?13, ?14) IS NOT NULL THEN ?2 END, ?3,
          CASE WHEN north_id IS NULL AND south_id IS NULL THEN ?3 + ?4 END,
-         ?5, ?6, ?7, ?8, north_id, south_id, ?11, ?12, ?13, ?14, ?15, ?16
+         ?5, ?6, ?7, ?8, north_id, south_id, ?11, ?12, ?13, ?14, ?15, ?16,
+         (SELECT id FROM tournaments WHERE id = ?17)
        FROM seat
        WHERE (?11 = 0 AND ?12 = 0) OR north_id IS NOT NULL OR south_id IS NOT NULL
        ON CONFLICT (id) DO NOTHING`,
@@ -146,6 +151,7 @@ async function gameRow(
       await hashed(south.token),
       await gzip(JSON.stringify(stored)),
       rated ? 1 : 0,
+      row.tournament ?? null,
     );
 }
 
@@ -221,13 +227,31 @@ export async function insertGame(db: D1Database, row: ArchivedRow): Promise<Arch
   }
 }
 
-/** The game with this id, its players named as they are now, or null if the archive has none. */
+/** A game's row with its tournament, its kind, and its creator's name now; all null for none. */
+interface TournamentColumns {
+  tournament_id: string | null;
+  tournament_kind: TournamentKind | null;
+  tournament_creator: string | null;
+}
+
+/**
+ * The game with this id, its players and its tournament named as they are now, or null if the
+ * archive has none.
+ */
 export async function readGame(db: D1Database, id: string): Promise<ArchivedGame | null> {
   const row = await db
-    .prepare(`SELECT ${COLUMNS}, game FROM ${JOINED} WHERE games.id = ?`)
+    .prepare(
+      `SELECT ${COLUMNS}, game, tournament_id, tournament.kind AS tournament_kind,
+         creator.name AS tournament_creator
+       FROM ${JOINED}
+         LEFT JOIN tournaments AS tournament ON tournament.id = tournament_id
+         LEFT JOIN accounts AS creator ON creator.id = tournament.created_by
+       WHERE games.id = ?`,
+    )
     .bind(id)
-    .first<GameRow & { game: ArrayBuffer | number[] }>();
+    .first<GameRow & TournamentColumns & { game: ArrayBuffer | number[] }>();
   if (!row) return null;
+  const { tournament_id: tournament, tournament_kind: kind, tournament_creator: creator } = row;
   const stored = JSON.parse(await gunzip(row.game)) as Stored;
   return {
     id: row.id,
@@ -240,6 +264,7 @@ export async function readGame(db: D1Database, id: string): Promise<ArchivedGame
     ...stored,
     result: JSON.parse(row.result) as Result,
     ratings: row.rated ? await changesOf(db, id) : null,
+    tournament: tournament && kind ? { id: tournament, name: tournamentName(kind, creator) } : null,
   };
 }
 

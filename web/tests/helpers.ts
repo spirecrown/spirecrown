@@ -144,6 +144,8 @@ export function memoryShelf(games: KeptGame[] = []): Shelf {
 
 /** A room id, and the time the online tests begin at, as `Date.now` counts it. */
 export const ROOM = "k7m2q9xr4t";
+/** A tournament's id, as the Weekly Arena of the tournaments plan has it in the tests. */
+export const TOURNAMENT = "k7m2q9xr";
 export const START = 1_700_000_000_000;
 
 /**

@@ -10,6 +10,7 @@
 // words, a status or alert by its role. Copy uses `navigator.clipboard.writeText`, and Share
 // `navigator.share`.
 import { COMPUTER_TEAMS } from "@spirecrown/engine";
+import { SITE } from "@spirecrown/protocol/downloads";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBoard } from "../src/board-view";
 import { createLobby } from "../src/lobby-view";
@@ -22,6 +23,7 @@ import { encodeTeam } from "../src/team-code";
 import type { SavedTeam } from "../src/team-store";
 import { TEAM } from "../../protocol/tests/helpers";
 import {
+  anchor,
   browserHas,
   button,
   frame,
@@ -30,11 +32,13 @@ import {
   showPage,
   shownText,
 } from "./dom-helpers";
-import { fakeStorage, ROOM, sorted, unitOf } from "./helpers";
+import { fakeStorage, ROOM, sorted, TOURNAMENT, unitOf } from "./helpers";
 import {
+  arrive,
   dailyHosted,
   dailyStarted,
   hosted,
+  KELTZ,
   loneLink,
   matchOf,
   MIDDLE,
@@ -43,6 +47,7 @@ import {
   playerOn,
   ratedGame,
   started,
+  WEEKLY_ARENA,
 } from "./online-helpers";
 
 /**
@@ -1183,5 +1188,83 @@ describe("lobby-view: a daily room", () => {
     };
     expect(awayLine(dailyStarted())).toBe("");
     expect(awayLine(started())).toBe("North lost connection. Their turn timer keeps running.");
+  });
+});
+
+// The tournaments plan's test 51, named by its number. A tournament's page sends the player to
+// the room by its link, so the page opens it as an invited guest's does, and the room knows the
+// player by their account.
+describe("lobby-view: a tournament room", () => {
+  const WAITING =
+    "Waiting for mira to arrive. The game starts when you are both in. If they aren't here within a minute, there's no game and they're paused.";
+  const ABSENT =
+    "Your opponent didn't arrive, so there was no game. You're still in the tournament.";
+
+  // Plan, test 51.
+  it("room: a tournament room waits for the opponent, and says when they didn't come", async () => {
+    const table = openTable({ tournament: true });
+    const keltz = arrive(table, KELTZ, "guest");
+    const lobby = page(keltz.game);
+    expect(keltz.game.tournament).toEqual(WEEKLY_ARENA);
+    expect(shownText()).toContain(WAITING);
+    // Nothing of an invite or of the arenas: no link to send, no seat to take, no way back there.
+    expect(shownText()).not.toContain("Send this link");
+    expect(shownText()).not.toContain("you go back to the arenas");
+    expect(button("Join")).toBeUndefined();
+
+    const named = anchor("Weekly Arena");
+    expect(isShown(named)).toBe(true);
+    expect(named?.getAttribute("href")).toBe(`${location.origin}/t/${TOURNAMENT}`);
+    // Read as text: shownText puts a space at each element's edge, before the colon too.
+    expect(named?.parentElement?.textContent).toBe("Weekly Arena: your game against mira");
+    expect(alerts()).toBe("");
+
+    // The room is gone a minute later, as its socket's next opening finds.
+    keltz.wire.deliver({ type: "refused", reason: "no-room" });
+    lobby.update();
+    await frame();
+    expect(keltz.game.screen).toEqual({ kind: "absent" });
+    expect(alerts()).toContain(ABSENT);
+    expect(alerts()).not.toContain("This game link has expired");
+    const back = anchor("Back to the tournament");
+    expect(isShown(back)).toBe(true);
+    expect(back?.getAttribute("href")).toBe(`${location.origin}/t/${TOURNAMENT}`);
+    expect(button("Reload")).toBeUndefined();
+    // The apps serve no tournament's page, so there the way back is the site's.
+    vi.stubGlobal("location", new URL("tauri://localhost/play"));
+    try {
+      lobby.update();
+      expect(back?.getAttribute("href")).toBe(`${SITE}/t/${TOURNAMENT}`);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    // The tournament pairs the player again from here, and the page says so, with the link that
+    // opens the game at once.
+    expect(isShown(anchor("Open it now"))).toBe(false);
+    lobby.update({ room: ROOM, opponent: "tova" });
+    await frame();
+    expect(alerts()).toBe(`${ABSENT} Paired against tova. Your game opens in 3 seconds.`);
+    const now = anchor("Open it now");
+    expect(isShown(now)).toBe(true);
+    expect(now?.getAttribute("href")).toBe(`/play?room=${ROOM}`);
+    expect(document.activeElement).toBe(back);
+  });
+
+  // Plan, "What the player sees": "The game then runs as any other."
+  it("room: a tournament game begins when the opponent opens the room, and a played one that expires is not an absence", () => {
+    const table = openTable({ tournament: true });
+    const keltz = arrive(table, KELTZ, "guest");
+    const lobby = page(keltz.game);
+    const mira = arrive(table, MIRA, "guest");
+    lobby.update();
+    expect(keltz.game.screen.kind).toBe("playing");
+    expect(mira.game.tournament).toEqual(WEEKLY_ARENA);
+    expect(shownText()).not.toContain(WAITING);
+
+    matchOf(mira).surrender();
+    table.settle();
+    keltz.wire.deliver({ type: "refused", reason: "no-room" });
+    expect(keltz.game.screen.kind).not.toBe("absent");
   });
 });

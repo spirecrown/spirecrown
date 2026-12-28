@@ -12,7 +12,6 @@ import {
   addressOf,
   HEARTBEAT_MS,
   HELLO_MS,
-  RETRY_MS,
   SOCKETS_PER_ROOM,
   WATCHERS_PER_ADDRESS,
   WATCHERS_PER_ROOM,
@@ -20,6 +19,7 @@ import {
 import { lobbyStub } from "./lobby-object";
 import type { Listing } from "./lobby-object";
 import { logError, logging } from "./log";
+import { owed, relay, retryLater } from "./outbox";
 import { pushServices, sendNudge } from "./push";
 import type { Nudge } from "./push";
 import { reaches, Room } from "./room";
@@ -33,11 +33,10 @@ import type {
   RoomRecord,
   SeatNudge,
 } from "./room";
-import { isWatching, randomBytes } from "./rooms";
+import { isWatching, randomBytes, tournamentStub } from "./rooms";
 import {
   accept,
   admit,
-  alarmBy,
   answerPings,
   attachmentOf,
   isOpen,
@@ -55,6 +54,9 @@ const REPORTED = "reported";
 
 /** The rows D1's index last got from this daily room; absent until it first got any. */
 const INDEXED = "indexed";
+
+/** What this tournament room last told its tournament; absent until it first told any. */
+const TOLD = "told";
 
 /** The header in which the Worker, and only the Worker, names a socket's signed-in player. */
 export const ACCOUNT_HEADER = "Spirecrown-Account";
@@ -400,16 +402,18 @@ export class RoomObject extends DurableObject<Env> {
 
   /**
    * Sets the alarm for the room's next event, or sooner while the lobby is owed a report, the
-   * archive a game, or D1's index a write, so that a save after a failed one doesn't put its retry
-   * off until the room's next timer.
+   * archive a game, D1's index a write, or the tournament an outcome, so that a save after a failed
+   * one doesn't put its retry off until the room's next timer.
    */
   async #wake(room: Room): Promise<void> {
-    await this.ctx.storage.setAlarm(room.nextWake());
-    const unarchived = (room.record.unarchived?.length ?? 0) > 0;
-    const owed = unarchived || (await this.#owed(REPORTED, listingOf(room)));
-    if (owed || (await this.#owed(INDEXED, room.index))) {
-      await alarmBy(this.ctx.storage, Date.now() + RETRY_MS);
-    }
+    const { storage } = this.ctx;
+    await storage.setAlarm(room.nextWake());
+    const due =
+      (room.record.unarchived?.length ?? 0) > 0 ||
+      (await owed(storage, REPORTED, listingOf(room))) ||
+      (await owed(storage, INDEXED, room.index)) ||
+      (await owed(storage, TOLD, room.outcome(false)));
+    if (due) await retryLater(storage);
   }
 
   /**
@@ -426,15 +430,16 @@ export class RoomObject extends DurableObject<Env> {
   }
 
   /**
-   * Brings the lobby, the archive, and D1's index up to date with the stored room, after the
-   * players have their replies, so a slow write delays no one; `deleting` once the room is about
-   * to go. Whether all three are.
+   * Brings the lobby, the archive, D1's index, and the room's tournament up to date with the stored
+   * room, after the players have their replies, so a slow write delays no one; `deleting` once the
+   * room is about to go. Whether all four are.
    */
   async #relayAll(deleting = false): Promise<boolean> {
     const reported = await this.#report();
     const archived = await this.#archive();
     const indexed = await this.#indexDaily(deleting);
-    return reported && archived && indexed;
+    const told = await this.#tell(deleting);
+    return reported && archived && indexed && told;
   }
 
   /** Tells the lobby the arena game in play, or that none is, until it has what listingOf gives. */
@@ -454,36 +459,35 @@ export class RoomObject extends DurableObject<Env> {
   }
 
   /**
-   * The transactional outbox's relay to a store outside the room: until what the store last got,
-   * kept under `key`, matches `current` of the stored room, writes it and keeps it. Each round
-   * reads both again, so a change made while a write was on its way is sent too. A failed write is
-   * tried again by the alarm, RETRY_MS later. Whether the store is up to date.
+   * Tells a tournament room's tournament how its game went, once the archive holds it, or which
+   * players arrived when the room goes with no game. A room no tournament made tells nothing.
    */
-  async #relay<T>(
+  #tell(deleting: boolean): Promise<boolean> {
+    return this.#relay(
+      TOLD,
+      (room) => room.outcome(deleting),
+      async (room, outcome) => {
+        const { id, tournament } = room.record;
+        if (tournament && outcome)
+          await tournamentStub(this.env, tournament.id).played(id, outcome);
+      },
+    );
+  }
+
+  /**
+   * The transactional outbox's relay (outbox.ts) from the stored room to a store outside it. A
+   * failed write is tried again by the alarm, RETRY_MS later.
+   */
+  #relay<T>(
     key: string,
     current: (room: Room) => T | null,
     write: (room: Room, value: T | null) => Promise<void>,
   ): Promise<boolean> {
-    for (;;) {
+    const read = async () => {
       const room = await this.#load(null);
-      if (!room) return true;
-      const value = current(room);
-      if (!(await this.#owed(key, value))) return true;
-      try {
-        await write(room, value);
-      } catch (error) {
-        logError("room", error);
-        await alarmBy(this.ctx.storage, Date.now() + RETRY_MS);
-        return false;
-      }
-      await this.ctx.storage.put(key, value);
-    }
-  }
-
-  /** Whether the store whose last write is kept under `key` has yet to get `value`. */
-  async #owed(key: string, value: unknown): Promise<boolean> {
-    const written = (await this.ctx.storage.get(key)) ?? null;
-    return JSON.stringify(value) !== JSON.stringify(written);
+      return room && { state: room, value: current(room) };
+    };
+    return relay("room", this.ctx.storage, key, read, write);
   }
 
   /**
@@ -502,7 +506,7 @@ export class RoomObject extends DurableObject<Env> {
         archived = await insertGame(this.env.DB, row);
       } catch (error) {
         logError("room", error);
-        await alarmBy(this.ctx.storage, Date.now() + RETRY_MS);
+        await retryLater(this.ctx.storage);
         return false;
       }
       const room = await this.#load(null);

@@ -279,7 +279,7 @@ describe("privacy: the policy lists what the code keeps", () => {
     }
   });
 
-  it("privacy: the limits on new games, lobby connections, watching connections, error reports, game counts, account requests, and syncs are the config's, and the counts are Cloudflare's to keep", () => {
+  it("privacy: the limits on new games, lobby connections, watching connections, error reports, game counts, account requests, syncs, and tournament connections are the config's, and the counts are Cloudflare's to keep", () => {
     const { ratelimits = [] } = WRANGLER_CONFIG as {
       ratelimits?: { name: string; simple: { limit: number; period: number } }[];
     };
@@ -291,8 +291,9 @@ describe("privacy: the policy lists what the code keeps", () => {
       COUNT_LIMIT: "the game counts from your IP address",
       AUTH_LIMIT: "these requests from your IP address",
       SYNC_LIMIT:
-        "your account's sync requests, its pages' sends of a push subscription, and the daily games it starts",
+        "your account's sync requests, its pages' sends of a push subscription, the daily games it starts, and the tournaments it creates",
       ARCHIVE_LIMIT: "these reads from your IP address",
+      TOURNAMENT_LIMIT: "the tournament connections from your IP address",
     };
     for (const [name, what] of Object.entries(counted)) {
       const { limit, period: seconds } =
@@ -325,6 +326,8 @@ describe("privacy: the policy lists what the code keeps", () => {
       ratingChanges: "each rated game's change to it",
       notices: "the moderators' notices",
       reportsSent: "the reports you've sent",
+      tournaments: "the tournaments you played, with your place and points",
+      tournamentsCreated: "the tournaments you created",
     };
     const rights = words(section("Your rights")[0]);
     for (const [part, named] of Object.entries(parts)) expect(rights, part).toContain(named);
@@ -459,6 +462,8 @@ describe("privacy: the policy's error reports are the code's", () => {
     const line = reports();
     expect(line).toContain("a game's page as /g/ alone, without its id");
     expect(errorReport("error", new Error("e"), "/g/k7m2q9xr4t", "b").page).toBe("/g/");
+    expect(line).toContain("a tournament's page as /t/ alone, without its id");
+    expect(errorReport("error", new Error("e"), "/t/k7m2q9xr", "b").page).toBe("/t/");
     expect(line).toContain("a player's profile as /@/ alone, without the name");
     expect(errorReport("error", new Error("e"), "/@/mira", "b").page).toBe("/@/");
     const made = Object.keys(errorReport("error", new Error("e"), "/", "b"));

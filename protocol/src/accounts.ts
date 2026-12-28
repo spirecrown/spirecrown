@@ -39,6 +39,10 @@ export type AccountProblem =
   | "state"
   | "other-account"
   | "teams-full"
+  /** The account created TOURNAMENTS_PER_DAY tournaments in the last day. */
+  | "tournament-limit"
+  /** A cancel of a tournament that has begun. */
+  | "started"
   /** No game in the archive has this id. */
   | "no-game"
   /** This server has no VAPID key, so it sends no notifications. */

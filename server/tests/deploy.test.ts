@@ -166,6 +166,7 @@ describe("deploy", () => {
       "leaderboard",
       "subscriptions",
       "daily",
+      "tournaments",
     ].flatMap((file) =>
       [...read(`../src/${file}.ts`).matchAll(/^ {2}"(?:GET|POST|DELETE) (\/api\/[^"]+)"/gm)].map(
         ([, path]) => path ?? "",

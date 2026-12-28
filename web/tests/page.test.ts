@@ -389,7 +389,7 @@ describe("public files", () => {
     );
   });
 
-  it("sitemap.xml: lists the home page, the rules, the unit guide, the lessons, and the leaderboard, at their canonical addresses, in the sitemaps namespace, with no lastmod", () => {
+  it("sitemap.xml: lists the home page, the rules, the unit guide, the lessons, the leaderboard, and the tournaments, at their canonical addresses, in the sitemaps namespace, with no lastmod", () => {
     const xml = new JSDOM(read("public/sitemap.xml"), { contentType: "application/xml" }).window
       .document;
     const root = xml.documentElement;
@@ -403,6 +403,7 @@ describe("public files", () => {
       `${ORIGIN}units`,
       `${ORIGIN}learn`,
       `${ORIGIN}leaderboard`,
+      `${ORIGIN}tournaments`,
     ]);
     for (const name of ["lastmod", "priority", "changefreq"]) {
       expect(root.getElementsByTagName(name), name).toHaveLength(0);

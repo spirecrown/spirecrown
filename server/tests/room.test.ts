@@ -8,7 +8,7 @@ import {
   turnTimeLimit,
   validateTeam,
 } from "@spirecrown/engine";
-import type { Side } from "@spirecrown/engine";
+import type { Placement, Side } from "@spirecrown/engine";
 import { commitTo, endedCount, GAME_ID, replay, rollAt, startedCount } from "@spirecrown/protocol";
 import type {
   ClientMessage,
@@ -19,6 +19,7 @@ import type {
   TurnTime,
 } from "@spirecrown/protocol";
 import { DUEL, duelRound, lcg, opening, TEAM } from "../../protocol/tests/helpers";
+import { ARRIVAL_MS } from "../src/limits";
 import { logging } from "../src/log";
 import { Room } from "../src/room";
 import type { Account, Reply } from "../src/room";
@@ -26,6 +27,7 @@ import type { Table } from "./helpers";
 import {
   command,
   constant,
+  counting,
   drawToken,
   drive,
   gameOf,
@@ -44,6 +46,7 @@ import {
   start,
   START,
   toCaller,
+  TOURNAMENT,
 } from "./helpers";
 
 const DAY = 24 * HOUR;
@@ -2062,5 +2065,211 @@ describe("daily rooms", () => {
     if (typeof reported === "string") throw new Error(`refused ${reported}`);
     expect(reported).toMatchObject({ reporter: "south", reported: { id: NORTH.id } });
     expect(room.report(null, { id: "nobody", name: "nobody" })).toBe("no-seat");
+  });
+});
+
+// The tournaments plan's tests 23 to 26, each named by its number: a tournament makes a room with
+// both seats taken, the game begins when both players have opened it, and the room keeps how it
+// went for its tournament. A player opens the room by their account, with no token of it.
+describe("tournament rooms", () => {
+  const KELTZ: Account = { id: "a", name: "keltz", rating: { rating: 1612, provisional: false } };
+  const MIRA: Account = { id: "b", name: "mira", rating: { rating: 1540, provisional: true } };
+  const WREN: Account = { id: "c", name: "wren", rating: { rating: 1500, provisional: true } };
+  const PAIRED: [string, string] = [KELTZ.id, MIRA.id];
+  const NAMED = { id: TOURNAMENT, name: "Weekly Arena" };
+  const HELLO: ClientMessage = { type: "hello", token: null };
+  const OUTCOME: RatingOutcome = {
+    kind: "rated",
+    changes: {
+      north: {
+        before: { rating: 1612, provisional: false },
+        after: { rating: 1623, provisional: false },
+      },
+      south: {
+        before: { rating: 1540, provisional: true },
+        after: { rating: 1475, provisional: true },
+      },
+    },
+  };
+
+  /**
+   * A room as a tournament's wave makes one, with nobody in it yet: North is keltz with TEAM and
+   * South mira with OTHER_TEAM, in a rated tournament if `rated`.
+   */
+  function paired({ rated = false, random = counting() } = {}) {
+    const seat = (account: Account, team: Placement[]) => ({
+      token: drawToken(),
+      team,
+      rematch: false,
+      account,
+    });
+    const seats = { north: seat(KELTZ, TEAM), south: seat(MIRA, OTHER_TEAM) };
+    return openRoom({
+      random,
+      made: {
+        from: "tournament",
+        tournament: { ...NAMED, seats },
+        ...(rated && { rated: PAIRED }),
+      },
+    });
+  }
+
+  /** The player opens the room. */
+  function arrive(table: ReturnType<typeof paired>, account: Account): Reply {
+    const reply = table.room.receive(null, HELLO, account);
+    if (reply.seat) table.online.add(reply.seat);
+    return reply;
+  }
+
+  /** A tournament room where both have arrived and `first` is to move. */
+  function playing(first: Side, rated = false) {
+    for (const byte of [0, 255]) {
+      const table = paired({ rated, random: constant(byte) });
+      arrive(table, KELTZ);
+      arrive(table, MIRA);
+      if (gameOf(table.room).setup.first === first) return table;
+    }
+    throw new Error(`no game began with ${first} to move`);
+  }
+
+  // Plan, test 23.
+  it("a tournament room is made with both seats and begins when both arrive", () => {
+    const table = paired();
+    const { room } = table;
+    expect(room.record).toMatchObject({
+      from: "tournament",
+      tournament: NAMED,
+      seats: {
+        north: { team: TEAM, account: KELTZ },
+        south: { team: OTHER_TEAM, account: MIRA },
+      },
+      game: null,
+    });
+    // The seats are the record's own, and not the tournament's twice.
+    expect(room.record.tournament).toEqual(NAMED);
+
+    const first = arrive(table, KELTZ);
+    expect(first.seat).toBe("north");
+    expect(one(toCaller(first), "room")).toMatchObject({
+      tournament: NAMED,
+      seats: { north: { taken: true, name: "keltz" }, south: { taken: true, name: "mira" } },
+    });
+    // The same player on a second device is not the other player.
+    expect(arrive(table, KELTZ).seat).toBe("north");
+    expect(room.record.game).toBeNull();
+    expect(room.phase).toBe("waiting");
+
+    const second = arrive(table, MIRA);
+    expect(second.seat).toBe("south");
+    expect(room.phase).toBe("playing");
+    const game = gameOf(room);
+    expect(game.setup).toMatchObject({ north: TEAM, south: OTHER_TEAM });
+    for (const side of SIDES) {
+      expect(ofType(heard(second, side), "sync")[0]).toMatchObject({
+        setup: game.setup,
+        record: [],
+      });
+    }
+    expect(one(toCaller(second), "room").tournament).toEqual(NAMED);
+
+    // A room no tournament made names none.
+    expect(one(toCaller(openRoom().room.connect(null)), "room").tournament).toBeNull();
+  });
+
+  // Review: the seats were taken at the pairing, so a player opening the room brings their
+  // account as it is now, and a moderator's mute holds in a tournament game too.
+  it("a tournament seat takes its account as it is when its player arrives", () => {
+    const table = paired();
+    const now = { ...KELTZ, name: "renamed", mutedUntil: START + HOUR };
+    arrive(table, now);
+    arrive(table, MIRA);
+    // An unrated room keeps no rating, as a daily room doesn't.
+    expect(table.room.record.seats.north?.account).toEqual({
+      id: KELTZ.id,
+      name: "renamed",
+      mutedUntil: START + HOUR,
+    });
+    const said = table.room.receive("north", { type: "phrase", phrase: "good-game" });
+    expect(refusal(said)).toMatchObject({ reason: "muted" });
+  });
+
+  // Plan, test 24.
+  it("a tournament room nobody completes ends in a minute with who arrived", () => {
+    const table = paired();
+    const { room, clock } = table;
+    arrive(table, KELTZ);
+    expect(room.nextWake()).toBe(START + ARRIVAL_MS);
+    clock.now = START + ARRIVAL_MS - 1;
+    expect(room.wake().expired).toBe(false);
+    // The room isn't being deleted yet, so there is nothing to tell.
+    expect(room.outcome(false)).toBeNull();
+
+    clock.now = START + ARRIVAL_MS;
+    expect(room.wake().expired).toBe(true);
+    expect(room.outcome(true)).toMatchObject({ kind: "void", arrived: ["north"] });
+
+    const empty = paired();
+    expect(empty.room.nextWake()).toBe(START + ARRIVAL_MS);
+    expect(empty.room.outcome(true)).toMatchObject({ kind: "void", arrived: [] });
+  });
+
+  // Plan, test 25.
+  it("a tournament game's outcome waits for the archive", () => {
+    const { room, clock } = playing("south", true);
+    expect(room.outcome(false)).toBeNull();
+    clock.now = START + 5 * SECOND;
+    command(room, "south", { type: "surrender" });
+    expect(room.outcome(false)).toBeNull();
+
+    const { id, state } = gameOf(room);
+    if (!id) throw new Error("the game has no id");
+    room.archived(id, true, OUTCOME);
+    const played = {
+      kind: "played",
+      game: id,
+      result: { kind: "win", winner: "north", by: "surrender" },
+      turns: state.turn,
+      ratings: { north: OUTCOME.changes.north?.after, south: OUTCOME.changes.south?.after },
+    };
+    expect(room.outcome(false)).toMatchObject(played);
+    // The same when the room is deleted an hour later.
+    expect(room.outcome(true)).toMatchObject(played);
+
+    const plain = start();
+    expect(plain.room.outcome(false)).toBeNull();
+    command(plain.room, gameOf(plain.room).state.toMove, { type: "surrender" });
+    expect(plain.room.outcome(false)).toBeNull();
+    plain.room.archived(gameOf(plain.room).id ?? "");
+    expect(plain.room.outcome(false)).toBeNull();
+    expect(plain.room.outcome(true)).toBeNull();
+    expect(openRoom().room.outcome(true)).toBeNull();
+  });
+
+  // Plan, test 26.
+  it("a tournament room refuses a stranger and a rematch", () => {
+    const waiting = paired();
+    const reply = waiting.room.receive(
+      null,
+      { type: "join", team: TEAM, token: drawToken() },
+      WREN,
+    );
+    expect(reply.seat).toBeNull();
+    expect(refusal(reply)).toMatchObject({ reason: "full" });
+    // Nor does opening the room seat them, or count as an arrival.
+    expect(arrive(waiting, WREN).seat).toBeNull();
+    arrive(waiting, KELTZ);
+    expect(waiting.room.record.game).toBeNull();
+    expect(waiting.room.record.seats).toMatchObject({
+      north: { account: { id: KELTZ.id, name: KELTZ.name } },
+      south: { account: MIRA },
+    });
+
+    const { room } = playing("north");
+    command(room, "north", { type: "surrender" });
+    const over = structuredClone(gameOf(room));
+    for (const side of SIDES) {
+      expect(refusal(room.receive(side, { type: "rematch" }))).toMatchObject({ reason: "stale" });
+    }
+    expect(gameOf(room)).toEqual(over);
   });
 });

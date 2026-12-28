@@ -39,6 +39,7 @@ import { findTeam } from "./team-code";
 import { loadTeams } from "./team-store";
 import type { SavedTeam } from "./team-store";
 import { createThinker } from "./thinker";
+import { PAIRED_PAGE_MS } from "./tournament-lines";
 import { wireUnitGuide } from "./unit-links";
 
 // The modules above run in one task once the rules' WebAssembly arrives. The page is built and its
@@ -140,6 +141,8 @@ let online: {
   lobby: ReturnType<Online["createLobby"]>;
   phrases: ReturnType<Online["createPhrases"]>;
   report: ReturnType<Online["createReport"]>;
+  /** After a tournament's game, the tournament, which pairs the player again. */
+  tournament: InstanceType<Online["TournamentClient"]> | null;
 } | null = null;
 /** Whether the player has started a game, not just the one behind the dialog the page opens on. */
 let begun = false;
@@ -224,6 +227,7 @@ function leaveOnline(): void {
   online?.lobby.leave();
   online?.phrases.leave();
   online?.report.leave();
+  online?.tournament?.close();
   online = null;
   leaveArenas();
 }
@@ -266,6 +270,7 @@ function enterRoom(
     lobby,
     phrases: createPhrases(document, game, panel.dialog),
     report: createReport(document, game, storage, panel.dialog),
+    tournament: null,
   };
   game.onChange(render);
   render();
@@ -308,6 +313,35 @@ function leaveForRoom(code: Online, room: string, role: Role, dailyArena = false
   leaveArenas();
   setAddress({ room, watch: null, arenas: null });
   enterRoom(code, room, team, role, dailyArena);
+}
+
+/**
+ * Once a tournament's game is over, or its opponent never arrived, its player is back in the
+ * tournament, which pairs them again: the next room opens after PAIRED_PAGE_MS.
+ */
+function rejoinTournament(current: NonNullable<typeof online>): void {
+  const { code } = current;
+  const tournament = code.rejoining(current.game);
+  if (!tournament || current.tournament) return;
+  const client = new code.TournamentClient({
+    id: tournament.id,
+    connect: (options) => new code.Connection(options),
+    onPaired: (room) => {
+      flagTitle(document, "Paired");
+      setTimeout(() => {
+        if (online === current) nextRoom(code, room);
+      }, PAIRED_PAGE_MS);
+    },
+  });
+  current.tournament = client;
+  client.onChange(render);
+}
+
+/** The tournament's next room, where the player's seat waits for them. */
+function nextRoom(code: Online, room: string): void {
+  leaveOnline();
+  setAddress({ room, watch: null, arenas: null });
+  enterRoom(code, room, findTeam(loadSetup(storage).teams[0], offered()), "guest");
 }
 
 /** The lobby paired the player: the game on the board, if any, gives way to the room. */
@@ -518,11 +552,12 @@ function render(): void {
   if (online && game?.role === "paired" && screen?.kind === "expired" && !game.match) {
     return showArenas(online.code, game.seek ?? "shown", NO_SHOW);
   }
+  if (online) rejoinTournament(online);
   if (game && game.match !== match) show(game.match);
   if (match && (!screen || ON_THE_BOARD.includes(screen.kind))) draw(match);
   else if (panel.dialog.open) panel.dialog.close();
   // After the board, so that what the lobby says as the game begins is what is read.
-  online?.lobby.update();
+  online?.lobby.update(online.tournament?.paired);
   online?.phrases.update();
   online?.report.update();
   if (arenas) showWaiting(arenas);
@@ -556,7 +591,15 @@ function draw(game: Match): void {
   run?.update();
   const swung = board.update(game, seat, look, run?.goals());
   // The panel follows the seat the board is drawn from, which waits for the animation to turn.
-  panel.update(game, online?.game ?? null, board.seat, fielded, look, !board.moving);
+  panel.update(
+    game,
+    online?.game ?? null,
+    board.seat,
+    fielded,
+    look,
+    !board.moving,
+    online?.tournament ?? null,
+  );
   const { state } = game;
   const fresh = game.log.slice(shown);
   shown += fresh.length;
