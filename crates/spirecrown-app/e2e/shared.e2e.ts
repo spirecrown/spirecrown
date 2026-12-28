@@ -51,25 +51,30 @@ describe("every app", () => {
   });
 
   it("creates a room on a server that allows the app", async () => {
-    const result = await browser.execute(async (server) => {
-      const response = await fetch(`${server}/api/rooms?v=${PROTOCOL_VERSION}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ turnTime: "standard" }),
-      });
-      const { room } = (await response.json()) as { room: string };
-      const opened = await new Promise<boolean>((resolve) => {
-        const socket = new WebSocket(
-          `${server.replace("http", "ws")}/api/rooms/${room}?v=${PROTOCOL_VERSION}`,
-        );
-        socket.onopen = () => {
-          socket.close();
-          resolve(true);
-        };
-        socket.onerror = () => resolve(false);
-      });
-      return { status: response.status, room, opened };
-    }, SERVER);
+    // The function runs in the page, so it takes from here only what it is passed.
+    const result = await browser.execute(
+      async (server, version) => {
+        const response = await fetch(`${server}/api/rooms?v=${version}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ turnTime: "standard" }),
+        });
+        const { room } = (await response.json()) as { room: string };
+        const opened = await new Promise<boolean>((resolve) => {
+          const socket = new WebSocket(
+            `${server.replace("http", "ws")}/api/rooms/${room}?v=${version}`,
+          );
+          socket.onopen = () => {
+            socket.close();
+            resolve(true);
+          };
+          socket.onerror = () => resolve(false);
+        });
+        return { status: response.status, room, opened };
+      },
+      SERVER,
+      PROTOCOL_VERSION,
+    );
     expect(result.status).toBe(201);
     expect(result.room).toMatch(/^[a-z0-9]{10}$/);
     expect(result.opened).toBe(true);

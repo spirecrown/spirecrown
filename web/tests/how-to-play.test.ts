@@ -72,7 +72,7 @@ function heading(): Element | null {
 /** Waits for the seven pictures, drawn a frame each, which takes a busy machine some seconds. */
 async function loaded() {
   const drawn = () => dialog()?.querySelectorAll("[data-diagram] svg");
-  await vi.waitFor(() => expect(drawn()).toHaveLength(7), { timeout: 10_000 });
+  await vi.waitFor(() => expect(drawn()).toHaveLength(7));
 }
 
 describe("How to play", { timeout: 30_000 }, () => {

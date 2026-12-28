@@ -10,6 +10,9 @@ export default defineConfig({
   retries: process.env["CI"] ? 1 : 0,
   use: {
     baseURL: "http://localhost:4173",
+    // The server limits what one address may send in a minute. The pages have an address of their own,
+    // so that what they send leaves the smoke test, which has none, its whole share.
+    extraHTTPHeaders: { "cf-connecting-ip": "198.51.100.1" },
     channel: "chrome",
     // A device already offered the lessons, as most visits are, so that the play page opens on what
     // each test is about; lessons.spec.ts starts from a device never offered them.
