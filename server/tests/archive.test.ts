@@ -36,6 +36,7 @@ import {
   archivedGame,
   finishedGame,
   idOf,
+  MINUTE_LIMITED,
   moderator,
   newAddress,
   ORIGIN,
@@ -327,7 +328,7 @@ describe("reading a game", () => {
   });
 
   // Plan, test 35.
-  it("ARCHIVE_LIMIT counts reads per address", async () => {
+  it("ARCHIVE_LIMIT counts reads per address", MINUTE_LIMITED, async () => {
     const row = rowOf();
     await insertGame(env.DB, row);
     const address = newAddress();

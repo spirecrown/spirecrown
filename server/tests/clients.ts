@@ -38,6 +38,12 @@ export function newAddress(): string {
   return `198.51.${Math.floor(addresses / 250)}.${addresses % 250}`;
 }
 
+/**
+ * For a test that uses up a rate limit. The counts start over with each minute on the clock, so a
+ * test that a new minute interrupts is run once more.
+ */
+export const MINUTE_LIMITED = { retry: 1 };
+
 /** A JSON POST to this address as a page on the allowed origin sends it, from an address of its own. */
 export function pagePost(
   address: string,

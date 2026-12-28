@@ -15,6 +15,7 @@ import { softPasskey } from "./authenticator";
 import type { SoftPasskey } from "./authenticator";
 import {
   createRoom,
+  MINUTE_LIMITED,
   newAddress,
   open,
   openWatcher,
@@ -477,7 +478,7 @@ describe("guarding the routes", () => {
     ).toBe(400);
   });
 
-  it("the 31st account request in a minute from one address gets 429", async () => {
+  it("the 31st account request in a minute from one address gets 429", MINUTE_LIMITED, async () => {
     const address = { "cf-connecting-ip": newAddress() };
     for (let count = 0; count < 30; count++) {
       expect((await nameCheck(`keltz${count}`, address)).status).toBe(200);

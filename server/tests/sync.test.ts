@@ -24,6 +24,7 @@ import {
   act,
   archivedGame,
   idOf,
+  MINUTE_LIMITED,
   moderator,
   newAddress,
   optionsFrom,
@@ -389,7 +390,7 @@ describe("syncing", () => {
 
   // Plan, test 17: syncs are limited to 30 a minute per account by SYNC_LIMIT, so that a household
   // behind one address syncs freely.
-  it("SYNC_LIMIT counts per account, not per address", async () => {
+  it("SYNC_LIMIT counts per account, not per address", MINUTE_LIMITED, async () => {
     const keltz = await signUp("keltz");
     const ann = await signUp("ann");
     // Each of these comes from an address of its own.

@@ -16,6 +16,7 @@ import worker from "../src/worker";
 import {
   BASE,
   createRoom,
+  MINUTE_LIMITED,
   newAddress,
   open,
   openWatcher,
@@ -1157,21 +1158,25 @@ describe("spectators", () => {
     });
   });
 
-  it("the 31st watching connection in a minute from one address gets 429", async () => {
-    const { room } = await startedGame();
-    const address = newAddress();
-    for (let count = 0; count < 30; count++) {
-      const watcher = await openWatcher(room, address);
-      await watcher.nextOfType("sync");
-      watcher.socket.close(1000);
-      await watcher.closed;
-    }
-    const refused = await watchUpgrade(room, address);
-    expect(refused.status).toBe(429);
-    expect(await refused.text()).toBe("Too many spectator connections; try again in a minute.");
-    const elsewhere = await openWatcher(room);
-    expect(await elsewhere.nextOfType("room")).toMatchObject({ you: null });
-  });
+  it(
+    "the 31st watching connection in a minute from one address gets 429",
+    MINUTE_LIMITED,
+    async () => {
+      const { room } = await startedGame();
+      const address = newAddress();
+      for (let count = 0; count < 30; count++) {
+        const watcher = await openWatcher(room, address);
+        await watcher.nextOfType("sync");
+        watcher.socket.close(1000);
+        await watcher.closed;
+      }
+      const refused = await watchUpgrade(room, address);
+      expect(refused.status).toBe(429);
+      expect(await refused.text()).toBe("Too many spectator connections; try again in a minute.");
+      const elsewhere = await openWatcher(room);
+      expect(await elsewhere.nextOfType("room")).toMatchObject({ you: null });
+    },
+  );
 
   it("after evictDurableObject with webSockets hibernate, a spectator still hears the next move and can still say nothing", async () => {
     const { room, players, first, watcher } = await watchedGame();
