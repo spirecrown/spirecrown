@@ -1,0 +1,10 @@
+// The Previews' accounts database, for `pnpm migrate:previews`: `wrangler d1` finds a database only
+// at the top of a config, not under wrangler.jsonc's `previews`.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "spirecrown-previews",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    { "binding": "DB", "database_name": "spirecrown-preview", "migrations_dir": "migrations" },
+  ],
+}
