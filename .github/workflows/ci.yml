@@ -154,6 +154,14 @@ jobs:
           fi
       - id: newest
         run: .github/newest.sh refs/heads/main "$GITHUB_SHA"
+      # Before the deploy, since the new Worker reads the new tables. The Worker still live reads them
+      # too, and a rollback leaves them (server/README.md, Deploying).
+      - name: Apply the new migrations to the site's database
+        if: steps.newest.outputs.newest == 'true'
+        run: pnpm --filter @spirecrown/server migrate:production
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       - id: deploy
         name: Deploy to spirecrown.com
         if: steps.newest.outputs.newest == 'true'
@@ -205,6 +213,12 @@ jobs:
           site: true
       - id: newest
         run: .github/newest.sh "refs/pull/${{ github.event.pull_request.number }}/head" "${{ github.event.pull_request.head.sha }}"
+      - name: Apply the new migrations to the Previews' database
+        if: steps.newest.outputs.newest == 'true'
+        run: pnpm --filter @spirecrown/server migrate:previews
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       # The address comes from the file Wrangler writes for CI: `wrangler preview` logs its asset
       # upload to stdout even with --json.
       - id: preview

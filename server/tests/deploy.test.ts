@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { experimental_readRawConfig } from "wrangler";
 import { SITE } from "@spirecrown/protocol/downloads";
 import { DATASET } from "../src/counts";
 import { WRANGLER_CONFIG } from "../wrangler-config";
@@ -236,6 +237,24 @@ describe("deploy", () => {
       }
     }
     expect(PREVIEW_JOB).toMatch(/\n {6}cancel-in-progress: false\n/);
+  });
+
+  it("deploy: each database gets its new migrations before the Worker that reads them, with the site's and the Previews' kept apart", () => {
+    const scripts = JSON.parse(read("../package.json")).scripts;
+    expect(scripts["migrate:production"]).toBe("wrangler d1 migrations apply DB --remote");
+    expect(scripts["migrate:previews"]).toBe(
+      "wrangler d1 migrations apply DB --remote --config previews-d1.jsonc",
+    );
+    const { rawConfig } = experimental_readRawConfig({ config: "previews-d1.jsonc" });
+    expect(rawConfig.d1_databases).toEqual(CONFIG.previews.d1_databases);
+    for (const [name, migrate, deploy] of [
+      ["deploy", "server migrate:production\n", "wrangler deploy "],
+      ["preview", "server migrate:previews\n", "wrangler preview --cwd"],
+    ] as const) {
+      const at = job(name).indexOf(migrate);
+      expect(at, name).toBeGreaterThan(0);
+      expect(job(name).indexOf(deploy), name).toBeGreaterThan(at);
+    }
   });
 
   it("deploy: the preview job reads its address from Wrangler's output file, since `wrangler preview` also logs to stdout", () => {

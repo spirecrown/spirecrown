@@ -34,7 +34,6 @@ ignore = [
     id = "RUSTSEC-2026-0372",
     reason = "zvariant_derive, through zbus in tauri-plugin-opener (Linux)",
   },
-  { id = "RUSTSEC-2026-0724", reason = "zbus, through tauri-plugin-opener (Linux)" },
 ]
 
 [licenses]
