@@ -52,6 +52,11 @@ jobs:
             echo "::error::The updater's public key isn't set; run pnpm app:updater-key (README, Releasing)."
             exit 1
           fi
+      # ci.yml only warns of an advisory, so a release is where one stops.
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        with:
+          tool: cargo-deny@0.22.3
+      - run: cargo deny check advisories
 
   # The end-to-end tests on the systems ci.yml can't run them on.
   e2e:
