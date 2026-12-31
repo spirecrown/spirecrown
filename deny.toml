@@ -2,7 +2,7 @@
 # where crates come from. The repository is "All rights reserved", so a copyleft license among
 # the dependencies stops the build. The desktop app's tree brings more licenses and duplicates
 # than the engine's; each is allowed by name for the crates that bring it, so the engine's own
-# checks don't loosen.
+# checks don't loosen. CI only warns of an advisory, and a release stops at one.
 
 [graph]
 all-features = true

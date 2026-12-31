@@ -121,7 +121,7 @@ Each release:
 
 1. Move the Unreleased entries in `CHANGELOG.md` under `## 0.1.0 (2026-12-20)`. Set `version` in `crates/spirecrown-app/Cargo.toml` if it isn't already that version. Run `cargo check -p spirecrown-app` so that `Cargo.lock` follows, and ship the change to `main`.
 2. Tag it: `git fetch origin && git tag v0.1.0 origin/main && git push origin v0.1.0`.
-3. The Release workflow tests the app on macOS and Windows and builds it for macOS, Windows, and Linux. It then makes a draft release named "Spirecrown 0.1.0", which holds the downloads, their updater signatures, `latest.json`, and the notices. It stops at once if the version, the CHANGELOG section, or the updater's public key is missing, and before the build if the updater's private key is.
+3. The Release workflow tests the app on macOS and Windows and builds it for macOS, Windows, and Linux. It then makes a draft release named "Spirecrown 0.1.0", which holds the downloads, their updater signatures, `latest.json`, and the notices. It stops at once if the version, the CHANGELOG section, or the updater's public key is missing, and before the build if the updater's private key is. It also stops at once if a dependency has a security advisory, which CI only warns of.
 4. Download the DMG from the draft and play a game with it.
 5. Publish the draft: `gh release edit v0.1.0 --draft=false`. The Publish workflow copies the files to `https://spirecrown.com/download/0.1.0/` and then switches `latest.json` and `downloads.json` to them. Installed copies offer the update the next time they open.
 6. Check: `curl -sI https://spirecrown.com/download/macos` shows `location: /download/0.1.0/Spirecrown_0.1.0_universal.dmg`.

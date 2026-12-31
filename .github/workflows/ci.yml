@@ -40,7 +40,13 @@ jobs:
       # The engine alone first, which proves its native build needs nothing the workspace adds.
       - run: cargo test -p spirecrown-engine --locked
       - run: cargo test --workspace --exclude spirecrown-app --exclude spirecrown-phone --locked
-      - run: cargo deny check
+      - run: cargo deny check bans licenses sources
+      # An advisory can come out on any day, about code that no change here touched, so it only
+      # warns. It stops a release (release.yml).
+      - run: |
+          if ! cargo deny check advisories; then
+            echo "::warning title=Security advisories::A dependency has an advisory or a yanked version, or the check couldn't run; its log says which. An advisory stops the next release."
+          fi
       # pnpm typecheck builds the WebAssembly first, and the steps after it reuse that build.
       - run: pnpm typecheck
       - run: pnpm lint
