@@ -736,6 +736,34 @@ describe("a tournament played", () => {
     expect(heard.standings.rows.map(({ results }) => results)).toEqual([[2], [0]]);
   });
 
+  // A game's end and its sockets' closing can each tell the tournament at nearly the same moment.
+  // The second starts each number of steps into the first, past the step where the first is done.
+  it("a result told twice at once scores once, wherever in the first the second comes", async () => {
+    const host = await signUp("host");
+    const id = await created(host.cookie, { rated: false });
+    const bots = [await player("mira", id), await player("tova", id)];
+    const { startsAt } = await timesOf(id);
+    const outcome: GameOutcome = {
+      kind: "played",
+      game: "g",
+      result: { kind: "win", winner: "north", by: "surrender" },
+      turns: 1,
+      ratings: { north: null, south: null },
+    };
+    for (let steps = 0; steps < 25; steps++) {
+      vi.setSystemTime(startsAt + steps * 2 * MINUTE);
+      const [room = ""] = (await wave(id, bots)).keys();
+      await runInDurableObject(stubOf(id), async (tournament) => {
+        const first = tournament.played(room, outcome);
+        for (let step = 0; step < steps; step++) await null;
+        await Promise.all([first, tournament.played(room, outcome)]);
+      });
+      const { heard } = await visit(id);
+      const games = heard.standings.rows.map(({ results }) => results.length);
+      expect(games, `${steps} steps in`).toEqual([steps + 1, steps + 1]);
+    }
+  });
+
   // Plan, test 33.
   it("a paired player who is away is pushed, and one with no page is told the start", async () => {
     const host = await signUp("host");

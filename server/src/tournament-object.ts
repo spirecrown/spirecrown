@@ -44,9 +44,6 @@ const LISTED = "listed";
 /** The final standings as D1 last got them; absent until the end. */
 const RESULTS = "results";
 
-/** Storage takes at most this many keys in one put. */
-const PUT_KEYS = 128;
-
 /** What a socket keeps through hibernation. */
 interface Attachment extends Metered {
   /** The signed-in player, as the Worker named them in ACCOUNT_HEADER; null for a guest. */
@@ -131,7 +128,7 @@ export class TournamentObject extends DurableObject<Env> {
       await this.ctx.storage.setAlarm(record.startsAt);
       return new Response(null, { status: 201 });
     }
-    const stored = await this.#load(null);
+    const stored = this.#load(null);
     if (!stored) {
       // A socket to a tournament that doesn't exist is closed as it opens, so that its page stops
       // trying.
@@ -154,7 +151,8 @@ export class TournamentObject extends DurableObject<Env> {
       away: false,
     };
     const { client, server } = accept<Attachment>(this.ctx, attachment, Date.now());
-    const loaded = (await this.#renamed()) ?? stored;
+    await this.#renamed();
+    const loaded = this.#load(null) ?? stored;
     const { tournament } = loaded;
     this.#sendNow(server, "page:1", this.#view(tournament, 1));
     if (signed) {
@@ -190,7 +188,7 @@ export class TournamentObject extends DurableObject<Env> {
       return ws.serializeAttachment({ ...attachment, away: message.away });
     if (message.type === "page") {
       ws.serializeAttachment({ ...attachment, page: message.page });
-      const loaded = await this.#load(null);
+      const loaded = this.#load(null);
       if (loaded)
         this.#sendNow(ws, `page:${message.page}`, this.#view(loaded.tournament, message.page));
       return;
@@ -203,7 +201,7 @@ export class TournamentObject extends DurableObject<Env> {
       message.type === "join"
         ? await this.ctx.blockConcurrencyWhile(() => this.#joining(account.id))
         : null;
-    const loaded = await this.#load(null);
+    const loaded = this.#load(null);
     if (!loaded) return;
     const refused = this.#act(loaded.tournament, account.id, message, joining);
     if (refused) return send(ws, { type: "refused", ...refused });
@@ -214,7 +212,7 @@ export class TournamentObject extends DurableObject<Env> {
     // Answers the peer's Close, as a room does.
     shut(ws, 1000, "");
     const account = accountOf(ws);
-    const loaded = account && (await this.#load(ws));
+    const loaded = account && this.#load(ws);
     if (loaded) await this.#present(loaded, account);
   }
 
@@ -227,7 +225,7 @@ export class TournamentObject extends DurableObject<Env> {
     const woke = await this.ctx.blockConcurrencyWhile(() => this.#wake());
     if (!woke) return;
     const { tournament, absent, rooms } = woke;
-    const current = await this.#load(null);
+    const current = this.#load(null);
     const paired = rooms.flatMap(({ seats }) => SIDES.map((side) => seats[side].account?.id ?? ""));
     if (current) await this.#changed(current, paired);
     const now = Date.now();
@@ -247,7 +245,7 @@ export class TournamentObject extends DurableObject<Env> {
    * the end.
    */
   async played(room: string, outcome: GameOutcome): Promise<void> {
-    const loaded = await this.#load(null);
+    const loaded = this.#load(null);
     const pairing = loaded?.tournament.pairings.find((each) => each.room === room);
     if (!loaded || !pairing || !loaded.tournament.played(room, outcome)) return;
     await this.#changed(loaded, [pairing.north, pairing.south]);
@@ -289,7 +287,7 @@ export class TournamentObject extends DurableObject<Env> {
    * with rooms that exist: the start, the names read again, a wave and its rooms, and the end.
    */
   async #wake(): Promise<Woke | null> {
-    const loaded = await this.#load(null);
+    const loaded = this.#load(null);
     if (!loaded) return null;
     const { tournament } = loaded;
     const now = Date.now();
@@ -320,7 +318,7 @@ export class TournamentObject extends DurableObject<Env> {
         }
       }),
     );
-    await this.#save(loaded);
+    this.#save(loaded);
     return { tournament, absent, rooms };
   }
 
@@ -389,7 +387,7 @@ export class TournamentObject extends DurableObject<Env> {
    * brings D1 up to date.
    */
   async #changed(loaded: Loaded, accounts: string[]): Promise<void> {
-    await this.#save(loaded);
+    this.#save(loaded);
     const { tournament } = (await this.#renamed()) ?? loaded;
     const entries = tournament.entries();
     const you = (account: string): TournamentServerMessage => ({
@@ -424,10 +422,10 @@ export class TournamentObject extends DurableObject<Env> {
     }
     await this.#schedule(tournament);
     if (await this.#relayAll(tournament)) {
-      const current = await this.#load(null);
+      const current = this.#load(null);
       if (current?.tournament.results && current.tournament.record.written === undefined) {
         current.tournament.written();
-        await this.#save(current);
+        this.#save(current);
         await this.#schedule(current.tournament);
       }
     }
@@ -449,7 +447,7 @@ export class TournamentObject extends DurableObject<Env> {
       // other events ran while the write was on its way.
       let held: Tournament | null = stored;
       return async () => {
-        const tournament = held ?? (await this.#load(null))?.tournament;
+        const tournament = held ?? this.#load(null)?.tournament;
         held = null;
         return tournament ? { state: tournament, value: current(tournament) } : null;
       };
@@ -521,10 +519,10 @@ export class TournamentObject extends DurableObject<Env> {
   async #renamed(): Promise<Loaded | null> {
     if (Date.now() < this.#namedAt + NAMES_MS) return null;
     return this.ctx.blockConcurrencyWhile(async () => {
-      const loaded = await this.#load(null);
+      const loaded = this.#load(null);
       if (!loaded) return null;
       await this.#rename(loaded.tournament);
-      await this.#save(loaded);
+      this.#save(loaded);
       return loaded;
     });
   }
@@ -582,20 +580,28 @@ export class TournamentObject extends DurableObject<Env> {
     return this.#socketsOf(account).some((ws) => ws !== closing);
   }
 
-  /** The tournament as stored, whose players wait while a socket other than `closing` is theirs. */
-  async #load(closing: WebSocket | null): Promise<Loaded | null> {
-    const record = await this.ctx.storage.get<TournamentRecord>(RECORD);
+  /**
+   * The tournament as stored, whose players wait while a socket other than `closing` is theirs. An
+   * event loads, changes, and saves it with no await between, so that two events at once can't both
+   * act on what one of them has changed: a game told twice would score twice.
+   */
+  #load(closing: WebSocket | null): Loaded | null {
+    const { kv } = this.ctx.storage;
+    const record = kv.get<TournamentRecord>(RECORD);
     if (!record || record.cancelled) return null;
-    const [players, pairings] = await Promise.all([
-      this.ctx.storage.list<Entrant>({ prefix: PLAYER }),
-      this.ctx.storage.list<Pairing>({ prefix: PAIRING }),
-    ]);
-    const tournament = new Tournament(record, [...players.values()], [...pairings.values()], {
-      now: () => Date.now(),
-      random: randomBytes,
-      waiting: (account) => this.#waiting(account, closing),
-      timeScale: Number(this.env.TIME_SCALE) || 1,
-    });
+    const valuesUnder = <T>(prefix: string) =>
+      Array.from(kv.list<T>({ prefix }), ([, value]) => value);
+    const tournament = new Tournament(
+      record,
+      valuesUnder<Entrant>(PLAYER),
+      valuesUnder<Pairing>(PAIRING),
+      {
+        now: () => Date.now(),
+        random: randomBytes,
+        waiting: (account) => this.#waiting(account, closing),
+        timeScale: Number(this.env.TIME_SCALE) || 1,
+      },
+    );
     const stored = new Map(
       [...entriesOf(tournament)].map(([key, value]) => [key, JSON.stringify(value)]),
     );
@@ -603,19 +609,17 @@ export class TournamentObject extends DurableObject<Env> {
   }
 
   /** Stores each key whose value changed, and deletes each that is gone. */
-  async #save(loaded: Loaded): Promise<void> {
-    const entries = entriesOf(loaded.tournament);
-    const changed: [string, unknown][] = [];
+  #save({ tournament, stored }: Loaded): void {
+    const { kv } = this.ctx.storage;
+    const entries = entriesOf(tournament);
     for (const [key, value] of entries) {
       const text = JSON.stringify(value);
-      if (loaded.stored.get(key) !== text) changed.push([key, value]);
-      loaded.stored.set(key, text);
+      if (stored.get(key) !== text) kv.put(key, value);
+      stored.set(key, text);
     }
-    const gone = [...loaded.stored.keys()].filter((key) => !entries.has(key));
-    for (let start = 0; start < changed.length; start += PUT_KEYS) {
-      await this.ctx.storage.put(Object.fromEntries(changed.slice(start, start + PUT_KEYS)));
+    for (const key of [...stored.keys()].filter((each) => !entries.has(each))) {
+      kv.delete(key);
+      stored.delete(key);
     }
-    if (gone.length > 0) await this.ctx.storage.delete(gone);
-    for (const key of gone) loaded.stored.delete(key);
   }
 }
